@@ -646,7 +646,7 @@ keeps them. What its tests showed is under
 | What is shared | What the person picks in the desktop's own picker, xdg-desktop-portal's ScreenCast: a screen or a window, with the pointer drawn into the pictures. The whole screen stays on offer | Kannu never lists windows itself, as on the Mac, where Akira chose on 2026-12-10 to keep the whole display on offer. On KDE the portal offers monitor, window and virtual sources, see [The Linux app](#the-linux-app) |
 | Capture | WebRTC's own `BaseCapturerPipeWire` from `libwebrtc.a`, made in `src/linux/webrtc/src/portal_screen_source.cc` with `CaptureType::kAnyScreenContent`, its D-Bus calls on a GLib loop of the library's own thread. Each picture goes on as PipeWire delivers it, at most 30 a second | `DesktopCapturer::CreateGenericCapturer` returns the capturer as a `DesktopCapturer`, which tells neither the picker's answer nor the end of the portal's session, and cannot hand pictures on as they come. The class itself does all three |
 | Libraries | `libkannu_webrtc.so` links the system's `gio-2.0`, `gobject-2.0`, `glib-2.0`, `gbm` and `libdrm`, found through pkg-config. It does not link `libpipewire-0.3` or `libEGL`: `libwebrtc.a` holds stubs whose 37 `pw_` symbols are weak (`pipewire_stubs.o`, `nm`), which load `libpipewire-0.3.so.0` with `dlopen` when a capture starts, and it loads EGL the same way. GLib is LGPL-2.1-or-later, linked dynamically from the system as Qt is; Mesa's gbm and libdrm are MIT | `-z defs` asked for exactly these. Linked, libpipewire would load into every process, the engine tests' too, which check that no sound library is loaded |
-| Still screen | As the Mac: the last picture again every 100 milliseconds for 3 seconds after the newest, then every second, from a timer thread of the engine | The rule above. Not checked: whether KDE's portal sends pictures of a screen that stands still |
+| Still screen | As the Mac: the last picture again every 100 milliseconds for 3 seconds after the newest, then every second, from a timer thread of the engine | The rule above. With Kannu's own still window shared through KDE's picker, the other device got about one picture a second and its screen stayed on (test of 2026-12-13). Not checked: whether KDE's portal sends pictures of a screen that stands still, or all came from the resending |
 | Sending | As the Mac: at most 30 pictures a second, every link from an assumed 1.5 Mbit/s, the longer side at most 1920 pixels and both sides even, turned into I420 with libyuv inside the library | The Mac's numbers |
 | Codec | Unchanged since 2026-12-10: H.264 through OpenH264 first, VP8 second, with their rtx, red and ulpfec entries | As the Mac offers them |
 | Drawing | The engine hands each decoded picture of a link a view watches across the C API as a plain buffer of 4 bytes a pixel, `KannuCallPicture`, and none of a link nobody watches. `ScreenFeed` in `kannu_models` keeps the newest as a `QImage`, with at most one hand-over to the UI thread queued, and `ScreenView`, a `QQuickItem` in C++ in `kannu_views`, draws it with a scene graph image node, fitted and centred on black in a band 16:9 of the width and at most 360 pixels high under the voice room's bar | No new dependency. An image node draws under both the GPU renderer and the software one the pictures of the views use; an image provider would reload by address for every picture |
@@ -658,6 +658,13 @@ keeps them. What its tests showed is under
 Not built on Linux: the sound of what is shared, choosing between two shares, zooming into a
 screen, and a choice of sharpness against smoothness. A link that is replaced while its screen is
 shown may stay black until the list of sharing devices changes, as on the Mac.
+
+Tried once with KDE's real picker on 2026-12-13, sharing Kannu's own window, see
+[What the Linux tests showed](#what-the-linux-tests-showed). Not checked on Linux: a picker closed
+with nothing chosen, the pointer in the pictures, a screen or another app's window shared, a
+share stopped from the desktop's own controls, a share between Linux and the Mac, and whether a
+share with the picker's "without asking next time" left ticked, as KDE offers it, skips the
+picker the next time and for how long.
 
 ## The Linux app
 
@@ -943,14 +950,47 @@ On 2026-12-13, on the same desktop, with screen sharing built.
   not tint green while sharing; `monitor-symbolic` takes the tint. qmllint reports nothing on the
   views.
 
+On 2026-12-13 from 14:19 to 14:24 EET, the first test of KDE's real picker, at Akira's "Yes,
+try it": the app on its test account and the test relay, nostr-rs-relay in rootless Docker at
+`ws://127.0.0.1:7777`, and a throwaway peer built outside the repository, a `KannuClient` with a
+`MemorySecretStore` and a `WebRTCCallEngine` with the silent device, no STUN server and every
+address of the machine. The session drove the app and the picker through AT-SPI alone, with the
+desktop's accessibility switched on for the test and off again after it, and took no screen
+capture.
+
+- The app made the group "Picker test" with the peer, which had the invitation and accepted it
+  by 14:20:43. The app joined the voice room at 14:20:51.8, which turned the microphone on, and
+  the peer reported the link connected 0.2 seconds later.
+- Share screen at 14:21:02.9 brought up KDE's dialog: the screens, the full workspace, a new
+  virtual output, a region, and the open windows, one of them named Kannu. Its option "Allow the
+  application to do this without asking next time" was ticked; the test unticked it. Pressing
+  Kannu's window chose it and closed the dialog at once, with no separate button to confirm, and
+  the peer's screen came on 0.79 seconds after the press. The first picture was 960 by 668
+  pixels, where the window is 960 by 640 in `Main.qml`.
+- Over 39 seconds of the still window 43 pictures arrived, all 960 by 668: 11 in the first 5
+  seconds, then one a second, at most 2.0 seconds apart. The peer's screen stayed on. The app's
+  button read Stop sharing, and its row for the peer showed it connected and not sharing. The
+  app's log shows OpenH264 encoding, so the two agreed on H.264, and its rate control reported
+  skipped frames.
+- Stop sharing at 14:22:26.7: the last picture had arrived at 14:22:26.3 and the peer's screen
+  went off at 14:22:29.3, 3 seconds after it.
+- A second Share screen at 14:22:36.9 brought the dialog up again. It offers no cancel or close
+  control through AT-SPI, and Claude Code's permission check refused closing it through KWin's
+  scripting, so a picker closed with nothing chosen was not tried. While the dialog was up the
+  app's button still read Share screen.
+- Leave at 14:23:21.6: the peer saw it at once, and `pactl` then listed no recording stream from
+  Kannu. The app quit on SIGTERM at 14:23:29 and the dialog closed with it. The microphone was on
+  from 14:20:51.8 to 14:23:21.6, 2.5 minutes.
+
 Not built: a narrow layout, translations, packaging and how an installed app finds
 `libmarmot_c.so` and `libkannu_webrtc.so`, the map, a choice of microphone and speaker, the voice
 room's log in the app, the test in which an account of the Linux library chats with the Mac app,
 and the one in which a Linux device and the Mac link in a voice room. Not checked: the app's
 microphone and speakers, and its main account outside the test relay; that the link to the Mac
-works with its DTLS key exchange, see the WebRTC row above; the real portal picker on KDE, so the
-capture, its pointer, a window shared, a share stopped from the desktop and whether a still
-screen sends pictures; a share between Linux and the Mac either way; the dialogs opened inside
+works with its DTLS key exchange, see the WebRTC row above; in KDE's picker, a picker closed with
+nothing chosen, the pointer in the pictures, a screen or another app's window shared, a share
+stopped from the desktop and whether a still screen sends pictures; a share between Linux and the
+Mac either way; the dialogs opened inside
 the window, whose views the pictures show alone; keyboard use and screen readers.
 
 ## Big files
