@@ -1,8 +1,10 @@
 #pragma once
 
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <string>
+#include <vector>
 
 #include "kannu/chat_service.h"
 
@@ -17,6 +19,30 @@ struct CallLinkUpdate {
     bool operator==(const CallLinkUpdate&) const = default;
 };
 
+struct CallScreenUpdate {
+    enum class Kind {
+        // Pictures of the other device's screen began to arrive on a link, or stopped.
+        screen,
+        // This device's own share ended without stopScreenShare: the person stopped it in the
+        // desktop, or what was shared went away.
+        shareEnded,
+    };
+
+    Kind kind = Kind::screen;
+    std::string link;
+    bool isOn = false;
+
+    bool operator==(const CallScreenUpdate&) const = default;
+};
+
+// One picture of a screen as it arrived: 4 bytes a pixel, blue, green, red and one unused, row
+// after row with no gap, which is Qt's QImage::Format_RGB32 on this machine.
+struct ScreenFrame {
+    int width = 0;
+    int height = 0;
+    std::shared_ptr<const std::vector<std::uint8_t>> pixels;
+};
+
 // The media side of a voice room: one direct link per other device. VoiceRoom decides which links
 // exist and carries the session descriptions; the engine knows nothing of groups or members.
 // WebRTCCallEngine is the real one, tests use a fake. Every call blocks, and throws Error.
@@ -26,7 +52,7 @@ public:
 
     // Throws Error::Code::microphoneUnavailable where there is nothing to record from.
     virtual void start() = 0;
-    // Closes every link and releases the audio device.
+    // Closes every link, ends this device's share and releases the audio device.
     virtual void stop() = 0;
     virtual void setMuted(bool muted) = 0;
 
@@ -40,6 +66,22 @@ public:
     // Every change of a link's state, on a thread of the engine's own.
     virtual std::unique_ptr<Subscription> updates(
         std::function<void(const CallLinkUpdate&)> onUpdate) = 0;
+
+    // Whether this device can show its screen to the others.
+    virtual bool canShareScreen() = 0;
+    // Lets the person pick what to share, then sends it on every link, those opened later too.
+    // False when the engine was not started or stopped while the person picked. Throws
+    // Error::Code::screenNotPicked when they closed the picker, screenUnavailable when the
+    // desktop offers no screen sharing.
+    virtual bool startScreenShare() = 0;
+    virtual void stopScreenShare() = 0;
+    // Whose screen is on and the end of this device's own share, on threads of the engine's own.
+    virtual std::unique_ptr<Subscription> screenUpdates(
+        std::function<void(const CallScreenUpdate&)> onUpdate) = 0;
+    // The pictures of the screen a link carries, the newest at once, on threads of the engine's
+    // own or inside this call.
+    virtual std::unique_ptr<Subscription> screenFrames(
+        const std::string& link, std::function<void(const ScreenFrame&)> onFrame) = 0;
 };
 
 }  // namespace kannu

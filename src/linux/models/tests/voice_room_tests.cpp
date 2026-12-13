@@ -92,6 +92,92 @@ TEST(VoiceRoomModel, withoutAMicrophoneTheErrorSaysSo) {
     EXPECT_FALSE(room.model.isJoining());
 }
 
+TEST(VoiceRoomModel, aShareStartsAndStops) {
+    Room room;
+    EXPECT_TRUE(room.model.canShareScreen());
+    room.model.join(group);
+    ASSERT_TRUE(eventually([&] { return room.model.joinedGroupId() == group; }));
+
+    room.model.startScreenShare();
+    EXPECT_TRUE(eventually([&] { return room.model.isSharingScreen(); }));
+    EXPECT_TRUE(room.engine->isSharing());
+    room.model.stopScreenShare();
+    EXPECT_TRUE(eventually([&] { return !room.model.isSharingScreen(); }));
+    EXPECT_EQ(room.engine->shareStopCount(), 1);
+
+    room.model.startScreenShare();
+    ASSERT_TRUE(eventually([&] { return room.model.isSharingScreen(); }));
+    room.engine->endShare();
+    EXPECT_TRUE(eventually([&] { return !room.model.isSharingScreen(); }));
+    EXPECT_EQ(room.engine->shareStopCount(), 1);
+    EXPECT_EQ(room.model.error(), KannuEnums::ErrorCode::None);
+
+    auto service = std::make_shared<FakeChatService>();
+    auto engine = std::make_shared<FakeCallEngine>();
+    engine->setCanShareScreen(false);
+    VoiceRoomModel cannot(test::testAccount("alice"), service, engine);
+    EXPECT_FALSE(cannot.canShareScreen());
+}
+
+TEST(VoiceRoomModel, aPickerClosedWithNothingChosenSaysSo) {
+    Room room;
+    room.model.join(group);
+    ASSERT_TRUE(eventually([&] { return room.model.joinedGroupId() == group; }));
+    room.engine->setShareFailure(Error(Error::Code::screenNotPicked, "nothing was picked"));
+    room.model.startScreenShare();
+    ASSERT_TRUE(eventually(
+        [&] { return room.model.error() == KannuEnums::ErrorCode::ScreenNotPicked; }));
+    EXPECT_FALSE(room.model.isSharingScreen());
+    EXPECT_TRUE(room.model.errorDetail().isEmpty());
+
+    room.model.clearError();
+    room.engine->setShareFailure(Error(Error::Code::screenUnavailable, "no portal"));
+    room.model.startScreenShare();
+    EXPECT_TRUE(eventually(
+        [&] { return room.model.error() == KannuEnums::ErrorCode::ScreenUnavailable; }));
+}
+
+TEST(VoiceRoomModel, aSharedScreenIsShownWithItsPictures) {
+    Room room;
+    room.model.join(group);
+    ASSERT_TRUE(eventually([&] { return room.model.joinedGroupId() == group; }));
+    push(*room.service, CallSignal::join(), "mia", "00000000000000b0");
+    ASSERT_TRUE(eventually([&] { return room.engine->offered().size() == 1; }));
+    const std::string toMia = room.engine->offered().front();
+    EXPECT_FALSE(room.model.showsScreen());
+
+    room.engine->reportScreen(true, toMia);
+    ASSERT_TRUE(eventually([&] { return room.model.showsScreen(); }));
+    EXPECT_TRUE(
+        room.model.participants()->index(0).data(ParticipantRows::IsSharingScreen).toBool());
+    // Nothing is read before a view watches.
+    EXPECT_EQ(room.engine->pictureReaders(toMia), 0);
+    ScreenFeed* screen = room.model.screen();
+    screen->watch();
+    EXPECT_EQ(room.engine->pictureReaders(toMia), 1);
+    EXPECT_TRUE(screen->picture().isNull());
+
+    auto pixels = std::make_shared<std::vector<std::uint8_t>>(32 * 16 * 4, 0xff);
+    (*pixels)[0] = 0x10;  // the first pixel's blue
+    room.engine->sendPicture({32, 16, pixels}, toMia);
+    ASSERT_TRUE(eventually([&] { return !screen->picture().isNull(); }));
+    EXPECT_EQ(screen->picture().size(), QSize(32, 16));
+    EXPECT_EQ(screen->picture().pixel(0, 0), qRgb(0xff, 0xff, 0x10));
+
+    screen->unwatch();
+    EXPECT_EQ(room.engine->pictureReaders(toMia), 0);
+    EXPECT_TRUE(screen->picture().isNull());
+    // A view that comes later gets the newest picture at once.
+    screen->watch();
+    EXPECT_TRUE(eventually([&] { return !screen->picture().isNull(); }));
+
+    room.engine->reportScreen(false, toMia);
+    EXPECT_TRUE(eventually([&] { return !room.model.showsScreen(); }));
+    EXPECT_TRUE(screen->picture().isNull());
+    EXPECT_EQ(room.engine->pictureReaders(toMia), 0);
+    screen->unwatch();
+}
+
 TEST(VoiceRoomModel, theRoomLeavesWhenTheModelGoes) {
     auto service = std::make_shared<FakeChatService>();
     service->setMembers({"alice", "mia"}, group);

@@ -37,6 +37,8 @@ QVariant ParticipantRows::data(const QModelIndex& index, int role) const {
         return participant.isOwnAccount;
     case Link:
         return QVariant::fromValue(linkState(participant.link));
+    case IsSharingScreen:
+        return participant.isSharingScreen;
     }
     return {};
 }
@@ -46,14 +48,83 @@ QHash<int, QByteArray> ParticipantRows::roleNames() const {
             {SessionId, "sessionId"},
             {Name, "name"},
             {IsOwnAccount, "isOwnAccount"},
-            {Link, "link"}};
+            {Link, "link"},
+            {IsSharingScreen, "isSharingScreen"}};
+}
+
+// Pictures arrive on the engine's threads, up to 30 a second. Only the newest waits for the
+// application's thread, and at most one hand-over is queued.
+struct ScreenFeed::Inbox {
+    std::mutex mutex;
+    std::optional<ScreenFrame> newest;
+    bool isPosted = false;
+};
+
+ScreenFeed::ScreenFeed(QObject* parent) : QObject(parent), inbox_(std::make_shared<Inbox>()) {}
+
+ScreenFeed::~ScreenFeed() {
+    reading_.reset();
+}
+
+void ScreenFeed::watch() {
+    if (++watchers_ == 1) read();
+}
+
+void ScreenFeed::unwatch() {
+    if (watchers_ == 0 || --watchers_ > 0) return;
+    read();
+}
+
+void ScreenFeed::show(Reader reader) {
+    reader_ = std::move(reader);
+    read();
+}
+
+void ScreenFeed::read() {
+    reading_.reset();
+    {
+        std::lock_guard lock(inbox_->mutex);
+        inbox_->newest.reset();
+    }
+    if (!picture_.isNull()) {
+        picture_ = QImage();
+        emit pictureChanged();
+    }
+    if (!reader_ || watchers_ == 0) return;
+    QPointer<QObject> guard(this);
+    reading_ = reader_([this, guard, inbox = inbox_](const ScreenFrame& frame) {
+        std::lock_guard lock(inbox->mutex);
+        inbox->newest = frame;
+        if (inbox->isPosted) return;
+        inbox->isPosted = true;
+        post(guard, [this] { take(); });
+    });
+}
+
+void ScreenFeed::take() {
+    std::optional<ScreenFrame> frame;
+    {
+        std::lock_guard lock(inbox_->mutex);
+        frame = std::move(inbox_->newest);
+        inbox_->newest.reset();
+        inbox_->isPosted = false;
+    }
+    if (!frame || !frame->pixels || frame->width <= 0 || frame->height <= 0) return;
+    // The image borrows the frame's pixels and keeps them alive while it or a copy of it lives.
+    using Pixels = std::shared_ptr<const std::vector<std::uint8_t>>;
+    auto* kept = new Pixels(frame->pixels);
+    picture_ = QImage((*kept)->data(), frame->width, frame->height, frame->width * 4,
+                      QImage::Format_RGB32,
+                      [](void* pixels) { delete static_cast<Pixels*>(pixels); }, kept);
+    emit pictureChanged();
 }
 
 VoiceRoomModel::VoiceRoomModel(Account account, std::shared_ptr<ChatService> service,
                                std::shared_ptr<CallEngine> engine, QObject* parent)
     : ViewModel(parent),
       room_(std::make_shared<VoiceRoom>(std::move(account), std::move(service),
-                                        std::move(engine))) {
+                                        std::move(engine))),
+      canShareScreen_(room_->canShareScreen()) {
     QPointer<QObject> guard(this);
     changes_ = room_->changes([this, guard](const VoiceRoom::State& state) {
         post(guard, [this, state] { install(state); });
@@ -62,6 +133,7 @@ VoiceRoomModel::VoiceRoomModel(Account account, std::shared_ptr<ChatService> ser
 
 VoiceRoomModel::~VoiceRoomModel() {
     changes_.reset();
+    screen_.show(nullptr);
     // The room leaves when it goes, which waits for the leave to be sent.
     QThreadPool::globalInstance()->start([room = std::move(room_)] {});
 }
@@ -83,6 +155,18 @@ void VoiceRoomModel::setMuted(bool muted) {
         [this](const Error& error) { fail(error); });
 }
 
+void VoiceRoomModel::startScreenShare() {
+    inBackground(
+        this, [room = room_] { room->startScreenShare(); }, [] {},
+        [this](const Error& error) { fail(error); });
+}
+
+void VoiceRoomModel::stopScreenShare() {
+    inBackground(
+        this, [room = room_] { room->stopScreenShare(); }, [] {},
+        [this](const Error& error) { fail(error); });
+}
+
 void VoiceRoomModel::install(const VoiceRoom::State& state) {
     const QString joined = QString::fromStdString(state.joinedGroupId.value_or(""));
     if (joined != joinedGroupId_) {
@@ -96,6 +180,20 @@ void VoiceRoomModel::install(const VoiceRoom::State& state) {
     if (state.isMuted != isMuted_) {
         isMuted_ = state.isMuted;
         emit isMutedChanged();
+    }
+    if (state.isSharingScreen != isSharingScreen_) {
+        isSharingScreen_ = state.isSharingScreen;
+        emit isSharingScreenChanged();
+    }
+    if (state.shownScreen != shownScreen_) {
+        const bool showed = shownScreen_.has_value();
+        shownScreen_ = state.shownScreen;
+        screen_.show(shownScreen_ ? ScreenFeed::Reader([room = room_, peer = *shownScreen_](
+                                                           auto onFrame) {
+            return room->screenFrames(peer, std::move(onFrame));
+        })
+                                  : ScreenFeed::Reader());
+        if (showed != shownScreen_.has_value()) emit showsScreenChanged();
     }
     participants_.replace(state.participants);
     QVariantMap seen;

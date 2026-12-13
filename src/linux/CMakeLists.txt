@@ -88,14 +88,15 @@ add_library(kannu_core STATIC
   core/src/json.cpp
   core/src/kannu_client.cpp
   core/src/mapping.cpp
+  core/src/portal_screen_source.cpp
   core/src/voice_room.cpp
   core/src/webrtc_call_engine.cpp)
 target_include_directories(kannu_core PUBLIC core/include PRIVATE core/src)
 target_link_libraries(kannu_core PRIVATE marmot_c kannu_webrtc Threads::Threads)
 target_compile_options(kannu_core PRIVATE -Wall -Wextra)
 
-# A ChatService that answers from memory and a CallEngine that connects nothing, for the tests
-# and the pictures of the views.
+# A ChatService that answers from memory, a CallEngine that connects nothing and a screen source
+# that draws its own pictures, for the tests and the pictures of the views.
 add_library(kannu_testing STATIC core/testing/fake_chat_service.cpp)
 target_include_directories(kannu_testing PUBLIC core/testing)
 target_link_libraries(kannu_testing PUBLIC kannu_core Threads::Threads)
@@ -132,7 +133,7 @@ if(KANNU_BUILD_APP)
   # The generated type registration includes each header by its bare name.
   target_include_directories(kannu_models PUBLIC models/include
     PRIVATE models/src models/include/kannu/models)
-  target_link_libraries(kannu_models PUBLIC kannu_core Qt6::Core Qt6::Qml)
+  target_link_libraries(kannu_models PUBLIC kannu_core Qt6::Core Qt6::Gui Qt6::Qml)
   target_compile_options(kannu_models PRIVATE -Wall -Wextra)
 
   # The QML views. No logic beyond bindings: every value comes from a view model.
@@ -155,8 +156,15 @@ if(KANNU_BUILD_APP)
       views/ErrorDialog.qml
       views/VoiceRoomBar.qml
       views/VoiceRoomControls.qml
+      views/SharedScreen.qml
+    SOURCES
+      views/src/screen_view.h
+      views/src/screen_view.cpp
     IMPORTS Kannu.Models)
-  target_link_libraries(kannu_views PRIVATE Qt6::Quick Qt6::QuickControls2)
+  # The one view in C++: QML has no item that draws pictures handed over in memory.
+  target_include_directories(kannu_views PRIVATE views/src)
+  target_link_libraries(kannu_views PRIVATE kannu_models Qt6::Quick Qt6::QuickControls2)
+  target_compile_options(kannu_views PRIVATE -Wall -Wextra)
 
   qt_add_executable(kannu app/main.cpp)
   target_link_libraries(kannu PRIVATE kannu_core kannu_models kannu_modelsplugin kannu_views
@@ -192,7 +200,7 @@ if(KANNU_BUILD_TESTS)
   # Runs only with KANNU_RELAY_TESTS=1; skipped otherwise.
   add_executable(kannu_relay_tests core/tests/relay_tests.cpp)
   target_include_directories(kannu_relay_tests PRIVATE core/tests)
-  target_link_libraries(kannu_relay_tests PRIVATE kannu_core GTest::gtest_main)
+  target_link_libraries(kannu_relay_tests PRIVATE kannu_core kannu_testing GTest::gtest_main)
   gtest_discover_tests(kannu_relay_tests PROPERTIES ENVIRONMENT "${_no_keyring}" TIMEOUT 300)
 
   if(KANNU_BUILD_APP)

@@ -53,11 +53,14 @@ VoiceRoom::VoiceRoom(Account account, std::shared_ptr<ChatService> service,
       listeners_(std::make_shared<Listeners<State>>()) {
     events_ = service_->groupEvents([this](const GroupEvent& event) { handle(event); });
     engineUpdates_ = engine_->updates([this](const CallLinkUpdate& update) { apply(update); });
+    screenUpdates_ =
+        engine_->screenUpdates([this](const CallScreenUpdate& update) { apply(update); });
 }
 
 VoiceRoom::~VoiceRoom() {
     events_.reset();
     engineUpdates_.reset();
+    screenUpdates_.reset();
     try {
         leave();
     } catch (...) {
@@ -159,6 +162,62 @@ void VoiceRoom::setMuted(bool muted) {
         publish();
     }
     engine_->setMuted(muted);
+}
+
+bool VoiceRoom::canShareScreen() {
+    return engine_->canShareScreen();
+}
+
+void VoiceRoom::startScreenShare() {
+    {
+        std::lock_guard lock(mutex_);
+        if (!state_.joinedGroupId || state_.isSharingScreen || isStartingScreenShare_) return;
+        isStartingScreenShare_ = true;
+        shareEndedWhileStarting_ = false;
+    }
+    struct Started {
+        VoiceRoom* room;
+        ~Started() {
+            std::lock_guard lock(room->mutex_);
+            room->isStartingScreenShare_ = false;
+        }
+    } started{this};
+    if (!engine_->canShareScreen()) return;
+    bool sharing = false;
+    try {
+        // The engine answers false too when the room was left while the person picked.
+        sharing = engine_->startScreenShare();
+    } catch (const std::exception& error) {
+        note(std::string("sharing the screen failed: ") + error.what());
+        throw;
+    }
+    note(std::string("sharing the screen: ") + (sharing ? "yes" : "no"));
+    std::lock_guard lock(mutex_);
+    if (!sharing || shareEndedWhileStarting_ || !state_.joinedGroupId) return;
+    state_.isSharingScreen = true;
+    publish();
+}
+
+void VoiceRoom::stopScreenShare() {
+    {
+        std::lock_guard lock(mutex_);
+        if (!state_.isSharingScreen) return;
+        state_.isSharingScreen = false;
+        publish();
+    }
+    engine_->stopScreenShare();
+}
+
+std::unique_ptr<Subscription> VoiceRoom::screenFrames(
+    const CallPeer& peer, std::function<void(const ScreenFrame&)> onFrame) {
+    std::string engineId;
+    {
+        std::lock_guard lock(mutex_);
+        auto found = links_.find(peer);
+        if (found == links_.end()) return std::make_unique<Subscription>();
+        engineId = found->second.engineId;
+    }
+    return engine_->screenFrames(engineId, std::move(onFrame));
 }
 
 // Events from the group
@@ -338,11 +397,30 @@ void VoiceRoom::apply(const CallLinkUpdate& update) {
     publish();
 }
 
+void VoiceRoom::apply(const CallScreenUpdate& update) {
+    std::lock_guard lock(mutex_);
+    if (update.kind == CallScreenUpdate::Kind::shareEnded) {
+        if (isStartingScreenShare_) shareEndedWhileStarting_ = true;
+        state_.isSharingScreen = false;
+        note("the share ended by itself");
+        publish();
+        return;
+    }
+    auto found = std::find_if(links_.begin(), links_.end(),
+                              [&](const auto& entry) { return entry.second.engineId == update.link; });
+    if (found == links_.end() || (found->second.state == CallLinkState::failed && update.isOn))
+        return;
+    found->second.screenIsOn = update.isOn;
+    note("screen of " + shortId(found->first.accountId) + " is " + (update.isOn ? "on" : "off"));
+    publish();
+}
+
 void VoiceRoom::fail(const std::string& engineId) {
     auto found = std::find_if(links_.begin(), links_.end(),
                               [&](const auto& entry) { return entry.second.engineId == engineId; });
     if (found == links_.end()) return;
     found->second.state = CallLinkState::failed;
+    found->second.screenIsOn = false;
     note("link to " + shortId(found->first.accountId) + " failed");
     publish();
     spawn([this, engineId] { engine_->close(engineId); });
@@ -360,6 +438,7 @@ void VoiceRoom::endRoom() {
     session_.reset();
     links_.clear();
     state_.isMuted = false;
+    state_.isSharingScreen = false;
 }
 
 // Members
@@ -429,9 +508,17 @@ void VoiceRoom::send(const CallSignal& signal, const std::string& session,
 
 void VoiceRoom::publish() {
     std::vector<Participant> participants;
-    for (const auto& [peer, link] : links_)
+    for (const auto& [peer, link] : links_) {
         participants.push_back(participant(peer, state_.joinedGroupId, link.state));
+        participants.back().isSharingScreen = link.screenIsOn;
+    }
     std::sort(participants.begin(), participants.end(), inOrder);
+    state_.shownScreen.reset();
+    for (const auto& each : participants)
+        if (each.isSharingScreen) {
+            state_.shownScreen = each.id;
+            break;
+        }
     std::map<std::string, std::vector<Participant>> seen;
     for (const auto& [groupId, peers] : hints_) {
         if (peers.empty()) continue;

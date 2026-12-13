@@ -49,6 +49,17 @@ Page {
                 groupId: page.model.groupId
             }
         }
+        Loader {
+            Layout.fillWidth: true
+            Layout.preferredHeight: Math.min(width * 9 / 16, 360)
+            active: page.session.voiceRoom !== null && page.session.voiceRoom.showsScreen
+                    && page.session.voiceRoom.joinedGroupId === page.model.groupId
+            visible: active
+
+            sourceComponent: SharedScreen {
+                voice: page.session.voiceRoom
+            }
+        }
     }
 
     ListView {

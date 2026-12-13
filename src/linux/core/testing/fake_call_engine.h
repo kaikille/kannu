@@ -1,5 +1,6 @@
 #pragma once
 
+#include <map>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -13,17 +14,61 @@
 namespace kannu::test {
 
 // A call engine that connects nothing and records what it was asked. Its descriptions are
-// "offer:" and "answer:" followed by the engine's name for the link.
+// "offer:" and "answer:" followed by the engine's name for the link. A share starts at once
+// unless a failure is set, and pictures arrive only when a test hands them over.
 class FakeCallEngine final : public CallEngine {
 public:
     void setStartFailure(std::optional<Error> failure) {
         std::lock_guard lock(mutex_);
         startFailure_ = std::move(failure);
     }
+    void setCanShareScreen(bool can) {
+        std::lock_guard lock(mutex_);
+        canShareScreen_ = can;
+    }
+    // What the next startScreenShare throws, as a cancelled picker does.
+    void setShareFailure(std::optional<Error> failure) {
+        std::lock_guard lock(mutex_);
+        shareFailure_ = std::move(failure);
+    }
 
     // Reports a link's state as WebRTC would, on the calling thread.
     void report(CallLinkState state, const std::string& link) { feeds_->deliver({link, state}); }
     int openFeeds() { return feeds_->count(); }
+    int openScreenFeeds() { return screenFeeds_->count(); }
+    // Reports pictures of a link's screen beginning or stopping, on the calling thread.
+    void reportScreen(bool isOn, const std::string& link) {
+        screenFeeds_->deliver({CallScreenUpdate::Kind::screen, link, isOn});
+    }
+    // Ends this device's share as a source that ended by itself would.
+    void endShare() {
+        {
+            std::lock_guard lock(mutex_);
+            isSharing_ = false;
+        }
+        screenFeeds_->deliver({CallScreenUpdate::Kind::shareEnded, "", false});
+    }
+    // Hands a picture to whoever reads the link's screen, and to a reader that comes later.
+    void sendPicture(const ScreenFrame& frame, const std::string& link) {
+        std::shared_ptr<Listeners<ScreenFrame>> readers;
+        {
+            std::lock_guard lock(mutex_);
+            newest_[link] = frame;
+            readers = pictureFeed(link);
+        }
+        readers->deliver(frame);
+    }
+    int shareStartCount() { return locked(shareStartCount_); }
+    int shareStopCount() { return locked(shareStopCount_); }
+    bool isSharing() { return locked(isSharing_); }
+    int pictureReaders(const std::string& link) {
+        std::shared_ptr<Listeners<ScreenFrame>> readers;
+        {
+            std::lock_guard lock(mutex_);
+            readers = pictureFeed(link);
+        }
+        return readers->count();
+    }
 
     int startCount() { return locked(startCount_); }
     int stopCount() { return locked(stopCount_); }
@@ -41,6 +86,7 @@ public:
     void stop() override {
         std::lock_guard lock(mutex_);
         ++stopCount_;
+        isSharing_ = false;
     }
     void setMuted(bool muted) override {
         std::lock_guard lock(mutex_);
@@ -68,12 +114,48 @@ public:
         std::function<void(const CallLinkUpdate&)> onUpdate) override {
         return feeds_->add(std::move(onUpdate));
     }
+    bool canShareScreen() override { return locked(canShareScreen_); }
+    bool startScreenShare() override {
+        std::lock_guard lock(mutex_);
+        ++shareStartCount_;
+        if (shareFailure_) throw *std::exchange(shareFailure_, std::nullopt);
+        isSharing_ = true;
+        return true;
+    }
+    void stopScreenShare() override {
+        std::lock_guard lock(mutex_);
+        ++shareStopCount_;
+        isSharing_ = false;
+    }
+    std::unique_ptr<Subscription> screenUpdates(
+        std::function<void(const CallScreenUpdate&)> onUpdate) override {
+        return screenFeeds_->add(std::move(onUpdate));
+    }
+    std::unique_ptr<Subscription> screenFrames(
+        const std::string& link, std::function<void(const ScreenFrame&)> onFrame) override {
+        std::shared_ptr<Listeners<ScreenFrame>> readers;
+        std::optional<ScreenFrame> newest;
+        {
+            std::lock_guard lock(mutex_);
+            readers = pictureFeed(link);
+            if (auto found = newest_.find(link); found != newest_.end()) newest = found->second;
+        }
+        if (newest) onFrame(*newest);
+        return readers->add(std::move(onFrame));
+    }
 
 private:
     template <typename Value>
     Value locked(const Value& value) {
         std::lock_guard lock(mutex_);
         return value;
+    }
+
+    // Called with the mutex held.
+    std::shared_ptr<Listeners<ScreenFrame>> pictureFeed(const std::string& link) {
+        auto& feed = pictureFeeds_[link];
+        if (!feed) feed = std::make_shared<Listeners<ScreenFrame>>();
+        return feed;
     }
 
     std::mutex mutex_;
@@ -85,8 +167,17 @@ private:
     std::vector<std::pair<std::string, std::string>> answered_;
     std::vector<std::pair<std::string, std::string>> accepted_;
     std::vector<std::string> closed_;
+    bool canShareScreen_ = true;
+    std::optional<Error> shareFailure_;
+    int shareStartCount_ = 0;
+    int shareStopCount_ = 0;
+    bool isSharing_ = false;
+    std::map<std::string, ScreenFrame> newest_;
+    std::map<std::string, std::shared_ptr<Listeners<ScreenFrame>>> pictureFeeds_;
     std::shared_ptr<Listeners<CallLinkUpdate>> feeds_ =
         std::make_shared<Listeners<CallLinkUpdate>>();
+    std::shared_ptr<Listeners<CallScreenUpdate>> screenFeeds_ =
+        std::make_shared<Listeners<CallScreenUpdate>>();
 };
 
 }  // namespace kannu::test

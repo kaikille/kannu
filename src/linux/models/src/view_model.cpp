@@ -17,6 +17,10 @@ KannuEnums::ErrorCode errorCode(Error::Code code) {
         return Code::NotReady;
     case Error::Code::microphoneUnavailable:
         return Code::MicrophoneUnavailable;
+    case Error::Code::screenNotPicked:
+        return Code::ScreenNotPicked;
+    case Error::Code::screenUnavailable:
+        return Code::ScreenUnavailable;
     case Error::Code::other:
         break;
     }

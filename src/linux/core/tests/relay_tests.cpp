@@ -12,6 +12,7 @@
 #include <sstream>
 #include <thread>
 
+#include "generated_screen_source.h"
 #include "kannu/kannu_client.h"
 #include "kannu/voice_room.h"
 #include "kannu/webrtc_call_engine.h"
@@ -156,8 +157,11 @@ void voiceRoom(KannuClient& alice, KannuClient& bob, const Account& aliceAccount
     options.stunServers = {};
     options.audio = WebRTCCallEngine::Options::Audio::silent;
     options.loopbackOnly = true;
-    auto aliceEngine = std::make_shared<WebRTCCallEngine>(options);
+    options.screen = nullptr;
     auto bobEngine = std::make_shared<WebRTCCallEngine>(options);
+    options.screen =
+        std::make_shared<test::GeneratedScreenSource>(test::GeneratedScreenSource::Script::moving);
+    auto aliceEngine = std::make_shared<WebRTCCallEngine>(options);
     // The rooms follow the clients' event streams, which KannuClient shares; they hold no
     // ownership of the clients.
     std::shared_ptr<ChatService> aliceService(&alice, [](ChatService*) {});
@@ -216,6 +220,18 @@ void voiceRoom(KannuClient& alice, KannuClient& bob, const Account& aliceAccount
     }
     log.stage(std::string("Marmot handed Alice's device its own join back: ") +
               (echoed ? "true" : "false"));
+
+    aliceRoom.startScreenShare();
+    EXPECT_TRUE(aliceRoom.state().isSharingScreen);
+    waitUntil("Bob's device shows Alice's screen", [&] {
+        const auto shown = bobRoom.state().shownScreen;
+        return shown && shown->accountId == aliceAccount.id;
+    });
+    log.stage("Alice shares a screen and Bob's device shows it");
+    aliceRoom.stopScreenShare();
+    waitUntil("Alice's screen goes off at Bob's device",
+              [&] { return !bobRoom.state().shownScreen; });
+    log.stage("Alice stopped sharing and the screen went off at Bob's device");
 
     bobRoom.leave();
     waitUntil("Alice's device sees Bob leave",

@@ -1,5 +1,7 @@
 #include <gtest/gtest.h>
 
+#include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cstdio>
 #include <fstream>
@@ -14,23 +16,30 @@
 #include <vector>
 
 #include "fake_chat_service.h"
+#include "generated_screen_source.h"
 #include "kannu/voice_room.h"
 #include "kannu/webrtc_call_engine.h"
 
 // Real WebRTC, every engine in this one process, as WebRTCCallEngineTests.swift does it. The
 // engines run without an audio device and offer only loopback addresses, so the tests open no
-// microphone and send nothing to a network.
+// microphone and send nothing to a network. A screen they share is a generated one.
 namespace kannu {
 namespace {
 
 using namespace std::chrono_literals;
+using Script = test::GeneratedScreenSource::Script;
 
-WebRTCCallEngine::Options testOptions() {
+// A still screen is sent again ten times as often as in the app and counts as off three times
+// as soon.
+WebRTCCallEngine::Options testOptions(std::shared_ptr<ScreenSource> screen = nullptr) {
     WebRTCCallEngine::Options options;
     options.stunServers = {};
     options.audio = WebRTCCallEngine::Options::Audio::silent;
     options.loopbackOnly = true;
     options.gatheringTimeout = 5s;
+    options.screen = std::move(screen);
+    options.screenRefresh = 100ms;
+    options.screenTimeout = 1s;
     return options;
 }
 
@@ -69,6 +78,59 @@ private:
     std::map<std::string, std::vector<CallLinkState>> seen_;
     std::unique_ptr<Subscription> subscription_;
 };
+
+// Every screen update of an engine, in order.
+class Screens {
+public:
+    explicit Screens(CallEngine& engine)
+        : subscription_(engine.screenUpdates([this](const CallScreenUpdate& update) {
+              std::lock_guard lock(mutex_);
+              all_.push_back(update);
+          })) {}
+
+    std::vector<CallScreenUpdate> all() {
+        std::lock_guard lock(mutex_);
+        return all_;
+    }
+
+    bool lastIs(const CallScreenUpdate& update) {
+        std::lock_guard lock(mutex_);
+        return !all_.empty() && all_.back() == update;
+    }
+
+private:
+    std::mutex mutex_;
+    std::vector<CallScreenUpdate> all_;
+    std::unique_ptr<Subscription> subscription_;
+};
+
+CallScreenUpdate screen(const std::string& link, bool isOn) {
+    return {CallScreenUpdate::Kind::screen, link, isOn};
+}
+
+const CallScreenUpdate shareEnded{CallScreenUpdate::Kind::shareEnded, "", false};
+
+// The first picture that arrives on a link, or the newest one already there.
+std::optional<ScreenFrame> firstPicture(CallEngine& engine, const std::string& link) {
+    std::mutex mutex;
+    std::optional<ScreenFrame> first;
+    auto reading = engine.screenFrames(link, [&](const ScreenFrame& frame) {
+        std::lock_guard lock(mutex);
+        if (!first) first = frame;
+    });
+    until([&] {
+        std::lock_guard lock(mutex);
+        return first.has_value();
+    });
+    reading.reset();
+    return first;
+}
+
+long long millisecondsSince(std::chrono::steady_clock::time_point start) {
+    return std::chrono::duration_cast<std::chrono::milliseconds>(
+               std::chrono::steady_clock::now() - start)
+        .count();
+}
 
 std::uint64_t received(WebRTCCallEngine& engine, const std::string& link) {
     auto counters = engine.audioCounters(link);
@@ -231,7 +293,7 @@ INSTANTIATE_TEST_SUITE_P(WebRTCCallEngine, ForgedFingerprint, testing::Values(tr
                          });
 
 // The rules of src/docs/design.md for a share: every description carries the video section,
-// open both ways, with the Mac's codecs. This device sends nothing on it, and the sound works.
+// open both ways, with the Mac's codecs, and the sound works beside it.
 TEST(WebRTCCallEngine, everyDescriptionCarriesTheVideoSectionOpenBothWays) {
     WebRTCCallEngine alice(testOptions());
     WebRTCCallEngine bob(testOptions());
@@ -265,12 +327,14 @@ TEST(WebRTCCallEngine, everyDescriptionCarriesTheVideoSectionOpenBothWays) {
 }
 
 // No build has offered sound alone since the video section came, so this offer is a made one:
-// Alice's own, cut short. Bob answers it without a video section.
+// Alice's own, cut short. Bob answers it without a video section, also while he shares.
 TEST(WebRTCCallEngine, anOfferWithoutAVideoSectionIsAnsweredWithSoundAlone) {
     WebRTCCallEngine alice(testOptions());
-    WebRTCCallEngine bob(testOptions());
+    WebRTCCallEngine bob(
+        testOptions(std::make_shared<test::GeneratedScreenSource>(Script::moving)));
     alice.start();
     bob.start();
+    EXPECT_TRUE(bob.startScreenShare());
 
     const std::string offer = alice.offer("to-bob");
     std::string audioOnly = offer.substr(0, offer.find("m=video"));
@@ -280,6 +344,200 @@ TEST(WebRTCCallEngine, anOfferWithoutAVideoSectionIsAnsweredWithSoundAlone) {
     const std::string answer = bob.answer("to-alice", audioOnly);
     EXPECT_NE(answer.find("m=audio"), std::string::npos);
     EXPECT_EQ(answer.find("m=video"), std::string::npos);
+
+    alice.stop();
+    bob.stop();
+}
+
+// The rules of src/docs/design.md for a share: the track goes on the link that is there, with no
+// new offer or answer, its pictures arrive at their size, and the other side's screen goes off
+// after the share stops.
+TEST(WebRTCCallEngine, aShareReachesTheOtherDeviceWithoutANewOfferAndStops) {
+    auto source = std::make_shared<test::GeneratedScreenSource>(Script::moving);
+    WebRTCCallEngine alice(testOptions(source));
+    WebRTCCallEngine bob(testOptions());
+    EXPECT_TRUE(alice.canShareScreen());
+    EXPECT_FALSE(bob.canShareScreen());
+    Screens aliceScreens(alice);
+    Screens bobScreens(bob);
+    alice.start();
+    bob.start();
+    link(alice, "to-bob", bob, "to-alice");
+    EXPECT_TRUE(bobScreens.all().empty());
+    EXPECT_FALSE(bob.startScreenShare());
+
+    const auto shared = std::chrono::steady_clock::now();
+    EXPECT_TRUE(alice.startScreenShare());
+    EXPECT_TRUE(until([&] { return bobScreens.all() == std::vector{screen("to-alice", true)}; }));
+    const long long onAfter = millisecondsSince(shared);
+    const auto picture = firstPicture(bob, "to-alice");
+    ASSERT_TRUE(picture.has_value());
+    EXPECT_EQ(picture->width, test::GeneratedScreenSource::defaultWidth);
+    EXPECT_EQ(picture->height, test::GeneratedScreenSource::defaultHeight);
+    ASSERT_TRUE(picture->pixels);
+    EXPECT_EQ(picture->pixels->size(), std::size_t(picture->width * picture->height * 4));
+    std::printf("[webrtc test] the screen came on at the other end %lld ms after the share "
+                "began; its first picture %d by %d\n",
+                onAfter, picture->width, picture->height);
+    std::atomic<int> arrived = 0;
+    auto counting = bob.screenFrames("to-alice", [&](const ScreenFrame&) { ++arrived; });
+    std::this_thread::sleep_for(2s);
+    counting.reset();
+    EXPECT_GT(arrived, 10);
+    std::printf("[webrtc test] a screen that changes 20 times a second: %d pictures arrived in "
+                "2 s\n",
+                arrived.load());
+    EXPECT_EQ(alice.openLinks(), std::vector<std::string>{"to-bob"});
+    EXPECT_EQ(bob.openLinks(), std::vector<std::string>{"to-alice"});
+
+    alice.stopScreenShare();
+    const auto stopped = std::chrono::steady_clock::now();
+    EXPECT_TRUE(until([&] { return bobScreens.lastIs(screen("to-alice", false)); }));
+    std::printf("[webrtc test] the screen went off %lld ms after the share stopped\n",
+                millisecondsSince(stopped));
+    EXPECT_EQ(source->stopCount(), 1);
+    EXPECT_TRUE(aliceScreens.all().empty());
+
+    EXPECT_TRUE(alice.startScreenShare());
+    EXPECT_TRUE(until([&] { return bobScreens.lastIs(screen("to-alice", true)); }));
+    alice.stop();
+    EXPECT_EQ(source->stopCount(), 2);
+    EXPECT_TRUE(until([&] { return bobScreens.lastIs(screen("to-alice", false)); }));
+    bob.stop();
+}
+
+TEST(WebRTCCallEngine, aLinkOpenedOrAnsweredWhileSharingCarriesTheScreen) {
+    WebRTCCallEngine alice(
+        testOptions(std::make_shared<test::GeneratedScreenSource>(Script::moving)));
+    WebRTCCallEngine bob(testOptions());
+    WebRTCCallEngine carol(testOptions());
+    Screens bobScreens(bob);
+    Screens carolScreens(carol);
+    alice.start();
+    bob.start();
+    carol.start();
+    EXPECT_TRUE(alice.startScreenShare());
+
+    link(alice, "to-bob", bob, "to-alice");
+    EXPECT_TRUE(until([&] { return bobScreens.all() == std::vector{screen("to-alice", true)}; }));
+    link(carol, "to-alice", alice, "to-carol");
+    EXPECT_TRUE(
+        until([&] { return carolScreens.all() == std::vector{screen("to-alice", true)}; }));
+    const auto picture = firstPicture(carol, "to-alice");
+    ASSERT_TRUE(picture.has_value());
+    EXPECT_EQ(picture->width, test::GeneratedScreenSource::defaultWidth);
+    EXPECT_EQ(picture->height, test::GeneratedScreenSource::defaultHeight);
+
+    alice.stop();
+    bob.stop();
+    carol.stop();
+}
+
+// At the app's own timings and a full screen's size, where on the Mac a still screen's pictures
+// were once dropped by the encoder for longer than a screen may go without one.
+TEST(WebRTCCallEngine, aScreenThatStandsStillStaysOn) {
+    auto sharing =
+        testOptions(std::make_shared<test::GeneratedScreenSource>(Script::still, 1920, 1080));
+    sharing.screenRefresh = 1s;
+    auto watching = testOptions();
+    watching.screenTimeout = 3s;
+    WebRTCCallEngine alice(sharing);
+    WebRTCCallEngine bob(watching);
+    Screens bobScreens(bob);
+    alice.start();
+    bob.start();
+    link(alice, "to-bob", bob, "to-alice");
+
+    EXPECT_TRUE(alice.startScreenShare());
+    EXPECT_TRUE(until([&] { return bobScreens.all() == std::vector{screen("to-alice", true)}; }));
+    std::mutex mutex;
+    int pictures = 0;
+    int width = 0;
+    int height = 0;
+    auto last = std::chrono::steady_clock::now();
+    long long longestGap = 0;
+    auto reading = bob.screenFrames("to-alice", [&](const ScreenFrame& frame) {
+        std::lock_guard lock(mutex);
+        ++pictures;
+        width = frame.width;
+        height = frame.height;
+        longestGap = std::max(longestGap, millisecondsSince(last));
+        last = std::chrono::steady_clock::now();
+    });
+    std::this_thread::sleep_for(9s);
+    reading.reset();
+    EXPECT_EQ(bobScreens.all(), std::vector{screen("to-alice", true)});
+    EXPECT_EQ(width, 1920);
+    EXPECT_EQ(height, 1080);
+    std::printf("[webrtc test] one still picture of 1920 by 1080 kept the screen on for 9 s, in "
+                "which %d pictures arrived, at most %lld ms apart\n",
+                pictures, longestGap);
+
+    alice.stop();
+    bob.stop();
+}
+
+TEST(WebRTCCallEngine, aShareEndsWhenItsSourceDoes) {
+    auto source = std::make_shared<test::GeneratedScreenSource>(
+        Script::ending, test::GeneratedScreenSource::defaultWidth,
+        test::GeneratedScreenSource::defaultHeight, 10);
+    WebRTCCallEngine alice(testOptions(source));
+    WebRTCCallEngine bob(testOptions());
+    Screens aliceScreens(alice);
+    Screens bobScreens(bob);
+    alice.start();
+    bob.start();
+    link(alice, "to-bob", bob, "to-alice");
+
+    EXPECT_TRUE(alice.startScreenShare());
+    EXPECT_TRUE(until([&] { return aliceScreens.all() == std::vector{shareEnded}; }));
+    EXPECT_EQ(source->stopCount(), 1);
+    EXPECT_TRUE(until([&] {
+        return bobScreens.all() ==
+               std::vector{screen("to-alice", true), screen("to-alice", false)};
+    }));
+
+    EXPECT_TRUE(alice.startScreenShare());
+    EXPECT_TRUE(until([&] { return aliceScreens.all() == std::vector{shareEnded, shareEnded}; }));
+    alice.stop();
+    bob.stop();
+}
+
+TEST(WebRTCCallEngine, nothingPickedSharesNothing) {
+    auto source = std::make_shared<test::GeneratedScreenSource>(Script::nothingPicked);
+    WebRTCCallEngine alice(testOptions(source));
+    // No call, no picker.
+    EXPECT_FALSE(alice.startScreenShare());
+    EXPECT_EQ(source->startCount(), 0);
+
+    alice.start();
+    try {
+        alice.startScreenShare();
+        ADD_FAILURE() << "a picker closed with nothing chosen started a share";
+    } catch (const Error& error) {
+        EXPECT_EQ(error.code(), Error::Code::screenNotPicked);
+    }
+    EXPECT_EQ(source->startCount(), 1);
+    EXPECT_EQ(source->stopCount(), 0);
+    alice.stop();
+}
+
+// A screen larger than 1920 pixels on its longer side goes out smaller, in proportion.
+TEST(WebRTCCallEngine, aLargeScreenIsSentAtMost1920PixelsWide) {
+    WebRTCCallEngine alice(
+        testOptions(std::make_shared<test::GeneratedScreenSource>(Script::moving, 2560, 1440)));
+    WebRTCCallEngine bob(testOptions());
+    Screens bobScreens(bob);
+    alice.start();
+    bob.start();
+    link(alice, "to-bob", bob, "to-alice");
+
+    EXPECT_TRUE(alice.startScreenShare());
+    EXPECT_TRUE(until([&] { return bobScreens.lastIs(screen("to-alice", true)); }));
+    const auto picture = firstPicture(bob, "to-alice");
+    ASSERT_TRUE(picture.has_value());
+    EXPECT_EQ(picture->width, 1920);
+    EXPECT_EQ(picture->height, 1080);
 
     alice.stop();
     bob.stop();

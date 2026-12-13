@@ -3,8 +3,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Kannu.Models
 
-// Mute and leave, wherever the room the device is in is shown. This device shares no screen, so
-// there is no share button.
+// Mute, share and leave, wherever the room the device is in is shown.
 RowLayout {
     id: controls
 
@@ -19,6 +18,21 @@ RowLayout {
         ToolTip.visible: hovered
         ToolTip.text: text
         onClicked: controls.voice.setMuted(!controls.voice.isMuted)
+    }
+    ToolButton {
+        visible: controls.voice.canShareScreen
+        text: controls.voice.isSharingScreen ? qsTr("Stop sharing") : qsTr("Share screen")
+        display: AbstractButton.IconOnly
+        icon.name: "monitor-symbolic"
+        icon.color: controls.voice.isSharingScreen ? "#27ae60" : "transparent"
+        ToolTip.visible: hovered
+        ToolTip.text: text
+        onClicked: {
+            if (controls.voice.isSharingScreen)
+                controls.voice.stopScreenShare()
+            else
+                controls.voice.startScreenShare()
+        }
     }
     Button {
         text: qsTr("Leave")

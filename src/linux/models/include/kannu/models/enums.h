@@ -22,6 +22,8 @@ enum class ErrorCode {
     AccountAlreadyOnDevice,
     NotReady,
     MicrophoneUnavailable,
+    ScreenNotPicked,
+    ScreenUnavailable,
     Other,
 };
 Q_ENUM_NS(ErrorCode)

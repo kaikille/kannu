@@ -60,6 +60,7 @@ ToolBar {
                 required property string name
                 required property bool isOwnAccount
                 required property int link
+                required property bool isSharingScreen
 
                 Layout.fillWidth: true
 
@@ -70,6 +71,12 @@ ToolBar {
                     text: Texts.participant(participant.name, participant.isOwnAccount)
                     textFormat: Text.PlainText
                     elide: Text.ElideRight
+                }
+                Label {
+                    visible: participant.isSharingScreen
+                    text: qsTr("Sharing a screen")
+                    opacity: 0.6
+                    font.pointSize: Application.font.pointSize * 0.9
                 }
                 Label {
                     text: Texts.link(participant.link)

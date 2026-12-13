@@ -286,6 +286,10 @@ public:
         notReady,
         // The voice room found no device to record from.
         microphoneUnavailable,
+        // The person closed the desktop's screen picker without choosing what to share.
+        screenNotPicked,
+        // The desktop offers no screen sharing: no Wayland session, no portal, or it failed.
+        screenUnavailable,
         // Marmot C's own description, for errors the app has no wording for.
         other,
     };

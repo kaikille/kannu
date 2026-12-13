@@ -11,9 +11,14 @@ if(NOT EXISTS "${KANNU_WEBRTC_DIR}/lib/libwebrtc.a")
 endif()
 find_package(Threads REQUIRED)
 find_package(X11 REQUIRED)
+# WebRTC's screen capture speaks to the desktop portal over GDBus and imports PipeWire's pictures
+# through GBM and DRM. It loads libpipewire itself, through the stubs in libwebrtc.a.
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(KANNU_CAPTURE REQUIRED IMPORTED_TARGET gio-2.0 gbm libdrm)
 
 set(_include "${KANNU_WEBRTC_DIR}/include")
-add_library(kannu_webrtc SHARED src/call_engine.cc src/silent_audio_device.cc)
+add_library(kannu_webrtc SHARED src/call_engine.cc src/portal_screen_source.cc src/screen.cc
+  src/silent_audio_device.cc)
 target_include_directories(kannu_webrtc PRIVATE include src)
 target_include_directories(kannu_webrtc SYSTEM BEFORE PRIVATE
   "${_include}/third_party/libc++/src/include" "${_include}/third_party/libc++abi/src/include"
@@ -22,7 +27,10 @@ target_include_directories(kannu_webrtc SYSTEM BEFORE PRIVATE
 # As WebRTC's own ninja files compile against these headers.
 target_compile_options(kannu_webrtc PRIVATE -std=c++20 -fno-exceptions -nostdinc++
   -fvisibility=hidden -fvisibility-inlines-hidden -Wall -Wno-unused-parameter)
+# The three WEBRTC_USE_ defines change the layout of DesktopCaptureOptions, so they are WebRTC's
+# own, from desktop_capture.ninja.
 target_compile_definitions(kannu_webrtc PRIVATE WEBRTC_POSIX WEBRTC_LINUX WEBRTC_USE_H264 NDEBUG
+  WEBRTC_USE_X11 WEBRTC_USE_PIPEWIRE WEBRTC_USE_GIO
   _LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_EXTENSIVE _LIBCPP_DISABLE_VISIBILITY_ANNOTATIONS
   _LIBCXXABI_DISABLE_VISIBILITY_ANNOTATIONS _LIBCPP_INSTRUMENTED_WITH_ASAN=0
   ABSL_ALLOCATOR_NOTHROW=1)
@@ -30,4 +38,4 @@ target_link_options(kannu_webrtc PRIVATE -nostdlib++ -Wl,--exclude-libs,ALL -Wl,
   -Wl,--gc-sections "-Wl,--version-script=${CMAKE_CURRENT_SOURCE_DIR}/exports.map")
 set_target_properties(kannu_webrtc PROPERTIES LINK_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/exports.map")
 target_link_libraries(kannu_webrtc PRIVATE "${KANNU_WEBRTC_DIR}/lib/libwebrtc.a" X11::X11
-  Threads::Threads ${CMAKE_DL_LIBS} m)
+  PkgConfig::KANNU_CAPTURE Threads::Threads ${CMAKE_DL_LIBS} m)

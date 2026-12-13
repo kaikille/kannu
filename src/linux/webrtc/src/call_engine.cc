@@ -1,7 +1,6 @@
-// The call engine on WebRTC behind kannu_webrtc.h, the one file of the app that uses WebRTC's
-// API, as WebRTCCallEngine.swift is on the Mac. It mirrors that file for sound and for the video
-// section every description carries; sharing this device's screen and drawing another's are
-// not built.
+// The call engine on WebRTC behind kannu_webrtc.h, as WebRTCCallEngine.swift is on the Mac: links,
+// sound, and a screen either way on the video section every description carries. screen.cc
+// holds what moves a screen's pictures, portal_screen_source.cc the desktop's capture.
 
 #include "kannu_webrtc.h"
 
@@ -17,6 +16,7 @@
 #include <optional>
 #include <sstream>
 #include <string>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -28,11 +28,14 @@
 #include "api/create_peerconnection_factory.h"
 #include "api/environment/environment_factory.h"
 #include "api/jsep.h"
+#include "api/media_stream_interface.h"
 #include "api/peer_connection_interface.h"
+#include "api/rtp_transceiver_interface.h"
 #include "api/set_local_description_observer_interface.h"
 #include "api/set_remote_description_observer_interface.h"
 #include "api/stats/rtc_stats_collector_callback.h"
 #include "api/stats/rtcstats_objects.h"
+#include "api/transport/bitrate_settings.h"
 #include "api/video_codecs/video_decoder_factory_template.h"
 #include "api/video_codecs/video_decoder_factory_template_libvpx_vp8_adapter.h"
 #include "api/video_codecs/video_decoder_factory_template_open_h264_adapter.h"
@@ -42,17 +45,27 @@
 #include "rtc_base/network_constants.h"
 #include "rtc_base/ssl_adapter.h"
 #include "rtc_base/thread.h"
+#include "screen.h"
 #include "silent_audio_device.h"
 
 #define KANNU_EXPORT extern "C" __attribute__((visibility("default")))
 
 namespace {
 
+using kannu_webrtc::Clock;
+using kannu_webrtc::ScreenFeed;
+using kannu_webrtc::ScreenRenderer;
+using kannu_webrtc::ScreenTrackSource;
 using std::chrono::milliseconds;
+using LinkCallback = decltype(KannuCallCallbacks::on_link);
 
 // How long a step of WebRTC's own, such as making a description, may take before the engine
 // gives up on it.
 constexpr milliseconds stepTimeout(10000);
+// WebRTC assumes 300 kbit/s until it has measured a link, and on the Mac the encoder, having
+// spent seconds of that on a share's first picture, dropped the pictures after it.
+constexpr int assumedBitrate = 1500000;
+constexpr double maxScreenFramerate = 30;
 
 char* copied(const std::string& text) {
     char* out = static_cast<char*>(std::malloc(text.size() + 1));
@@ -166,7 +179,7 @@ private:
 // WebRTC calls it on its signaling thread; it hands on the two changes the engine needs.
 class LinkObserver final : public webrtc::PeerConnectionObserver {
 public:
-    LinkObserver(std::string link, KannuCallLinkCallback onLink, void* context)
+    LinkObserver(std::string link, LinkCallback onLink, void* context)
         : link_(std::move(link)), onLink_(onLink), context_(context) {}
 
     void OnSignalingChange(webrtc::PeerConnectionInterface::SignalingState) override {}
@@ -209,20 +222,91 @@ public:
 
 private:
     std::string link_;
-    KannuCallLinkCallback onLink_;
+    LinkCallback onLink_;
     void* context_;
     std::mutex mutex_;
     bool closed_ = false;
 };
 
 struct Link {
+    // The video section: where this device's screen goes out and the other's comes in.
+    struct Screen {
+        webrtc::scoped_refptr<webrtc::RtpSenderInterface> sender;
+        webrtc::scoped_refptr<webrtc::VideoTrackInterface> track;
+        std::shared_ptr<ScreenRenderer> renderer;
+    };
+
     webrtc::scoped_refptr<webrtc::PeerConnectionInterface> connection;
     std::unique_ptr<LinkObserver> observer;
+    webrtc::Thread* worker = nullptr;
+    // Set once, under the engine's mutex.
+    std::optional<Screen> screen;
 
     ~Link() {
+        if (screen) {
+            if (screen->track)
+                worker->BlockingCall([&] { screen->track->RemoveSink(screen->renderer.get()); });
+            screen->renderer->close();
+        }
         if (observer) observer->close();
         if (connection) connection->Close();
     }
+};
+
+struct Share {
+    Share(webrtc::scoped_refptr<webrtc::VideoTrackInterface> track,
+          webrtc::scoped_refptr<ScreenTrackSource> source)
+        : track(std::move(track)), feed(std::move(source)) {}
+
+    const webrtc::scoped_refptr<webrtc::VideoTrackInterface> track;
+    ScreenFeed feed;
+};
+
+// Runs the engine's timed work, a share's repeated pictures and the end of a link's screen, on a
+// thread of its own: work returns when it is due again, nothing when only a wake starts it.
+class Ticker {
+public:
+    explicit Ticker(std::function<std::optional<Clock::time_point>()> work)
+        : work_(std::move(work)), thread_([this] { run(); }) {}
+
+    ~Ticker() {
+        {
+            std::lock_guard lock(mutex_);
+            stopping_ = true;
+        }
+        wake_.notify_all();
+        thread_.join();
+    }
+
+    void wake() {
+        {
+            std::lock_guard lock(mutex_);
+            woken_ = true;
+        }
+        wake_.notify_all();
+    }
+
+private:
+    void run() {
+        while (true) {
+            const auto next = work_();
+            std::unique_lock lock(mutex_);
+            const auto ready = [this] { return woken_ || stopping_; };
+            if (next)
+                wake_.wait_until(lock, *next, ready);
+            else
+                wake_.wait(lock, ready);
+            if (stopping_) return;
+            woken_ = false;
+        }
+    }
+
+    const std::function<std::optional<Clock::time_point>()> work_;
+    std::mutex mutex_;
+    std::condition_variable wake_;
+    bool woken_ = false;
+    bool stopping_ = false;
+    std::thread thread_;
 };
 
 std::string keepingLoopbackCandidates(const std::string& sdp) {
@@ -259,18 +343,25 @@ struct KannuCallEngine {
     bool loopbackOnly = false;
     std::vector<std::string> stunServers;
     milliseconds gatheringTimeout{2000};
-    KannuCallLinkCallback onLink = nullptr;
+    milliseconds screenRefresh{1000};
+    milliseconds screenTimeout{3000};
+    KannuCallCallbacks callbacks{};
     void* context = nullptr;
 
     std::unique_ptr<webrtc::Thread> network;
     std::unique_ptr<webrtc::Thread> worker;
     std::unique_ptr<webrtc::Thread> signaling;
+    std::unique_ptr<Ticker> ticker;
 
+    // Held while a share starts or stops and while a link takes the share's track, so no link
+    // keeps the track of a share that ended. Taken before mutex, never after it.
+    std::mutex shareMutex;
     // Guards the members below. Never held while waiting on WebRTC.
     std::mutex mutex;
     webrtc::scoped_refptr<webrtc::PeerConnectionFactoryInterface> factory;
     webrtc::scoped_refptr<webrtc::AudioTrackInterface> track;
     std::map<std::string, std::shared_ptr<Link>> links;
+    std::shared_ptr<Share> share;
 
     KannuCallStatus start(char** error);
     void stop();
@@ -282,8 +373,16 @@ struct KannuCallEngine {
     void close(const std::string& id);
     KannuCallStatus counters(const std::string& id, uint64_t* sent, uint64_t* received);
 
+    KannuCallStatus shareStart();
+    void sharePicture(const KannuCallPicture& picture);
+    void shareStop();
+    void watch(const std::string& id, bool watching);
+    std::optional<Clock::time_point> tick();
+
 private:
     std::shared_ptr<Link> open(const std::string& id, bool offering, std::string& error);
+    Link::Screen readyScreen(webrtc::RtpTransceiverInterface& transceiver, const std::string& id);
+    void attachShare(Link& link);
     void preferScreenCodecs(webrtc::RtpTransceiverInterface& transceiver);
     std::optional<std::string> describe(const std::shared_ptr<Link>& link, bool offering,
                                         std::string& error);
@@ -340,10 +439,13 @@ KannuCallStatus KannuCallEngine::start(char** error) {
 
 void KannuCallEngine::stop() {
     std::map<std::string, std::shared_ptr<Link>> closing;
+    std::shared_ptr<Share> ended;
     webrtc::scoped_refptr<webrtc::PeerConnectionFactoryInterface> released;
     {
+        std::lock_guard sharing(shareMutex);
         std::lock_guard lock(mutex);
         closing.swap(links);
+        ended = std::move(share);
         track = nullptr;
         released = std::move(factory);
     }
@@ -385,7 +487,8 @@ std::shared_ptr<Link> KannuCallEngine::open(const std::string& id, bool offering
     }
 
     auto link = std::make_shared<Link>();
-    link->observer = std::make_unique<LinkObserver>(id, onLink, context);
+    link->observer = std::make_unique<LinkObserver>(id, callbacks.on_link, context);
+    link->worker = worker.get();
     webrtc::PeerConnectionDependencies dependencies(link->observer.get());
     auto connection = factory->CreatePeerConnectionOrError(configuration, std::move(dependencies));
     if (!connection.ok()) {
@@ -393,6 +496,9 @@ std::shared_ptr<Link> KannuCallEngine::open(const std::string& id, bool offering
         return nullptr;
     }
     link->connection = connection.MoveValue();
+    webrtc::BitrateSettings bitrate;
+    bitrate.start_bitrate_bps = assumedBitrate;
+    link->connection->SetBitrate(bitrate);
     // One transceiver that sends this device's audio and receives the other's. On an answering
     // link the offer's audio section takes it over.
     if (auto added = link->connection->AddTrack(track, {"kannu"}); !added.ok()) {
@@ -401,16 +507,60 @@ std::shared_ptr<Link> KannuCallEngine::open(const std::string& id, bool offering
     }
     if (offering) {
         // The video section of src/docs/design.md's Screen sharing, open both ways from the
-        // start. This device sends nothing on it.
+        // start.
         webrtc::RtpTransceiverInit both;
         both.direction = webrtc::RtpTransceiverDirection::kSendRecv;
         auto video = link->connection->AddTransceiver(webrtc::MediaType::VIDEO, both);
-        if (video.ok()) preferScreenCodecs(*video.value());
+        if (video.ok()) link->screen = readyScreen(*video.value(), id);
     }
 
-    std::lock_guard lock(mutex);
-    links[id] = link;
+    {
+        std::lock_guard lock(mutex);
+        links[id] = link;
+    }
+    if (link->screen) attachShare(*link);
     return link;
+}
+
+// Readies a video section to carry a screen either way.
+Link::Screen KannuCallEngine::readyScreen(webrtc::RtpTransceiverInterface& transceiver,
+                                          const std::string& id) {
+    preferScreenCodecs(transceiver);
+    auto sender = transceiver.sender();
+    // Left unset, the encoder plans for 60 pictures a second, and on the Mac it then dropped
+    // more of the pictures that follow a large one.
+    auto parameters = sender->GetParameters();
+    if (!parameters.encodings.empty()) {
+        parameters.encodings.front().max_framerate = maxScreenFramerate;
+        sender->SetParameters(parameters);
+    }
+    Link::Screen screen{sender, nullptr,
+                        std::make_shared<ScreenRenderer>(id, callbacks, context,
+                                                         Clock::duration(screenTimeout),
+                                                         [this] { ticker->wake(); })};
+    auto received = transceiver.receiver()->track();
+    if (received && received->kind() == webrtc::MediaStreamTrackInterface::kVideoKind) {
+        screen.track = webrtc::scoped_refptr<webrtc::VideoTrackInterface>(
+            static_cast<webrtc::VideoTrackInterface*>(received.get()));
+        worker->BlockingCall([&] {
+            screen.track->AddOrUpdateSink(screen.renderer.get(), webrtc::VideoSinkWants());
+        });
+    }
+    return screen;
+}
+
+// Puts the share's track on a link's video section, or takes it off when nothing is shared.
+void KannuCallEngine::attachShare(Link& link) {
+    std::lock_guard sharing(shareMutex);
+    webrtc::scoped_refptr<webrtc::RtpSenderInterface> sender;
+    webrtc::scoped_refptr<webrtc::VideoTrackInterface> shared;
+    {
+        std::lock_guard lock(mutex);
+        if (!link.screen) return;
+        sender = link.screen->sender;
+        if (share) shared = share->track;
+    }
+    sender->SetTrack(shared.get());
 }
 
 // H.264 first, then VP8, with the entries that resend and protect their packets, as the Mac
@@ -500,12 +650,17 @@ KannuCallStatus KannuCallEngine::answer(const std::string& id, const std::string
         return failed(error, "WebRTC refused the offer: " + set.value_or("timed out"));
     }
     // The answer uses the video section the offer made: a transceiver added here would get a
-    // section of its own. An offer without one leaves the link without it.
+    // section of its own. An offer without one leaves the link without a screen.
     for (const auto& transceiver : link->connection->GetTransceivers()) {
         if (transceiver->media_type() != webrtc::MediaType::VIDEO || transceiver->stopped())
             continue;
         transceiver->SetDirectionWithError(webrtc::RtpTransceiverDirection::kSendRecv);
-        preferScreenCodecs(*transceiver);
+        auto screen = readyScreen(*transceiver, id);
+        {
+            std::lock_guard lock(mutex);
+            link->screen = std::move(screen);
+        }
+        attachShare(*link);
         break;
     }
     auto described = describe(link, false, problem);
@@ -564,12 +719,91 @@ KannuCallStatus KannuCallEngine::counters(const std::string& id, uint64_t* sent,
     return KANNU_CALL_OK;
 }
 
+KannuCallStatus KannuCallEngine::shareStart() {
+    std::lock_guard sharing(shareMutex);
+    webrtc::scoped_refptr<webrtc::PeerConnectionFactoryInterface> factory;
+    {
+        std::lock_guard lock(mutex);
+        if (share) return KANNU_CALL_OK;
+        factory = this->factory;
+    }
+    if (!factory) return KANNU_CALL_NOT_STARTED;
+    auto source = webrtc::make_ref_counted<ScreenTrackSource>();
+    auto made = std::make_shared<Share>(factory->CreateVideoTrack(source, "screen"), source);
+    std::vector<webrtc::scoped_refptr<webrtc::RtpSenderInterface>> senders;
+    {
+        std::lock_guard lock(mutex);
+        // The call may have ended meanwhile.
+        if (this->factory != factory) return KANNU_CALL_NOT_STARTED;
+        share = made;
+        for (const auto& [id, link] : links)
+            if (link->screen) senders.push_back(link->screen->sender);
+    }
+    for (const auto& sender : senders) sender->SetTrack(made->track.get());
+    ticker->wake();
+    return KANNU_CALL_OK;
+}
+
+void KannuCallEngine::sharePicture(const KannuCallPicture& picture) {
+    std::shared_ptr<Share> current;
+    {
+        std::lock_guard lock(mutex);
+        current = share;
+    }
+    if (!current) return;
+    if (auto buffer = kannu_webrtc::sendable(picture)) current->feed.send(std::move(buffer));
+}
+
+void KannuCallEngine::shareStop() {
+    std::lock_guard sharing(shareMutex);
+    std::shared_ptr<Share> ended;
+    std::vector<webrtc::scoped_refptr<webrtc::RtpSenderInterface>> senders;
+    {
+        std::lock_guard lock(mutex);
+        ended = std::move(share);
+        if (!ended) return;
+        for (const auto& [id, link] : links)
+            if (link->screen) senders.push_back(link->screen->sender);
+    }
+    for (const auto& sender : senders) sender->SetTrack(nullptr);
+}
+
+void KannuCallEngine::watch(const std::string& id, bool watching) {
+    std::shared_ptr<ScreenRenderer> renderer;
+    {
+        std::lock_guard lock(mutex);
+        if (auto found = links.find(id); found != links.end() && found->second->screen)
+            renderer = found->second->screen->renderer;
+    }
+    if (renderer) renderer->watch(watching);
+}
+
+std::optional<Clock::time_point> KannuCallEngine::tick() {
+    const auto now = Clock::now();
+    std::shared_ptr<Share> current;
+    std::vector<std::shared_ptr<ScreenRenderer>> renderers;
+    {
+        std::lock_guard lock(mutex);
+        current = share;
+        for (const auto& [id, link] : links)
+            if (link->screen) renderers.push_back(link->screen->renderer);
+    }
+    std::optional<Clock::time_point> next;
+    const auto sooner = [&next](Clock::time_point at) {
+        if (!next || at < *next) next = at;
+    };
+    if (current) sooner(current->feed.refresh(now, screenRefresh));
+    for (const auto& renderer : renderers)
+        if (auto at = renderer->untilOff(now)) sooner(*at);
+    return next;
+}
+
 KANNU_EXPORT void kannu_call_string_free(char* text) {
     std::free(text);
 }
 
 KANNU_EXPORT KannuCallEngine* kannu_call_engine_new(const KannuCallOptions* options,
-                                                    KannuCallLinkCallback on_link,
+                                                    const KannuCallCallbacks* callbacks,
                                                     void* context) {
     static const bool ssl = webrtc::InitializeSSL();
     (void)ssl;
@@ -581,8 +815,12 @@ KANNU_EXPORT KannuCallEngine* kannu_call_engine_new(const KannuCallOptions* opti
             if (options->stun_servers[i]) engine->stunServers.emplace_back(options->stun_servers[i]);
         if (options->gathering_timeout_ms > 0)
             engine->gatheringTimeout = milliseconds(options->gathering_timeout_ms);
+        if (options->screen_refresh_ms > 0)
+            engine->screenRefresh = milliseconds(options->screen_refresh_ms);
+        if (options->screen_timeout_ms > 0)
+            engine->screenTimeout = milliseconds(options->screen_timeout_ms);
     }
-    engine->onLink = on_link;
+    if (callbacks) engine->callbacks = *callbacks;
     engine->context = context;
     engine->network = webrtc::Thread::CreateWithSocketServer();
     engine->worker = webrtc::Thread::Create();
@@ -592,12 +830,14 @@ KANNU_EXPORT KannuCallEngine* kannu_call_engine_new(const KannuCallOptions* opti
     engine->signaling->SetName("kannu-signaling", nullptr);
     if (!engine->network->Start() || !engine->worker->Start() || !engine->signaling->Start())
         return nullptr;
+    engine->ticker = std::make_unique<Ticker>([raw = engine.get()] { return raw->tick(); });
     return engine.release();
 }
 
 KANNU_EXPORT void kannu_call_engine_free(KannuCallEngine* engine) {
     if (!engine) return;
     engine->stop();
+    engine->ticker.reset();
     engine->signaling->Stop();
     engine->worker->Stop();
     engine->network->Stop();
@@ -640,4 +880,22 @@ KANNU_EXPORT KannuCallStatus kannu_call_engine_audio_counters(KannuCallEngine* e
                                                               const char* link, uint64_t* sent,
                                                               uint64_t* received) {
     return engine->counters(link, sent, received);
+}
+
+KANNU_EXPORT KannuCallStatus kannu_call_engine_share_start(KannuCallEngine* engine) {
+    return engine->shareStart();
+}
+
+KANNU_EXPORT void kannu_call_engine_share_picture(KannuCallEngine* engine,
+                                                  const KannuCallPicture* picture) {
+    if (picture) engine->sharePicture(*picture);
+}
+
+KANNU_EXPORT void kannu_call_engine_share_stop(KannuCallEngine* engine) {
+    engine->shareStop();
+}
+
+KANNU_EXPORT void kannu_call_engine_watch_screen(KannuCallEngine* engine, const char* link,
+                                                 int watching) {
+    engine->watch(link, watching != 0);
 }

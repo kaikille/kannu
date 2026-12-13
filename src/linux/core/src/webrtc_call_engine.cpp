@@ -1,17 +1,58 @@
 #include "kannu/webrtc_call_engine.h"
 
+#include <condition_variable>
+#include <cstring>
+#include <deque>
+#include <exception>
+#include <thread>
+
 #include "kannu_webrtc.h"
 #include "kannu/listeners.h"
 
 namespace kannu {
 
-// Who hears of a link's changes. libkannu_webrtc calls in on a thread of WebRTC's own.
-struct WebRTCCallEngine::Listeners : kannu::Listeners<CallLinkUpdate> {
+// Who hears of the engine's changes. libkannu_webrtc calls in on threads of WebRTC's own.
+struct WebRTCCallEngine::Listeners {
+    std::shared_ptr<kannu::Listeners<CallLinkUpdate>> links =
+        std::make_shared<kannu::Listeners<CallLinkUpdate>>();
+    std::shared_ptr<kannu::Listeners<CallScreenUpdate>> screens =
+        std::make_shared<kannu::Listeners<CallScreenUpdate>>();
+
+    // Held while a link's watching changes, which hands over a picture at once. Taken before
+    // framesMutex, never after it.
+    std::mutex engineMutex;
+    // Null once the engine is gone.
+    KannuCallEngine* engine = nullptr;
+    std::mutex framesMutex;
+    std::map<std::string, std::shared_ptr<kannu::Listeners<ScreenFrame>>> frames;
+
     static void onLink(void* context, const char* link, KannuCallLinkState state) {
         CallLinkUpdate update{link, CallLinkState::connecting};
         if (state == KANNU_CALL_LINK_CONNECTED) update.state = CallLinkState::connected;
         if (state == KANNU_CALL_LINK_FAILED) update.state = CallLinkState::failed;
-        static_cast<Listeners*>(context)->deliver(update);
+        static_cast<Listeners*>(context)->links->deliver(update);
+    }
+
+    static void onScreen(void* context, const char* link, int on) {
+        static_cast<Listeners*>(context)->screens->deliver(
+            {CallScreenUpdate::Kind::screen, link, on != 0});
+    }
+
+    static void onPicture(void* context, const char* link, const KannuCallPicture* picture) {
+        auto* self = static_cast<Listeners*>(context);
+        std::shared_ptr<kannu::Listeners<ScreenFrame>> readers;
+        {
+            std::lock_guard lock(self->framesMutex);
+            if (auto found = self->frames.find(link); found != self->frames.end())
+                readers = found->second;
+        }
+        if (!readers || readers->count() == 0) return;
+        const std::size_t row = std::size_t(picture->width) * 4;
+        auto pixels = std::make_shared<std::vector<std::uint8_t>>(row * picture->height);
+        for (std::uint32_t y = 0; y < picture->height; ++y)
+            std::memcpy(pixels->data() + y * row,
+                        picture->pixels + std::size_t(y) * picture->stride, row);
+        readers->deliver({int(picture->width), int(picture->height), std::move(pixels)});
     }
 };
 
@@ -19,6 +60,58 @@ struct WebRTCCallEngine::Handle {
     KannuCallEngine* engine = nullptr;
 
     ~Handle() { kannu_call_engine_free(engine); }
+};
+
+// A share from the moment the person picks: the source's pictures go to the engine once it is
+// live, and the first that comes before is kept until then.
+struct WebRTCCallEngine::Share {
+    std::mutex mutex;
+    bool isLive = false;
+    bool hasEnded = false;
+    std::optional<ScreenFrame> early;
+};
+
+// One thread that runs what is posted to it, in order.
+class WebRTCCallEngine::Worker {
+public:
+    Worker() : thread_([this] { run(); }) {}
+
+    ~Worker() {
+        {
+            std::lock_guard lock(mutex_);
+            stopping_ = true;
+        }
+        ready_.notify_all();
+        thread_.join();
+    }
+
+    void post(std::function<void()> work) {
+        {
+            std::lock_guard lock(mutex_);
+            queue_.push_back(std::move(work));
+        }
+        ready_.notify_all();
+    }
+
+private:
+    void run() {
+        std::unique_lock lock(mutex_);
+        while (true) {
+            ready_.wait(lock, [this] { return stopping_ || !queue_.empty(); });
+            if (queue_.empty()) return;
+            auto work = std::move(queue_.front());
+            queue_.pop_front();
+            lock.unlock();
+            work();
+            lock.lock();
+        }
+    }
+
+    std::mutex mutex_;
+    std::condition_variable ready_;
+    std::deque<std::function<void()>> queue_;
+    bool stopping_ = false;
+    std::thread thread_;
 };
 
 namespace {
@@ -41,16 +134,55 @@ void check(KannuCallStatus status, char* error) {
         throw Error(Error::Code::other, "the call engine is not started");
     case KANNU_CALL_NO_SUCH_LINK:
         throw Error(Error::Code::other, "no such link");
+    case KANNU_CALL_NOTHING_PICKED:
+        throw Error(Error::Code::screenNotPicked, "nothing was picked");
+    case KANNU_CALL_NO_SCREEN:
+        throw Error(Error::Code::screenUnavailable, detail);
     case KANNU_CALL_FAILED:
         break;
     }
     throw Error(Error::Code::other, detail.empty() ? "WebRTC failed" : detail);
 }
 
+void send(KannuCallEngine* engine, int width, int height, int stride, const std::uint8_t* pixels) {
+    const KannuCallPicture picture{std::uint32_t(width), std::uint32_t(height),
+                                   std::uint32_t(stride), pixels};
+    kannu_call_engine_share_picture(engine, &picture);
+}
+
+// Ends a reader of a link's pictures, and the watching of the link with its last reader.
+class Watching final : public Subscription {
+public:
+    Watching(std::unique_ptr<Subscription> reader,
+             std::shared_ptr<WebRTCCallEngine::Listeners> listeners, std::string link)
+        : reader_(std::move(reader)), listeners_(std::move(listeners)), link_(std::move(link)) {}
+
+    ~Watching() override {
+        reader_.reset();
+        std::lock_guard watching(listeners_->engineMutex);
+        {
+            std::lock_guard lock(listeners_->framesMutex);
+            auto found = listeners_->frames.find(link_);
+            if (found == listeners_->frames.end() || found->second->count() > 0) return;
+            listeners_->frames.erase(found);
+        }
+        if (listeners_->engine)
+            kannu_call_engine_watch_screen(listeners_->engine, link_.c_str(), 0);
+    }
+
+private:
+    std::unique_ptr<Subscription> reader_;
+    std::shared_ptr<WebRTCCallEngine::Listeners> listeners_;
+    std::string link_;
+};
+
 }  // namespace
 
 WebRTCCallEngine::WebRTCCallEngine(Options options)
-    : listeners_(std::make_shared<Listeners>()), handle_(std::make_unique<Handle>()) {
+    : screen_(std::move(options.screen)),
+      listeners_(std::make_shared<Listeners>()),
+      handle_(std::make_unique<Handle>()),
+      worker_(std::make_unique<Worker>()) {
     std::vector<const char*> stun;
     for (const auto& server : options.stunServers) stun.push_back(server.c_str());
     KannuCallOptions made{};
@@ -60,23 +192,41 @@ WebRTCCallEngine::WebRTCCallEngine(Options options)
     made.stun_servers = stun.data();
     made.stun_server_count = stun.size();
     made.gathering_timeout_ms = static_cast<std::uint32_t>(options.gatheringTimeout.count());
-    handle_->engine = kannu_call_engine_new(&made, &Listeners::onLink, listeners_.get());
+    made.screen_refresh_ms = static_cast<std::uint32_t>(options.screenRefresh.count());
+    made.screen_timeout_ms = static_cast<std::uint32_t>(options.screenTimeout.count());
+    const KannuCallCallbacks callbacks{&Listeners::onLink, &Listeners::onScreen,
+                                       &Listeners::onPicture};
+    handle_->engine = kannu_call_engine_new(&made, &callbacks, listeners_.get());
     if (!handle_->engine) throw Error(Error::Code::other, "WebRTC's threads did not start");
+    listeners_->engine = handle_->engine;
 }
 
 WebRTCCallEngine::WebRTCCallEngine() : WebRTCCallEngine(Options()) {}
 
-WebRTCCallEngine::~WebRTCCallEngine() = default;
+WebRTCCallEngine::~WebRTCCallEngine() {
+    if (endShare()) screen_->stop();
+    worker_.reset();
+    std::lock_guard lock(listeners_->engineMutex);
+    listeners_->engine = nullptr;
+}
 
 void WebRTCCallEngine::start() {
     char* error = nullptr;
     check(kannu_call_engine_start(handle_->engine, &error), error);
+    std::lock_guard lock(mutex_);
+    isStarted_ = true;
 }
 
 void WebRTCCallEngine::stop() {
+    {
+        std::lock_guard lock(mutex_);
+        isStarted_ = false;
+        ++generation_;
+        open_.clear();
+    }
+    const bool wasSharing = endShare();
     kannu_call_engine_stop(handle_->engine);
-    std::lock_guard lock(mutex_);
-    open_.clear();
+    if (wasSharing) screen_->stop();
 }
 
 void WebRTCCallEngine::setMuted(bool muted) {
@@ -115,7 +265,141 @@ void WebRTCCallEngine::close(const std::string& link) {
 
 std::unique_ptr<Subscription> WebRTCCallEngine::updates(
     std::function<void(const CallLinkUpdate&)> onUpdate) {
-    return listeners_->add(std::move(onUpdate));
+    return listeners_->links->add(std::move(onUpdate));
+}
+
+bool WebRTCCallEngine::canShareScreen() {
+    return screen_ != nullptr;
+}
+
+bool WebRTCCallEngine::startScreenShare() {
+    if (!screen_) return false;
+    auto share = std::make_shared<Share>();
+    int generation = 0;
+    {
+        std::lock_guard lock(mutex_);
+        if (!isStarted_) return false;
+        if (share_ || isPicking_) return share_ != nullptr;
+        isPicking_ = true;
+        generation = generation_;
+    }
+    KannuCallEngine* engine = handle_->engine;
+    bool picked = false;
+    std::exception_ptr failure;
+    try {
+        picked = screen_->start(
+            [share, engine](const ScreenPicture& picture) {
+                std::lock_guard lock(share->mutex);
+                if (share->isLive) {
+                    send(engine, picture.width, picture.height, picture.stride, picture.pixels);
+                } else if (!share->hasEnded && picture.width > 0 && picture.height > 0) {
+                    const std::size_t row = std::size_t(picture.width) * 4;
+                    auto pixels = std::make_shared<std::vector<std::uint8_t>>(row * picture.height);
+                    for (int y = 0; y < picture.height; ++y)
+                        std::memcpy(pixels->data() + y * row,
+                                    picture.pixels + std::size_t(y) * picture.stride, row);
+                    share->early = ScreenFrame{picture.width, picture.height, std::move(pixels)};
+                }
+            },
+            [this, share] { worker_->post([this, share] { sourceEnded(share); }); });
+    } catch (...) {
+        failure = std::current_exception();
+    }
+    bool callEnded = false;
+    {
+        std::lock_guard lock(mutex_);
+        isPicking_ = false;
+        callEnded = generation != generation_;
+        if (!callEnded && picked && !failure) share_ = share;
+    }
+    if (callEnded) {
+        if (picked) screen_->stop();
+        return false;
+    }
+    if (failure) std::rethrow_exception(failure);
+    if (!picked) throw Error(Error::Code::screenNotPicked, "nothing was picked");
+    kannu_call_engine_share_start(engine);
+    bool ended = false;
+    {
+        std::lock_guard lock(share->mutex);
+        ended = share->hasEnded;
+        if (!ended) {
+            share->isLive = true;
+            if (share->early)
+                send(engine, share->early->width, share->early->height, share->early->width * 4,
+                     share->early->pixels->data());
+            share->early.reset();
+        }
+    }
+    if (!ended) return true;
+    // The source ended before the share went out.
+    {
+        std::lock_guard lock(mutex_);
+        if (share_ == share) share_.reset();
+    }
+    kannu_call_engine_share_stop(engine);
+    screen_->stop();
+    return false;
+}
+
+void WebRTCCallEngine::stopScreenShare() {
+    if (endShare()) screen_->stop();
+}
+
+bool WebRTCCallEngine::endShare() {
+    std::shared_ptr<Share> ended;
+    {
+        std::lock_guard lock(mutex_);
+        ended = std::move(share_);
+    }
+    if (!ended) return false;
+    {
+        std::lock_guard lock(ended->mutex);
+        ended->isLive = false;
+        ended->hasEnded = true;
+    }
+    kannu_call_engine_share_stop(handle_->engine);
+    return true;
+}
+
+void WebRTCCallEngine::sourceEnded(const std::shared_ptr<Share>& share) {
+    {
+        std::lock_guard lock(share->mutex);
+        if (share->hasEnded) return;
+        share->hasEnded = true;
+        // A share not yet live is ended where it would go live.
+        if (!share->isLive) return;
+        share->isLive = false;
+    }
+    {
+        std::lock_guard lock(mutex_);
+        if (share_ != share) return;
+        share_.reset();
+    }
+    kannu_call_engine_share_stop(handle_->engine);
+    screen_->stop();
+    listeners_->screens->deliver({CallScreenUpdate::Kind::shareEnded, "", false});
+}
+
+std::unique_ptr<Subscription> WebRTCCallEngine::screenUpdates(
+    std::function<void(const CallScreenUpdate&)> onUpdate) {
+    return listeners_->screens->add(std::move(onUpdate));
+}
+
+std::unique_ptr<Subscription> WebRTCCallEngine::screenFrames(
+    const std::string& link, std::function<void(const ScreenFrame&)> onFrame) {
+    std::lock_guard watching(listeners_->engineMutex);
+    std::shared_ptr<kannu::Listeners<ScreenFrame>> readers;
+    {
+        std::lock_guard lock(listeners_->framesMutex);
+        auto& slot = listeners_->frames[link];
+        if (!slot) slot = std::make_shared<kannu::Listeners<ScreenFrame>>();
+        readers = slot;
+    }
+    auto reader = readers->add(std::move(onFrame));
+    // Hands over the newest picture at once, through onPicture, which takes framesMutex.
+    kannu_call_engine_watch_screen(handle_->engine, link.c_str(), 1);
+    return std::make_unique<Watching>(std::move(reader), listeners_, link);
 }
 
 std::optional<WebRTCCallEngine::AudioCounters> WebRTCCallEngine::audioCounters(

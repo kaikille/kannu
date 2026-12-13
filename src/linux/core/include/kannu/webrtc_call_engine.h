@@ -2,6 +2,7 @@
 
 #include <chrono>
 #include <cstdint>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -11,6 +12,7 @@
 
 #include "kannu/call_engine.h"
 #include "kannu/configuration.h"
+#include "kannu/screen_source.h"
 
 namespace kannu {
 
@@ -30,11 +32,16 @@ struct WebRTCCallEngineOptions {
     // How long an offer or an answer waits for the device's candidates before it goes out with
     // the ones found so far.
     std::chrono::milliseconds gatheringTimeout{2000};
+    // What this device shares. Null where it shares nothing.
+    std::shared_ptr<ScreenSource> screen = std::make_shared<PortalScreenSource>();
+    // A share whose source delivered nothing for this long sends its last picture again.
+    std::chrono::milliseconds screenRefresh{1000};
+    // A link's screen is off once no picture arrived on it for this long.
+    std::chrono::milliseconds screenTimeout{3000};
 };
 
-// The call engine on WebRTC, through the C functions of libkannu_webrtc.so. It shares the screen
-// of no device and draws none: the video section every description carries stays empty from
-// this side, as src/docs/design.md says under The Linux build.
+// The call engine on WebRTC, through the C functions of libkannu_webrtc.so, as
+// WebRTCCallEngine.swift is on the Mac.
 class WebRTCCallEngine final : public CallEngine {
 public:
     using Options = WebRTCCallEngineOptions;
@@ -62,19 +69,40 @@ public:
     std::unique_ptr<Subscription> updates(
         std::function<void(const CallLinkUpdate&)> onUpdate) override;
 
+    bool canShareScreen() override;
+    bool startScreenShare() override;
+    void stopScreenShare() override;
+    std::unique_ptr<Subscription> screenUpdates(
+        std::function<void(const CallScreenUpdate&)> onUpdate) override;
+    std::unique_ptr<Subscription> screenFrames(
+        const std::string& link, std::function<void(const ScreenFrame&)> onFrame) override;
+
     std::optional<AudioCounters> audioCounters(const std::string& link);
     // The links offered or answered and not closed since, in name order.
     std::vector<std::string> openLinks();
 
     struct Listeners;
+    struct Share;
 
 private:
     struct Handle;
+    class Worker;
 
+    bool endShare();
+    void sourceEnded(const std::shared_ptr<Share>& share);
+
+    const std::shared_ptr<ScreenSource> screen_;
     std::shared_ptr<Listeners> listeners_;
     std::unique_ptr<Handle> handle_;
     std::mutex mutex_;
     std::set<std::string> open_;
+    bool isStarted_ = false;
+    bool isPicking_ = false;
+    // Counts the engine's stops, so a pick that outlived the call is not shared.
+    int generation_ = 0;
+    std::shared_ptr<Share> share_;
+    // Where a source's end is handled, since the source's own thread may not stop it.
+    std::unique_ptr<Worker> worker_;
 };
 
 }  // namespace kannu

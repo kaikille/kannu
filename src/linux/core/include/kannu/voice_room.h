@@ -41,6 +41,8 @@ public:
         bool isOwnAccount = false;
         // Empty for a device seen in a room this device is not in.
         std::optional<CallLinkState> link;
+        // Whether pictures of the device's screen arrive.
+        bool isSharingScreen = false;
 
         bool operator==(const Participant&) const = default;
     };
@@ -49,8 +51,12 @@ public:
         std::optional<std::string> joinedGroupId;
         bool isJoining = false;
         bool isMuted = false;
+        // Whether this device shows its screen to the room.
+        bool isSharingScreen = false;
         // The other devices in the joined room.
         std::vector<Participant> participants;
+        // The device whose screen is shown: the first in participants that shares one.
+        std::optional<CallPeer> shownScreen;
         // By group, the devices seen joining a room this device is not in. Only a hint: a device
         // that dropped out without leaving stays listed.
         std::map<std::string, std::vector<Participant>> seen;
@@ -89,6 +95,15 @@ public:
     void leave();
     void setMuted(bool muted);
 
+    bool canShareScreen();
+    // Blocks while the person picks what to share. Throws Error, screenNotPicked among them.
+    void startScreenShare();
+    void stopScreenShare();
+    // The pictures of a device's screen, for a view to draw; nothing for a device with no link.
+    // Never called under a lock that a handler takes.
+    std::unique_ptr<Subscription> screenFrames(const CallPeer& peer,
+                                               std::function<void(const ScreenFrame&)> onFrame);
+
 private:
     struct Link {
         enum class Phase { offering, answering, established };
@@ -101,6 +116,7 @@ private:
         Phase phase = Phase::offering;
         CallLinkState state = CallLinkState::connecting;
         bool hasConnected = false;
+        bool screenIsOn = false;
     };
 
     using Members = std::map<std::string, GroupMember>;
@@ -111,6 +127,7 @@ private:
     bool isMember(const std::string& accountId, const std::string& groupId);
     void send(const CallSignal& signal, const std::string& session, const std::string& groupId);
     void apply(const CallLinkUpdate& update);
+    void apply(const CallScreenUpdate& update);
 
     // Called with the lock held.
     void receive(const CallSignal& signal, const CallPeer& peer, const std::string& groupId,
@@ -157,6 +174,9 @@ private:
     std::set<CallPeer> gone_;
     std::map<std::string, Members> members_;
     int nextEngineLink_ = 0;
+    bool isStartingScreenShare_ = false;
+    // A share that ended while it was starting is not shown as on.
+    bool shareEndedWhileStarting_ = false;
 
     std::mutex tasksMutex_;
     std::condition_variable stopping_;
@@ -165,6 +185,7 @@ private:
 
     std::unique_ptr<Subscription> events_;
     std::unique_ptr<Subscription> engineUpdates_;
+    std::unique_ptr<Subscription> screenUpdates_;
 };
 
 }  // namespace kannu

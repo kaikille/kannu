@@ -458,6 +458,148 @@ TEST(VoiceRoom, everyChangeReachesTheRoomsReaders) {
     EXPECT_FALSE(states.back().isJoining);
 }
 
+TEST(VoiceRoom, aDeviceSharesItsScreenUntilItStopsOrLeaves) {
+    Room room;
+    EXPECT_TRUE(room.model->canShareScreen());
+    room.model->startScreenShare();
+    EXPECT_TRUE(room.model->state().isSharingScreen);
+    EXPECT_TRUE(room.engine->isSharing());
+
+    room.model->stopScreenShare();
+    EXPECT_FALSE(room.model->state().isSharingScreen);
+    EXPECT_EQ(room.engine->shareStopCount(), 1);
+    room.model->stopScreenShare();
+    EXPECT_EQ(room.engine->shareStopCount(), 1);
+
+    // Leaving ends the share with the call.
+    room.model->startScreenShare();
+    EXPECT_TRUE(room.model->state().isSharingScreen);
+    room.model->leave();
+    EXPECT_FALSE(room.model->state().isSharingScreen);
+    EXPECT_FALSE(room.engine->isSharing());
+}
+
+TEST(VoiceRoom, nothingIsSharedOutsideARoomOrFromADeviceThatCannot) {
+    Room outside("alice", false);
+    outside.model->startScreenShare();
+    EXPECT_FALSE(outside.model->state().isSharingScreen);
+    EXPECT_EQ(outside.engine->shareStartCount(), 0);
+
+    Room room;
+    room.engine->setCanShareScreen(false);
+    EXPECT_FALSE(room.model->canShareScreen());
+    room.model->startScreenShare();
+    EXPECT_FALSE(room.model->state().isSharingScreen);
+    EXPECT_EQ(room.engine->shareStartCount(), 0);
+}
+
+// Where the Mac's picker closes quietly, the person learns here that nothing was shared.
+TEST(VoiceRoom, pickingNothingSharesNothingAndSaysSo) {
+    Room room;
+    for (auto code : {Error::Code::screenNotPicked, Error::Code::screenUnavailable}) {
+        room.engine->setShareFailure(Error(code, "test"));
+        try {
+            room.model->startScreenShare();
+            ADD_FAILURE() << "a share started that the engine refused";
+        } catch (const Error& error) {
+            EXPECT_EQ(error.code(), code);
+        }
+        EXPECT_FALSE(room.model->state().isSharingScreen);
+    }
+    room.model->startScreenShare();
+    EXPECT_TRUE(room.model->state().isSharingScreen);
+}
+
+TEST(VoiceRoom, aShareThatEndsByItselfIsOver) {
+    Room room;
+    room.model->startScreenShare();
+    room.engine->endShare();
+    EXPECT_TRUE(eventually([&] { return !room.model->state().isSharingScreen; }));
+    EXPECT_EQ(room.engine->shareStopCount(), 0);
+
+    room.model->startScreenShare();
+    EXPECT_TRUE(room.model->state().isSharingScreen);
+}
+
+TEST(VoiceRoom, theFirstSharingDeviceInTheListIsShown) {
+    Room room;
+    room.receive(CallSignal::join(), bob);
+    room.receive(CallSignal::join(), carol);
+    const auto toBob = room.engineLink(bob);
+    const auto toCarol = room.engineLink(carol);
+    ASSERT_TRUE(toBob && toCarol);
+    const auto sharing = [&] {
+        std::vector<bool> all;
+        for (const auto& participant : room.model->state().participants)
+            all.push_back(participant.isSharingScreen);
+        return all;
+    };
+    EXPECT_EQ(sharing(), (std::vector{false, false}));
+    EXPECT_FALSE(room.model->state().shownScreen);
+
+    room.engine->reportScreen(true, *toCarol);
+    EXPECT_TRUE(eventually([&] { return room.model->state().shownScreen == carol; }));
+    EXPECT_EQ(sharing(), (std::vector{false, true}));
+
+    room.engine->reportScreen(true, *toBob);
+    EXPECT_TRUE(eventually([&] { return room.model->state().shownScreen == bob; }));
+    EXPECT_EQ(sharing(), (std::vector{true, true}));
+
+    room.engine->reportScreen(false, *toBob);
+    EXPECT_TRUE(eventually([&] { return room.model->state().shownScreen == carol; }));
+
+    // A screen of a link the room does not have changes nothing.
+    room.engine->reportScreen(true, "no such link");
+    Room::settle();
+    EXPECT_EQ(sharing(), (std::vector{false, true}));
+
+    room.receive(CallSignal::leave(), carol);
+    EXPECT_TRUE(eventually([&] { return !room.model->state().shownScreen; }));
+    EXPECT_EQ(room.participants(), std::vector<CallPeer>{bob});
+}
+
+TEST(VoiceRoom, aLinkThatFailsShowsNoScreen) {
+    Room room("alice", true, 300ms);
+    room.receive(CallSignal::join(), bob);
+    const auto toBob = room.engineLink(bob);
+    ASSERT_TRUE(toBob);
+    room.engine->reportScreen(true, *toBob);
+    EXPECT_TRUE(eventually([&] { return room.model->state().shownScreen == bob; }));
+    EXPECT_TRUE(eventually([&] { return room.links() == States{CallLinkState::failed}; }));
+    EXPECT_FALSE(room.model->state().shownScreen);
+    EXPECT_FALSE(room.model->state().participants.front().isSharingScreen);
+}
+
+TEST(VoiceRoom, aViewGetsThePicturesOfADevicesScreen) {
+    Room room;
+    room.receive(CallSignal::join(), bob);
+    const auto toBob = room.engineLink(bob);
+    ASSERT_TRUE(toBob);
+
+    std::mutex mutex;
+    std::vector<ScreenFrame> pictures;
+    auto reading = room.model->screenFrames(bob, [&](const ScreenFrame& frame) {
+        std::lock_guard lock(mutex);
+        pictures.push_back(frame);
+    });
+    room.engine->sendPicture({32, 16, std::make_shared<std::vector<std::uint8_t>>(32 * 16 * 4)},
+                             *toBob);
+    {
+        std::lock_guard lock(mutex);
+        ASSERT_EQ(pictures.size(), 1u);
+        EXPECT_EQ(pictures.front().width, 32);
+        EXPECT_EQ(pictures.front().height, 16);
+    }
+    reading.reset();
+    EXPECT_EQ(room.engine->pictureReaders(*toBob), 0);
+
+    // A device this one has no link to has no pictures.
+    bool any = false;
+    auto none = room.model->screenFrames(carol, [&](const ScreenFrame&) { any = true; });
+    Room::settle();
+    EXPECT_FALSE(any);
+}
+
 TEST(VoiceRoom, theRoomLeavesWhenItGoesAway) {
     Room room;
     room.model.reset();
@@ -465,6 +607,7 @@ TEST(VoiceRoom, theRoomLeavesWhenItGoesAway) {
     EXPECT_EQ(room.engine->stopCount(), 1);
     EXPECT_EQ(room.service->openEventFeeds(), 0);
     EXPECT_EQ(room.engine->openFeeds(), 0);
+    EXPECT_EQ(room.engine->openScreenFeeds(), 0);
 }
 
 TEST(CallSignal, signalsSurviveTheirWireFormat) {

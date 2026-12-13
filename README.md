@@ -7,7 +7,7 @@ device on WebRTC, encrypted end to end.
 
 | Platform | Built with | State |
 | --- | --- | --- |
-| Linux | C++, Qt 6 and QML | chat and the voice room; first started on a test relay |
+| Linux | C++, Qt 6 and QML | chat, the voice room and screen sharing |
 | Mac and iPhone | Swift and SwiftUI | chat, the voice room and screen sharing from the Mac |
 | Windows | not decided | not started |
 | Android | Kotlin and Compose | not started |

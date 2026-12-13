@@ -19,6 +19,10 @@ QtObject {
             return qsTr("Kannu is still catching up. Try again in a moment.")
         case Kannu.ErrorCode.MicrophoneUnavailable:
             return qsTr("Kannu found no microphone. Connect one, then join again.")
+        case Kannu.ErrorCode.ScreenNotPicked:
+            return qsTr("Nothing is shared: no screen or window was chosen.")
+        case Kannu.ErrorCode.ScreenUnavailable:
+            return qsTr("This desktop does not let Kannu share a screen.")
         case Kannu.ErrorCode.Other:
             return qsTr("Something went wrong: %1").arg(detail)
         }

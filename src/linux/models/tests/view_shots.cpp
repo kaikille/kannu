@@ -23,6 +23,7 @@
 #include "eventually.h"
 #include "fake_call_engine.h"
 #include "fake_chat_service.h"
+#include "generated_screen_source.h"
 #include "kannu/models/chat_list_model.h"
 #include "kannu/models/group_models.h"
 #include "kannu/models/session_model.h"
@@ -416,6 +417,40 @@ int main(int argc, char* argv[]) {
         voiceEvent(*sample.service, CallSignal::join(), "hiking", "leo", leoSession);
         eventually([&] { return voice->seen().value("hiking").toList().size() == 2; });
         shots.window("voice-room-elsewhere",
+                     {{"session", QVariant::fromValue(sample.model.get())}},
+                     [](QQuickWindow& window) { pick(window, "hiking"); });
+    }
+    {
+        // In the room and sharing, with Leo's screen shown: a generated picture of 1280 by 720.
+        VoiceSample sample;
+        auto* voice = sample.model->voiceRoom();
+        voice->join("hiking");
+        eventually([&] { return voice->joinedGroupId() == "hiking"; });
+        voiceEvent(*sample.service, CallSignal::join(), "hiking", "mia", miaSession);
+        voiceEvent(*sample.service, CallSignal::join(), "hiking", "leo", leoSession);
+        const std::string toMia = linkTo(*sample.service, miaSession);
+        const std::string toLeo = linkTo(*sample.service, leoSession);
+        sample.engine->report(CallLinkState::connected, toMia);
+        sample.engine->report(CallLinkState::connected, toLeo);
+        sample.engine->sendPicture(
+            {1280, 720,
+             std::make_shared<std::vector<std::uint8_t>>(test::generatedPicture(40, 1280, 720))},
+            toLeo);
+        sample.engine->reportScreen(true, toLeo);
+        voice->startScreenShare();
+        eventually([&] { return voice->showsScreen() && voice->isSharingScreen(); });
+        shots.window("voice-room-screen", {{"session", QVariant::fromValue(sample.model.get())}},
+                     [](QQuickWindow& window) { pick(window, "hiking"); });
+    }
+    {
+        VoiceSample sample;
+        auto* voice = sample.model->voiceRoom();
+        voice->join("hiking");
+        eventually([&] { return voice->joinedGroupId() == "hiking"; });
+        sample.engine->setShareFailure(Error(Error::Code::screenNotPicked, "nothing was picked"));
+        voice->startScreenShare();
+        eventually([&] { return voice->error() == KannuEnums::ErrorCode::ScreenNotPicked; });
+        shots.window("voice-room-nothing-picked",
                      {{"session", QVariant::fromValue(sample.model.get())}},
                      [](QQuickWindow& window) { pick(window, "hiking"); });
     }
