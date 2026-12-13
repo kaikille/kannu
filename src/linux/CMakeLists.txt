@@ -169,6 +169,26 @@ if(KANNU_BUILD_APP)
   qt_add_executable(kannu app/main.cpp)
   target_link_libraries(kannu PRIVATE kannu_core kannu_models kannu_modelsplugin kannu_views
     kannu_viewsplugin Qt6::Widgets Qt6::Quick Qt6::QuickControls2)
+
+  # An installed kannu finds its two libraries in lib/kannu beside it, so libmarmot_c.so, which
+  # has no SONAME, stays out of every other program's library path.
+  include(GNUInstallDirs)
+  set(_kannu_libdir "${CMAKE_INSTALL_LIBDIR}/kannu")
+  set_target_properties(kannu PROPERTIES INSTALL_RPATH "$ORIGIN/../${_kannu_libdir}")
+  install(TARGETS kannu RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
+  install(PROGRAMS "${KANNU_MARMOT_C_DIR}/lib/libmarmot_c.so" "${_webrtc_build}/libkannu_webrtc.so"
+    DESTINATION "${_kannu_libdir}")
+  configure_file(app/app.kannu.desktop.in app.kannu.desktop @ONLY)
+  install(FILES "${CMAKE_CURRENT_BINARY_DIR}/app.kannu.desktop"
+    DESTINATION "${CMAKE_INSTALL_DATADIR}/applications")
+  set(_icons "${CMAKE_CURRENT_SOURCE_DIR}/../apple/Kannu/Assets.xcassets/AppIcon.appiconset")
+  foreach(_icon 16:16@1x 32:32@1x 64:32@2x 128:128@1x 256:256@1x 512:512@1x)
+    string(REPLACE ":" ";" _icon "${_icon}")
+    list(GET _icon 0 _size)
+    list(GET _icon 1 _mac_name)
+    install(FILES "${_icons}/icon-mac-${_mac_name}.png" RENAME app.kannu.png
+      DESTINATION "${CMAKE_INSTALL_DATADIR}/icons/hicolor/${_size}x${_size}/apps")
+  endforeach()
 endif()
 
 option(KANNU_BUILD_TESTS "Build the tests of kannu_core" ON)

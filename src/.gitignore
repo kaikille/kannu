@@ -16,3 +16,4 @@ android/*/build/
 *.p8
 apple/.asc-key
 linux/build/
+linux/build-release/

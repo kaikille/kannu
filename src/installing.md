@@ -1,10 +1,11 @@
 # Installing Kannu
 
-What installing Kannu puts where on a Mac and an iPhone, what it changes and how each part comes
-out again. A coding agent such as Claude Code can install or remove it from this page, in a clone
-of this repository. There is no release yet: the apps are built from the clone and installed with
-the commands in [src/CLAUDE.md](CLAUDE.md), signed as [src/docs/development.md](docs/development.md)
-sets up. Paths in the clone are given from its root.
+What installing Kannu puts where on a Mac and an iPhone, and on Linux, what it changes and how
+each part comes out again. A coding agent such as Claude Code can install or remove it from this
+page, in a clone of this repository. There is no release yet: the apps are built from the clone
+and installed with the commands in [src/CLAUDE.md](CLAUDE.md), the Apple apps signed as
+[src/docs/development.md](docs/development.md) sets up. Paths in the clone are given from its
+root. Linux has [a section of its own](#on-linux).
 
 ## What goes where
 
@@ -87,3 +88,39 @@ In the clone, delete `src/apple/Kannu.xcodeproj`, `src/apple/build` and
 downloaded frameworks in `~/Library/Caches/org.swift.swiftpm/artifacts` are the files whose
 names hold `livekit_webrtc_xcframework` and `marmotkit`. Swift Package Manager downloads them
 again when a build needs them.
+
+## On Linux
+
+Built and installed on Akira's CachyOS desktop on 2026-12-13, under `~/.local`, the prefix the
+install build is configured with in [src/CLAUDE.md](CLAUDE.md). Installing needs no root.
+`src/linux/build-release/install_manifest.txt` lists every file the last install wrote.
+
+| What | Where | From |
+| --- | --- | --- |
+| The app | `~/.local/bin/kannu`, 2.3 MB | the Release build in `src/linux/build-release`, installed with `cmake --install` |
+| Its libraries | `~/.local/lib/kannu/libmarmot_c.so`, 111 MB, and `libkannu_webrtc.so`, 17 MB, which the app finds through its RUNPATH `$ORIGIN/../lib/kannu` | Marmot C's release archive and the build |
+| Its menu entry | `~/.local/share/applications/app.kannu.desktop` | `src/linux/app/app.kannu.desktop.in`, with the app's full path filled in |
+| Its icon | `~/.local/share/icons/hicolor/<size>/apps/app.kannu.png` at 16, 32, 64, 128, 256 and 512 pixels | the Mac's icon set in `src/apple/Kannu/Assets.xcassets/AppIcon.appiconset` |
+| The builds | `src/linux/build`, 2.1 GB with the downloaded Marmot C and WebRTC, and `src/linux/build-release`, 61 MB, git-ignored | CMake |
+
+What the app keeps:
+
+- `~/.local/share/kannu/marmot`, or `$XDG_DATA_HOME/kannu/marmot`, mode 700: Marmot C's
+  databases. A debug build started with `--test-relay` keeps its accounts in
+  `~/.local/share/kannu/marmot-test` instead.
+- Each account's key in the desktop's keyring through the Secret Service, under the service
+  `app.kannu`, or `app.kannu.test` for the test relay. On KDE Plasma, KWallet holds them.
+
+Linux asks no permission for the microphone. Each screen share goes through the desktop's own
+picker.
+
+Removing it, from the clone's root once Kannu has quit. Not run here:
+
+```bash
+xargs -d '\n' rm -v -- < src/linux/build-release/install_manifest.txt && \
+  rmdir ~/.local/lib/kannu
+```
+
+Then delete `~/.local/share/kannu`, and each account's key from the keyring. Not checked: a
+command that deletes the keys, since the keyring was not read here. An account whose key is saved
+nowhere else is gone for good once its key is deleted.

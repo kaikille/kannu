@@ -2,6 +2,7 @@
 #include <string>
 
 #include <QApplication>
+#include <QIcon>
 #include <QQmlApplicationEngine>
 #include <QQmlExtensionPlugin>
 
@@ -33,6 +34,7 @@ int main(int argc, char* argv[]) {
     QApplication app(argc, argv);
     QApplication::setApplicationName("Kannu");
     QApplication::setDesktopFileName("app.kannu");
+    QApplication::setWindowIcon(QIcon::fromTheme("app.kannu"));
 
     kannu::models::SessionModel session(
         [relay = testRelay(QApplication::arguments())] {

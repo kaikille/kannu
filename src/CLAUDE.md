@@ -61,7 +61,7 @@ docs are given from the root.
     typed value; `Main.qml` is the window; `src/screen_view.cpp` is `ScreenView`, the one item in
     C++, which draws a shared screen.
   - `app/`: `main.cpp` of the `kannu` executable, which wires in the real `KannuClient` and
-    `WebRTCCallEngine`.
+    `WebRTCCallEngine`, and `app.kannu.desktop.in`, the desktop entry the install writes.
 - `src/android/`: the Kotlin and Compose app. Not built yet.
 
 ## Building and testing the Apple app
@@ -408,6 +408,22 @@ app's normal ones. It opens a window too:
 
 ```bash
 src/linux/build/kannu --test-relay ws://127.0.0.1:7777
+```
+
+Install the app on this machine: a Release build, kept apart in `src/linux/build-release`,
+installed under `~/.local` with its two libraries, its desktop entry and its icon, which
+[src/installing.md](installing.md) lists. Configure once:
+
+```bash
+cmake -S src/linux -B src/linux/build-release -G Ninja \
+  -DCMAKE_BUILD_TYPE=Release -DKANNU_BUILD_TESTS=OFF \
+  -DCMAKE_INSTALL_PREFIX="$HOME/.local"
+```
+
+After every change to the Linux app, build it and install it again. Quit a running Kannu first:
+
+```bash
+cmake --build src/linux/build-release && cmake --install src/linux/build-release
 ```
 
 - Run the tests through ctest: it points the session bus at a socket that does not exist, so a

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Kannu
+GenericName=Group chat
+Comment=Encrypted chat, a voice room and screen sharing for a small group
+Exec=@CMAKE_INSTALL_FULL_BINDIR@/kannu
+Icon=app.kannu
+Terminal=false
+Categories=Network;InstantMessaging;Chat;Qt;

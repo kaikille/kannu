@@ -711,7 +711,7 @@ All rows: Claude, 2026-12-08, apart from those that name another day. What a row
 | --- | --- | --- |
 | Library | `kannu_core`, a static library in C++20 that uses no Qt: the models, `ChatService` and `KannuClient`, which is the one class that calls Marmot C. The view models are a Qt layer over it, `kannu_models` below | The QML views need QObject view models, while the client below them could serve a Windows app on another toolkit, see [Open](#open) |
 | Threads | Every `ChatService` call blocks until Marmot C answers. The chat list, a conversation and the group events reach handlers on threads of the client, each a `Subscription` that stops when it is destroyed | Marmot C's calls block, by its guide's rules [3]. The app makes them off its UI thread |
-| Marmot C | `libmarmot_c.so` of the release archive, which CMake downloads into `src/linux/build/deps` and checks against the SHA-256 in `src/linux/CMakeLists.txt` | The static library is 687 MB. The `.so` has no SONAME, so it is linked by name and found through the build's RPATH. How an installed app finds it is open |
+| Marmot C | `libmarmot_c.so` of the release archive, which CMake downloads into `src/linux/build/deps` and checks against the SHA-256 in `src/linux/CMakeLists.txt` | The static library is 687 MB. The `.so` has no SONAME, so it is linked by name and found through the build's RPATH. An installed app finds it beside itself, see Install below |
 | Storage | `$XDG_DATA_HOME/kannu/marmot`, or `~/.local/share/kannu/marmot` when that is unset or relative, mode 700, the path with its links resolved | The place the XDG Base Directory spec gives user data. Marmot C refuses a root with a link in its path: "open directory component ... Not a directory", in the test of 2026-12-08 |
 | Account keys | Marmot C's default, the Secret Service, under the service `app.kannu` | As on the Mac. The tests pass their own store and point the session bus at a socket that does not exist, so a call that reached for the keyring would fail |
 | Services and what others can see | As on the Mac: the neutral deployment, attachments left to the app, no avatar fetches, no client name | See [The Mac and iPhone app](#the-mac-and-iphone-app) |
@@ -741,6 +741,7 @@ All rows: Claude, 2026-12-08, apart from those that name another day. What a row
 | Video codecs | The app builds its own codec factories from WebRTC's template headers: H.264 through OpenH264 and FFmpeg, and VP8 | `libwebrtc.a` has neither `EnableMediaWithDefaults` nor built-in video factories: the probe's first link failed on the former |
 | Test relay | 2026-12-12: `Configuration::allowsLoopbackRelays` gives Marmot C the relay policy `MARMOT_RELAY_POLICY_ALLOW_LOOPBACK`, which lets `ws://` through at 127.0.0.1 and localhost, as `KannuConfiguration.allowsLoopbackRelays` does on the Mac. The relay test turns it on when every relay it is given is on this machine; since 2026-12-13 it also shares a generated screen in the voice room. A build without `NDEBUG` started with `--test-relay <address>` uses that relay alone, under the storage root `marmot-test` and the keyring service `app.kannu.test`; a build with `NDEBUG` ignores the argument | As on the Mac: a relay test runs on a relay that no public relay's slow day stops, and the app's normal accounts stay apart |
 | Tests | GoogleTest, run by ctest | On the desktop already, and ctest runs each test in a process of its own |
+| Install | 2026-12-13: a Release build in `src/linux/build-release`, installed with `cmake --install` into the prefix it was configured with, `~/.local` on Akira's desktop. It puts `kannu` in `bin`, `libmarmot_c.so` and `libkannu_webrtc.so` in `lib/kannu`, which the app finds through its RUNPATH `$ORIGIN/../lib/kannu`, the desktop entry `app.kannu.desktop`, whose `Exec` names the installed app by its full path, in `share/applications`, and the Mac's icon at 16 to 512 pixels as `app.kannu` in `share/icons/hicolor`. The app sets `app.kannu` as its desktop file name and window icon | Akira, 2026-12-13: "Yes, install it", asked whether to build a Linux install step and install the app on the desktop. The rest Claude's, the same day: a prefix in the home folder needs no root; the RUNPATH keeps `libmarmot_c.so`, which has no SONAME, out of every other program's library path; KWin on Wayland finds a window's icon through the desktop file the app names. A package for other people is open, see [Open](#open) |
 
 How the WebRTC probe was built, so the call step can start from it. The compiler is clang 23 with
 `-std=c++20 -fno-exceptions -nostdinc++`, WebRTC's libc++ headers as system headers
@@ -982,16 +983,15 @@ capture.
   Kannu. The app quit on SIGTERM at 14:23:29 and the dialog closed with it. The microphone was on
   from 14:20:51.8 to 14:23:21.6, 2.5 minutes.
 
-Not built: a narrow layout, translations, packaging and how an installed app finds
-`libmarmot_c.so` and `libkannu_webrtc.so`, the map, a choice of microphone and speaker, the voice
-room's log in the app, the test in which an account of the Linux library chats with the Mac app,
-and the one in which a Linux device and the Mac link in a voice room. Not checked: the app's
-microphone and speakers, and its main account outside the test relay; that the link to the Mac
-works with its DTLS key exchange, see the WebRTC row above; in KDE's picker, a picker closed with
-nothing chosen, the pointer in the pictures, a screen or another app's window shared, a share
-stopped from the desktop and whether a still screen sends pictures; a share between Linux and the
-Mac either way; the dialogs opened inside
-the window, whose views the pictures show alone; keyboard use and screen readers.
+Not built: a narrow layout, translations, a package for other people, the map, a choice of
+microphone and speaker, the voice room's log in the app, the test in which an account of the
+Linux library chats with the Mac app, and the one in which a Linux device and the Mac link in
+a voice room. Not checked: the app's microphone and speakers, and its main account outside the
+test relay; that the link to the Mac works with its DTLS key exchange, see the WebRTC row above;
+in KDE's picker, a picker closed with nothing chosen, the pointer in the pictures, a screen or
+another app's window shared, a share stopped from the desktop and whether a still screen sends
+pictures; a share between Linux and the Mac either way; the dialogs opened inside the window,
+whose views the pictures show alone; keyboard use and screen readers.
 
 ## Big files
 
@@ -1165,8 +1165,9 @@ cannot connect directly, store releases, and what [The voice room](#the-voice-ro
 - Not checked: whether the Mac asks for the local network as the iPhone does.
 - Whether Linux and Windows share code under their own toolkits. `kannu_core` uses no Qt, so a
   Windows app could take it, given a Marmot C built for Windows.
-- How an installed Linux app finds `libmarmot_c.so`, which has no SONAME, or whether it links
-  Marmot C's static library of 687 MB instead.
+- How the Linux app reaches other people, such as a Flatpak, and whether such a package ships
+  `libmarmot_c.so` beside the app, as the install in [The Linux build](#the-linux-build) does,
+  or links Marmot C's static library of 687 MB instead.
 - What `libwebrtc.a` brings into the Linux app's licence. Its `LICENSE.md` lists FFmpeg,
   OpenH264, libvpx, libaom, dav1d, BoringSSL and others, and the FFmpeg part opens with the text
   of the GPL version 2. Not checked: which licence covers the FFmpeg code that the H.264 decoder
