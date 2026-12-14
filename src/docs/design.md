@@ -25,11 +25,12 @@ Akira's words:
 | --- | --- | --- |
 | Group size | Small private groups, a few dozen members at most | Akira, above |
 | Protocol | Marmot (MLS over Nostr) through MDK's app runtime | [1] |
-| Toolkits | Each platform's native one, no cross-platform toolkit | Akira, above |
+| Toolkits | Each platform's native one, no cross-platform toolkit. A page that a browser runs is not ruled out, see Web below | Akira, above, and 2026-12-14 |
 | Mac and iPhone | Swift and SwiftUI, one codebase, MarmotKit for Swift | [2] |
 | Android | Kotlin and Compose, MarmotKit for Android | [2] |
 | Linux | A native app in C++ on Qt 6 with QML, on Marmot C. Akira, 2026-12-08: "i assume qt since ill be using kde", when asked to pick between Qt 6 with QML and GTK 4 | Akira, [3] |
 | Windows | A native app, toolkit not decided. Akira, 2026-12-08: "windows native app is also crucial because we play there cs2". Until then no app was planned (Claude, 2026-12-05) | Akira |
+| Web | A web version of Kannu, run in a browser, beside the native apps. Akira, 2026-12-14: "yes and kannu should also have a web version", the answer to "May guests join a guest room from a plain web page, though Kannu is native only?". The guests' page of [Guest rooms](#guest-rooms) is its first part. What else it holds and when it is built are open, see [The web version](#the-web-version) | Akira |
 | Voice and screen sharing | WebRTC, device to device: each device in a call connects directly to every other one, with no call server (Akira, 2026-12-05: "livekit server? cant we do that serverless?", then "Yes, go serverless") | [4] [5] [6] |
 | Call encryption | WebRTC's own encryption of each direct link. The two devices exchange the link's certificate fingerprints inside the Marmot group, so only a member can be at the other end | Claude, 2026-12-05 |
 | Call size | About 4 to 6 people: every device uploads to every other one, and a screen share is encoded once per viewer | Claude's judgement, 2026-12-05, not measured |
@@ -1054,6 +1055,12 @@ Decided:
   who has an address can flood that connection. A guest room and a group's room also share the
   open item on devices that cannot reach each other directly, see
   [Not built](#not-built).
+- Guests join from a web page: HTML, CSS and JavaScript written by hand, which the guest's own
+  browser runs with its built-in WebRTC, with no framework and no account. No native app shows
+  the page inside itself. Akira, 2026-12-14: "yes and kannu should also have a web version", when
+  asked "May guests join a guest room from a plain web page, though Kannu is native only?", with
+  that page described as the recommended answer. So "no flutter. native only" of 2026-12-05 rules
+  out a cross-platform toolkit and a web view shell, and not a page that a browser runs.
 
 Planned, Claude's proposal, not yet put to Akira part by part:
 
@@ -1061,7 +1068,7 @@ Planned, Claude's proposal, not yet put to Akira part by part:
 | --- | --- | --- |
 | Room | A voice room of its own, outside every Marmot group. A guest gets no chat, no map and no key of the group | Whether the group's members join it from their app or from the page |
 | Link | It carries a random secret after its `#`, which a browser sends to no server | |
-| Page | A static web page that uses the browser's own WebRTC, with no account | Where it is served from; whether "no flutter. native only" allows a web page, which uses the browser's own toolkit and wraps none |
+| Page | A static web page that uses the browser's own WebRTC, with no account. Decided on 2026-12-14, above | Where it is served from |
 | Signalling | Through a Nostr relay under keys made for the room, every event encrypted with the link's secret, carrying what the voice room's offer and answer carry | The event kinds and the encryption; a TypeScript library for Marmot was not looked for and is not needed for this plan |
 | End | The room ends when its maker closes it or after a set time. Kannu cannot see when a match ends | Which of the two, and the time |
 | Guests | Whoever holds the link joins while the room lives, so its maker can mute and remove a guest | How removing holds against a guest who still has the secret |
@@ -1070,6 +1077,30 @@ Planned, Claude's proposal, not yet put to Akira part by part:
 It is built once the Linux app has its voice room: Akira, 2026-12-08, "After Linux voice", when
 asked whether then or as a page of its own right away. Until the group talks in Kannu on Linux,
 the page alone would be a voice chat on an open microphone.
+
+## The web version
+
+Akira, 2026-12-14: "yes and kannu should also have a web version", in the answer that allowed the
+guests' page of [Guest rooms](#guest-rooms). Nothing of it is built, and what it holds was not
+asked.
+
+Claude's reading, 2026-12-14, not put to Akira: Kannu itself in a browser for the group's
+members, with chat, the voice room and a shared screen, beside the native apps and in place of
+none. The guests' page is written so that it can grow into it.
+
+What it could stand on, read on 2026-12-14 and not tried:
+
+- `marmot-ts`, a TypeScript implementation of Marmot in the Marmot project's own GitHub
+  organisation, under the MIT licence, last pushed on 2026-12-11 [35], with a reference web chat
+  built on it, last pushed on 2026-10-28 [36]. MDK's releases, which the native apps take
+  MarmotKit and Marmot C from, hold nothing built for a browser [15].
+- A browser runs on Windows, where the group plays and for which MDK releases no library, see
+  [Open](#open). So a web version would reach Windows before a native app can (Claude,
+  2026-12-14).
+
+Not checked: whether an account in `marmot-ts` and one in MDK 0.21.0 can share a group, where a
+browser would keep an account's key, and whether a page can share a game's picture as the
+native apps share a screen.
 
 ## Order of work
 
@@ -1091,6 +1122,8 @@ Within a platform: chat first, then voice, then screen sharing, then the map.
 Sending big files is built after the guest rooms: Akira, 2026-12-10, in another session, "Yes,
 after guest rooms", when asked "Should Kannu build big file sending after the guest rooms?". The
 guest rooms are built once the Linux app has its voice room, see [Guest rooms](#guest-rooms).
+
+The web version has no place in this order yet, see [The web version](#the-web-version).
 
 ## Round one
 
@@ -1115,6 +1148,15 @@ cannot connect directly, store releases, and what [The voice room](#the-voice-ro
   its npub is on the member list, and the relay tests would need the list opened for them. On 2026-12-08 `relay.primal.net` took
   events so slowly that the voice room could not link two devices, see
   [What the tests showed](#what-the-tests-showed).
+- The web version: what it holds, its place in the [Order of work](#order-of-work), and whether
+  it stands in for the Windows app until MDK builds for Windows, see
+  [The web version](#the-web-version).
+- The name. `kannu.app` belongs to another program named Kannu, a Mac app that shows AI coding
+  agents in the MacBook's notch, published by the GitHub organisation YANC-Kannu (the page and
+  its download address, read on 2026-12-14) [37]. This Kannu's identifiers `app.kannu.ios`,
+  `app.kannu.mac` and `app.kannu` read as that domain turned around. Not checked: whether either
+  name is a registered trademark, and whether an app store takes a second app named Kannu. The
+  guests' page cannot be served from that domain.
 - Which media server pictures and small files go to. MarmotKit and Marmot C send them as
   encrypted Blossom attachments, and with no media server named a new group is text only [2].
   Big files go another way, see [Big files](#big-files).
@@ -1235,3 +1277,6 @@ cannot connect directly, store releases, and what [The voice room](#the-voice-ro
 32. https://primal.net/terms
 33. https://github.com/marmot-protocol/marmot/blob/5befe84/transports/nostr.md
 34. https://tailscale.com/kb/1223/funnel
+35. https://github.com/marmot-protocol/marmot-ts
+36. https://github.com/marmot-protocol/marmots-web-chat
+37. https://kannu.app

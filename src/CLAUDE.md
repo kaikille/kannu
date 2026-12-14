@@ -453,7 +453,9 @@ cmake --build src/linux/build-release && cmake --install src/linux/build-release
 ## Rules
 
 - Native only: "no flutter. native only" (Akira, 2026-12-05). Each platform's app uses that
-  platform's own toolkit. No cross-platform UI toolkit, no web view shell.
+  platform's own toolkit. No cross-platform UI toolkit, no web view shell. A page that a browser
+  runs is allowed, for guest rooms and for a web version of Kannu (Akira, 2026-12-14): HTML, CSS
+  and JavaScript written by hand, which no native app shows inside itself.
 - Chat, groups and identity come from MDK's MarmotKit, the same version on every platform. Voice
   and screen sharing run device to device on WebRTC, with no call server.
 - Nothing leaves a device unencrypted for anyone but the group: messages, call signalling and
