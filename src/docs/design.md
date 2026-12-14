@@ -1076,7 +1076,9 @@ Planned, Claude's proposal, not yet put to Akira part by part:
 
 It is built once the Linux app has its voice room: Akira, 2026-12-08, "After Linux voice", when
 asked whether then or as a page of its own right away. Until the group talks in Kannu on Linux,
-the page alone would be a voice chat on an open microphone.
+the page alone would be a voice chat on an open microphone. The room in the Mac and iPhone
+apps is built on the Mac, the page and the Linux app's side on the CachyOS desktop, see
+[Order of work](#order-of-work).
 
 ## The web version
 
@@ -1116,6 +1118,14 @@ The Mac app is for testing: every part is built and tried there first, beside th
 that shares its code, and nobody needs it for itself. Chat and the voice room were built for Mac
 and iPhone under the order of 2026-12-05, which put them first, then Android, then Linux, and
 planned no Windows app.
+
+Which machine builds what: Akira, 2026-12-14, on the Mac, "also we should only probably build
+kannu ios and mac here and fable since i have max claude at home either way". Claude's reading,
+the same day: the Mac builds the Mac and iPhone apps alone, and the Linux app, the guests' page
+of [Guest rooms](#guest-rooms) and [the web version](#the-web-version) are built on the CachyOS
+desktop at home. What every platform shares, such as a room's events and rules, is still
+written into this file first, from either machine. So a part is tried on the Mac first only
+where the Apple apps have it.
 
 Within a platform: chat first, then voice, then screen sharing, then the map.
 
