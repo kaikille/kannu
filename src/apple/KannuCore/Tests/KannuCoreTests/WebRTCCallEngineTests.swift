@@ -59,6 +59,38 @@ import CoreAudio
         await bob.stop()
     }
 
+    /// What a host's silencing of a guest rests on: a link's sound stops being played, and the
+    /// link stays. The engines have no audio device, so the test reads the switch and the
+    /// packets, and hears nothing.
+    @Test(.timeLimit(.minutes(1)))
+    func aLinkStopsPlayingAndStays() async throws {
+        let alice = WebRTCCallEngine(options: Self.options)
+        let bob = WebRTCCallEngine(options: Self.options)
+        let aliceStates = States(await alice.updates())
+        try await alice.start()
+        try await bob.start()
+        let offer = try await alice.offer(link: "to-bob")
+        let answer = try await bob.answer(link: "to-alice", offer: offer)
+        try await alice.accept(answer: answer, link: "to-bob")
+        #expect(await until { await aliceStates.last("to-bob") == .connected })
+        #expect(await alice.isPlaying(link: "to-bob") == true)
+        #expect(await bob.isPlaying(link: "to-alice") == true)
+
+        await alice.setPlaying(false, link: "to-bob")
+        #expect(await alice.isPlaying(link: "to-bob") == false)
+        #expect(await bob.isPlaying(link: "to-alice") == true)
+        let before = await alice.audioCounters(link: "to-bob")?.packetsReceived ?? 0
+        #expect(await until { await (alice.audioCounters(link: "to-bob")?.packetsReceived ?? 0) > before + 20 })
+        #expect(await aliceStates.last("to-bob") == .connected)
+
+        await alice.setPlaying(true, link: "to-bob")
+        #expect(await alice.isPlaying(link: "to-bob") == true)
+        await alice.setPlaying(false, link: "no such link")
+        #expect(await alice.isPlaying(link: "no such link") == nil)
+        await alice.stop()
+        await bob.stop()
+    }
+
     /// What the design rests on: a device only links to the holder of the certificate whose
     /// fingerprint came in the description it was given. Alice gets a forged answer, then Bob a
     /// forged offer.

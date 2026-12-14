@@ -268,7 +268,7 @@ struct RelayIntegrationTests {
     }
 }
 
-private struct TestRoots {
+struct TestRoots {
     let root: URL
 
     init() throws {
@@ -297,7 +297,7 @@ private struct TestRoots {
     }
 }
 
-private final class StageLog: Sendable {
+final class StageLog: Sendable {
     private let start = ContinuousClock.now
 
     func stage(_ text: String) {
@@ -307,7 +307,7 @@ private final class StageLog: Sendable {
 }
 
 /// The newest value of a stream, kept by a task that reads it.
-private actor Latest<Value: Sendable> {
+actor Latest<Value: Sendable> {
     private(set) var value: Value?
     private var task: Task<Void, Never>?
 
@@ -371,7 +371,7 @@ private struct TimedOut: Error, CustomStringConvertible {
     var description: String { "timed out waiting until \(stage)" }
 }
 
-private func waitUntil(
+func waitUntil(
     _ stage: String, seconds: Int = 60, _ condition: () async throws -> Bool
 ) async throws {
     let deadline = ContinuousClock.now.advanced(by: .seconds(seconds))

@@ -4,6 +4,7 @@ import SwiftUI
 /// The group's voice room, above its messages.
 struct VoiceRoomBar: View {
     let voice: VoiceRoomModel
+    let guests: GuestRoomsModel
     let groupID: String
 
     private var isHere: Bool { voice.joinedGroupID == groupID }
@@ -41,6 +42,10 @@ struct VoiceRoomBar: View {
                 }
                 if voice.joinedGroupID != nil {
                     Text("Joining here leaves the voice room you are in.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                } else if guests.joinedGroupID != nil {
+                    Text("Joining here leaves the guest room you are in.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }

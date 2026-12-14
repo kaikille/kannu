@@ -11,6 +11,8 @@ actor FakeCallEngine: CallEngine {
     private(set) var answered: [(link: String, offer: String)] = []
     private(set) var accepted: [(link: String, answer: String)] = []
     private(set) var closed: [String] = []
+    /// By link, whether its sound is played, for the links that were ever told.
+    private(set) var playing: [String: Bool] = [:]
     var startFailure: KannuError?
     nonisolated let canShareScreen: Bool
     /// What the person does in the picker: true picks something, false nothing.
@@ -54,6 +56,7 @@ actor FakeCallEngine: CallEngine {
         isSharingScreen = false
     }
     func setMuted(_ muted: Bool) async { isMuted = muted }
+    func setPlaying(_ plays: Bool, link: String) async { playing[link] = plays }
 
     func offer(link: String) async throws -> String {
         offered.append(link)

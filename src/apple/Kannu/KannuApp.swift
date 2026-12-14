@@ -3,7 +3,9 @@ import SwiftUI
 
 @main
 struct KannuApp: App {
-    @State private var session = SessionModel {
+    @State private var session = SessionModel(
+        guestRelays: KannuConfiguration.guestRelays(testRelay: KannuApp.testRelay)
+    ) {
         try KannuClient(configuration: .standard(testRelay: KannuApp.testRelay))
     }
     @Environment(\.scenePhase) private var scenePhase

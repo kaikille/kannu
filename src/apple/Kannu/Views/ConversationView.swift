@@ -4,12 +4,14 @@ import SwiftUI
 struct ConversationView: View {
     let service: any ChatService
     let voice: VoiceRoomModel
+    let guests: GuestRoomsModel
     @State private var model: ConversationModel
     @State private var showsInvite = false
 
-    init(account: Account, groupID: String, service: any ChatService, voice: VoiceRoomModel) {
+    init(account: Account, groupID: String, service: any ChatService, voice: VoiceRoomModel, guests: GuestRoomsModel) {
         self.service = service
         self.voice = voice
+        self.guests = guests
         _model = State(initialValue: ConversationModel(account: account, groupID: groupID, service: service))
     }
 
@@ -33,10 +35,12 @@ struct ConversationView: View {
         .safeAreaInset(edge: .top) {
             if model.conversation?.isInvitation == false {
                 VStack(spacing: 0) {
-                    VoiceRoomBar(voice: voice, groupID: model.groupID)
+                    VoiceRoomBar(voice: voice, guests: guests, groupID: model.groupID)
                     if voice.joinedGroupID == model.groupID, let peer = voice.shownScreen {
                         SharedScreen(voice: voice, peer: peer)
                     }
+                    Divider()
+                    GuestRoomBar(guests: guests, voice: voice, groupID: model.groupID)
                 }
             }
         }

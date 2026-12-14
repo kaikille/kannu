@@ -21,6 +21,8 @@ public final class SessionModel {
     public private(set) var isWorking = false
     public var error: KannuError?
     public private(set) var service: (any ChatService)?
+    /// The relays guest rooms signal through.
+    public let guestRelays: [String]
 
     @ObservationIgnored private let makeService: @Sendable () async throws -> any ChatService
     @ObservationIgnored private var setupWatch: Task<Void, Never>?
@@ -28,9 +30,11 @@ public final class SessionModel {
 
     public init(
         setupPollInterval: Duration = .seconds(1),
+        guestRelays: [String] = KannuConfiguration.defaultGuestRelays,
         makeService: @escaping @Sendable () async throws -> any ChatService
     ) {
         self.setupPollInterval = setupPollInterval
+        self.guestRelays = guestRelays
         self.makeService = makeService
     }
 

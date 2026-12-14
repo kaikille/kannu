@@ -45,6 +45,9 @@ public final class VoiceRoomModel {
     /// that dropped out without leaving stays listed.
     public private(set) var seen: [String: [Participant]] = [:]
     public var error: KannuError?
+    /// Runs before this device enters a room. A device is in one room at a time, so the guest
+    /// rooms' model leaves its room here.
+    @ObservationIgnored public var beforeJoining: (@MainActor () async -> Void)?
 
     private struct Link {
         enum Phase { case offering, answering, established }
@@ -108,6 +111,7 @@ public final class VoiceRoomModel {
         guard !isJoining, joinedGroupID != groupID else { return }
         isJoining = true
         defer { isJoining = false }
+        await beforeJoining?()
         await leave()
         do {
             members[groupID] = try await memberList(of: groupID)

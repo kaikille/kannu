@@ -33,6 +33,12 @@ public struct KannuConfiguration: Sendable, Equatable {
     /// server's operator, Cloudflare, sees that address and nothing of the call. Empty means
     /// calls connect only where the devices' own addresses reach each other, as at home.
     public static let defaultStunServers = ["stun:stun.cloudflare.com:3478"]
+    /// The relays that carry a guest room's events, the same list in every app and on the
+    /// page: a code short enough to type names no relay. src/docs/design.md has the test that
+    /// picked them.
+    public static let defaultGuestRelays = ["wss://relay.primal.net", "wss://nos.lol", "wss://nostr.mom"]
+    /// The page guests join from. A room's link is this, `/#` and the room's code.
+    public static let guestPage = "kaikille.github.io/kannu"
 
     public init(
         rootPath: String,
@@ -73,6 +79,11 @@ public struct KannuConfiguration: Sendable, Equatable {
             rootPath: canonicalPath(of: root), relays: [testRelay], inboxRelays: [testRelay],
             discoveryRelays: [testRelay], keychainService: keychainService + ".test",
             allowsLoopbackRelays: isOnThisDevice(testRelay))
+    }
+
+    /// With a test relay, guest rooms use that relay alone as well.
+    public static func guestRelays(testRelay: String? = nil) -> [String] {
+        testRelay.map { [$0] } ?? defaultGuestRelays
     }
 
     public static func isOnThisDevice(_ relay: String) -> Bool {

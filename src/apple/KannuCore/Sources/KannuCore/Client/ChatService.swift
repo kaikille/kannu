@@ -55,6 +55,8 @@ public enum KannuError: Error, Sendable, Equatable {
     case microphoneDenied
     /// The person or the system refused Kannu the screen.
     case screenRecordingDenied
+    /// No relay took a guest room's event.
+    case guestRelaysUnreachable
     /// MarmotKit's own description, for errors the app has no wording for.
     case other(String)
 }

@@ -40,6 +40,9 @@
         }
       }
     },
+    "A guest" : {
+
+    },
     "A member" : {
 
     },
@@ -103,6 +106,9 @@
     "Copy" : {
 
     },
+    "Copy link" : {
+
+    },
     "Could not be looked up right now. Try again." : {
 
     },
@@ -127,6 +133,12 @@
     "Done" : {
 
     },
+    "End" : {
+
+    },
+    "End the room for everyone" : {
+
+    },
     "Follow list" : {
 
     },
@@ -137,6 +149,9 @@
 
     },
     "Group of %lld" : {
+
+    },
+    "Guest room" : {
 
     },
     "Has no relay that takes invitations." : {
@@ -158,6 +173,9 @@
 
     },
     "Join" : {
+
+    },
+    "Joining here leaves the guest room you are in." : {
 
     },
     "Joining here leaves the voice room you are in." : {
@@ -190,10 +208,19 @@
     "Leave" : {
 
     },
+    "Make a guest room" : {
+
+    },
+    "Member of the group" : {
+
+    },
     "Message" : {
 
     },
     "Mute" : {
+
+    },
+    "Mute guest" : {
 
     },
     "Name" : {
@@ -209,6 +236,9 @@
 
     },
     "No other sign-in records were found on the relays that answered." : {
+
+    },
+    "No relay took the guest room's events. Check the connection and try again." : {
 
     },
     "Nobody else is here yet." : {
@@ -269,6 +299,9 @@
 
     },
     "Remove" : {
+
+    },
+    "Remove guest" : {
 
     },
     "Secret key (nsec1...)" : {
@@ -343,6 +376,9 @@
     "Unmute" : {
 
     },
+    "Unmute guest" : {
+
+    },
     "Unnamed group" : {
 
     },
@@ -353,6 +389,9 @@
 
     },
     "What was found cannot be used." : {
+
+    },
+    "Whoever has the link can join until the room is ended." : {
 
     },
     "You, on another device" : {

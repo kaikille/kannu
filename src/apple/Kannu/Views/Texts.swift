@@ -13,6 +13,8 @@ extension KannuError {
             "Kannu may not use the microphone. Allow it in the system's privacy settings, then join again."
         case .screenRecordingDenied:
             "Kannu may not record the screen. Allow it in the system's privacy settings, then share again."
+        case .guestRelaysUnreachable:
+            "No relay took the guest room's events. Check the connection and try again."
         case .other(let details): "Something went wrong: \(details)"
         }
     }
@@ -80,6 +82,13 @@ extension VoiceRoomModel.Participant {
     var displayName: String {
         if isOwnAccount { return String(localized: "You, on another device") }
         return name ?? String(localized: "A member")
+    }
+}
+
+extension GuestRoomModel.Participant {
+    var displayName: String {
+        if let name, !name.isEmpty { return name }
+        return isHost ? String(localized: "A member") : String(localized: "A guest")
     }
 }
 

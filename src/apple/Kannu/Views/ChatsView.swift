@@ -7,6 +7,7 @@ struct ChatsView: View {
     let session: SessionModel
     @State private var list: ChatListModel
     @State private var voice: VoiceRoomModel
+    @State private var guests: GuestRoomsModel
     @State private var selection: Chat.ID?
     @State private var showsNewGroup = false
     @State private var showsProfile = false
@@ -16,12 +17,18 @@ struct ChatsView: View {
         self.service = service
         self.session = session
         _list = State(initialValue: ChatListModel(account: account, service: service))
-        _voice = State(initialValue: VoiceRoomModel(account: account, service: service))
+        let voice = VoiceRoomModel(account: account, service: service)
+        _voice = State(initialValue: voice)
+        _guests = State(
+            initialValue: GuestRoomsModel(
+                account: account, service: service, voice: voice, room: GuestRoomModel(relays: session.guestRelays)))
     }
 
     var body: some View {
         @Bindable var list = list
         @Bindable var voice = voice
+        @Bindable var guests = guests
+        @Bindable var guestRoom = guests.room
         NavigationSplitView {
             List(selection: $selection) {
                 if let setup = session.pendingSetup {
@@ -73,6 +80,25 @@ struct ChatsView: View {
                     .padding(.horizontal)
                     .padding(.vertical, 8)
                     .background(.bar)
+                } else if let groupID = guests.joinedGroupID {
+                    HStack {
+                        Button {
+                            selection = groupID
+                        } label: {
+                            Label {
+                                list.chats.first { $0.id == groupID }?.title.text ?? Text("Guest room")
+                            } icon: {
+                                Image(systemName: "person.2.wave.2")
+                            }
+                            .lineLimit(1)
+                        }
+                        .buttonStyle(.plain)
+                        Spacer()
+                        GuestRoomControls(guests: guests)
+                    }
+                    .padding(.horizontal)
+                    .padding(.vertical, 8)
+                    .background(.bar)
                 }
             }
             .navigationTitle("Chats")
@@ -87,7 +113,8 @@ struct ChatsView: View {
             }
         } detail: {
             if let selection {
-                ConversationView(account: account, groupID: selection, service: service, voice: voice)
+                ConversationView(
+                    account: account, groupID: selection, service: service, voice: voice, guests: guests)
                     .id(selection)
             } else {
                 ContentUnavailableView("Pick a chat", systemImage: "bubble.left")
@@ -95,6 +122,7 @@ struct ChatsView: View {
         }
         .task { await list.observe() }
         .task { await voice.observe() }
+        .task { await guests.observe() }
         .sheet(isPresented: $showsNewGroup) {
             NewGroupView(account: account, service: service) { selection = $0 }
         }
@@ -103,6 +131,8 @@ struct ChatsView: View {
         }
         .errorAlert($list.error)
         .errorAlert($voice.error)
+        .errorAlert($guests.error)
+        .errorAlert($guestRoom.error)
     }
 }
 

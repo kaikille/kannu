@@ -24,6 +24,11 @@ let package = Package(
     products: [
         .library(name: "KannuCore", targets: ["KannuCore"])
     ],
+    dependencies: [
+        // secp256k1 keys and BIP-340 signatures for guest rooms: bitcoin-core's libsecp256k1
+        // behind Swift, under the MIT licence. Only GuestRooms/GuestRoomCrypto.swift imports it.
+        .package(url: "https://github.com/21-DOT-DEV/swift-secp256k1", exact: "0.25.1")
+    ],
     targets: [
         .binaryTarget(
             name: "MarmotKitFFI",
@@ -55,7 +60,9 @@ let package = Package(
                 .linkedFramework("SystemConfiguration", .when(platforms: [.macOS])),
             ]
         ),
-        .target(name: "KannuCore", dependencies: ["MarmotKit", "LiveKitWebRTC"]),
+        .target(
+            name: "KannuCore",
+            dependencies: ["MarmotKit", "LiveKitWebRTC", .product(name: "P256K", package: "swift-secp256k1")]),
         .testTarget(name: "KannuCoreTests", dependencies: ["KannuCore"]),
     ]
 )

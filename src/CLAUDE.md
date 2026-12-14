@@ -18,8 +18,8 @@ docs are given from the root.
   `development.md`, what a person sets up once.
 - `src/assets/`: the README's banner, the repository's social preview card and
   `make-images.swift`, which draws both.
-- `src/apple/`: the Swift and SwiftUI app for Mac and iPhone. Chat, the voice room and screen
-  sharing from the Mac are built; the map is not.
+- `src/apple/`: the Swift and SwiftUI app for Mac and iPhone. Chat, the voice room, screen
+  sharing from the Mac and a member's side of guest rooms are built; the map is not.
   - `project.yml`: the XcodeGen spec. `Kannu.xcodeproj` is generated from it, git-ignored and
     never edited.
   - `Kannu/`: the app target, SwiftUI views only, one set for both platforms. Every text a person
@@ -30,9 +30,12 @@ docs are given from the root.
     `KannuClient`, the one object that talks to MarmotKit, behind the `ChatService` protocol;
     `Calls/` the voice room's events, `WebRTCCallEngine`, the one file that imports WebRTC,
     behind the `CallEngine` protocol, and `SystemScreenSource`, the Mac's screen capture, behind
-    `ScreenSource`; `Models/` what the views show; `ViewModels/` one model per
-    screen, `VoiceRoomModel` with the room's rules among them. Its tests need no host app and
-    open no window.
+    `ScreenSource`; `GuestRooms/` a guest room's code, keys and events, `GuestRoomCrypto`, the
+    one file that imports secp256k1, and `RelayGuestRoomTransport`, which talks to the room's
+    relays, behind `GuestRoomTransport`; `Models/` what the views show; `ViewModels/` one model
+    per screen, `VoiceRoomModel` with the room's rules among them, `GuestRoomModel` with a guest
+    room's rules and `GuestRoomsModel` with what a group knows of its guest room. Its tests need
+    no host app and open no window.
   - `KannuCore/Sources/MarmotKit/`: MarmotKit's generated Swift, its privacy manifest and MDK's
     MIT licence, copied from a MarmotKit release. Never edited by hand: `scripts/sync-marmotkit.sh`
     replaces them.
@@ -154,7 +157,10 @@ set -o pipefail && xcodebuild -project src/apple/Kannu.xcodeproj \
 
 The relay tests create throwaway accounts on the public relays in
 `KannuConfiguration.defaultRelays`, chat between two of them, link the two in the group's voice
-room and sign one in a second time. They run only with `KANNU_RELAY_TESTS=1`:
+room and sign one in a second time. Two more link a host and a guest in a guest room, and two
+members in a guest room their group was told of; with no `KANNU_TEST_RELAYS` those send the
+room's events to `KannuConfiguration.defaultGuestRelays`. They run only with
+`KANNU_RELAY_TESTS=1`:
 
 ```bash
 KANNU_RELAY_TESTS=1 swift test --package-path src/apple/KannuCore \
@@ -295,8 +301,15 @@ docker stop kannu-test-relay
   `src/docs/design.md` that Linux, Windows and Android implement too. Change it there first, then in
   `CallSignal`, `VoiceRoomModel` and `WebRTCCallEngine`, and on Linux in `CallSignal`, `VoiceRoom`
   and `webrtc/src/call_engine.cc`.
+- A guest room's code, events and rules are a spec in `src/docs/design.md` that the guests' page
+  and Linux implement too. Change it there first, then in `GuestRooms/`, `GuestRoomModel` and
+  `GuestRoomsModel`. A test of its rules uses `FakeCallEngine` and `FakeGuestRoomTransport`, and
+  a room for a test comes from fixed values, as `GuestRoomCryptoTests.hosted` does: deriving one
+  takes 600000 rounds.
 - WebRTC is pinned in `src/apple/KannuCore/Package.swift` by version and checksum. To move it, take
   both from the `Package.swift` of the new release of `livekit/webrtc-xcframework`.
+- `swift-secp256k1` is pinned there at exactly 0.25.1, by its tag. It is the package's one
+  dependency fetched as source, and `src/apple/KannuCore/Package.resolved` holds its revision.
 
 ## Building and testing the Linux app
 

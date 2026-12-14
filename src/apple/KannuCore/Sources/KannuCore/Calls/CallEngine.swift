@@ -33,6 +33,8 @@ public protocol CallEngine: Sendable {
     /// Closes every link, ends this device's share and releases the microphone.
     func stop() async
     func setMuted(_ muted: Bool) async
+    /// Stops playing what a link receives, or plays it again. The link stays as it is.
+    func setPlaying(_ plays: Bool, link: String) async
 
     /// Opens a link and returns its offer, complete with this device's network candidates.
     func offer(link: String) async throws -> String

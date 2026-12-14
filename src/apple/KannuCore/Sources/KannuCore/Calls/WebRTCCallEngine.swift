@@ -134,6 +134,15 @@ public actor WebRTCCallEngine: CallEngine {
         audioTrack?.isEnabled = !muted
     }
 
+    public func setPlaying(_ plays: Bool, link id: String) async {
+        links[id]?.connection.incomingAudio?.isEnabled = plays
+    }
+
+    /// Whether what a link receives is played. Nil for a link that is not open.
+    func isPlaying(link id: String) -> Bool? {
+        links[id]?.connection.incomingAudio?.isEnabled
+    }
+
     public func offer(link id: String) async throws -> String {
         let link = try open(id, offering: true)
         let offer = try await link.connection.offer()
@@ -697,6 +706,11 @@ extension LKRTCPeerConnection {
                 continuation.resume(with: error.map { .failure(KannuError.other($0.localizedDescription)) } ?? .success(()))
             }
         }
+    }
+
+    /// The track of the other device's sound. WebRTC plays a track only while it is enabled.
+    fileprivate var incomingAudio: LKRTCMediaStreamTrack? {
+        transceivers.first { $0.mediaType == .audio }?.receiver.track
     }
 
     fileprivate func audioCounters() async -> WebRTCCallEngine.AudioCounters {

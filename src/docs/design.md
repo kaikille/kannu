@@ -30,7 +30,7 @@ Akira's words:
 | Android | Kotlin and Compose, MarmotKit for Android | [2] |
 | Linux | A native app in C++ on Qt 6 with QML, on Marmot C. Akira, 2026-12-08: "i assume qt since ill be using kde", when asked to pick between Qt 6 with QML and GTK 4 | Akira, [3] |
 | Windows | A native app, toolkit not decided. Akira, 2026-12-08: "windows native app is also crucial because we play there cs2". Until then no app was planned (Claude, 2026-12-05) | Akira |
-| Web | A web version of Kannu, run in a browser, beside the native apps. Akira, 2026-12-14: "yes and kannu should also have a web version", the answer to "May guests join a guest room from a plain web page, though Kannu is native only?". The guests' page of [Guest rooms](#guest-rooms) is its first part. What else it holds and when it is built are open, see [The web version](#the-web-version) | Akira |
+| Web | A web version of Kannu, run in a browser, beside the native apps. Akira, 2026-12-14: "yes and kannu should also have a web version", the answer to "May guests join a guest room from a plain web page, though Kannu is native only?". The guests' page of [Guest rooms](#guest-rooms) is its first part. It is Kannu for the group's members in a browser, built after the guests' page: Akira, 2026-12-14, "sure", see [The web version](#the-web-version) | Akira |
 | Voice and screen sharing | WebRTC, device to device: each device in a call connects directly to every other one, with no call server (Akira, 2026-12-05: "livekit server? cant we do that serverless?", then "Yes, go serverless") | [4] [5] [6] |
 | Call encryption | WebRTC's own encryption of each direct link. The two devices exchange the link's certificate fingerprints inside the Marmot group, so only a member can be at the other end | Claude, 2026-12-05 |
 | Call size | About 4 to 6 people: every device uploads to every other one, and a screen share is encoded once per viewer | Claude's judgement, 2026-12-05, not measured |
@@ -1045,7 +1045,9 @@ iPhone app goes to the background.
 
 Akira, 2026-12-08: "can we make it so that we can just give cs random players a link and they
 can join a temporary channel for only during the match and they can join from browser?" The
-players are strangers a Counter-Strike match puts on the group's team. Nothing of it is built.
+players are strangers a Counter-Strike match puts on the group's team. The Mac and iPhone apps
+have the room and the group's side of it since 2026-12-14, see The Mac and iPhone build below.
+The page a guest joins from and the Linux app's side are not built, so no guest can join yet.
 
 Decided:
 
@@ -1147,7 +1149,9 @@ kit's `strfry.conf`).
 
 Every rule and row in this section: Claude, 2026-12-14, on Akira's decisions above. It is a spec
 that the apps and the page implement alike, as [The voice room](#the-voice-room) is for a
-group's room, and where it says nothing the voice room's rules hold. Nothing of it is built.
+group's room, and where it says nothing the voice room's rules hold. The Mac and iPhone apps
+implement it since 2026-12-14, which added the sentences marked "since the first build" below;
+the page and the Linux app do not yet.
 
 A host is a device of a member of the group, in the app. A guest is a device on the page. A
 device is in one room at a time, a group's or a guest room.
@@ -1180,11 +1184,16 @@ as content.
 | 4820 | guest room open | by the member who makes a guest room | `v`, `code`, `secret` |
 | 4821 | guest room closed | by the member who ends it | `v`, `code` |
 
-`v` is 1. `secret` is the room's secret key, 64 hex digits, so every member's app can act as a
-host. An app takes a 4820 only from a member of the group, only when the code derived from
-`secret` is its `code`, and shows that room as open until a 4821 names the code or the 4820 is
-12 hours old. Like the room's list of who joined, that is a hint. A group shows its newest open
-guest room.
+`v` is 1. `code` is the code's 10 characters with no hyphen, and `secret` is the room's secret
+key, 64 lowercase hex digits, so every member's app can act as a host. An app takes a 4820 only
+from a member of the group, only when the code derived from `secret` is its `code`, and shows
+that room as open until a 4821 names the code or the 4820 is 12 hours old. Like the room's list
+of who joined, that is a hint. A group shows its newest open guest room. An open reads
+`{"code":"8nkyge6kca","secret":"<64 hex digits>","v":1}`.
+
+Since the first build: a 4821 is taken from any member, whenever it arrives, so a 4820 that
+arrives after its 4821 shows nothing; and a host in a room whose 4821 arrives leaves that room,
+also when the room's `end` never reached it.
 
 #### Events in the room
 
@@ -1195,11 +1204,17 @@ which the registry of kinds lists for nothing (read on 2026-12-14) [40].
 | --- | --- |
 | `pubkey` | The device's key: a secp256k1 key pair the device makes when it joins and never stores. It is the device's name in the room, where a group's room has the account and the session |
 | `tags` | One tag: `["h", "<the room's id in hex>"]` |
-| `content` | Base64 of 12 random bytes, then the AES-256-GCM encryption of a JSON object under the room's content key with those bytes as the nonce and the 32 bytes of `pubkey` as associated data, tag last |
+| `content` | Base64, in the standard alphabet and padded, of 12 random bytes, then the AES-256-GCM encryption of a JSON object under the room's content key with those bytes as the nonce and the 32 bytes of `pubkey` as associated data, the tag of 16 bytes last |
 | `id`, `sig` | As NIP-01 has them. A device checks both itself on every event and drops an event it has seen |
 
+Since the first build: a device drops an event with any other kind, with any tag beside that one
+or with a key, an id or a signature that is not lowercase hex of its length. The time of an event
+is its `created_at`.
+
 A device asks every relay for `{"kinds":[24810],"#h":["<id>"],"since":<now less 60>}`, sends
-each event to every relay it is connected to, and has joined once one relay took its join.
+each event to every relay it is connected to, and has joined once one relay took its join, which
+is that relay's `OK` with `true`. A relay hands a device its own events back, and the device
+ignores them.
 
 The JSON object has `v`, which is 1, and `t`:
 
@@ -1215,14 +1230,16 @@ The JSON object has `v`, which is 1, and `t`:
 
 | Field | Value |
 | --- | --- |
-| `name` | What the room shows for the device: 32 characters at most, shown as plain text. A guest types it; a host sends its account's name |
-| `to`, `device` | A device's key, 64 hex digits |
+| `name` | What the room shows for the device: 32 Unicode code points at most, shown as plain text. A guest types it; a host sends its account's name. A device cuts its own name to that length, and a join with a longer name is an event that does not parse |
+| `to`, `device` | A device's key as `pubkey` has it, 64 lowercase hex digits |
 | `link`, `sdp` | As in the voice room's offer and answer |
 | `on` | `true` to silence, `false` to lift it |
-| `host` | In every event of a host: `{"key": "<the room's public key>", "sig": "<signature>"}`, the BIP-340 signature by the room's key over the SHA-256 of `kannu guest host v1`, the room's id and the device's key, in that order |
+| `host` | In every event of a host: `{"key": "<the room's public key>", "sig": "<signature>"}`, both in lowercase hex, the BIP-340 signature by the room's key over the SHA-256 of the 19 bytes of `kannu guest host v1`, the 32 bytes of the room's id and the 32 bytes of the device's key, in that order |
 
 A device takes a sender for a host when the code derived from `host.key` is the room's code
-and `host.sig` holds for that sender's key.
+and `host.sig` holds for that sender's key. A guest's join reads
+`{"name":"Guest","t":"join","v":1}` before it is encrypted. The apps write the object's keys
+in alphabetical order; a device reads them in any order.
 
 #### Rules in the room
 
@@ -1232,18 +1249,25 @@ taken, the 60 seconds of a timestamp and the 30 seconds of a link. Beside them:
 
 - A device ignores an event it cannot decrypt or parse, and a `remove`, a `mute` or an `end`
   whose sender is no host or that names a host.
+- Since the first build: the 60 seconds hold for a `remove`, a `mute` and an `end` as for a
+  join, an offer and an answer. A `leave` counts at any age, as in the voice room.
 - At a `remove`, every device closes its link to the named device and ignores that device's
-  events from then on. The named device leaves and says that it was removed.
-- At a `mute`, every device stops playing the named device's sound, or plays it again.
-- At an `end`, every device leaves and takes no further event of the room. The host that ends
-  a room also sends the 4821 in the group.
+  events from then on. The named device leaves and tells its user that it was removed. Since the
+  first build: it sends no `leave`, which every device would ignore.
+- At a `mute`, every device stops playing the named device's sound, or plays it again. The link
+  stays, and the named device shows its user that it is silenced.
+- At an `end`, every device leaves and takes no further event of the room. Since the first
+  build: none of them sends a `leave`. The host that ends a room also sends the 4821 in the
+  group.
 - A host that leaves while it knows no other host in the room sends an `end` in place of its
-  `leave`.
+  `leave`. Since the first build: it sends the 4821 with it, and it knows another host while it
+  has a link, not failed, to a device it took for a host.
 - A guest with no connected link to a host for 30 seconds, counted from its join or from the
   loss of its last such link, leaves and says that the room is over. So a guest who opens the
   link of a room that has ended, or not begun, hears nobody.
 - A device keeps links to 8 other devices at most and ignores the join and the offer of a
-  ninth. Claude's judgement, as the call's size in [Decisions](#decisions) is.
+  ninth. Claude's judgement, as the call's size in [Decisions](#decisions) is. Since the first
+  build: a failed link is not counted among the 8.
 - A guest room carries sound alone. Its offers and answers keep the video section as the
   voice room's have it, and no device sends on it.
 
@@ -1279,21 +1303,105 @@ Not built, and not in this spec: screen sharing in a guest room, more than one o
 in a group, a host that hands the room on when its app quits, and a guest's own volume for
 each device.
 
-It is built once the Linux app has its voice room: Akira, 2026-12-08, "After Linux voice", when
-asked whether then or as a page of its own right away. Until the group talks in Kannu on Linux,
-the page alone would be a voice chat on an open microphone. The room in the Mac and iPhone
-apps is built on the Mac, the page and the Linux app's side on the CachyOS desktop, see
-[Order of work](#order-of-work).
+Open in this spec, found in the first build: a device that joins after a `mute` never learns of
+it and plays the silenced device, since no host says the `mute` again; and of two `mute` events
+for one device that relays deliver in the wrong order, the older one stands.
+
+It was to be built once the Linux app had its voice room: Akira, 2026-12-08, "After Linux
+voice", when asked whether then or as a page of its own right away. The room in the Mac and
+iPhone apps was built on the Mac on 2026-12-14, as the next section has it. The page and the
+Linux app's side are built on the CachyOS desktop, see [Order of work](#order-of-work), and
+until the page exists a guest room holds members only.
+
+### The Mac and iPhone build
+
+Built on 2026-12-14: Claude, on the spec above. A member's app is always a host. The guest's
+role exists in `KannuCore` too, where the tests use it.
+
+| Part | Decision | Why |
+| --- | --- | --- |
+| Curve | `21-DOT-DEV/swift-secp256k1` 0.25.1, its product `P256K`, a dependency of `KannuCore` pinned to that exact version (https://github.com/21-DOT-DEV/swift-secp256k1). One file imports it, `GuestRooms/GuestRoomCrypto.swift` | It wraps Bitcoin Core's libsecp256k1 and has BIP-340 keys, signing and verifying, so no curve arithmetic is written here. Its licence is MIT |
+| PBKDF2 and AES-GCM | CommonCrypto's `CCKeyDerivationPBKDF` and CryptoKit's `AES.GCM`, both the system's | No further dependency |
+| The 600000 rounds | On a thread of their own, never on the main thread | They take 0.35 to 0.45 seconds on the M5 Mac, see below, during which the app would not draw |
+| Relays | `RelayGuestRoomTransport`, over `URLSessionWebSocketTask`, behind the protocol `GuestRoomTransport`: one connection to each relay of `KannuConfiguration.defaultGuestRelays`, opened anew 2 seconds after it drops, with a ping every 30 seconds | The room's rules are tested against a fake transport, and a room works while one relay does |
+| When an event is sent | Once one relay answered `OK` with `true`. With none in 10 seconds, or every relay refusing or unreachable, the send fails. A relay that connects while an event waits gets it too | The spec's "one relay took its join". The 10 seconds are Claude's judgement |
+| Where the rules are | `GuestRoomModel`, over the `CallEngine` the voice room uses, with an engine of its own that has no screen source | The rules are tested against the fake engine and the fake transport |
+| Signing and checking | Off the main thread, as the 600000 rounds are | A debug build takes milliseconds for each, see below, and the unit tests of other models, which share the main thread, raced their own timeouts while the room's tests signed there |
+| Silencing | `CallEngine.setPlaying`, which switches off the track a link receives on. The link and its packets go on | A `mute` lifts without a new offer |
+| The group's side | `GuestRoomsModel`: it reads 4820 and 4821 from `ChatService.groupEvents()`, shows each group's open room, makes, joins, leaves and ends one | One way in and out for group events, as the voice room has |
+| What an app knows | The 4820 and 4821 that arrive while it runs. An app started later shows no open room | As the voice room's list. Not built: reading the group's stored events at start |
+| Where the room lives | One `GuestRoomsModel` for the account, beside the chat list and the voice room's model | A room goes on while another chat is open |
+| One room at a time | Making or joining a guest room leaves the voice room, and joining a voice room leaves the guest room, through `VoiceRoomModel.beforeJoining` | The spec's rule. The two models share no engine, so neither needs the other to work |
+| A host's name | The account's name as the chat shows it, cut to 32 code points | The spec's `name` |
+| The link | `GuestRoom.link`, from `KannuConfiguration.guestPage`, shown with a copy button in the group's chat while the room is open | The page's address changes in one place |
+| Views | In a group's chat, under the voice room's bar: make a guest room, its link, join, and in the room the devices with their names, a mark on members, mute and remove on guests, the microphone, leave and end. No share button | Sound alone, as the spec has it |
+| Test relay | Started with `-KannuTestRelay`, a debug build sends a guest room's events to that relay alone | No test event reaches a public relay. Not run in the app |
+
+Not built: the page, without which nobody can be a guest; a guest room in the Linux app; the
+change to the Pi relay's write policy; a notice to the user when a room's `end` arrives, which
+closes the room without a word; and Finnish for the new texts, which are in the catalog in
+English.
+
+### What the tests showed
+
+On 2026-12-14, on the M5 Mac. No test of the build touched a public relay or the Pi, and every
+engine ran without an audio device and offered loopback addresses only.
+
+- Signatures: rows 0, 1, 3, 5, 6 and 8 of BIP-340's `test-vectors.csv`, read from
+  `bitcoin/bips` that day, give the results the file names: the library signs rows 0, 1 and 3
+  to the file's signatures with the file's auxiliary bytes, and refuses rows 5, 6 and 8.
+- The code and both derivations equal what Python's `hashlib.pbkdf2_hmac` gives: the public key
+  of row 1 has the code `8nkyg-e6kca`, the room id `1114d497...ce758f7d` and the content key
+  `e32b4149...4e6ee4e3`.
+- The 600000 rounds took 0.35, 0.40 and 0.45 seconds in three runs alone, with CommonCrypto.
+  Python's `hashlib` took about 0.7 seconds for the same.
+- In a debug build an event took 2.6 milliseconds to encrypt and sign, 1.2 to check and 1.8 to
+  check its host proof, each the mean of 100. A release build was not measured.
+- The rules, against the fake engine and the fake transport, 22 tests: who offers, crossing
+  offers, a host's proof and a forged one, `remove`, `mute` and `end` from a host, from a guest
+  and against a host, a removed device ignored, the last host's `end`, a guest leaving without
+  a host, 8 links, and 60 seconds. With four of the rules broken on purpose, six of the tests
+  failed.
+- On the Docker test relay, a host and a guest, each the room's model over a real engine and
+  `RelayGuestRoomTransport`: both reported the link connected a second after the test began and
+  each received more than 20 audio packets. As the message that hands it to the relay, the
+  host's join was 800 bytes, the guest's 512, the offer 5888 to 5896 and the answer 5372 to
+  5380 in five runs. The host silenced the guest: the guest's model said so and the host's
+  engine had the incoming track off; then lifted it, removed the guest, which left saying it
+  was removed, linked to the same guest under a new key, and ended the room, which the guest
+  left saying it had ended. The test took 2.0 to 5.5 seconds.
+- On the same relay, two new accounts in a group: MarmotKit's `sendCustomEvent` took kinds 4820
+  and 4821 in five runs of five. Bob's app showed Alice's room open 4 or 5 seconds after it was
+  made, in the three runs that timed it. Bob joined as a host and the two linked, each showing
+  the other as a host and Alice's device showing Bob under the name of Bob's account, and after
+  Bob's end Alice's device had left and neither app showed an open room.
+- With the room's tests signing on the main thread, the voice room's test
+  `aLinkThatFailsShowsNoScreen`, which races a timeout of 30 milliseconds, failed in 3 runs of
+  the whole suite out of 6; without the guest room's tests in 1 of 6; with signing moved off
+  the main thread in none of 7.
+
+- The three public relays and larger events, one probe each on 2026-12-14 with the script of the
+  relay table above, not with the build: an event of kind 24810 with 8000 characters of content
+  was accepted and delivered by `relay.primal.net`, `nos.lol` and `nostr.mom` in 52 to 63
+  milliseconds, and one with 34668 characters, more than an offer at the 32768 bytes an `sdp`
+  may have, in 192 to 252.
+
+Not shown: a public relay with the build's own events; a guest from a browser; an iPhone, the simulator's test run
+or a signed app; a microphone, and whether a silenced device is in fact not heard, since the
+test engines play nothing; and more than two devices in a room over a relay.
 
 ## The web version
 
 Akira, 2026-12-14: "yes and kannu should also have a web version", in the answer that allowed the
-guests' page of [Guest rooms](#guest-rooms). Nothing of it is built, and what it holds was not
-asked.
+guests' page of [Guest rooms](#guest-rooms). Nothing of it is built.
 
-Claude's reading, 2026-12-14, not put to Akira: Kannu itself in a browser for the group's
-members, with chat, the voice room and a shared screen, beside the native apps and in place of
-none. The guests' page is written so that it can grow into it.
+What it holds: Kannu itself in a browser for the group's members, with chat, the voice room and
+watching a shared screen, beside the native apps and in place of none. It is built on the
+CachyOS desktop after the guests' page, which is its first part and is written so that it can
+grow into it, and it stands in for a Windows app until one exists. Akira, 2026-12-14: "sure",
+the answer to "Is the web version Kannu for the group's members in a browser, built after the
+guests' page?", put with those parts and with two costs: a second Marmot library, and a
+member's key kept in the browser.
 
 What it could stand on, read on 2026-12-14 and not tried:
 
@@ -1338,7 +1446,17 @@ Sending big files is built after the guest rooms: Akira, 2026-12-10, in another 
 after guest rooms", when asked "Should Kannu build big file sending after the guest rooms?". The
 guest rooms are built once the Linux app has its voice room, see [Guest rooms](#guest-rooms).
 
-The web version has no place in this order yet, see [The web version](#the-web-version).
+The web version is built after the guests' page, on the CachyOS desktop: Akira, 2026-12-14,
+"sure", see [The web version](#the-web-version). Whether it comes before or after big files was
+not asked.
+
+Akira, 2026-12-14, on the Mac, in the same answer: "as soon as this mac/ios thing is finished
+archive. like i said major development happens on desktop since we dont have duns yet". Claude's
+reading, not checked that day and not put to Akira: "we" is Taitoa Kaikille ry, and the D-U-N-S
+number is the company number Apple asks an organisation for before it can join the Apple
+Developer Program, so the association cannot publish the Mac and iPhone apps yet. They are
+signed with Akira's own team, see `src/docs/development.md`, and the work that reaches the group
+first is on Linux and in the browser.
 
 ## Round one
 
@@ -1363,9 +1481,9 @@ cannot connect directly, store releases, and what [The voice room](#the-voice-ro
   its npub is on the member list, and the relay tests would need the list opened for them. On 2026-12-08 `relay.primal.net` took
   events so slowly that the voice room could not link two devices, see
   [What the tests showed](#what-the-tests-showed).
-- The web version: what it holds, its place in the [Order of work](#order-of-work), and whether
-  it stands in for the Windows app until MDK builds for Windows, see
-  [The web version](#the-web-version).
+- The web version: whether an account in `marmot-ts` and one in the native apps can share a
+  group, where a browser keeps a member's key, and whether it is built before or after big
+  files, see [The web version](#the-web-version).
 - The name. `kannu.app` belongs to another program named Kannu, a Mac app that shows AI coding
   agents in the MacBook's notch, published by the GitHub organisation YANC-Kannu (the page and
   its download address, read on 2026-12-14) [37]. This Kannu's identifiers `app.kannu.ios`,
