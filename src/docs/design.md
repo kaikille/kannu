@@ -1067,14 +1067,17 @@ Decided:
   `k7qm2-xpd9f`, with every guess at it made slow on purpose; the other was 43 random characters
   that nobody types. Not confirmed: whether CS2's chat lets a player copy text. A Steam guide
   from the days of CS:GO describes a copy by right click and says Ctrl+C does not work [38].
-- The page is served by GitHub Pages, under a GitHub organisation made for Kannu. Akira,
-  2026-12-14: "cant we use a github pages link?", when offered a domain of its own, a name under
-  Akira's own domain, the repository's GitHub Pages address and the Pi; then "kaikille github
-  org", when asked to pick between `zululima.github.io/kannu` and `kannuapp.github.io`, the
-  address of an organisation still to be made. A link then reads
-  `kannuapp.github.io/#k7qm2-xpd9f`, 31 characters. The user name `kannu` is taken on GitHub.
-  Open: whether "kaikille", for all, moves this repository into the organisation too. A link
-  lives for one match, so the address can change later and break nothing.
+- The page is served by GitHub Pages, under the GitHub organisation `kaikille`, which GitHub
+  names Taitoa Kaikille ry. Akira, 2026-12-14: "cant we use a github pages link?", when offered
+  a domain of its own, a name under Akira's own domain, the repository's GitHub Pages address
+  and the Pi; then "kaikille github org", when asked to pick between `zululima.github.io/kannu`
+  and the address of an organisation still to be made; then "its the taitoa kaikille ry
+  github.com/kaikille", after Claude had read "kaikille" as the Finnish word for "for all" and
+  proposed an organisation named `kannuapp`, which is dropped. The organisation exists since
+  2026-12-14 and holds no repository yet (GitHub's API, read that day). Open: whether this
+  repository moves into it. As a project page of a repository `kannu` there, a link reads
+  `kaikille.github.io/kannu/#k7qm2-xpd9f`, 37 characters. A link lives for one match, so the
+  address can change later and break nothing.
 
 Planned, Claude's proposal, not yet put to Akira part by part:
 
