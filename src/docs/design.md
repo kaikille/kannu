@@ -1061,13 +1061,19 @@ Decided:
   asked "May guests join a guest room from a plain web page, though Kannu is native only?", with
   that page described as the recommended answer. So "no flutter. native only" of 2026-12-05 rules
   out a cross-platform toolkit and a web view shell, and not a page that a browser runs.
+- A link is short enough to type by hand. Akira, 2026-12-14: "Yes, typeable", when asked "Should
+  a guest room's link be short enough to type by hand from the game's chat?". The answer
+  recommended to Akira was a code of 10 letters and digits at the link's end, such as
+  `k7qm2-xpd9f`, with every guess at it made slow on purpose; the other was 43 random characters
+  that nobody types. Not confirmed: whether CS2's chat lets a player copy text. A Steam guide
+  from the days of CS:GO describes a copy by right click and says Ctrl+C does not work [38].
 
 Planned, Claude's proposal, not yet put to Akira part by part:
 
 | Part | Plan | Not checked |
 | --- | --- | --- |
 | Room | A voice room of its own, outside every Marmot group. A guest gets no chat, no map and no key of the group | Whether the group's members join it from their app or from the page |
-| Link | It carries a random secret after its `#`, which a browser sends to no server | |
+| Link | It ends in a code of 10 letters and digits after its `#`, which a browser sends to no server. The room's keys are derived from the code slowly, so that a guess costs time. Short by Akira's decision of 2026-12-14, above | The derivation and what a guess costs, which is Claude's rough figure and not measured: on the order of a thousand years on one fast graphics card |
 | Page | A static web page that uses the browser's own WebRTC, with no account. Decided on 2026-12-14, above | Where it is served from |
 | Signalling | Through a Nostr relay under keys made for the room, every event encrypted with the link's secret, carrying what the voice room's offer and answer carry | The event kinds and the encryption; a TypeScript library for Marmot was not looked for and is not needed for this plan |
 | End | The room ends when its maker closes it or after a set time. Kannu cannot see when a match ends | Which of the two, and the time |
@@ -1290,3 +1296,4 @@ cannot connect directly, store releases, and what [The voice room](#the-voice-ro
 35. https://github.com/marmot-protocol/marmot-ts
 36. https://github.com/marmot-protocol/marmots-web-chat
 37. https://kannu.app
+38. https://steamcommunity.com/sharedfiles/filedetails/?id=2492386178
