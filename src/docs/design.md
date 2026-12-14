@@ -1091,6 +1091,19 @@ Decided:
   settle from the test below; the answer offered Akira `relay.primal.net`, `nos.lol` and
   `nostr.mom` as examples. The Pi takes part once its write policy lets a guest room's events
   in, see [The Pi relay](#the-pi-relay); until then rooms run on the public relays alone.
+- A guest gets the voice room and nothing else, and the group ends the room by hand when the
+  game is over. Akira, 2026-12-14: "never let them in the chat. we just kick them from voice
+  after game is over", when asked how removing a guest holds against one who still has the
+  link, with three ways offered: newcomers wait for the maker's yes after a first removal,
+  every guest waits for it, or a removal only cuts the connections.
+- What follows from those words is Claude's reading, 2026-12-14. Nobody is let in by hand:
+  whoever has the link joins while the room lives. Removing a guest closes every device's
+  connection to that guest's device and does not stop the guest from joining anew with the
+  link. What holds is the room's end: once the group has closed the room, no device of the
+  group answers under that link again. No set time ends a room. Claude's additions, not put to
+  Akira: a room also ends when the last member of the group in it leaves, and only the group's
+  members can remove a guest or end the room, which the spec has to make hold against a guest
+  who sends the same events.
 
 Planned, Claude's proposal, not yet put to Akira part by part:
 
@@ -1100,8 +1113,8 @@ Planned, Claude's proposal, not yet put to Akira part by part:
 | Link | It ends in a code of 10 letters and digits after its `#`, which a browser sends to no server. The room's keys are derived from the code slowly, so that a guess costs time. Short by Akira's decision of 2026-12-14, above | The derivation and what a guess costs, which is Claude's rough figure and not measured: on the order of a thousand years on one fast graphics card |
 | Page | A static web page that uses the browser's own WebRTC, with no account, served by GitHub Pages from this repository. All decided on 2026-12-14, above | |
 | Signalling | Through the relays decided above, as events of an ephemeral kind, each signed by a key its device made for that stay, with a tag that names the room by a number derived from the link's code and a content encrypted with a key derived from the code, carrying what the voice room's join, leave, offer and answer carry | The kind's number, the derivations and the cipher, which become a spec here before any code |
-| End | The room ends when its maker closes it or after a set time. Kannu cannot see when a match ends | Which of the two, and the time |
-| Guests | Whoever holds the link joins while the room lives, so its maker can mute and remove a guest | How removing holds against a guest who still has the secret |
+| End | The room ends when a member of the group closes it, or when the last member in it leaves. No set time. Decided on 2026-12-14, above | |
+| Guests | Whoever holds the link joins while the room lives. A member of the group can mute and remove a guest. A removed guest can join anew, and the room's end is what holds. Decided on 2026-12-14, above | How the page tells a member's removal and a member's end of the room from a guest's |
 | Talking | A guest talks on an open microphone or voice activation: a browser tab gets no key presses while the game has the keyboard | Not tested in a browser |
 
 What public relays do with such an event, tested on 2026-12-14 from the Mac, one run each: an
