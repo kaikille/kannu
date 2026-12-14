@@ -1067,6 +1067,14 @@ Decided:
   `k7qm2-xpd9f`, with every guess at it made slow on purpose; the other was 43 random characters
   that nobody types. Not confirmed: whether CS2's chat lets a player copy text. A Steam guide
   from the days of CS:GO describes a copy by right click and says Ctrl+C does not work [38].
+- The page is served by GitHub Pages, under a GitHub organisation made for Kannu. Akira,
+  2026-12-14: "cant we use a github pages link?", when offered a domain of its own, a name under
+  Akira's own domain, the repository's GitHub Pages address and the Pi; then "kaikille github
+  org", when asked to pick between `zululima.github.io/kannu` and `kannuapp.github.io`, the
+  address of an organisation still to be made. A link then reads
+  `kannuapp.github.io/#k7qm2-xpd9f`, 31 characters. The user name `kannu` is taken on GitHub.
+  Open: whether "kaikille", for all, moves this repository into the organisation too. A link
+  lives for one match, so the address can change later and break nothing.
 
 Planned, Claude's proposal, not yet put to Akira part by part:
 
@@ -1074,7 +1082,7 @@ Planned, Claude's proposal, not yet put to Akira part by part:
 | --- | --- | --- |
 | Room | A voice room of its own, outside every Marmot group. A guest gets no chat, no map and no key of the group | Whether the group's members join it from their app or from the page |
 | Link | It ends in a code of 10 letters and digits after its `#`, which a browser sends to no server. The room's keys are derived from the code slowly, so that a guess costs time. Short by Akira's decision of 2026-12-14, above | The derivation and what a guess costs, which is Claude's rough figure and not measured: on the order of a thousand years on one fast graphics card |
-| Page | A static web page that uses the browser's own WebRTC, with no account. Decided on 2026-12-14, above | Where it is served from |
+| Page | A static web page that uses the browser's own WebRTC, with no account, served by GitHub Pages. Both decided on 2026-12-14, above | Which repository and branch GitHub Pages publishes it from |
 | Signalling | Through a Nostr relay under keys made for the room, every event encrypted with the link's secret, carrying what the voice room's offer and answer carry | The event kinds and the encryption; a TypeScript library for Marmot was not looked for and is not needed for this plan |
 | End | The room ends when its maker closes it or after a set time. Kannu cannot see when a match ends | Which of the two, and the time |
 | Guests | Whoever holds the link joins while the room lives, so its maker can mute and remove a guest | How removing holds against a guest who still has the secret |
