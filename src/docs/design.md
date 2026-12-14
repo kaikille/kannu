@@ -1081,6 +1081,16 @@ Decided:
   GitHub Pages is not switched on yet. It publishes the root or the `/docs` folder of a branch,
   or what a workflow uploads [39]. The page's source is kept under `src/`, as everything here
   is, so its files are published from the root of a branch of their own (Claude, 2026-12-14).
+- A guest room's signalling goes through several Nostr relays at once, the Pi relay among
+  them. Akira, 2026-12-14: "cant guest rooms work with all relays", when asked whether guest
+  rooms signal through the Pi relay or a public one; then "several including pi", when asked
+  "Shall a guest room use several relays at once, your Pi among them?". A code short enough to
+  type carries no relay's address, so the page and the apps hold one built-in list. A device
+  sends each event to every relay on it and takes an event from whichever delivers it first,
+  so a room works while one of them does. Which public relays are on the list is Claude's to
+  settle from the test below; the answer offered Akira `relay.primal.net`, `nos.lol` and
+  `nostr.mom` as examples. The Pi takes part once its write policy lets a guest room's events
+  in, see [The Pi relay](#the-pi-relay); until then rooms run on the public relays alone.
 
 Planned, Claude's proposal, not yet put to Akira part by part:
 
@@ -1089,10 +1099,29 @@ Planned, Claude's proposal, not yet put to Akira part by part:
 | Room | A voice room of its own, outside every Marmot group. A guest gets no chat, no map and no key of the group | Whether the group's members join it from their app or from the page |
 | Link | It ends in a code of 10 letters and digits after its `#`, which a browser sends to no server. The room's keys are derived from the code slowly, so that a guess costs time. Short by Akira's decision of 2026-12-14, above | The derivation and what a guess costs, which is Claude's rough figure and not measured: on the order of a thousand years on one fast graphics card |
 | Page | A static web page that uses the browser's own WebRTC, with no account, served by GitHub Pages from this repository. All decided on 2026-12-14, above | |
-| Signalling | Through a Nostr relay under keys made for the room, every event encrypted with the link's secret, carrying what the voice room's offer and answer carry | The event kinds and the encryption; a TypeScript library for Marmot was not looked for and is not needed for this plan |
+| Signalling | Through the relays decided above, as events of an ephemeral kind, each signed by a key its device made for that stay, with a tag that names the room by a number derived from the link's code and a content encrypted with a key derived from the code, carrying what the voice room's join, leave, offer and answer carry | The kind's number, the derivations and the cipher, which become a spec here before any code |
 | End | The room ends when its maker closes it or after a set time. Kannu cannot see when a match ends | Which of the two, and the time |
 | Guests | Whoever holds the link joins while the room lives, so its maker can mute and remove a guest | How removing holds against a guest who still has the secret |
 | Talking | A guest talks on an open microphone or voice activation: a browser tab gets no key presses while the game has the keyboard | Not tested in a browser |
+
+What public relays do with such an event, tested on 2026-12-14 from the Mac, one run each: an
+event of kind 24810 with one `h` tag of 64 hex digits and 4800 characters of base64 as its
+content, signed by a new key and sent on one connection while a second one was subscribed to
+that kind and tag.
+
+| Relay | What happened |
+| --- | --- |
+| `relay.primal.net`, `nos.lol`, `nostr.mom`, `relay.snort.social` | Accepted, and delivered to the subscriber in 47 to 72 milliseconds |
+| `relay.ditto.pub`, `offchain.pub`, `nostr.bitcoiner.social` | Accepted, and delivered in 156 to 275 milliseconds |
+| `relay.nostr.net` | Accepted, and delivered after 7.2 seconds |
+| `relay.damus.io` | The connection failed |
+| `nostr.oxtr.dev` | Connected, and gave no answer in 12 seconds |
+| The Pi relay | Refused: "blocked: this relay only stores its owner's and members' events" |
+
+The Pi's strfry 1.1.3 passes an ephemeral event through its write policy like any other
+(`src/apps/relay/RelayWriter.cpp` at the tag), keeps it for 300 seconds and refuses one older
+than 60 (`ephemeralEventsLifetimeSeconds` and `rejectEphemeralEventsOlderThanSeconds` in the
+kit's `strfry.conf`).
 
 It is built once the Linux app has its voice room: Akira, 2026-12-08, "After Linux voice", when
 asked whether then or as a page of its own right away. Until the group talks in Kannu on Linux,
