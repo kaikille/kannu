@@ -37,7 +37,7 @@ Akira's words:
 | Call setup | An offer and an answer per pair of devices are custom events in the group, each a complete session description with its network candidates and its certificate fingerprint. [The voice room](#the-voice-room) has the events and the rules | Claude, 2026-12-05 |
 | Call signalling | Joining and leaving a group's voice room are custom events in the group. Nothing announces a call and nothing rings | Claude, 2026-12-05 |
 | Live map | Location updates are custom events in the group, sent after a significant move, as Mismeet sends them | Claude, 2026-12-05 |
-| Repository | Public, on GitHub under Akira's own account | Akira, 2026-12-08: "Public now", after asking "why private?" |
+| Repository | Public, on GitHub as `kaikille/kannu`, in the organisation that GitHub names Taitoa Kaikille ry. Until 2026-12-14 it was `zululima/kannu`, under Akira's own account, and GitHub sends that address on to the new one | Akira, 2026-12-08: "Public now", after asking "why private?"; 2026-12-14: "Yes, move it", when asked "Shall I move the kannu repository to github.com/kaikille and serve the page from it?" |
 | Relay | Akira's own strfry relay on their Raspberry Pi 5, which every member's device reaches through Tailscale Funnel at `wss://raspi5.tailfe8ffc.ts.net`. It stores what a Kannu group needs from the keys on its member list, see [The Pi relay](#the-pi-relay). Not in `defaultRelays` until the relay test passes on it alone | Akira, 2026-12-12: "ill use this relay for kohina" (Kohina is Kannu), then "a, Funnel", when asked how the group's other members reach it |
 | Guest rooms | A temporary voice room that people outside the group join from a browser by a link, with direct links as in the group's room, see [Guest rooms](#guest-rooms) | Akira, 2026-12-08, below |
 | Big files | A file of gigabytes goes from one device to another over iroh, with its offer as a custom event in the group, see [Big files](#big-files). Not built | Akira, 2026-12-10: "b, iroh" |
@@ -1074,10 +1074,13 @@ Decided:
   and the address of an organisation still to be made; then "its the taitoa kaikille ry
   github.com/kaikille", after Claude had read "kaikille" as the Finnish word for "for all" and
   proposed an organisation named `kannuapp`, which is dropped. The organisation exists since
-  2026-12-14 and holds no repository yet (GitHub's API, read that day). Open: whether this
-  repository moves into it. As a project page of a repository `kannu` there, a link reads
-  `kaikille.github.io/kannu/#k7qm2-xpd9f`, 37 characters. A link lives for one match, so the
-  address can change later and break nothing.
+  2026-12-14, and this repository moved into it the same day: Akira, "Yes, move it", when
+  asked "Shall I move the kannu repository to github.com/kaikille and serve the page from it?".
+  As this repository's project page, a link reads `kaikille.github.io/kannu/#k7qm2-xpd9f`, 37
+  characters. A link lives for one match, so the address can change later and break nothing.
+  GitHub Pages is not switched on yet. It publishes the root or the `/docs` folder of a branch,
+  or what a workflow uploads [39]. The page's source is kept under `src/`, as everything here
+  is, so its files are published from the root of a branch of their own (Claude, 2026-12-14).
 
 Planned, Claude's proposal, not yet put to Akira part by part:
 
@@ -1085,7 +1088,7 @@ Planned, Claude's proposal, not yet put to Akira part by part:
 | --- | --- | --- |
 | Room | A voice room of its own, outside every Marmot group. A guest gets no chat, no map and no key of the group | Whether the group's members join it from their app or from the page |
 | Link | It ends in a code of 10 letters and digits after its `#`, which a browser sends to no server. The room's keys are derived from the code slowly, so that a guess costs time. Short by Akira's decision of 2026-12-14, above | The derivation and what a guess costs, which is Claude's rough figure and not measured: on the order of a thousand years on one fast graphics card |
-| Page | A static web page that uses the browser's own WebRTC, with no account, served by GitHub Pages. Both decided on 2026-12-14, above | Which repository and branch GitHub Pages publishes it from |
+| Page | A static web page that uses the browser's own WebRTC, with no account, served by GitHub Pages from this repository. All decided on 2026-12-14, above | |
 | Signalling | Through a Nostr relay under keys made for the room, every event encrypted with the link's secret, carrying what the voice room's offer and answer carry | The event kinds and the encryption; a TypeScript library for Marmot was not looked for and is not needed for this plan |
 | End | The room ends when its maker closes it or after a set time. Kannu cannot see when a match ends | Which of the two, and the time |
 | Guests | Whoever holds the link joins while the room lives, so its maker can mute and remove a guest | How removing holds against a guest who still has the secret |
@@ -1308,3 +1311,4 @@ cannot connect directly, store releases, and what [The voice room](#the-voice-ro
 36. https://github.com/marmot-protocol/marmots-web-chat
 37. https://kannu.app
 38. https://steamcommunity.com/sharedfiles/filedetails/?id=2492386178
+39. https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site
