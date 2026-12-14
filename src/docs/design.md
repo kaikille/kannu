@@ -1104,17 +1104,24 @@ Decided:
   Akira: a room also ends when the last member of the group in it leaves, and only the group's
   members can remove a guest or end the room, which the spec has to make hold against a guest
   who sends the same events.
+- The group's members join a guest room from the Kannu app. Akira, 2026-12-14: "yes from the
+  app. also surely the link expires so that the cs2 guest cant come back?", when asked "Should
+  the group's members join a guest room from the Kannu app?". A member whose platform has no
+  app yet, as Windows has none, joins from the page as a guest does, until the web version or
+  that app exists. The link does expire, with the room: every room has a code of its own, and
+  once a member has ended the room no device of the group answers under that code again, see
+  [A guest room's events and rules](#a-guest-rooms-events-and-rules).
 
-Planned, Claude's proposal, not yet put to Akira part by part:
+The plan of 2026-12-08, Claude's, with what each part became:
 
 | Part | Plan | Not checked |
 | --- | --- | --- |
-| Room | A voice room of its own, outside every Marmot group. A guest gets no chat, no map and no key of the group | Whether the group's members join it from their app or from the page |
-| Link | It ends in a code of 10 letters and digits after its `#`, which a browser sends to no server. The room's keys are derived from the code slowly, so that a guess costs time. Short by Akira's decision of 2026-12-14, above | The derivation and what a guess costs, which is Claude's rough figure and not measured: on the order of a thousand years on one fast graphics card |
+| Room | A voice room of its own, outside every Marmot group. A guest gets no chat, no map and no key of the group. Members join from the app. Decided on 2026-12-14, above | |
+| Link | It ends in a code of 10 letters and digits after its `#`, which a browser sends to no server. The room's keys are derived from the code slowly, so that a guess costs time. Short by Akira's decision of 2026-12-14, above | What a guess costs, which is Claude's rough figure and not measured: on the order of a thousand years on one fast graphics card |
 | Page | A static web page that uses the browser's own WebRTC, with no account, served by GitHub Pages from this repository. All decided on 2026-12-14, above | |
-| Signalling | Through the relays decided above, as events of an ephemeral kind, each signed by a key its device made for that stay, with a tag that names the room by a number derived from the link's code and a content encrypted with a key derived from the code, carrying what the voice room's join, leave, offer and answer carry | The kind's number, the derivations and the cipher, which become a spec here before any code |
+| Signalling | Through the relays decided above, as [A guest room's events and rules](#a-guest-rooms-events-and-rules) has it | |
 | End | The room ends when a member of the group closes it, or when the last member in it leaves. No set time. Decided on 2026-12-14, above | |
-| Guests | Whoever holds the link joins while the room lives. A member of the group can mute and remove a guest. A removed guest can join anew, and the room's end is what holds. Decided on 2026-12-14, above | How the page tells a member's removal and a member's end of the room from a guest's |
+| Guests | Whoever holds the link joins while the room lives. A member of the group can mute and remove a guest. A removed guest can join anew, and the room's end is what holds. Decided on 2026-12-14, above | |
 | Talking | A guest talks on an open microphone or voice activation: a browser tab gets no key presses while the game has the keyboard | Not tested in a browser |
 
 What public relays do with such an event, tested on 2026-12-14 from the Mac, one run each: an
@@ -1135,6 +1142,142 @@ The Pi's strfry 1.1.3 passes an ephemeral event through its write policy like an
 (`src/apps/relay/RelayWriter.cpp` at the tag), keeps it for 300 seconds and refuses one older
 than 60 (`ephemeralEventsLifetimeSeconds` and `rejectEphemeralEventsOlderThanSeconds` in the
 kit's `strfry.conf`).
+
+### A guest room's events and rules
+
+Every rule and row in this section: Claude, 2026-12-14, on Akira's decisions above. It is a spec
+that the apps and the page implement alike, as [The voice room](#the-voice-room) is for a
+group's room, and where it says nothing the voice room's rules hold. Nothing of it is built.
+
+A host is a device of a member of the group, in the app. A guest is a device on the page. A
+device is in one room at a time, a group's or a guest room.
+
+#### The room's key and the code
+
+- The app that makes a room makes a secp256k1 key pair for it, the room's key. Its public key
+  is written as BIP-340 writes one, 32 bytes.
+- The code is the first 50 bits of PBKDF2-HMAC-SHA256 over the public key's 32 bytes, with the
+  salt `kannu guest room code v1`, 1000 rounds and 32 bytes of output, written as 10 characters
+  of `0123456789abcdefghjkmnpqrstvwxyz`, 5 bits each, the first bits first, and shown as
+  `k7qm2-xpd9f`. A device that reads a code lowers its case, takes `i` and `l` as `1` and `o`
+  as `0`, and drops hyphens and spaces.
+- From the code every device derives 64 bytes with PBKDF2-HMAC-SHA256 over the code's 10
+  characters, with the salt `kannu guest room v1` and 600000 rounds. The first 32 bytes are the
+  room's id, the last 32 its content key.
+- So the code is both the room's secret and a fingerprint of the room's key: a device that has
+  the code can check that a public key shown to it is the room's, and nobody can make a second
+  key for the same code without about 2^50 tries of 1000 rounds each.
+
+The link is the page's address, `#` and the code: `kaikille.github.io/kannu/#k7qm2-xpd9f`.
+
+#### In the group
+
+Two custom events in the group, sent and read as the voice room's are: no tags, a JSON object
+as content.
+
+| Kind | Name | Sent | Fields |
+| --- | --- | --- | --- |
+| 4820 | guest room open | by the member who makes a guest room | `v`, `code`, `secret` |
+| 4821 | guest room closed | by the member who ends it | `v`, `code` |
+
+`v` is 1. `secret` is the room's secret key, 64 hex digits, so every member's app can act as a
+host. An app takes a 4820 only from a member of the group, only when the code derived from
+`secret` is its `code`, and shows that room as open until a 4821 names the code or the 4820 is
+12 hours old. Like the room's list of who joined, that is a hint. A group shows its newest open
+guest room.
+
+#### Events in the room
+
+Each event is a Nostr event of kind 24810, which is in the range relays treat as ephemeral and
+which the registry of kinds lists for nothing (read on 2026-12-14) [40].
+
+| Part | Value |
+| --- | --- |
+| `pubkey` | The device's key: a secp256k1 key pair the device makes when it joins and never stores. It is the device's name in the room, where a group's room has the account and the session |
+| `tags` | One tag: `["h", "<the room's id in hex>"]` |
+| `content` | Base64 of 12 random bytes, then the AES-256-GCM encryption of a JSON object under the room's content key with those bytes as the nonce and the 32 bytes of `pubkey` as associated data, tag last |
+| `id`, `sig` | As NIP-01 has them. A device checks both itself on every event and drops an event it has seen |
+
+A device asks every relay for `{"kinds":[24810],"#h":["<id>"],"since":<now less 60>}`, sends
+each event to every relay it is connected to, and has joined once one relay took its join.
+
+The JSON object has `v`, which is 1, and `t`:
+
+| `t` | Sent | Other fields |
+| --- | --- | --- |
+| `join` | once, when the device has entered the room | `name` |
+| `leave` | when the device leaves | |
+| `offer` | to open a link to one device | `to`, `link`, `sdp` |
+| `answer` | once, by the device an offer names | `to`, `link`, `sdp` |
+| `remove` | by a host, to put a guest out | `device` |
+| `mute` | by a host, to silence a guest or let it be heard again | `device`, `on` |
+| `end` | by a host, to end the room | |
+
+| Field | Value |
+| --- | --- |
+| `name` | What the room shows for the device: 32 characters at most, shown as plain text. A guest types it; a host sends its account's name |
+| `to`, `device` | A device's key, 64 hex digits |
+| `link`, `sdp` | As in the voice room's offer and answer |
+| `on` | `true` to silence, `false` to lift it |
+| `host` | In every event of a host: `{"key": "<the room's public key>", "sig": "<signature>"}`, the BIP-340 signature by the room's key over the SHA-256 of `kannu guest host v1`, the room's id and the device's key, in that order |
+
+A device takes a sender for a host when the code derived from `host.key` is the room's code
+and `host.sig` holds for that sender's key.
+
+#### Rules in the room
+
+The voice room's rules hold with a device's key in place of the account and session: who
+offers, how two crossing offers are settled, with the lower key standing, when an answer is
+taken, the 60 seconds of a timestamp and the 30 seconds of a link. Beside them:
+
+- A device ignores an event it cannot decrypt or parse, and a `remove`, a `mute` or an `end`
+  whose sender is no host or that names a host.
+- At a `remove`, every device closes its link to the named device and ignores that device's
+  events from then on. The named device leaves and says that it was removed.
+- At a `mute`, every device stops playing the named device's sound, or plays it again.
+- At an `end`, every device leaves and takes no further event of the room. The host that ends
+  a room also sends the 4821 in the group.
+- A host that leaves while it knows no other host in the room sends an `end` in place of its
+  `leave`.
+- A guest with no connected link to a host for 30 seconds, counted from its join or from the
+  loss of its last such link, leaves and says that the room is over. So a guest who opens the
+  link of a room that has ended, or not begun, hears nobody.
+- A device keeps links to 8 other devices at most and ignores the join and the offer of a
+  ninth. Claude's judgement, as the call's size in [Decisions](#decisions) is.
+- A guest room carries sound alone. Its offers and answers keep the video section as the
+  voice room's have it, and no device sends on it.
+
+#### What is authenticated
+
+- The device behind an event, by the signature under the device's key, and the certificate at
+  the other end of a link, by the fingerprint in a signed description, as in the voice room.
+- That a device is a host: it holds the room's secret key, which only the group's members
+  were given, inside the group.
+- So nobody without the code can open, read or alter a link, a relay included; anybody with
+  the code can join as a guest while a host is in the room; and only a member can remove,
+  mute or end.
+
+What is not: who a guest is, and which member a host is. A name is the device's own claim.
+
+What everyone with the code learns: when each device joins and leaves, and the network
+addresses in each description, as Akira decided on 2026-12-08. What a relay learns: the room's
+id, the device keys, the time and size of each event, and the network address each device
+connects from.
+
+After a room has ended, people who have its code can still send each other events under its
+id. No host answers them, and each page leaves within 30 seconds. A removed guest can join
+anew until the room ends, as decided above.
+
+#### Relays
+
+`wss://relay.primal.net`, `wss://nos.lol` and `wss://nostr.mom`, the three that delivered
+fastest in the test above, and the Pi relay once its write policy takes kind 24810 by its
+shape, limited for each room as kind 445 is for each group. That change to the kit is not
+made.
+
+Not built, and not in this spec: screen sharing in a guest room, more than one open guest room
+in a group, a host that hands the room on when its app quits, and a guest's own volume for
+each device.
 
 It is built once the Linux app has its voice room: Akira, 2026-12-08, "After Linux voice", when
 asked whether then or as a page of its own right away. Until the group talks in Kannu on Linux,
@@ -1354,3 +1497,4 @@ cannot connect directly, store releases, and what [The voice room](#the-voice-ro
 37. https://kannu.app
 38. https://steamcommunity.com/sharedfiles/filedetails/?id=2492386178
 39. https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site
+40. https://github.com/nostr-protocol/registry-of-kinds/blob/master/schema.yaml
