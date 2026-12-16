@@ -29,7 +29,7 @@ Akira's words:
 | Mac and iPhone | Swift and SwiftUI, one codebase, MarmotKit for Swift | [2] |
 | Android | Kotlin and Compose, MarmotKit for Android | [2] |
 | Linux | A native app in C++ on Qt 6 with QML, on Marmot C. Akira, 2026-12-08: "i assume qt since ill be using kde", when asked to pick between Qt 6 with QML and GTK 4 | Akira, [3] |
-| Windows | A native app, toolkit not decided. Akira, 2026-12-08: "windows native app is also crucial because we play there cs2". Until then no app was planned (Claude, 2026-12-05) | Akira |
+| Windows | A native app in C++ on WinUI 3, over the Linux app's `kannu_core`. Akira, 2026-12-16: "WinUI 3 in C++", the answer to "Which toolkit should the Windows app use?", whose other options were Qt 6 as on Linux, which the rule native only rules out as written, and WinUI 3 or WPF in C#. Akira, 2026-12-08: "windows native app is also crucial because we play there cs2". Until then no app was planned (Claude, 2026-12-05) | Akira, [47] [48] |
 | Web | A web version of Kannu, run in a browser, beside the native apps. Akira, 2026-12-14: "yes and kannu should also have a web version", the answer to "May guests join a guest room from a plain web page, though Kannu is native only?". The guests' page of [Guest rooms](#guest-rooms) is its first part. It is Kannu for the group's members in a browser, built after the guests' page: Akira, 2026-12-14, "sure", see [The web version](#the-web-version) | Akira |
 | Voice and screen sharing | WebRTC, device to device: each device in a call connects directly to every other one, with no call server (Akira, 2026-12-05: "livekit server? cant we do that serverless?", then "Yes, go serverless") | [4] [5] [6] |
 | Call encryption | WebRTC's own encryption of each direct link. The two devices exchange the link's certificate fingerprints inside the Marmot group, so only a member can be at the other end | Claude, 2026-12-05 |
@@ -1636,8 +1636,9 @@ being made to take guest room events, "also we should probably prioritize making
 client for windows. cs2 games first then guest access second". Claude's reading, not put to
 Akira: the Windows app is built before the web version and before big files, and within it what
 the group uses while it plays Counter-Strike 2 comes first, chat and the voice room, and a
-member's side of guest rooms second. Open: whether sharing a game's picture belongs to the first
-part, and the app's toolkit and the machine it is built and tested on, see [Open](#open).
+member's side of guest rooms second. Its toolkit is WinUI 3 in C++, see [Decisions](#decisions).
+Open: whether sharing a game's picture belongs to the first part, and the machine the app is
+built and tested on, see [Open](#open).
 
 Akira, 2026-12-14, on the Mac, in the same answer: "as soon as this mac/ios thing is finished
 archive. like i said major development happens on desktop since we dont have duns yet". Claude's
@@ -1750,7 +1751,8 @@ cannot connect directly, store releases, and what [The voice room](#the-voice-ro
   OpenH264, libvpx, libaom, dav1d, BoringSSL and others, and the FFmpeg part opens with the text
   of the GPL version 2. Not checked: which licence covers the FFmpeg code that the H.264 decoder
   links, and what follows for the Linux app and for a store release.
-- The Windows app: its toolkit, and which machine it is built and tested on. MDK's releases
+- The Windows app: which machine it is built and tested on. Its toolkit is WinUI 3 in C++, see
+  [Decisions](#decisions). MDK's releases
   0.21.0 to 0.23.0-rc.1 hold nothing built for Windows: MarmotKit is for Swift and Kotlin, and
   Marmot C is one archive for Linux on x86_64, with `libmarmot_c.so`, `libmarmot_c.a` and
   `marmot.h` (read on 2026-12-08) [15]. Marmot C is a C interface over the same runtime as
@@ -1758,8 +1760,6 @@ cannot connect directly, store releases, and what [The voice room](#the-voice-ro
   [Marmot C against MarmotKit](#marmot-c-against-marmotkit). The group plays Counter-Strike 2 on
   Windows (Akira, 2026-12-08), so sharing a game's picture from there is a use to design for:
   30 pictures a second and 1920 pixels are Claude's guess for a Mac's desktop, not for a game.
-  The toolkits put to Akira on 2026-12-16: WinUI 3 in C++ over `kannu_core`, Qt 6 as on Linux,
-  and WinUI 3 or WPF in C#.
 
   Marmot C builds for Windows from MDK's source, as found on the CachyOS desktop on 2026-12-16:
   - MDK is written for Windows too. On Windows Marmot keeps account keys in its Credential
@@ -1860,3 +1860,5 @@ cannot connect directly, store releases, and what [The voice room](#the-voice-ro
 44. https://github.com/marmot-protocol/mdk/blob/marmotc-v0.21.0/crates/marmot-markdown/build.rs
 45. https://github.com/livekit/rust-sdks/blob/webrtc-a6e4448/webrtc-sys/libwebrtc/build_windows.cmd
 46. https://github.com/bitcoin-core/secp256k1/blob/v0.7.1/README.md#building-on-windows
+47. https://github.com/microsoft/WindowsAppSDK/releases/tag/v2.7.2
+48. https://github.com/microsoft/cppwinrt/releases/tag/3.1.261204.4
