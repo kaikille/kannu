@@ -1735,7 +1735,14 @@ cannot connect directly, store releases, and what [The voice room](#the-voice-ro
   longer, so that a slow relay delays a link without failing it.
 - Not checked: whether the Mac asks for the local network as the iPhone does.
 - Whether Linux and Windows share code under their own toolkits. `kannu_core` uses no Qt, so a
-  Windows app could take it, given a Marmot C built for Windows.
+  Windows app could take it. On 2026-12-16 its 12 source files were compiled for Windows with
+  the clang 23.1.8 and libc++ of the image `mstorsjo/llvm-mingw:20261215`, syntax only. Two
+  calls fail there: `realpath` in `configuration.cpp` and `explicit_bzero` in
+  `kannu_client.cpp`, which Windows lacks. Its own are `GetFinalPathNameByHandleW` and
+  `SecureZeroMemory`. `Configuration::standard()` also builds its storage path from
+  `XDG_DATA_HOME` or `HOME` and sets owner-only mode bits, which a Windows app replaces with a
+  folder under its user's profile. The guest relays' WebSocket is Qt's, in `kannu_models`, so
+  an app on another toolkit brings its own. Not checked: with Microsoft's compiler and library.
 - How the Linux app reaches other people, such as a Flatpak, and whether such a package ships
   `libmarmot_c.so` beside the app, as the install in [The Linux build](#the-linux-build) does,
   or links Marmot C's static library of 687 MB instead.
@@ -1748,10 +1755,45 @@ cannot connect directly, store releases, and what [The voice room](#the-voice-ro
   Marmot C is one archive for Linux on x86_64, with `libmarmot_c.so`, `libmarmot_c.a` and
   `marmot.h` (read on 2026-12-08) [15]. Marmot C is a C interface over the same runtime as
   MarmotKit, by its guide [3]. It has every call Kannu makes, see
-  [Marmot C against MarmotKit](#marmot-c-against-marmotkit). Not checked: whether MDK builds
-  for Windows from its source. The group plays Counter-Strike 2 on
+  [Marmot C against MarmotKit](#marmot-c-against-marmotkit). The group plays Counter-Strike 2 on
   Windows (Akira, 2026-12-08), so sharing a game's picture from there is a use to design for:
   30 pictures a second and 1920 pixels are Claude's guess for a Mac's desktop, not for a game.
+  The toolkits put to Akira on 2026-12-16: WinUI 3 in C++ over `kannu_core`, Qt 6 as on Linux,
+  and WinUI 3 or WPF in C#.
+
+  Marmot C builds for Windows from MDK's source, as found on the CachyOS desktop on 2026-12-16:
+  - MDK is written for Windows too. On Windows Marmot keeps account keys in its Credential
+    Manager, through `windows-native-keyring-store` [21] [41]. "Windows filesystem contracts", a
+    job that every full run of MDK's CI requires, runs the tests of its storage, account and
+    audit crates on Windows [42]. Marmot C's own build scripts name no Windows target.
+  - Built at the tag `marmotc-v0.21.0` for the Rust target `x86_64-pc-windows-gnullvm`, in the
+    image `mstorsjo/llvm-mingw:20261215`, with the Rust 1.97.1 and the Odin compiler dev-2026-10
+    that MDK pins [43], by MDK's release command, `cargo rustc --release --locked -p marmot-c
+    --lib --crate-type cdylib,staticlib,lib`. Odin builds Marmot's Markdown parser and refuses
+    to target Windows without `-windows-sdk-root`, yet its object build reads nothing there, so
+    an empty folder in `ODIN_WINDOWS_SDK_ROOT` does [44]. The build took 12 minutes 26 seconds
+    and made `marmot_c.dll` of 102 MB and `libmarmot_c.a` of 639 MB. The DLL exports the same
+    718 functions as `libmarmot_c.so` of the Linux release. It imports Windows' own libraries,
+    the Universal C Runtime and llvm-mingw's `libunwind.dll`, which ships beside it.
+  - MDK's C smoke test, `crates/marmot-c/examples/smoke.c`, passed against the DLL and against
+    the static library, under Wine 11.23 on the desktop with no display: 108 checks each. Its
+    one relay step reached no relay at `relay.example.org`, as the test allows.
+  - Not checked: Marmot C on Windows itself, from a program built with Microsoft's compiler, and
+    a build for the target `x86_64-pc-windows-msvc`, which needs Microsoft's C runtime and SDK.
+
+  LiveKit's WebRTC of the Linux app's release has a Windows build, `webrtc-win-x64-release.zip`
+  of 114 MB [16], made with Visual Studio 2022 and `is_clang=true` [45]. Its `webrtc.lib` of
+  89 MB is built for Microsoft's ABI and C++ library with the static C runtime: it names
+  `libcmt.lib` and `libcpmt.lib` and records `RuntimeLibrary=MT_StaticRelease`. So the call
+  engine on Windows is built with Microsoft's compiler or clang-cl, and a MinGW compiler cannot
+  link it. As on Linux it can stay sealed in a library of its own behind the C functions of
+  `kannu_webrtc.h`, which frees the strings it hands out itself, so the app around it may use
+  another C runtime. `webrtc.lib` defines what `call_engine.cc` calls, such as
+  `CreatePeerConnectionFactory` and `CreateAudioDeviceModule`, OpenH264 and VP8. It has
+  Windows' window and screen capture through Windows.Graphics.Capture and DXGI, as
+  `WgcCapturerWin` and `ScreenCapturerWinDirectx`, which would take the place of the Linux
+  app's desktop portal. Not checked: the engine compiled against it. libsecp256k1 0.7.1
+  documents a build with Visual Studio 2022 [46].
 - Which relay serves network pairs that cannot connect directly, such as a phone on mobile data
   [4], and how a group names it. Not checked: whether Akira's iPhone on mobile data reaches the
   Mac directly.
@@ -1812,3 +1854,9 @@ cannot connect directly, store releases, and what [The voice room](#the-voice-ro
 38. https://steamcommunity.com/sharedfiles/filedetails/?id=2492386178
 39. https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site
 40. https://github.com/nostr-protocol/registry-of-kinds/blob/master/schema.yaml
+41. https://github.com/marmot-protocol/mdk/blob/marmotc-v0.21.0/crates/marmot-account/src/keyring.rs
+42. https://github.com/marmot-protocol/mdk/blob/marmotc-v0.21.0/.github/workflows/ci.yml#L2048-L2116
+43. https://github.com/marmot-protocol/mdk/blob/marmotc-v0.21.0/scripts/install-odin.sh
+44. https://github.com/marmot-protocol/mdk/blob/marmotc-v0.21.0/crates/marmot-markdown/build.rs
+45. https://github.com/livekit/rust-sdks/blob/webrtc-a6e4448/webrtc-sys/libwebrtc/build_windows.cmd
+46. https://github.com/bitcoin-core/secp256k1/blob/v0.7.1/README.md#building-on-windows
