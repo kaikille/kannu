@@ -28,8 +28,6 @@ const TEXTS = {
 function testRelays() {
   const asked = new URLSearchParams(location.search).getAll('relay');
   return asked.filter((url) => /^ws:\/\/(127\.0\.0\.1|localhost)(:\d+)?\/?$/.test(url));
-}|localhost)(:\d+)?\/?$/.test(url));
-  return local.length ? local : DEFAULT_RELAYS;
 }
 
 const $ = (id) => document.getElementById(id);

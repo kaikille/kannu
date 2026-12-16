@@ -504,10 +504,25 @@ Linux host through `src/guest-page/tests/drive.mjs`, in Node with an engine that
 so it checks what crosses the relays and not the link or its sound. It runs with the relay tests
 above and needs `node` on the `PATH`.
 
+With `KANNU_PAGE_BROWSER` naming Chrome, the same test runs the page in headless Chrome instead,
+served from 127.0.0.1, with Chrome's fake microphone, no STUN server and a profile deleted after
+the run, and checks the link and its sound too. `KANNU_PAGE_SHOTS` names a folder for the two
+screens at 1440 by 730, `entry.png` and `room.png`. Chrome starts a program of its own, so a
+session asks Akira before this run:
+
+```bash
+docker run -d --rm --init --name kannu-test-relay \
+  -p 127.0.0.1:7777:8080 scsibug/nostr-rs-relay && sleep 4 && \
+  KANNU_RELAY_TESTS=1 KANNU_TEST_RELAYS=ws://127.0.0.1:7777 \
+  KANNU_PAGE_BROWSER=/usr/bin/google-chrome-stable \
+  KANNU_PAGE_SHOTS="$PWD/src/linux/build/page-shots" \
+  ctest --test-dir src/linux/build -R aGuestOnThePage -V
+```
+
 - A test of the page's rules uses `FakeEngine` and `FakeRelay` of `tests/fakes.mjs`.
 - The page's text is in `TEXTS` of `main.js` and in `index.html`, and names from the room are
   set with `textContent`, never as HTML.
-- Never open the page in a browser with a window or a microphone in a test.
+- Never open the page in a browser with a window or a real microphone in a test.
 
 ## Rules
 

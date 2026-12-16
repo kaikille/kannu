@@ -1505,18 +1505,20 @@ always a guest. It is not published yet.
 | Content Security Policy | Scripts and styles from the page's own address only, connections to `wss:` and the loopback relays, no referrer. Names from the room are set as text, never as HTML | The page shows names that strangers type |
 | Texts | English, in `TEXTS` of `main.js` and in `index.html` | Finnish not built |
 
-What the tests showed, on 2026-12-16 on the CachyOS desktop with Node 26.15. No test touched a
-public relay or the Pi.
+What the tests showed, on 2026-12-16 on the CachyOS desktop with Node 26.15 and Chrome
+159.0.8154.58. No test touched a public relay or the Pi.
 
-- 37 tests without network: rows 0, 1, 3, 5, 6 and 8 of BIP-340's test vectors, whose keys
+- 38 tests without network: rows 0, 1, 3, 5, 6 and 8 of BIP-340's test vectors, whose keys
   and signatures `schnorr.js` makes and checks as the file has them, signatures with fresh
   randomness that hold too, the code and both derivations against the values the Mac's and
   Linux's tests use, the host proof, the written form of each signal and event, 17 tests of the
-  rules against a fake engine and fake relays and 5 of `relays.js` against a fake socket.
+  rules against a fake engine and fake relays, 5 of `relays.js` against a fake socket, and one
+  that parses every module of the page.
 - With 15 of the rules broken in `room.js` on purpose, one at a time, at least one test failed
   for each, among them the offer of the higher key standing, a tie of two mutes that lifts, a
   `remove` from a guest, nine links and no time limit on a link that does not connect.
-- The 600000 rounds took 160 to 170 milliseconds in Node's `crypto.subtle`.
+- The 600000 rounds took 160 to 170 milliseconds in Node's `crypto.subtle`, and 153 to 167 in
+  Chrome's in four runs.
 - On the Docker test relay, with the Linux app's `GuestRoomCall` as host, the page's own code in
   Node with an engine that has no WebRTC: the host listed the page under its name, the page
   listed the host as a member, which it took from the host's proof, the host silenced the page
@@ -1525,10 +1527,21 @@ public relay or the Pi.
   that hands it to the relay, and the host refused the page's stand-in answer, which carries no
   WebRTC. With the page's additional data changed on purpose, the host dropped every event of
   the page as one that does not open, and the test failed.
+- The same test with the page in headless Chrome, served from 127.0.0.1, with Chrome's fake
+  microphone and its permission given, as a guest gives it to join: the link connected and each
+  side received more than 20 audio packets, the host's engine had the page's track off while
+  the page was silenced, and the page linked again under its new key after the removal. 3.1 to 3.4 seconds in four runs. The page's candidates carried
+  the machine's own addresses and loopback, and no `.local` names.
+- The first run in Chrome stopped at a syntax error in `main.js`, which no Node test loads; the
+  test that parses every module came from it.
+- At 1440 by 730 both screens fit with room to spare: the code in the heading, two sentences
+  on what a guest joins, the name field and Join; in the room each device with its name and
+  state, then Mute and Leave.
 
-Not shown: the page in a browser, so its link and sound, the 600000 rounds there, the names that
-hide its local addresses and how it looks; Firefox and Safari; a phone; a public relay; and more
-than two devices in a room.
+Not shown: a real microphone, and whether a silenced device is in fact not heard; two machines
+on one network, where a browser without the microphone's permission may hide its addresses
+behind `.local` names; Firefox and Safari; a phone; a public relay; and more than two devices in
+a room.
 
 ## The web version
 

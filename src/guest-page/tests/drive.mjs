@@ -14,7 +14,7 @@
 // the page's, the link and its sound are not.
 import { spawn } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
-import { readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { extname, join } from 'node:path';
@@ -248,6 +248,7 @@ async function inBrowser(binary) {
     async shot(name) {
       if (!shots) return;
       const { data } = await page('Page.captureScreenshot', { format: 'png' });
+      await mkdir(shots, { recursive: true });
       await writeFile(join(shots, `${name}.png`), Buffer.from(data, 'base64'));
       log(`saved ${name}.png`);
     },
