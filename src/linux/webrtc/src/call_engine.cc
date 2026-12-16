@@ -48,7 +48,11 @@
 #include "screen.h"
 #include "silent_audio_device.h"
 
+#ifdef _WIN32
+#define KANNU_EXPORT extern "C" __declspec(dllexport)
+#else
 #define KANNU_EXPORT extern "C" __attribute__((visibility("default")))
+#endif
 
 namespace {
 

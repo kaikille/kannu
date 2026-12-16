@@ -17,6 +17,7 @@
 
 #include "kannu/listeners.h"
 #include "mapping.h"
+#include "wipe.h"
 
 namespace kannu {
 
@@ -157,7 +158,7 @@ std::uint32_t removeSecret(void* userData, const char* label, const char* id) {
 
 void freeSecret(void*, char* secret) {
     if (!secret) return;
-    explicit_bzero(secret, std::strlen(secret));
+    wipe(secret, std::strlen(secret));
     std::free(secret);
 }
 
@@ -446,7 +447,7 @@ SignInProgress KannuClient::beginSignIn(const std::string& secretKey) {
     std::string key = trimmed(secretKey);
     // Marmot would take an npub too and open a read-only account.
     if (!isSecretKey(key)) {
-        explicit_bzero(key.data(), key.size());
+        wipe(key.data(), key.size());
         throw Error(Error::Code::invalidSecretKey, "not an nsec");
     }
     const CStrings relays(configuration_.relays);
@@ -456,7 +457,7 @@ SignInProgress KannuClient::beginSignIn(const std::string& secretKey) {
     const MarmotStatus status = marmot_begin_onboarding_with_options(
         runtime_->client, key.c_str(), relays.data(), relays.size(), discovery.data(),
         discovery.size(), inbox.data(), inbox.size(), 0, snapshot.out());
-    explicit_bzero(key.data(), key.size());
+    wipe(key.data(), key.size());
     if (status == MARMOT_STATUS_INVALID_IDENTITY)
         throw Error(Error::Code::invalidSecretKey, lastError());
     check(status);

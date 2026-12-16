@@ -101,7 +101,8 @@ struct GuestRoom {
     bool operator==(const GuestRoom&) const = default;
 };
 
-// The hashing, key derivation and encryption guest rooms use, from OpenSSL.
+// The hashing, key derivation and encryption guest rooms use, from OpenSSL, on Windows from
+// its own CNG.
 namespace guest_crypto {
 
 Bytes pbkdf2(const Bytes& password, const std::string& salt, unsigned rounds, std::size_t count);

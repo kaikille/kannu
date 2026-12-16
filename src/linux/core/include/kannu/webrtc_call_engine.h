@@ -32,8 +32,12 @@ struct WebRTCCallEngineOptions {
     // How long an offer or an answer waits for the device's candidates before it goes out with
     // the ones found so far.
     std::chrono::milliseconds gatheringTimeout{2000};
-    // What this device shares. Null where it shares nothing.
+    // What this device shares. Null where it shares nothing, as on Windows so far.
+#ifdef _WIN32
+    std::shared_ptr<ScreenSource> screen;
+#else
     std::shared_ptr<ScreenSource> screen = std::make_shared<PortalScreenSource>();
+#endif
     // A share whose source delivered nothing for this long sends its last picture again.
     std::chrono::milliseconds screenRefresh{1000};
     // A link's screen is off once no picture arrived on it for this long.

@@ -17,17 +17,31 @@ class ScopedEnvironment {
 public:
     ScopedEnvironment(const char* name, const std::string& value) : name_(name) {
         if (const char* old = std::getenv(name)) old_ = old;
-        setenv(name, value.c_str(), 1);
+        set(value.c_str());
     }
-    ~ScopedEnvironment() {
-        if (old_) setenv(name_, old_->c_str(), 1);
-        else unsetenv(name_);
-    }
+    ~ScopedEnvironment() { set(old_ ? old_->c_str() : nullptr); }
 
 private:
+    void set(const char* value) {
+#ifdef _WIN32
+        // An empty value removes the variable.
+        _putenv_s(name_, value ? value : "");
+#else
+        if (value) setenv(name_, value, 1);
+        else unsetenv(name_);
+#endif
+    }
+
     const char* name_;
     std::optional<std::string> old_;
 };
+
+// The variable Configuration::standard() builds its storage root from.
+#ifdef _WIN32
+constexpr const char* dataVariable = "LOCALAPPDATA";
+#else
+constexpr const char* dataVariable = "XDG_DATA_HOME";
+#endif
 
 TEST(Configuration, defaultsMatchTheAppleApp) {
     const Configuration configuration;
@@ -47,6 +61,22 @@ TEST(Configuration, aStorageRootHasNoLinkInItsPath) {
               (folder.path() / "real").string());
 }
 
+#ifdef _WIN32
+TEST(Configuration, theStandardRootIsUnderLocalAppData) {
+    test::TemporaryFolder folder;
+    fs::create_directory(folder.path() / "real");
+    fs::create_directory_symlink(folder.path() / "real", folder.path() / "data");
+    ScopedEnvironment data("LOCALAPPDATA", (folder.path() / "data").string());
+
+    EXPECT_EQ(Configuration::standard().rootPath,
+              (folder.path() / "real" / "kannu" / "marmot").string());
+}
+
+TEST(Configuration, aRelativeLocalAppDataIsRefused) {
+    ScopedEnvironment data("LOCALAPPDATA", "relative\\data");
+    EXPECT_THROW(Configuration::standard(), std::runtime_error);
+}
+#else
 TEST(Configuration, theStandardRootIsPrivateUnderXdgDataHome) {
     test::TemporaryFolder folder;
     fs::create_directory(folder.path() / "real");
@@ -68,6 +98,7 @@ TEST(Configuration, aRelativeXdgDataHomeIsIgnored) {
     EXPECT_EQ(Configuration::standard().rootPath,
               (folder.path() / ".local" / "share" / "kannu" / "marmot").string());
 }
+#endif
 
 TEST(Configuration, onlyLoopbackAddressesAreOnThisDevice) {
     EXPECT_TRUE(Configuration::isOnThisDevice("ws://127.0.0.1:7777"));
@@ -82,7 +113,7 @@ TEST(Configuration, onlyLoopbackAddressesAreOnThisDevice) {
 
 TEST(Configuration, aTestRelayIsUsedAloneWithItsOwnRootAndKeyring) {
     test::TemporaryFolder folder;
-    ScopedEnvironment data("XDG_DATA_HOME", folder.path().string());
+    ScopedEnvironment data(dataVariable, folder.path().string());
 
     const Configuration configuration = Configuration::standard("ws://127.0.0.1:7777");
     const std::vector<std::string> relay{"ws://127.0.0.1:7777"};

@@ -118,6 +118,7 @@ find_package(OpenSSL 3 REQUIRED COMPONENTS Crypto)
 add_library(kannu_core STATIC
   core/src/call_signal.cpp
   core/src/configuration.cpp
+  core/src/guest_crypto_openssl.cpp
   core/src/guest_room.cpp
   core/src/guest_room_call.cpp
   core/src/guest_rooms.cpp
@@ -127,7 +128,8 @@ add_library(kannu_core STATIC
   core/src/mapping.cpp
   core/src/portal_screen_source.cpp
   core/src/voice_room.cpp
-  core/src/webrtc_call_engine.cpp)
+  core/src/webrtc_call_engine.cpp
+  core/src/wipe.cpp)
 target_include_directories(kannu_core PUBLIC core/include PRIVATE core/src)
 target_link_libraries(kannu_core PRIVATE marmot_c kannu_webrtc Threads::Threads secp256k1
   OpenSSL::Crypto)

@@ -1,0 +1,179 @@
+# The Windows app's library, call engine and tests, built with Visual Studio's compiler. The
+# library is the Linux app's kannu_core, from src/linux/core, with Windows' own cryptography.
+cmake_minimum_required(VERSION 3.28)
+project(kannu_windows VERSION 0.1.0 LANGUAGES C CXX)
+
+if(NOT MSVC)
+  message(FATAL_ERROR "The Windows build needs Visual Studio's compiler")
+endif()
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
+
+set(_linux "${CMAKE_CURRENT_SOURCE_DIR}/../linux")
+set(KANNU_DEPS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/build/deps" CACHE PATH
+    "Where downloaded dependencies are kept")
+# Windows 10 1809, the oldest the Windows App SDK runs on. CNG's algorithm handles need 1507.
+add_compile_definitions(_WIN32_WINNT=0x0A00 NTDDI_VERSION=0x0A000006 WIN32_LEAN_AND_MEAN NOMINMAX
+  UNICODE _UNICODE)
+add_compile_options(/utf-8 /permissive- /Zc:__cplusplus)
+
+# Marmot C of the MDK release src/linux/CMakeLists.txt pins, which MDK does not build for
+# Windows: build-marmot-c.sh builds it from MDK's source on Linux and puts marmot.h,
+# marmot_c.lib, marmot_c.dll and libunwind.dll in one folder.
+set(KANNU_MARMOT_C_DIR "${KANNU_DEPS_DIR}/marmot-c-windows-0.21.0" CACHE PATH
+    "Marmot C for Windows, from build-marmot-c.sh")
+if(NOT EXISTS "${KANNU_MARMOT_C_DIR}/lib/marmot_c.lib")
+  message(FATAL_ERROR "No marmot_c.lib under ${KANNU_MARMOT_C_DIR}: run build-marmot-c.sh")
+endif()
+add_library(marmot_c SHARED IMPORTED)
+set_target_properties(marmot_c PROPERTIES
+  IMPORTED_IMPLIB "${KANNU_MARMOT_C_DIR}/lib/marmot_c.lib"
+  IMPORTED_LOCATION "${KANNU_MARMOT_C_DIR}/bin/marmot_c.dll"
+  INTERFACE_INCLUDE_DIRECTORIES "${KANNU_MARMOT_C_DIR}/include")
+set(KANNU_RUNTIME_DLLS "${KANNU_MARMOT_C_DIR}/bin/marmot_c.dll"
+  "${KANNU_MARMOT_C_DIR}/bin/libunwind.dll")
+
+# LiveKit's build of WebRTC M150 for Windows, of the release the Linux app pins, by the checksum
+# GitHub lists for the archive.
+set(KANNU_WEBRTC_RELEASE webrtc-a6e4448)
+set(KANNU_WEBRTC_SHA256 464c2aff2ff84f78e08c205a21cff82ef093a2532cf0bd800bb34347a0f0360c)
+set(_webrtc_name "webrtc-win-x64-release.zip")
+set(_webrtc_zip "${KANNU_DEPS_DIR}/${_webrtc_name}")
+set(KANNU_WEBRTC_DIR "${KANNU_DEPS_DIR}/webrtc/win-x64-release")
+if(NOT EXISTS "${KANNU_WEBRTC_DIR}/lib/webrtc.lib")
+  message(STATUS "Downloading ${_webrtc_name}, 114 MB")
+  file(DOWNLOAD
+    "https://github.com/livekit/rust-sdks/releases/download/${KANNU_WEBRTC_RELEASE}/${_webrtc_name}"
+    "${_webrtc_zip}" EXPECTED_HASH SHA256=${KANNU_WEBRTC_SHA256} STATUS _status)
+  list(GET _status 0 _code)
+  if(NOT _code EQUAL 0)
+    message(FATAL_ERROR "Downloading WebRTC failed: ${_status}")
+  endif()
+  file(ARCHIVE_EXTRACT INPUT "${_webrtc_zip}" DESTINATION "${KANNU_DEPS_DIR}/webrtc")
+endif()
+
+# kannu_webrtc.dll: the call engine, sealed as libkannu_webrtc.so is on Linux. webrtc.lib is
+# built with the static C runtime and without exceptions, so the engine is too, and only the C
+# functions of kannu_webrtc.h leave it.
+set(_include "${KANNU_WEBRTC_DIR}/include")
+add_library(kannu_webrtc SHARED "${_linux}/webrtc/src/call_engine.cc"
+  "${_linux}/webrtc/src/screen.cc" "${_linux}/webrtc/src/silent_audio_device.cc")
+target_include_directories(kannu_webrtc PUBLIC "${_linux}/webrtc/include")
+target_include_directories(kannu_webrtc SYSTEM PRIVATE "${_include}"
+  "${_include}/out-x64-release/gen" "${_include}/third_party/abseil-cpp"
+  "${_include}/third_party/libyuv/include")
+set_target_properties(kannu_webrtc PROPERTIES MSVC_RUNTIME_LIBRARY MultiThreaded)
+# The defines that change the layout of WebRTC's types are its own, from webrtc.ninja.
+target_compile_definitions(kannu_webrtc PRIVATE WEBRTC_WIN WEBRTC_USE_H264 RTC_ENABLE_WIN_WGC
+  NDEBUG _HAS_EXCEPTIONS=0 ABSL_ALLOCATOR_NOTHROW=1 _ENABLE_EXTENDED_ALIGNED_STORAGE)
+target_compile_options(kannu_webrtc PRIVATE /W3 /wd4100 /EHs-c-)
+target_link_libraries(kannu_webrtc PRIVATE "${KANNU_WEBRTC_DIR}/lib/webrtc.lib" winmm ws2_32
+  secur32 iphlpapi crypt32 bcrypt ncrypt strmiids msdmo dmoguids wmcodecdspuuid d3d11 dxgi dwmapi
+  shcore user32 gdi32 ole32 oleaut32 advapi32 shell32 uuid windowsapp)
+
+# Bitcoin Core's libsecp256k1, as src/linux/CMakeLists.txt pins it.
+set(KANNU_SECP256K1_VERSION 0.7.1)
+set(KANNU_SECP256K1_SHA256 958f204dbafc117e73a2604285dc2eb2a5128344d3499c114dcba5de54cb7a9e)
+set(_secp_name "secp256k1-${KANNU_SECP256K1_VERSION}.tar.gz")
+set(_secp_archive "${KANNU_DEPS_DIR}/${_secp_name}")
+set(KANNU_SECP256K1_DIR "${KANNU_DEPS_DIR}/secp256k1/secp256k1-${KANNU_SECP256K1_VERSION}")
+if(NOT EXISTS "${KANNU_SECP256K1_DIR}/include/secp256k1_schnorrsig.h")
+  message(STATUS "Downloading ${_secp_name}, 2 MB")
+  file(DOWNLOAD
+    "https://github.com/bitcoin-core/secp256k1/archive/refs/tags/v${KANNU_SECP256K1_VERSION}.tar.gz"
+    "${_secp_archive}" EXPECTED_HASH SHA256=${KANNU_SECP256K1_SHA256} STATUS _status)
+  list(GET _status 0 _code)
+  if(NOT _code EQUAL 0)
+    message(FATAL_ERROR "Downloading libsecp256k1 failed: ${_status}")
+  endif()
+  file(ARCHIVE_EXTRACT INPUT "${_secp_archive}" DESTINATION "${KANNU_DEPS_DIR}/secp256k1")
+endif()
+set(SECP256K1_ENABLE_MODULE_EXTRAKEYS ON)
+set(SECP256K1_ENABLE_MODULE_SCHNORRSIG ON)
+foreach(_off ECDH RECOVERY MUSIG ELLSWIFT)
+  set(SECP256K1_ENABLE_MODULE_${_off} OFF)
+endforeach()
+foreach(_off BENCHMARK TESTS EXHAUSTIVE_TESTS CTIME_TESTS EXAMPLES)
+  set(SECP256K1_BUILD_${_off} OFF)
+endforeach()
+set(SECP256K1_INSTALL OFF)
+add_subdirectory("${KANNU_SECP256K1_DIR}" "${CMAKE_BINARY_DIR}/secp256k1" EXCLUDE_FROM_ALL SYSTEM)
+
+# Everything that is not a view, as on Linux, with no screen capture of its own yet.
+set(_core "${_linux}/core")
+add_library(kannu_core STATIC
+  ${_core}/src/call_signal.cpp
+  ${_core}/src/configuration.cpp
+  ${_core}/src/guest_crypto_windows.cpp
+  ${_core}/src/guest_room.cpp
+  ${_core}/src/guest_room_call.cpp
+  ${_core}/src/guest_rooms.cpp
+  ${_core}/src/guest_signal.cpp
+  ${_core}/src/json.cpp
+  ${_core}/src/kannu_client.cpp
+  ${_core}/src/mapping.cpp
+  ${_core}/src/voice_room.cpp
+  ${_core}/src/webrtc_call_engine.cpp
+  ${_core}/src/wipe.cpp)
+target_include_directories(kannu_core PUBLIC ${_core}/include PRIVATE ${_core}/src)
+target_link_libraries(kannu_core PRIVATE marmot_c kannu_webrtc secp256k1 bcrypt)
+target_compile_options(kannu_core PRIVATE /W4)
+
+add_library(kannu_testing STATIC ${_core}/testing/fake_chat_service.cpp)
+target_include_directories(kannu_testing PUBLIC ${_core}/testing)
+target_link_libraries(kannu_testing PUBLIC kannu_core)
+
+option(KANNU_BUILD_TESTS "Build the tests of kannu_core" ON)
+if(KANNU_BUILD_TESTS)
+  enable_testing()
+  # GoogleTest's latest release, pinned by the SHA-256 of the source archive of its tag.
+  include(FetchContent)
+  FetchContent_Declare(googletest
+    URL https://github.com/google/googletest/archive/refs/tags/v1.18.0.tar.gz
+    URL_HASH SHA256=6e3191c1455468b3fc35a417fb565c1c5071aee1b7e7f85e30cf48a98d37d8b5
+    DOWNLOAD_DIR "${KANNU_DEPS_DIR}/googletest"
+    DOWNLOAD_EXTRACT_TIMESTAMP ON)
+  set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
+  set(INSTALL_GTEST OFF CACHE BOOL "" FORCE)
+  set(BUILD_GMOCK OFF CACHE BOOL "" FORCE)
+  FetchContent_MakeAvailable(googletest)
+  include(GoogleTest)
+
+  # Marmot C and the engine load from beside the tests.
+  add_custom_target(kannu_runtime_dlls
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different ${KANNU_RUNTIME_DLLS}
+      "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}")
+
+  set(_tests "${_core}/tests")
+  add_executable(kannu_core_tests
+    ${_tests}/client_tests.cpp
+    ${_tests}/configuration_tests.cpp
+    ${_tests}/guest_room_call_tests.cpp
+    ${_tests}/guest_room_tests.cpp
+    ${_tests}/guest_rooms_tests.cpp
+    ${_tests}/mapping_tests.cpp
+    ${_tests}/voice_room_tests.cpp)
+  target_include_directories(kannu_core_tests PRIVATE ${_core}/src ${_tests})
+  target_link_libraries(kannu_core_tests PRIVATE kannu_core kannu_testing marmot_c
+    GTest::gtest_main)
+  add_dependencies(kannu_core_tests kannu_runtime_dlls)
+  gtest_discover_tests(kannu_core_tests DISCOVERY_MODE PRE_TEST)
+
+  # Real WebRTC between engines in one process: no sound device, loopback addresses only, no
+  # STUN server.
+  add_executable(kannu_call_tests ${_tests}/webrtc_call_engine_tests.cpp)
+  target_link_libraries(kannu_call_tests PRIVATE kannu_core kannu_testing GTest::gtest_main)
+  add_dependencies(kannu_call_tests kannu_runtime_dlls)
+  gtest_discover_tests(kannu_call_tests DISCOVERY_MODE PRE_TEST PROPERTIES TIMEOUT 120)
+
+  # Runs only with KANNU_RELAY_TESTS=1; skipped otherwise.
+  add_executable(kannu_relay_tests ${_tests}/relay_tests.cpp)
+  target_include_directories(kannu_relay_tests PRIVATE ${_tests})
+  target_link_libraries(kannu_relay_tests PRIVATE kannu_core kannu_testing GTest::gtest_main)
+  add_dependencies(kannu_relay_tests kannu_runtime_dlls)
+  gtest_discover_tests(kannu_relay_tests DISCOVERY_MODE PRE_TEST PROPERTIES TIMEOUT 300)
+endif()

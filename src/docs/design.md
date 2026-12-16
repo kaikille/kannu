@@ -1744,15 +1744,20 @@ cannot connect directly, store releases, and what [The voice room](#the-voice-ro
   to. Also open: whether the 30 seconds of a link should run from the offer's arrival, or be
   longer, so that a slow relay delays a link without failing it.
 - Not checked: whether the Mac asks for the local network as the iPhone does.
-- Whether Linux and Windows share code under their own toolkits. `kannu_core` uses no Qt, so a
-  Windows app could take it. On 2026-12-16 its 12 source files were compiled for Windows with
-  the clang 23.1.8 and libc++ of the image `mstorsjo/llvm-mingw:20261215`, syntax only. Two
-  calls fail there: `realpath` in `configuration.cpp` and `explicit_bzero` in
-  `kannu_client.cpp`, which Windows lacks. Its own are `GetFinalPathNameByHandleW` and
-  `SecureZeroMemory`. `Configuration::standard()` also builds its storage path from
-  `XDG_DATA_HOME` or `HOME` and sets owner-only mode bits, which a Windows app replaces with a
-  folder under its user's profile. The guest relays' WebSocket is Qt's, in `kannu_models`, so
-  an app on another toolkit brings its own. Not checked: with Microsoft's compiler and library.
+- How Linux and Windows share code. `kannu_core` uses no Qt, and the Windows app takes it from
+  `src/linux/core`: `src/windows/CMakeLists.txt` builds it with Visual Studio's compiler,
+  beside the call engine as `kannu_webrtc.dll` and the tests. For that, since 2026-12-16,
+  `kannu_core` resolves links with `std::filesystem::canonical` in place of `realpath`, zeroes
+  secrets through `wipe`, which is `SecureZeroMemory` on Windows and `explicit_bzero`
+  elsewhere, keeps its storage root on Windows in `kannu` under `LOCALAPPDATA`, where it sets
+  no mode bits, and takes a guest room's PBKDF2, SHA-256 and AES-GCM from Windows' own CNG in
+  `guest_crypto_windows.cpp` and from OpenSSL elsewhere. The engine has no screen capture on
+  Windows yet, so there `WebRTCCallEngine` shares nothing by default. After the change the
+  Linux tests passed, 173 of 173, and the 13 files a Windows build takes compiled for Windows
+  with the clang 23.1.8 of the image `mstorsjo/llvm-mingw:20261215`, syntax only. The guest
+  relays' WebSocket is Qt's, in `kannu_models`, so the Windows app brings its own. Not
+  checked: the build with Visual Studio's compiler, the tests on Windows, and who Windows lets
+  into the storage root.
 - How the Linux app reaches other people, such as a Flatpak, and whether such a package ships
   `libmarmot_c.so` beside the app, as the install in [The Linux build](#the-linux-build) does,
   or links Marmot C's static library of 687 MB instead.
@@ -1789,6 +1794,9 @@ cannot connect directly, store releases, and what [The voice room](#the-voice-ro
   - MDK's C smoke test, `crates/marmot-c/examples/smoke.c`, passed against the DLL and against
     the static library, under Wine 11.23 on the desktop with no display: 108 checks each. Its
     one relay step reached no relay at `relay.example.org`, as the test allows.
+  - `src/windows/build-marmot-c.sh` makes that build in Docker, takes `marmot.h` from the
+    Linux release, and writes an import library for Visual Studio's linker with llvm-mingw's
+    `llvm-dlltool`, from the functions the DLL exports.
   - Not checked: Marmot C on Windows itself, from a program built with Microsoft's compiler, and
     a build for the target `x86_64-pc-windows-msvc`, which needs Microsoft's C runtime and SDK.
 

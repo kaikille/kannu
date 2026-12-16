@@ -76,6 +76,11 @@ docs are given from the root.
   names what each file holds. `tests/` holds its tests, which Node runs, with `fakes.mjs` and
   `rooms.mjs`, which they share, and `drive.mjs`, which runs the page as a guest for the Linux
   relay test. `publish.sh` puts the page on GitHub Pages.
+- `src/windows/`: the Windows app on WinUI 3 in C++, started on 2026-12-16; no view is built
+  yet. `CMakeLists.txt` builds, with Visual Studio's compiler, `kannu_core` from
+  `src/linux/core` with Windows' own cryptography, the call engine from `src/linux/webrtc` as
+  `kannu_webrtc.dll`, and the Linux tests. `build-marmot-c.sh` builds Marmot C for Windows on
+  Linux, in Docker, since MDK's releases hold none.
 - `src/android/`: the Kotlin and Compose app. Not built yet.
 
 ## Building and testing the Apple app
