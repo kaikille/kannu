@@ -2,7 +2,12 @@
 // sent to every relay that is connected, as RelayGuestRoomTransport does in the apps.
 import { isSound, KIND } from './signal.js';
 
-export const DEFAULT_RELAYS = ['wss://relay.primal.net', 'wss://nos.lol', 'wss://nostr.mom'];
+export const DEFAULT_RELAYS = [
+  'wss://relay.primal.net',
+  'wss://nos.lol',
+  'wss://nostr.mom',
+  'wss://raspi5.tailfe8ffc.ts.net',
+];
 const TAKE_TIMEOUT = 10000;
 const RETRY_DELAY = 2000;
 const SEEN_LIMIT = 4096;

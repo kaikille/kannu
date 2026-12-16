@@ -241,7 +241,9 @@ information document, and both Linux relay tests passed through it, see
 
 On 2026-12-16 the kit's policy with the row for kind 24810 gave the expected answer to 51
 checks on the desktop, and took a join, a leave and an offer with 32500 bytes of `sdp` that the
-guests' page's own code sealed. The Pi does not run it yet.
+guests' page's own code sealed. The kit's `setup.sh` installed it on the Pi at 14:40 the same
+day, where the 51 checks passed too, and the Linux relay tests of a host with a guest and of a
+host with the page passed with the Pi as their only relay.
 
 What Funnel exposes, from Tailscale's Funnel page [34], read 2026-12-12:
 
@@ -1330,10 +1332,9 @@ anew until the room ends, as decided above.
 #### Relays
 
 `wss://relay.primal.net`, `wss://nos.lol` and `wss://nostr.mom`, the three that delivered
-fastest in the test above, and the Pi relay, `wss://raspi5.tailfe8ffc.ts.net`, once its write
-policy takes kind 24810 by its shape, limited for each room as kind 445 is for each group. The
-kit's policy takes it since 2026-12-16, see [The Pi relay](#the-pi-relay); the Pi does not
-run that policy yet.
+fastest in the test above, and the Pi relay, `wss://raspi5.tailfe8ffc.ts.net`, whose write
+policy takes kind 24810 by its shape since 2026-12-16, limited for each room as kind 445 is for
+each group, see [The Pi relay](#the-pi-relay).
 
 Not built, and not in this spec: screen sharing in a guest room, more than one open guest room
 in a group, a host that hands the room on when its app quits, and a guest's own volume for
@@ -1396,8 +1397,8 @@ role exists in `KannuCore` too, where the tests use it.
 
 Not built: the rule on mutes of 2026-12-16,
 `at` and a host saying its decisions again at a join; the `name` in offers of 2026-12-16; the
-change to the Pi relay's write
-policy; a notice to the user when a room's `end` arrives, which closes the room without a word;
+Pi relay in `KannuConfiguration.defaultGuestRelays`, as of 2026-12-16 in [Relays](#relays-1); a
+notice to the user when a room's `end` arrives, which closes the room without a word;
 and Finnish for the new texts, which are in the catalog in English.
 
 ### What the tests showed
@@ -1469,8 +1470,8 @@ it.
 | Views | `GuestRoomBar.qml` in a group's chat under the voice room's bar: make a guest room, its link with a copy button, join, and in the room the devices with their names, a mark on members, mute and remove on guests. `GuestRoomControls.qml` below the chat list while the device is in a guest room: the microphone, leave and end. A device whose name has not arrived shows as "A member" or "A guest" | As on the Mac, sound alone |
 | Test relay | `--test-relay` sends a guest room's events to that relay alone too | No test event reaches a public relay. Not run in the app |
 
-What the tests showed, on 2026-12-16 on the CachyOS desktop. No test touched a public relay or
-the Pi, and every engine used the silent device and loopback addresses.
+What the tests showed, on 2026-12-16 on the CachyOS desktop. Every engine used the silent
+device and loopback addresses.
 
 - 60 tests without network, in the 172 of `ctest`, all passing: rows 0, 1, 3, 5, 6 and 8 of
   BIP-340's test vectors, the code and both derivations against the values the Mac's tests
@@ -1498,8 +1499,15 @@ the Pi, and every engine used the silent device and loopback addresses.
   Alice's device had left and neither listed the room; no message in the chat carried a code.
   2.9 seconds. Before the `name` in offers, Bob's device showed Alice's without a name; since
   then it shows the name of Alice's account.
+- On the Pi relay alone at 14:41, once it ran the policy that takes kind 24810: the relay tests
+  of a host with a guest and of a host with the guests' page passed, the page in Node with no
+  WebRTC. A send counts as taken at a relay's `OK`, so the Pi took each event.
+- On the four relays of [Relays](#relays-1) at 14:44, with the chat on `relay.primal.net`: all
+  three guest room relay tests passed, each in under 5 seconds, and every send was taken. In
+  the group's test `wss://nostr.mom` and `wss://nos.lol` refused Bob's connections with HTTP
+  status 429, Too Many Requests, and the room ran over the other two.
 
-Not shown: a public relay; the app started with a guest room, whose views only the pictures of
+Not shown: the app started with a guest room, whose views only the pictures of
 `kannu_view_shots` show; a microphone, and whether a silenced device is in fact not heard; a
 guest room between Linux and the Mac, which needs the Mac's side of the rules of 2026-12-16; and
 more than two devices in a room.
@@ -1515,7 +1523,7 @@ always a guest. It is not published yet.
 | Where | `src/guest-page/`: `index.html`, `page.css` and one module for each part, `signal.js` with the code, the keys and the events, `schnorr.js` with BIP-340, `relays.js` with the relays, `room.js` with the rules, `engine.js` with the browser's WebRTC and `main.js` with the page itself. No framework and no build step | The decision above that guests join from a page written by hand |
 | Curve | `schnorr.js`, secp256k1 and BIP-340 written with JavaScript's `BigInt`, 170 lines, checked against BIP-340's test vectors. It is not constant time | No file of someone else's to vendor and keep current. A key on the page signs a few events of one stay and is thrown away, which Claude judged too little for a timing attack to read it from |
 | PBKDF2, SHA-256 and AES-GCM | The browser's `crypto.subtle` | Every browser with WebRTC has it. It needs a secure context, which `https` and `127.0.0.1` are |
-| Relays | `relays.js`, one `WebSocket` for each relay of `DEFAULT_RELAYS`, the three of the apps' `defaultGuestRelays`, with the apps' subscription, resends, new connection 2 seconds after a drop and 10 seconds for a relay's `OK`. It hands on only an event of the room's subscription whose id, signature, kind and tag hold, each once | As the apps. No ping every 30 seconds: a browser's `WebSocket` has no call that sends one |
+| Relays | `relays.js`, one `WebSocket` for each relay of `DEFAULT_RELAYS`, the four of [Relays](#relays-1), with the apps' subscription, resends, new connection 2 seconds after a drop and 10 seconds for a relay's `OK`. It hands on only an event of the room's subscription whose id, signature, kind and tag hold, each once | As the apps. No ping every 30 seconds: a browser's `WebSocket` has no call that sends one |
 | Where the rules are | `GuestRoom` in `room.js`, a guest's side of every rule as `GuestRoomCall` on Linux has it, over an engine and relays that the tests replace | The rules are tested against a fake engine and fake relays |
 | The link | `engine.js`: one `RTCPeerConnection` for each link, the microphone's track added with `addTrack` so that an offer's audio section takes it over, a video section that sends nothing, and a description sent once its candidates are gathered or after 2 seconds; STUN at `stun.cloudflare.com:3478`. The microphone is asked for with the browser's echo cancellation, noise suppression and gain control | As the apps' engines |
 | Silencing and muting | A received track's `enabled` flag silences a device; the microphone track's mutes the page, which then sends silence | As `setPlaying` and the apps' microphone switch |

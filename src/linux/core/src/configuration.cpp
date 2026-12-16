@@ -21,7 +21,8 @@ std::vector<std::string> Configuration::defaultStunServers() {
 }
 
 std::vector<std::string> Configuration::defaultGuestRelays() {
-    return {"wss://relay.primal.net", "wss://nos.lol", "wss://nostr.mom"};
+    return {"wss://relay.primal.net", "wss://nos.lol", "wss://nostr.mom",
+            "wss://raspi5.tailfe8ffc.ts.net"};
 }
 
 Configuration Configuration::standard(const std::string& testRelay) {
