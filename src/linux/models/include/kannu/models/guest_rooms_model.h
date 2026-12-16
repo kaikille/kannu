@@ -1,0 +1,96 @@
+#pragma once
+
+#include <QVariantMap>
+
+#include <memory>
+
+#include "kannu/chat_service.h"
+#include "kannu/guest_rooms.h"
+#include "kannu/models/rows.h"
+#include "kannu/models/view_model.h"
+
+namespace kannu::models {
+
+class GuestParticipantRows final : public Rows<GuestRoomCall::Participant> {
+public:
+    enum Role {
+        DeviceKey = Qt::UserRole + 1,
+        // Empty while the device's join has not arrived.
+        Name,
+        // Whether the device showed that it holds the room's key, as only members do.
+        IsHost,
+        Link,
+        IsSilenced,
+    };
+
+    using Rows::Rows;
+    QVariant data(const QModelIndex& index, int role) const override;
+    QHash<int, QByteArray> roleNames() const override;
+
+private:
+    std::string key(const GuestRoomCall::Participant& participant) const override {
+        return participant.id;
+    }
+};
+
+// The guest rooms of the account's groups on this device and the one it is in, as
+// GuestRoomsModel and GuestRoomModel on the Mac. The rules are kannu_core's GuestRooms and
+// GuestRoomCall.
+class GuestRoomsModel final : public ViewModel {
+    Q_OBJECT
+    QML_ELEMENT
+    QML_UNCREATABLE("The session makes it")
+    // By group id, the link to the group's open guest room.
+    Q_PROPERTY(QVariantMap links READ links NOTIFY linksChanged)
+    // Empty while this device is in no guest room.
+    Q_PROPERTY(QString joinedGroupId READ joinedGroupId NOTIFY joinedGroupIdChanged)
+    // While a room is being made, joined, left or ended.
+    Q_PROPERTY(bool isWorking READ isWorking NOTIFY isWorkingChanged)
+    Q_PROPERTY(bool isMuted READ isMuted NOTIFY isMutedChanged)
+    // The other devices in the joined room.
+    Q_PROPERTY(kannu::models::RowList* participants READ participants CONSTANT)
+
+public:
+    explicit GuestRoomsModel(std::shared_ptr<GuestRooms> rooms, QObject* parent = nullptr);
+    ~GuestRoomsModel() override;
+
+    QVariantMap links() const { return links_; }
+    QString joinedGroupId() const { return joinedGroupId_; }
+    bool isWorking() const { return isWorking_; }
+    bool isMuted() const { return isMuted_; }
+    RowList* participants() { return &participants_; }
+    const GuestParticipantRows& participantRows() const { return participants_; }
+
+    Q_INVOKABLE void make(const QString& groupId);
+    Q_INVOKABLE void join(const QString& groupId);
+    Q_INVOKABLE void leave();
+    Q_INVOKABLE void end();
+    Q_INVOKABLE void setMuted(bool muted);
+    // Puts a guest out of the room.
+    Q_INVOKABLE void remove(const QString& deviceKey);
+    // Stops every device playing a guest's sound, or lets it be heard again.
+    Q_INVOKABLE void setSilenced(const QString& deviceKey, bool isSilenced);
+
+signals:
+    void linksChanged();
+    void joinedGroupIdChanged();
+    void isWorkingChanged();
+    void isMutedChanged();
+
+private:
+    void install(const GuestRooms::State& state);
+    void install(const GuestRoomCall::State& state);
+    template <typename Work>
+    void run(Work work);
+
+    std::shared_ptr<GuestRooms> rooms_;
+    std::unique_ptr<Subscription> roomsChanges_;
+    std::unique_ptr<Subscription> roomChanges_;
+    QVariantMap links_;
+    QString joinedGroupId_;
+    bool isWorking_ = false;
+    bool isMuted_ = false;
+    GuestParticipantRows participants_;
+};
+
+}  // namespace kannu::models

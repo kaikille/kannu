@@ -7,7 +7,10 @@
 #include <QQmlExtensionPlugin>
 
 #include "kannu/configuration.h"
+#include "kannu/guest_room_call.h"
+#include "kannu/guest_rooms.h"
 #include "kannu/kannu_client.h"
+#include "kannu/models/relay_guest_room_transport.h"
 #include "kannu/models/session_model.h"
 #include "kannu/webrtc_call_engine.h"
 
@@ -36,11 +39,25 @@ int main(int argc, char* argv[]) {
     QApplication::setDesktopFileName("app.kannu");
     QApplication::setWindowIcon(QIcon::fromTheme("app.kannu"));
 
+    const std::string relay = testRelay(QApplication::arguments());
     kannu::models::SessionModel session(
-        [relay = testRelay(QApplication::arguments())] {
+        [relay] {
             return std::make_shared<kannu::KannuClient>(kannu::Configuration::standard(relay));
         },
-        std::chrono::seconds(1), [] { return std::make_shared<kannu::WebRTCCallEngine>(); });
+        std::chrono::seconds(1), [] { return std::make_shared<kannu::WebRTCCallEngine>(); },
+        [relay](const kannu::Account& account, std::shared_ptr<kannu::ChatService> service,
+                std::shared_ptr<kannu::VoiceRoom> voice) {
+            const auto relays = kannu::Configuration::standard(relay).guestRelays;
+            // A guest room shares no screen.
+            kannu::WebRTCCallEngine::Options options;
+            options.screen = nullptr;
+            auto room = std::make_shared<kannu::GuestRoomCall>(
+                std::make_shared<kannu::WebRTCCallEngine>(options), [relays] {
+                    return std::make_shared<kannu::models::RelayGuestRoomTransport>(relays);
+                });
+            return std::make_shared<kannu::GuestRooms>(account, std::move(service),
+                                                       std::move(room), std::move(voice));
+        });
 
     QQmlApplicationEngine engine;
     QObject::connect(

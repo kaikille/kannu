@@ -80,6 +80,11 @@ void VoiceRoom::setLog(std::function<void(const std::string&)> log) {
     log_ = std::move(log);
 }
 
+void VoiceRoom::setBeforeJoining(std::function<void()> beforeJoining) {
+    std::lock_guard lock(beforeJoiningMutex_);
+    beforeJoining_ = std::move(beforeJoining);
+}
+
 VoiceRoom::State VoiceRoom::state() {
     std::lock_guard lock(mutex_);
     return state_;
@@ -105,6 +110,10 @@ void VoiceRoom::join(const std::string& groupId) {
         }
     } joined{this};
 
+    {
+        std::lock_guard lock(beforeJoiningMutex_);
+        if (beforeJoining_) beforeJoining_();
+    }
     leave();
     Members list;
     try {

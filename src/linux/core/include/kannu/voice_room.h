@@ -83,6 +83,9 @@ public:
     // What it sent, received and dropped, for finding out why a link did not come up. The lines
     // name an account by the first 8 digits of its key and the moments it joined.
     void setLog(std::function<void(const std::string&)> log);
+    // Runs at the start of every join, without the room's lock. A device is in one room at a
+    // time, so the guest rooms leave theirs here. Setting another waits for a call that runs.
+    void setBeforeJoining(std::function<void()> beforeJoining);
 
     State state();
     // Every change of the state. The handler runs under the room's lock: it must not call the
@@ -163,6 +166,8 @@ private:
 
     std::mutex logMutex_;
     std::function<void(const std::string&)> log_;
+    std::mutex beforeJoiningMutex_;
+    std::function<void()> beforeJoining_;
 
     std::mutex mutex_;
     State state_;

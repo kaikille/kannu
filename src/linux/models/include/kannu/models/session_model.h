@@ -13,6 +13,7 @@
 #include "kannu/models/chat_list_model.h"
 #include "kannu/models/conversation_model.h"
 #include "kannu/models/group_models.h"
+#include "kannu/models/guest_rooms_model.h"
 #include "kannu/models/sign_in_model.h"
 #include "kannu/models/view_model.h"
 #include "kannu/models/voice_room_model.h"
@@ -38,15 +39,22 @@ class SessionModel final : public ViewModel {
     Q_PROPERTY(bool isWorking READ isWorking NOTIFY isWorkingChanged)
     // The account's voice rooms, for as long as it is signed in. Null without an engine.
     Q_PROPERTY(kannu::models::VoiceRoomModel* voiceRoom READ voiceRoom NOTIFY phaseChanged)
+    // The guest rooms of the account's groups, for as long as it is signed in. Null without the
+    // factory, and without an engine for the voice room.
+    Q_PROPERTY(kannu::models::GuestRoomsModel* guestRooms READ guestRooms NOTIFY phaseChanged)
 
 public:
     using ServiceFactory = std::function<std::shared_ptr<ChatService>()>;
     using EngineFactory = std::function<std::shared_ptr<CallEngine>()>;
+    using GuestRoomsFactory = std::function<std::shared_ptr<GuestRooms>(
+        const Account&, std::shared_ptr<ChatService>, std::shared_ptr<VoiceRoom>)>;
 
-    // Without makeEngine the session has no voice room.
+    // Without makeEngine the session has no voice room, and without makeGuestRooms no guest
+    // rooms.
     explicit SessionModel(ServiceFactory makeService,
                           std::chrono::milliseconds setupPollInterval = std::chrono::seconds(1),
-                          EngineFactory makeEngine = {}, QObject* parent = nullptr);
+                          EngineFactory makeEngine = {}, GuestRoomsFactory makeGuestRooms = {},
+                          QObject* parent = nullptr);
     ~SessionModel() override;
 
     KannuEnums::Phase phase() const { return phase_; }
@@ -59,6 +67,7 @@ public:
     KannuEnums::SetupState pendingSetup() const { return pendingSetup_; }
     bool isWorking() const { return isWorking_; }
     VoiceRoomModel* voiceRoom() const { return voiceRoom_; }
+    GuestRoomsModel* guestRooms() const { return guestRooms_; }
     const std::optional<Account>& account() const { return account_; }
     const std::shared_ptr<ChatService>& service() const { return service_; }
 
@@ -100,6 +109,8 @@ private:
     ServiceFactory makeService_;
     EngineFactory makeEngine_;
     VoiceRoomModel* voiceRoom_ = nullptr;
+    GuestRoomsFactory makeGuestRooms_;
+    GuestRoomsModel* guestRooms_ = nullptr;
     std::shared_ptr<ChatService> service_;
     bool isLoading_ = false;
     KannuEnums::Phase phase_ = KannuEnums::Phase::Loading;

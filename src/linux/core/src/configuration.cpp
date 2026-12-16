@@ -20,6 +20,10 @@ std::vector<std::string> Configuration::defaultStunServers() {
     return {"stun:stun.cloudflare.com:3478"};
 }
 
+std::vector<std::string> Configuration::defaultGuestRelays() {
+    return {"wss://relay.primal.net", "wss://nos.lol", "wss://nostr.mom"};
+}
+
 Configuration Configuration::standard(const std::string& testRelay) {
     namespace fs = std::filesystem;
     fs::path data;
@@ -42,6 +46,7 @@ Configuration Configuration::standard(const std::string& testRelay) {
         configuration.relays = {testRelay};
         configuration.inboxRelays = {testRelay};
         configuration.discoveryRelays = {testRelay};
+        configuration.guestRelays = {testRelay};
         configuration.keychainService = std::string(keychainServiceName) + ".test";
         configuration.allowsLoopbackRelays = isOnThisDevice(testRelay);
     }

@@ -47,6 +47,7 @@ Page {
             sourceComponent: VoiceRoomBar {
                 voice: page.session.voiceRoom
                 groupId: page.model.groupId
+                guests: page.session.guestRooms
             }
         }
         Loader {
@@ -58,6 +59,19 @@ Page {
 
             sourceComponent: SharedScreen {
                 voice: page.session.voiceRoom
+            }
+        }
+        Loader {
+            Layout.fillWidth: true
+            active: page.session.guestRooms !== null && page.model.isLoaded
+                    && !page.model.isInvitation
+            visible: active
+
+            sourceComponent: GuestRoomBar {
+                guests: page.session.guestRooms
+                groupId: page.model.groupId
+                isInVoiceRoom: page.session.voiceRoom !== null
+                               && page.session.voiceRoom.joinedGroupId !== ""
             }
         }
     }

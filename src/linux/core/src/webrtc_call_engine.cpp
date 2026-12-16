@@ -233,6 +233,10 @@ void WebRTCCallEngine::setMuted(bool muted) {
     kannu_call_engine_set_muted(handle_->engine, muted ? 1 : 0);
 }
 
+void WebRTCCallEngine::setPlaying(bool playing, const std::string& link) {
+    kannu_call_engine_set_playing(handle_->engine, link.c_str(), playing ? 1 : 0);
+}
+
 std::string WebRTCCallEngine::offer(const std::string& link) {
     char* sdp = nullptr;
     char* error = nullptr;
@@ -409,6 +413,13 @@ std::optional<WebRTCCallEngine::AudioCounters> WebRTCCallEngine::audioCounters(
                                          &counters.packetsReceived) != KANNU_CALL_OK)
         return std::nullopt;
     return counters;
+}
+
+std::optional<bool> WebRTCCallEngine::isPlaying(const std::string& link) {
+    int playing = 0;
+    if (kannu_call_engine_is_playing(handle_->engine, link.c_str(), &playing) != KANNU_CALL_OK)
+        return std::nullopt;
+    return playing != 0;
 }
 
 std::vector<std::string> WebRTCCallEngine::openLinks() {

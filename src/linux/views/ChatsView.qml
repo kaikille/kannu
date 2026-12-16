@@ -49,12 +49,16 @@ Page {
                 onChatSelected: chatId => page.selectedChatId = chatId
             }
 
-            // The room this device is in, whichever chat is open.
+            // The room this device is in, whichever chat is open: its voice room, else its
+            // guest room.
             footer: ToolBar {
                 id: roomBar
 
                 readonly property VoiceRoomModel voice: page.session.voiceRoom
-                readonly property string groupId: voice ? voice.joinedGroupId : ""
+                readonly property GuestRoomsModel guests: page.session.guestRooms
+                readonly property bool isInVoiceRoom: voice !== null && voice.joinedGroupId !== ""
+                readonly property string groupId: isInVoiceRoom ? voice.joinedGroupId
+                                                                : guests ? guests.joinedGroupId : ""
                 readonly property var title: page.list.titles[groupId]
 
                 position: ToolBar.Footer
@@ -71,12 +75,25 @@ Page {
                         text: roomBar.title
                               ? Texts.title(roomBar.title.titleKind, roomBar.title.titleName,
                                             roomBar.title.titleMemberCount)
-                              : qsTr("Voice room")
-                        icon.name: "call-start"
+                              : roomBar.isInVoiceRoom ? qsTr("Voice room") : qsTr("Guest room")
+                        icon.name: roomBar.isInVoiceRoom ? "call-start" : "group"
                         onClicked: page.selectedChatId = roomBar.groupId
                     }
-                    VoiceRoomControls {
-                        voice: roomBar.voice
+                    Loader {
+                        active: roomBar.isInVoiceRoom
+                        visible: active
+
+                        sourceComponent: VoiceRoomControls {
+                            voice: roomBar.voice
+                        }
+                    }
+                    Loader {
+                        active: !roomBar.isInVoiceRoom && roomBar.groupId !== ""
+                        visible: active
+
+                        sourceComponent: GuestRoomControls {
+                            guests: roomBar.guests
+                        }
                     }
                 }
             }
@@ -162,6 +179,10 @@ Page {
 
     ErrorDialog {
         model: page.session.voiceRoom
+    }
+
+    ErrorDialog {
+        model: page.session.guestRooms
     }
 
     Component.onCompleted: page.list.observe()

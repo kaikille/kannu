@@ -1,0 +1,250 @@
+#pragma once
+
+#include <chrono>
+#include <condition_variable>
+#include <cstddef>
+#include <cstdint>
+#include <functional>
+#include <map>
+#include <memory>
+#include <mutex>
+#include <optional>
+#include <set>
+#include <string>
+#include <vector>
+
+#include "kannu/call_engine.h"
+#include "kannu/guest_room.h"
+#include "kannu/guest_room_transport.h"
+#include "kannu/guest_signal.h"
+
+namespace kannu {
+
+template <typename Value>
+class Listeners;
+class Tasks;
+
+// The times GuestRoomCall waits, apart so that a test can shorten them.
+struct GuestRoomTiming {
+    // An event older or newer than this by its sender's clock is not acted on, a leave apart.
+    std::chrono::seconds maxEventAge{GuestRoomEvent::maxAge};
+    // A link that has not connected within this time has failed.
+    std::chrono::milliseconds connectTimeout{30000};
+    // A guest that has no connected link to a host for this long leaves.
+    std::chrono::milliseconds hostlessTimeout{30000};
+};
+
+// One device in a guest room: the room it is in and its links to the other devices there. A
+// device is the key it made when it joined. The app is always a host; the guest is what the page
+// is, and here so that the rules can be run from both sides. src/docs/design.md has the rules
+// as the spec every platform follows, GuestRoomModel.swift on the Mac; where it says nothing,
+// VoiceRoom's hold.
+class GuestRoomCall {
+public:
+    enum class Role {
+        // A device of a member of the group: it holds the room's key.
+        host,
+        guest,
+    };
+
+    // Why the device is out of a room it did not leave by itself.
+    enum class Ending {
+        // A host ended the room.
+        ended,
+        // A host put this device out.
+        removed,
+        // A guest heard no host for the time the rules give it.
+        over,
+    };
+
+    struct Participant {
+        // The device's key.
+        std::string id;
+        // The device's own claim. Empty while its join has not arrived.
+        std::optional<std::string> name;
+        // Whether the device showed that it holds the room's key, as only members do.
+        bool isHost = false;
+        CallLinkState link = CallLinkState::connecting;
+        // Whether a host silenced the device.
+        bool isSilenced = false;
+
+        bool operator==(const Participant&) const = default;
+    };
+
+    struct State {
+        std::optional<GuestRoom> room;
+        std::optional<Role> role;
+        bool isJoining = false;
+        bool isMuted = false;
+        // Whether a host silenced this device: the others do not play its sound.
+        bool isSilenced = false;
+        // The other devices in the room.
+        std::vector<Participant> participants;
+        // Set when the room was left for another reason than leave or end here, until the next
+        // join.
+        std::optional<Ending> ending;
+        // The key this device has in the room it is in.
+        std::optional<std::string> deviceKey;
+
+        bool operator==(const State&) const = default;
+    };
+
+    using Timing = GuestRoomTiming;
+
+    // A device keeps links to this many other devices.
+    static constexpr std::size_t maxLinks = 8;
+
+    // Milliseconds since 1970.
+    using Clock = std::function<std::int64_t()>;
+    using MakeId = std::function<std::string()>;
+    using MakeKey = std::function<GuestKey()>;
+
+    // Follows the engine from here on. An empty clock reads the system's, an empty makeId gives
+    // CallSignal::randomId and an empty makeKey GuestKey::make.
+    GuestRoomCall(std::shared_ptr<CallEngine> engine, GuestRoomTransportFactory makeTransport,
+                  Timing timing = Timing(), Clock now = {}, MakeId makeId = {},
+                  MakeKey makeKey = {});
+    // Leaves the room it is in, which waits for the leave to be sent.
+    ~GuestRoomCall();
+
+    GuestRoomCall(const GuestRoomCall&) = delete;
+    GuestRoomCall& operator=(const GuestRoomCall&) = delete;
+
+    // What it sent, received and dropped. The lines name a device by the first 8 digits of its
+    // key.
+    void setLog(std::function<void(const std::string&)> log);
+    // Called with the room and the reason whenever ending is set, on a thread of the room's own
+    // and without its lock, so it may call the room.
+    void setOnEnding(std::function<void(const GuestRoom&, Ending)> onEnding);
+
+    State state();
+    // Every change of the state. The handler runs under the room's lock: it must not call the
+    // room.
+    std::unique_ptr<Subscription> changes(std::function<void(const State&)> onChange);
+
+    // Enters a room under a new key, leaving the room it is in first. A host needs the room's
+    // key; name is cut to what an event may carry. Blocks until one relay took the join, and
+    // throws Error when none did or the engine could not start.
+    void join(const GuestRoom& room, Role role, const std::string& name);
+    // Leaves the room. A host that knows no other host there ends the room instead, and the
+    // answer is true.
+    bool leave();
+    // Ends the room for every device in it. Only a host can.
+    void end();
+    void setMuted(bool muted);
+    // Puts a guest out: every device closes its link to it. Only a host can, and never against
+    // a host. Throws Error when no relay took the event.
+    void remove(const std::string& device);
+    // Stops every device playing a guest's sound, or lets it be heard again. Only a host can,
+    // and never against a host. Throws Error when no relay took the event.
+    void setSilenced(bool isSilenced, const std::string& device);
+
+private:
+    struct Link {
+        enum class Phase { offering, answering, established };
+
+        std::string id;
+        // What the engine calls it. Never taken from an event.
+        std::string engineId;
+        Phase phase = Phase::offering;
+        CallLinkState state = CallLinkState::connecting;
+        bool hasConnected = false;
+    };
+
+    // The newest mute this device took or made for a device.
+    struct Decision {
+        bool on = false;
+        std::int64_t at = 0;
+    };
+
+    // What is left of a departure once the room's state is cleared: the last signal, the engine
+    // and the transport, all done without the lock.
+    struct Departure {
+        GuestRoom room;
+        std::optional<GuestSignal> signal;
+        GuestKey key;
+        std::optional<GuestHostProof> proof;
+        std::int64_t at = 0;
+        std::shared_ptr<GuestRoomTransport> transport;
+        std::optional<Ending> ending;
+    };
+
+    // Called without the lock.
+    void receive(const GuestRoomEvent& event, std::uint64_t stay);
+    void send(const GuestSignal& signal, std::uint64_t stay);
+    void finish(Departure departure);
+    // Tells the engine whether to play the link to peer, as the newest decision has it.
+    void syncPlaying(const std::string& peer);
+    void apply(const CallLinkUpdate& update);
+
+    // Called with the lock held.
+    std::optional<Departure> take(const GuestSignal& signal, const std::string& sender,
+                                  std::int64_t createdAt);
+    std::optional<Departure> depart(std::optional<GuestSignal> signal,
+                                    std::optional<Ending> ending);
+    bool namesAHost(const std::string& device) const;
+    bool hasRoom(const std::string& peer) const;
+    bool isSilenced(const std::string& device) const;
+    bool takes(const GuestSignal& mute);
+    void drop(const std::string& device);
+    void silence(const std::string& device);
+    void sayDecisions(const std::string& joiner);
+    void startOffer(const std::string& peer);
+    void receiveOffer(const std::string& sdp, const std::string& linkId, const std::string& peer,
+                      const std::string& me);
+    void receiveAnswer(const std::string& sdp, const std::string& linkId, const std::string& peer);
+    void open(const Link& link, const std::string& peer);
+    void negotiate(const Link& link, const std::string& peer,
+                   std::function<GuestSignal()> describe);
+    void fail(const std::string& engineId);
+    void closeLink(const std::string& peer);
+    void publish();
+    void watchHosts();
+    void note(const std::string& line);
+
+    const std::shared_ptr<CallEngine> engine_;
+    const GuestRoomTransportFactory makeTransport_;
+    const Timing timing_;
+    const Clock now_;
+    const MakeId makeId_;
+    const MakeKey makeKey_;
+    const std::shared_ptr<Listeners<State>> listeners_;
+
+    std::mutex logMutex_;
+    std::function<void(const std::string&)> log_;
+    std::mutex endingMutex_;
+    std::function<void(const GuestRoom&, Ending)> onEnding_;
+    // Held from reading a decision to the engine's answer, so the newest decision is the last
+    // one the engine hears.
+    std::mutex playingMutex_;
+
+    std::mutex mutex_;
+    State state_;
+    // Which stay in a room the device is in, 0 when it is in none.
+    std::uint64_t stay_ = 0;
+    std::uint64_t stays_ = 0;
+    std::optional<GuestKey> key_;
+    std::optional<GuestHostProof> proof_;
+    std::shared_ptr<GuestRoomTransport> transport_;
+    std::set<std::string> ownKeys_;
+    std::map<std::string, Link> links_;
+    std::map<std::string, std::string> names_;
+    std::set<std::string> hosts_;
+    // Devices that said they left. A join of theirs that arrives late is not acted on.
+    std::set<std::string> gone_;
+    // Devices a host put out. Nothing of theirs is acted on.
+    std::set<std::string> removed_;
+    std::map<std::string, Decision> decisions_;
+    int nextEngineLink_ = 0;
+    bool isWatchingHosts_ = false;
+    std::uint64_t hostWatch_ = 0;
+    // Departures whose engine stop has not run yet. A join waits for them, so the stop of an
+    // earlier stay never ends the next one.
+    int pendingDepartures_ = 0;
+    std::condition_variable departed_;
+
+    std::unique_ptr<Tasks> tasks_;
+    std::unique_ptr<Subscription> engineUpdates_;
+};
+
+}  // namespace kannu

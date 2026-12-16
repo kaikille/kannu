@@ -55,6 +55,8 @@ public:
     // Closes every link, ends this device's share and releases the audio device.
     virtual void stop() = 0;
     virtual void setMuted(bool muted) = 0;
+    // Stopped, the sound that arrives on the link is not played. The link stays as it is.
+    virtual void setPlaying(bool playing, const std::string& link) = 0;
 
     // Opens a link and returns its offer, complete with this device's network candidates.
     virtual std::string offer(const std::string& link) = 0;

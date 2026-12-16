@@ -10,6 +10,8 @@ ToolBar {
 
     required property VoiceRoomModel voice
     required property string groupId
+    // The guest rooms, whose room joining this one leaves. Null without them.
+    property GuestRoomsModel guests: null
     readonly property bool isHere: voice.joinedGroupId === groupId
     readonly property var seen: voice.seen[groupId] ?? []
 
@@ -99,6 +101,14 @@ ToolBar {
             Layout.fillWidth: true
             visible: !bar.isHere && bar.voice.joinedGroupId !== ""
             text: qsTr("Joining here leaves the voice room you are in.")
+            wrapMode: Text.Wrap
+            opacity: 0.6
+            font.pointSize: Application.font.pointSize * 0.9
+        }
+        Label {
+            Layout.fillWidth: true
+            visible: !bar.isHere && bar.guests !== null && bar.guests.joinedGroupId !== ""
+            text: qsTr("Joining here leaves the guest room you are in.")
             wrapMode: Text.Wrap
             opacity: 0.6
             font.pointSize: Application.font.pointSize * 0.9

@@ -24,6 +24,7 @@ enum class ErrorCode {
     MicrophoneUnavailable,
     ScreenNotPicked,
     ScreenUnavailable,
+    GuestRelaysUnreachable,
     Other,
 };
 Q_ENUM_NS(ErrorCode)

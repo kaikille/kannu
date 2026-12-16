@@ -111,6 +111,7 @@ public:
     bool isSharingScreen() const { return isSharingScreen_; }
     bool showsScreen() const { return shownScreen_.has_value(); }
     ScreenFeed* screen() { return &screen_; }
+    const std::shared_ptr<VoiceRoom>& room() const { return room_; }
 
     Q_INVOKABLE void join(const QString& groupId);
     Q_INVOKABLE void leave();

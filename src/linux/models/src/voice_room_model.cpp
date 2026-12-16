@@ -6,23 +6,6 @@
 
 namespace kannu::models {
 
-namespace {
-
-KannuEnums::LinkState linkState(const std::optional<CallLinkState>& link) {
-    if (!link) return KannuEnums::LinkState::None;
-    switch (*link) {
-    case CallLinkState::connecting:
-        return KannuEnums::LinkState::Connecting;
-    case CallLinkState::connected:
-        return KannuEnums::LinkState::Connected;
-    case CallLinkState::failed:
-        break;
-    }
-    return KannuEnums::LinkState::Failed;
-}
-
-}  // namespace
-
 QVariant ParticipantRows::data(const QModelIndex& index, int role) const {
     if (!index.isValid() || index.row() >= rowCount()) return {};
     const auto& participant = rows_[std::size_t(index.row())];

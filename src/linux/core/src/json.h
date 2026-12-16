@@ -6,8 +6,9 @@
 #include <variant>
 #include <vector>
 
-// The little JSON the voice room's events need: kannu_core has no JSON library, and these events
-// come from other devices, so the reader takes any valid JSON and refuses the rest.
+// The little JSON the voice room's and guest rooms' events need: kannu_core has no JSON library,
+// and these events come from other devices, so the reader takes any valid JSON and refuses the
+// rest.
 namespace kannu::json {
 
 struct Value;
@@ -22,6 +23,8 @@ struct Value {
     const std::string* string() const { return std::get_if<std::string>(&data); }
     const double* number() const { return std::get_if<double>(&data); }
     const Object* object() const { return std::get_if<Object>(&data); }
+    const Array* array() const { return std::get_if<Array>(&data); }
+    const bool* boolean() const { return std::get_if<bool>(&data); }
     bool isNull() const { return std::holds_alternative<std::nullptr_t>(data); }
 };
 

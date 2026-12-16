@@ -92,6 +92,12 @@ KannuCallStatus kannu_call_engine_start(KannuCallEngine* engine, char** error);
 void kannu_call_engine_stop(KannuCallEngine* engine);
 /* Muted, the engine sends silence and keeps its links. */
 void kannu_call_engine_set_muted(KannuCallEngine* engine, int muted);
+/* Stopped, the sound that arrives on a link is not played; the link stays. A link starts out
+ * playing. */
+KannuCallStatus kannu_call_engine_set_playing(KannuCallEngine* engine, const char* link,
+                                             int playing);
+KannuCallStatus kannu_call_engine_is_playing(KannuCallEngine* engine, const char* link,
+                                            int* playing);
 
 /* Each returns the description complete with this device's candidates, or with those found when
  * the gathering timeout ran out. A link of the same name is replaced. */

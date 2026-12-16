@@ -81,10 +81,47 @@ set_target_properties(kannu_webrtc PROPERTIES
   INTERFACE_INCLUDE_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR}/webrtc/include")
 add_dependencies(kannu_webrtc kannu_webrtc_build)
 
+# Bitcoin Core's libsecp256k1 for a guest room's BIP-340 keys and signatures, as the Mac has it
+# through swift-secp256k1. Built from the source archive of its release, pinned by the SHA-256
+# that Homebrew's formula of the release lists, with only the two modules guest rooms use.
+set(KANNU_SECP256K1_VERSION 0.7.1)
+set(KANNU_SECP256K1_SHA256 958f204dbafc117e73a2604285dc2eb2a5128344d3499c114dcba5de54cb7a9e)
+set(_secp_name "secp256k1-${KANNU_SECP256K1_VERSION}.tar.gz")
+set(_secp_archive "${KANNU_DEPS_DIR}/${_secp_name}")
+set(KANNU_SECP256K1_DIR "${KANNU_DEPS_DIR}/secp256k1/secp256k1-${KANNU_SECP256K1_VERSION}")
+if(NOT EXISTS "${KANNU_SECP256K1_DIR}/include/secp256k1_schnorrsig.h")
+  message(STATUS "Downloading ${_secp_name}, 2 MB")
+  file(DOWNLOAD
+    "https://github.com/bitcoin-core/secp256k1/archive/refs/tags/v${KANNU_SECP256K1_VERSION}.tar.gz"
+    "${_secp_archive}" EXPECTED_HASH SHA256=${KANNU_SECP256K1_SHA256} STATUS _status)
+  list(GET _status 0 _code)
+  if(NOT _code EQUAL 0)
+    message(FATAL_ERROR "Downloading libsecp256k1 failed: ${_status}")
+  endif()
+  file(ARCHIVE_EXTRACT INPUT "${_secp_archive}" DESTINATION "${KANNU_DEPS_DIR}/secp256k1")
+endif()
+set(SECP256K1_ENABLE_MODULE_EXTRAKEYS ON)
+set(SECP256K1_ENABLE_MODULE_SCHNORRSIG ON)
+foreach(_off ECDH RECOVERY MUSIG ELLSWIFT)
+  set(SECP256K1_ENABLE_MODULE_${_off} OFF)
+endforeach()
+foreach(_off BENCHMARK TESTS EXHAUSTIVE_TESTS CTIME_TESTS EXAMPLES)
+  set(SECP256K1_BUILD_${_off} OFF)
+endforeach()
+set(SECP256K1_INSTALL OFF)
+add_subdirectory("${KANNU_SECP256K1_DIR}" "${CMAKE_BINARY_DIR}/secp256k1" EXCLUDE_FROM_ALL SYSTEM)
+
+# The system's OpenSSL for PBKDF2, SHA-256 and AES-GCM.
+find_package(OpenSSL 3 REQUIRED COMPONENTS Crypto)
+
 # Everything that is not a view, as KannuCore is on the Mac.
 add_library(kannu_core STATIC
   core/src/call_signal.cpp
   core/src/configuration.cpp
+  core/src/guest_room.cpp
+  core/src/guest_room_call.cpp
+  core/src/guest_rooms.cpp
+  core/src/guest_signal.cpp
   core/src/json.cpp
   core/src/kannu_client.cpp
   core/src/mapping.cpp
@@ -92,7 +129,8 @@ add_library(kannu_core STATIC
   core/src/voice_room.cpp
   core/src/webrtc_call_engine.cpp)
 target_include_directories(kannu_core PUBLIC core/include PRIVATE core/src)
-target_link_libraries(kannu_core PRIVATE marmot_c kannu_webrtc Threads::Threads)
+target_link_libraries(kannu_core PRIVATE marmot_c kannu_webrtc Threads::Threads secp256k1
+  OpenSSL::Crypto)
 target_compile_options(kannu_core PRIVATE -Wall -Wextra)
 
 # A ChatService that answers from memory, a CallEngine that connects nothing and a screen source
@@ -105,7 +143,7 @@ target_link_libraries(kannu_testing PUBLIC kannu_core Threads::Threads)
 # needs no Qt.
 option(KANNU_BUILD_APP "Build the view models, the views and the kannu app" ON)
 if(KANNU_BUILD_APP)
-  find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Qml Quick QuickControls2 Widgets)
+  find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Qml Quick QuickControls2 WebSockets Widgets)
   qt_standard_project_setup(REQUIRES 6.8)
   set(QT_QML_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/qml")
 
@@ -115,6 +153,8 @@ if(KANNU_BUILD_APP)
     models/src/chat_list_model.cpp
     models/src/conversation_model.cpp
     models/src/group_models.cpp
+    models/src/guest_rooms_model.cpp
+    models/src/relay_guest_room_transport.cpp
     models/src/rows.cpp
     models/src/session_model.cpp
     models/src/sign_in_model.cpp
@@ -124,6 +164,8 @@ if(KANNU_BUILD_APP)
     models/include/kannu/models/conversation_model.h
     models/include/kannu/models/enums.h
     models/include/kannu/models/group_models.h
+    models/include/kannu/models/guest_rooms_model.h
+    models/include/kannu/models/relay_guest_room_transport.h
     models/include/kannu/models/rows.h
     models/include/kannu/models/session_model.h
     models/include/kannu/models/sign_in_model.h
@@ -133,7 +175,7 @@ if(KANNU_BUILD_APP)
   # The generated type registration includes each header by its bare name.
   target_include_directories(kannu_models PUBLIC models/include
     PRIVATE models/src models/include/kannu/models)
-  target_link_libraries(kannu_models PUBLIC kannu_core Qt6::Core Qt6::Gui Qt6::Qml)
+  target_link_libraries(kannu_models PUBLIC kannu_core Qt6::Core Qt6::Gui Qt6::Qml Qt6::WebSockets)
   target_compile_options(kannu_models PRIVATE -Wall -Wextra)
 
   # The QML views. No logic beyond bindings: every value comes from a view model.
@@ -157,6 +199,8 @@ if(KANNU_BUILD_APP)
       views/VoiceRoomBar.qml
       views/VoiceRoomControls.qml
       views/SharedScreen.qml
+      views/GuestRoomBar.qml
+      views/GuestRoomControls.qml
     SOURCES
       views/src/screen_view.h
       views/src/screen_view.cpp
@@ -204,6 +248,9 @@ if(KANNU_BUILD_TESTS)
   add_executable(kannu_core_tests
     core/tests/client_tests.cpp
     core/tests/configuration_tests.cpp
+    core/tests/guest_room_call_tests.cpp
+    core/tests/guest_room_tests.cpp
+    core/tests/guest_rooms_tests.cpp
     core/tests/mapping_tests.cpp
     core/tests/voice_room_tests.cpp)
   target_include_directories(kannu_core_tests PRIVATE core/src core/tests)
@@ -230,10 +277,22 @@ if(KANNU_BUILD_TESTS)
       models/tests/session_tests.cpp
       models/tests/chat_tests.cpp
       models/tests/group_tests.cpp
-      models/tests/voice_room_tests.cpp)
-    target_link_libraries(kannu_models_tests PRIVATE kannu_models kannu_testing GTest::gtest)
+      models/tests/voice_room_tests.cpp
+      models/tests/guest_rooms_tests.cpp)
+    target_link_libraries(kannu_models_tests PRIVATE kannu_models kannu_testing GTest::gtest
+      Qt6::WebSockets)
+    target_include_directories(kannu_models_tests PRIVATE core/tests)
     gtest_discover_tests(kannu_models_tests
       PROPERTIES ENVIRONMENT "${_no_keyring};QT_QPA_PLATFORM=offscreen")
+
+    # A guest room through real relays. Skips itself without KANNU_RELAY_TESTS=1.
+    add_executable(kannu_guest_relay_tests
+      models/tests/main.cpp
+      models/tests/guest_relay_tests.cpp)
+    target_include_directories(kannu_guest_relay_tests PRIVATE core/tests)
+    target_link_libraries(kannu_guest_relay_tests PRIVATE kannu_models kannu_testing GTest::gtest)
+    gtest_discover_tests(kannu_guest_relay_tests
+      PROPERTIES ENVIRONMENT "${_no_keyring};QT_QPA_PLATFORM=offscreen" TIMEOUT 300)
 
     # Draws each view over the fake service into a PNG, offscreen. Not a test: run by hand.
     qt_add_executable(kannu_view_shots models/tests/view_shots.cpp)

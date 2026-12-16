@@ -12,6 +12,12 @@ struct Configuration {
     static std::vector<std::string> defaultDiscoveryRelays();
     // Where a device in a voice room learns the address its router shows the internet.
     static std::vector<std::string> defaultStunServers();
+    // The relays that carry a guest room's events, the same list in every app and on the page:
+    // a code short enough to type names no relay. src/docs/design.md has the test that picked
+    // them.
+    static std::vector<std::string> defaultGuestRelays();
+    // The page guests join from. A room's link is this, /# and the room's code.
+    static constexpr const char* guestPage = "kaikille.github.io/kannu";
     // Changing it strands the keys of an existing install.
     static constexpr const char* keychainServiceName = "app.kannu";
 
@@ -23,6 +29,8 @@ struct Configuration {
     std::vector<std::string> inboxRelays = defaultRelays();
     // Where signing in looks for an existing account's relay lists and profile.
     std::vector<std::string> discoveryRelays = defaultDiscoveryRelays();
+    // Where this device sends and reads the events of a guest room.
+    std::vector<std::string> guestRelays = defaultGuestRelays();
     // The keyring service account keys are stored under when no SecretStore is given.
     std::string keychainService = keychainServiceName;
     // Marmot refuses a relay on the device itself, and any relay without TLS. This lets

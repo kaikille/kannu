@@ -62,6 +62,7 @@ public:
     void start() override;
     void stop() override;
     void setMuted(bool muted) override;
+    void setPlaying(bool playing, const std::string& link) override;
     std::string offer(const std::string& link) override;
     std::string answer(const std::string& link, const std::string& offer) override;
     void accept(const std::string& answer, const std::string& link) override;
@@ -78,6 +79,8 @@ public:
         const std::string& link, std::function<void(const ScreenFrame&)> onFrame) override;
 
     std::optional<AudioCounters> audioCounters(const std::string& link);
+    // Whether the link plays the sound that arrives on it. Empty for a link it does not have.
+    std::optional<bool> isPlaying(const std::string& link);
     // The links offered or answered and not closed since, in name order.
     std::vector<std::string> openLinks();
 

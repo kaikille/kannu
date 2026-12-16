@@ -73,6 +73,12 @@ public:
     int startCount() { return locked(startCount_); }
     int stopCount() { return locked(stopCount_); }
     bool isMuted() { return locked(isMuted_); }
+    // Whether a link plays its incoming sound: true until setPlaying says otherwise.
+    bool isPlaying(const std::string& link) {
+        std::lock_guard lock(mutex_);
+        auto found = playing_.find(link);
+        return found == playing_.end() || found->second;
+    }
     std::vector<std::string> offered() { return locked(offered_); }
     std::vector<std::pair<std::string, std::string>> answered() { return locked(answered_); }
     std::vector<std::pair<std::string, std::string>> accepted() { return locked(accepted_); }
@@ -91,6 +97,10 @@ public:
     void setMuted(bool muted) override {
         std::lock_guard lock(mutex_);
         isMuted_ = muted;
+    }
+    void setPlaying(bool playing, const std::string& link) override {
+        std::lock_guard lock(mutex_);
+        playing_[link] = playing;
     }
     std::string offer(const std::string& link) override {
         std::lock_guard lock(mutex_);
@@ -163,6 +173,7 @@ private:
     int startCount_ = 0;
     int stopCount_ = 0;
     bool isMuted_ = false;
+    std::map<std::string, bool> playing_;
     std::vector<std::string> offered_;
     std::vector<std::pair<std::string, std::string>> answered_;
     std::vector<std::pair<std::string, std::string>> accepted_;

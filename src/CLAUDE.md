@@ -41,11 +41,11 @@ docs are given from the root.
     replaces them.
   - `scripts/`: `draw-icon.swift` draws the app icon, `sync-marmotkit.sh` moves to another
     MarmotKit release.
-- `src/linux/`: the C++ app for Linux on Qt 6, built with CMake. Chat, the voice room and screen
-  sharing are built: the library, the view models and the views. The app was first started on
-  2026-12-12, on the test relay.
-  - `CMakeLists.txt`: the build. It downloads Marmot C and WebRTC into `src/linux/build/deps` and
-    checks each archive against the SHA-256 it names.
+- `src/linux/`: the C++ app for Linux on Qt 6, built with CMake. Chat, the voice room, screen
+  sharing and a member's side of guest rooms are built: the library, the view models and the
+  views. The app was first started on 2026-12-12, on the test relay.
+  - `CMakeLists.txt`: the build. It downloads Marmot C, WebRTC and the source of libsecp256k1
+    into `src/linux/build/deps` and checks each archive against the SHA-256 it names.
   - `webrtc/`: `libkannu_webrtc.so`, a CMake project of its own built with clang, which seals
     WebRTC behind the C functions of `include/kannu_webrtc.h`; `src/` the engine, `screen.cc`
     with what sends and receives a screen's pictures, `portal_screen_source.cc` with the
@@ -53,13 +53,19 @@ docs are given from the root.
   - `core/`: `kannu_core`, everything that is not a view. `include/kannu/` holds the models,
     `ChatService` and `KannuClient`, the one class that calls Marmot C, `CallEngine` and
     `WebRTCCallEngine`, the classes that call `libkannu_webrtc.so` with `PortalScreenSource`
-    behind `ScreenSource`, `CallSignal` and `VoiceRoom` with the room's rules;
-    `src/mapping.cpp` turns Marmot C's records into the models; `testing/` the fake
-    `ChatService`, the fake `CallEngine` and `GeneratedScreenSource`, which the tests and the
-    pictures use; `tests/` the GoogleTest tests, `relay_tests.cpp` among them.
+    behind `ScreenSource`, `CallSignal` and `VoiceRoom` with the room's rules; a guest room's
+    code, keys and events in `GuestRoom` and `GuestSignal`, its rules in `GuestRoomCall` over
+    `GuestRoomTransport`, and what a group knows of its guest room in `GuestRooms`;
+    `src/guest_room.cpp` is the one file that includes secp256k1, and `src/mapping.cpp` turns
+    Marmot C's records into the models; `testing/` the fake `ChatService`, the fake
+    `CallEngine`, the fake `GuestRoomTransport` and `GeneratedScreenSource`, which the tests and
+    the pictures use; `tests/` the GoogleTest tests, `relay_tests.cpp` among them, and
+    `relay_test_support.h` with what the relay tests share.
   - `models/`: `kannu_models`, the QML module `Kannu.Models`, one QObject view model per screen
-    over `ChatService`, giving typed values only, `VoiceRoomModel` with its `ScreenFeed` among
-    them. `tests/` holds the model tests and `view_shots.cpp`.
+    over `ChatService`, giving typed values only, `VoiceRoomModel` with its `ScreenFeed` and
+    `GuestRoomsModel` among them, and `RelayGuestRoomTransport`, which talks to a guest room's
+    relays over Qt WebSockets. `tests/` holds the model tests, `guest_relay_tests.cpp`, the
+    guest room's relay tests, and `view_shots.cpp`.
   - `views/`: `kannu_views`, the QML module `Kannu.Views`. `Texts.qml` holds the words for every
     typed value; `Main.qml` is the window; `src/screen_view.cpp` is `ScreenView`, the one item in
     C++, which draws a shared screen.
@@ -303,9 +309,10 @@ docker stop kannu-test-relay
   and `webrtc/src/call_engine.cc`.
 - A guest room's code, events and rules are a spec in `src/docs/design.md` that the guests' page
   and Linux implement too. Change it there first, then in `GuestRooms/`, `GuestRoomModel` and
-  `GuestRoomsModel`. A test of its rules uses `FakeCallEngine` and `FakeGuestRoomTransport`, and
-  a room for a test comes from fixed values, as `GuestRoomCryptoTests.hosted` does: deriving one
-  takes 600000 rounds.
+  `GuestRoomsModel`, and on Linux in `GuestSignal`, `GuestRoomCall` and `GuestRooms`. A test of
+  its rules uses `FakeCallEngine` and `FakeGuestRoomTransport`, and a room for a test comes from
+  fixed values, as `GuestRoomCryptoTests.hosted` does and on Linux `core/tests/guest_test_rooms.h`:
+  deriving one takes 600000 rounds.
 - WebRTC is pinned in `src/apple/KannuCore/Package.swift` by version and checksum. To move it, take
   both from the `Package.swift` of the new release of `livekit/webrtc-xcframework`.
 - `swift-secp256k1` is pinned there at exactly 0.25.1, by its tag. It is the package's one
@@ -313,11 +320,12 @@ docker stop kannu-test-relay
 
 ## Building and testing the Linux app
 
-It needs `cmake`, `ninja`, `gcc`, `clang`, `gtest`, `qt6-base` and `qt6-declarative` from
-pacman, and on KDE Plasma `qqc2-desktop-style` for the desktop's own style; clang builds only
-`libkannu_webrtc.so`, which also links `glib2`, `mesa`'s gbm and `libdrm`, found through
-`pkgconf`, for screen sharing. The commands run from the repository root. Configure once; the
-first time downloads Marmot C 0.21.0, 233 MB, and WebRTC, 156 MB, 520 MB of headers unpacked.
+It needs `cmake`, `ninja`, `gcc`, `clang`, `gtest`, `openssl`, `qt6-base`, `qt6-declarative`
+and `qt6-websockets` from pacman, and on KDE Plasma `qqc2-desktop-style` for the desktop's own
+style; clang builds only `libkannu_webrtc.so`, which also links `glib2`, `mesa`'s gbm and
+`libdrm`, found through `pkgconf`, for screen sharing. The commands run from the repository
+root. Configure once; the first time downloads Marmot C 0.21.0, 233 MB, WebRTC, 156 MB, 520 MB
+of headers unpacked, and the source of libsecp256k1 0.7.1, 2 MB, which the build compiles in.
 Add `-DKANNU_BUILD_APP=OFF` to build the library and its tests without Qt:
 
 ```bash
@@ -344,6 +352,14 @@ engines linking inside the test process over loopback:
 ctest --test-dir src/linux/build -R 'VoiceRoom|CallSignal|WebRTCCallEngine'
 ```
 
+The guest room's tests alone: its keys and events, its rules against the fake engine and the
+fake transport, the group's side, and `RelayGuestRoomTransport` against a WebSocket server on
+127.0.0.1 inside the test process:
+
+```bash
+ctest --test-dir src/linux/build -R 'Guest'
+```
+
 What the sealed WebRTC library exports, which is the `kannu_call_*` functions and nothing else:
 
 ```bash
@@ -353,8 +369,10 @@ nm -D --defined-only src/linux/build/kannu_webrtc/libkannu_webrtc.so
 The relay test makes two throwaway accounts on the relays in `Configuration::defaultRelays()`,
 keeps their keys in memory, chats between them in a group, links the two in the group's voice
 room and shares a generated screen there, with engines that use the silent device and loopback
-addresses. It runs only with `KANNU_RELAY_TESTS=1`, and `KANNU_TEST_RELAYS` names other relays,
-separated by commas:
+addresses. Two more link a host and a guest in a guest room, and two members in a guest room
+their group was told of; with no `KANNU_TEST_RELAYS` those send the room's events to
+`Configuration::defaultGuestRelays()`. They run only with `KANNU_RELAY_TESTS=1`, and
+`KANNU_TEST_RELAYS` names other relays, separated by commas:
 
 ```bash
 KANNU_RELAY_TESTS=1 ctest --test-dir src/linux/build -R RelayIntegration -V
@@ -462,6 +480,9 @@ cmake --build src/linux/build-release && cmake --install src/linux/build-release
   every symbol but its C functions, so WebRTC's libc++ never meets the system's libstdc++ that Qt
   and the app use. Only C types cross `kannu_webrtc.h`. `src/docs/design.md`, under The Linux
   build, says why.
+- libsecp256k1 is pinned in `src/linux/CMakeLists.txt` by its release and the SHA-256 of the
+  source archive of its tag, and built into `kannu_core` with only the modules guest rooms use.
+  Nothing of it is installed on the system.
 
 ## Rules
 

@@ -1046,8 +1046,9 @@ iPhone app goes to the background.
 Akira, 2026-12-08: "can we make it so that we can just give cs random players a link and they
 can join a temporary channel for only during the match and they can join from browser?" The
 players are strangers a Counter-Strike match puts on the group's team. The Mac and iPhone apps
-have the room and the group's side of it since 2026-12-14, see The Mac and iPhone build below.
-The page a guest joins from and the Linux app's side are not built, so no guest can join yet.
+have the room and the group's side of it since 2026-12-14, see The Mac and iPhone build below,
+and the Linux app since 2026-12-16, see [Guest rooms on Linux](#guest-rooms-on-linux). The page a
+guest joins from is not built, so no guest can join yet.
 
 Decided:
 
@@ -1150,9 +1151,10 @@ kit's `strfry.conf`).
 Every rule and row in this section: Claude, 2026-12-14, on Akira's decisions above. It is a spec
 that the apps and the page implement alike, as [The voice room](#the-voice-room) is for a
 group's room, and where it says nothing the voice room's rules hold. The Mac and iPhone apps
-implement it since 2026-12-14, which added the sentences marked "since the first build" below;
-the page and the Linux app do not yet. The sentences marked "since 2026-12-16" carry Akira's
-answer on mutes of that day, which no app implements yet.
+implement it since 2026-12-14, which added the sentences marked "since the first build" below,
+and the Linux app since 2026-12-16; the page does not yet. The sentences marked "since
+2026-12-16" carry Akira's answer on mutes of that day, which the Linux app implements and the
+Mac and iPhone apps do not yet.
 
 A host is a device of a member of the group, in the app. A guest is a device on the page. A
 device is in one room at a time, a group's or a guest room.
@@ -1235,7 +1237,7 @@ The JSON object has `v`, which is 1, and `t`:
 | `to`, `device` | A device's key as `pubkey` has it, 64 lowercase hex digits |
 | `link`, `sdp` | As in the voice room's offer and answer |
 | `on` | `true` to silence, `false` to lift it |
-| `at` | Since 2026-12-16: when a host decided the silence or its lift, as an integer count of milliseconds since 1970-01-01 UTC. A `mute` that says a decision again carries that decision's `at` |
+| `at` | Since 2026-12-16: when a host decided the silence or its lift, as an integer count of milliseconds since 1970-01-01 UTC. A `mute` that says a decision again carries that decision's `at`. Claude's reading, 2026-12-16, in the Linux build: a `mute` without `at`, or with one that is not a whole number of 0 or more, is an event that does not parse |
 | `host` | In every event of a host: `{"key": "<the room's public key>", "sig": "<signature>"}`, both in lowercase hex, the BIP-340 signature by the room's key over the SHA-256 of the 19 bytes of `kannu guest host v1`, the 32 bytes of the room's id and the 32 bytes of the device's key, in that order |
 
 A device takes a sender for a host when the code derived from `host.key` is the room's code
@@ -1266,6 +1268,10 @@ taken, the 60 seconds of a timestamp and the 30 seconds of a link. Beside them:
   lifted, each with that decision's `at`. So a device that joins after a `mute` learns of it, and
   a host that missed another host's lift cannot silence the guest again, since its `at` is
   older.
+- Since 2026-12-16, Claude's reading in the Linux build: a host's own new decision for a device
+  takes as `at` the time on its clock, or one more than the `at` of the decision it holds for
+  that device when that is not older. So a host whose clock runs behind another host's still
+  replaces the decision it took from that host.
 - At an `end`, every device leaves and takes no further event of the room. Since the first
   build: none of them sends a `leave`. The host that ends a room also sends the 4821 in the
   group.
@@ -1324,11 +1330,19 @@ chance; c was leaving the gap open. The rule's cost is one event for each such d
 join. "Every device in the room" in place of every device a host holds a decision for is
 Claude's, not put to Akira.
 
+Found in the Linux build, 2026-12-16, and not decided: a device that joins a room after a host
+learns of that host only from the host's offer, which carries no `name`. The host's join went
+out before the newcomer asked the relays for the room's events, and relays keep no event of
+kind 24810. So a guest shows a host it joined after without a name, and the Linux views show it
+as "A member". The same holds for a guest that was in the room before the newcomer. The Mac's
+relay test checks names on the host's side alone, where the guest joins last, and the Linux test
+on the guest's side found the name empty.
+
 It was to be built once the Linux app had its voice room: Akira, 2026-12-08, "After Linux
 voice", when asked whether then or as a page of its own right away. The room in the Mac and
-iPhone apps was built on the Mac on 2026-12-14, as the next section has it. The page and the
-Linux app's side are built on the CachyOS desktop, see [Order of work](#order-of-work), and
-until the page exists a guest room holds members only.
+iPhone apps was built on the Mac on 2026-12-14, as the next section has it, and the Linux app's
+side on the CachyOS desktop on 2026-12-16. The page is built there too, see
+[Order of work](#order-of-work), and until it exists a guest room holds members only.
 
 ### The Mac and iPhone build
 
@@ -1354,11 +1368,10 @@ role exists in `KannuCore` too, where the tests use it.
 | Views | In a group's chat, under the voice room's bar: make a guest room, its link, join, and in the room the devices with their names, a mark on members, mute and remove on guests, the microphone, leave and end. No share button | Sound alone, as the spec has it |
 | Test relay | Started with `-KannuTestRelay`, a debug build sends a guest room's events to that relay alone | No test event reaches a public relay. Not run in the app |
 
-Not built: the page, without which nobody can be a guest; a guest room in the Linux app; the
-rule on mutes of 2026-12-16, `at` and a host saying its decisions again at a join; the
-change to the Pi relay's write policy; a notice to the user when a room's `end` arrives, which
-closes the room without a word; and Finnish for the new texts, which are in the catalog in
-English.
+Not built: the page, without which nobody can be a guest; the rule on mutes of 2026-12-16,
+`at` and a host saying its decisions again at a join; the change to the Pi relay's write
+policy; a notice to the user when a room's `end` arrives, which closes the room without a word;
+and Finnish for the new texts, which are in the catalog in English.
 
 ### What the tests showed
 
@@ -1407,6 +1420,60 @@ engine ran without an audio device and offered loopback addresses only.
 Not shown: a public relay with the build's own events; a guest from a browser; an iPhone, the simulator's test run
 or a signed app; a microphone, and whether a silenced device is in fact not heard, since the
 test engines play nothing; and more than two devices in a room over a relay.
+
+### Guest rooms on Linux
+
+Built on 2026-12-16: Claude, on the spec above, as the Mac and iPhone build has it, apart from
+where a row says otherwise. Every row is Claude's but the first, whose source it names. A
+member's app is always a host. The guest's role exists in `kannu_core` too, where the tests use
+it.
+
+| Part | Decision | Why |
+| --- | --- | --- |
+| Curve | Bitcoin Core's libsecp256k1 0.7.1, the release's source archive, which CMake downloads from its tag on GitHub into `src/linux/build/deps`, checks against the SHA-256 that Homebrew's formula of that release lists, and builds into `kannu_core` with only its `extrakeys` and `schnorrsig` modules. One file includes it, `core/src/guest_room.cpp`. Akira, 2026-12-16: "a, build it in", the answer to "How should the Linux app get libsecp256k1?", whose answer a was this, with no sudo and nothing installed on the system, and b pacman's `libsecp256k1` 1:0.7.1-1 | As Marmot C and WebRTC are fetched. Its licence is MIT. 0.7.1 is the version pacman builds; 0.8.0, released on 2026-08-03, was not tried |
+| PBKDF2, SHA-256 and AES-GCM | The system's OpenSSL, `libcrypto`, through its EVP calls | Installed already, under the Apache-2.0 licence, so nothing is added |
+| Relays | `RelayGuestRoomTransport` in `kannu_models`, over Qt WebSockets' `QWebSocket` on a thread of its own, behind `GuestRoomTransport` in `kannu_core`, with the same connections, retries, pings and 10 seconds as on the Mac. It hands on only an event of the room's subscription whose id, signature, kind and tag hold, each once | `kannu_core` has no WebSocket client, since Marmot C talks to the chat's relays itself. Qt WebSockets comes under the LGPL as the rest of Qt the app uses; pacman: `qt6-websockets 6.12.1-1` |
+| Where the rules are | `GuestRoomCall` in `kannu_core`, over the `CallEngine` the voice room uses, with an engine of its own that has no screen source. Its sends, signing and checking run on threads of its own; the models call it, and the 600000 rounds, from Qt's thread pool | As the voice room's calls, see Threads in the models under [The Linux build](#the-linux-build) |
+| Silencing | `CallEngine::setPlaying`, through `kannu_call_engine_set_playing` of `libkannu_webrtc.so`, which switches off the track a link receives on. The link and its packets go on | As on the Mac |
+| Mutes | The rules of 2026-12-16: `at`, the newest decision standing, and a host saying its decisions again at a join. A `mute` without `at` does not parse, so a Linux device ignores the mutes of a Mac or iPhone app built before those rules | The spec. The Apple apps' side waits with all Kannu work on the Mac, see [Order of work](#order-of-work) |
+| The group's side | `GuestRooms` in `kannu_core`, with `GuestRoomsModel` in `kannu_models` as its view model, one for the account, which `SessionModel` makes when it is given a factory for it and an engine | As on the Mac |
+| One room at a time | Making or joining a guest room leaves the voice room, and joining a voice room leaves the guest room, through `VoiceRoom::setBeforeJoining` | The spec's rule |
+| Views | `GuestRoomBar.qml` in a group's chat under the voice room's bar: make a guest room, its link with a copy button, join, and in the room the devices with their names, a mark on members, mute and remove on guests. `GuestRoomControls.qml` below the chat list while the device is in a guest room: the microphone, leave and end. A device whose name has not arrived shows as "A member" or "A guest" | As on the Mac, sound alone |
+| Test relay | `--test-relay` sends a guest room's events to that relay alone too | No test event reaches a public relay. Not run in the app |
+
+What the tests showed, on 2026-12-16 on the CachyOS desktop. No test touched a public relay or
+the Pi, and every engine used the silent device and loopback addresses.
+
+- 59 tests without network, in the 171 of `ctest`, all passing: rows 0, 1, 3, 5, 6 and 8 of
+  BIP-340's test vectors, the code and both derivations against the values the Mac's tests
+  use, the events and what does not parse, 25 tests of the rules against the fake engine and
+  the fake transport, the three rules on mutes among them, 7 of the group's side over the fake
+  service, 10 of `RelayGuestRoomTransport` against a WebSocket server on 127.0.0.1 inside the
+  test process, 4 of the models and one of the engine, in which a link that plays nothing keeps
+  receiving.
+- With four faults put into `RelayGuestRoomTransport` on purpose, one at a time, the transport's
+  tests failed for each: no check of what arrives, no resend to a relay that connects, no new
+  connection after a drop, and a refusal that never settles a send. The first try of the second
+  passed every test, since on loopback the connection opened before the send; the test now holds
+  the relay back until the send waits.
+- The test that derives a room took 0.63 seconds in a build without optimisation, the 600000
+  rounds in the system's OpenSSL among them.
+- On the Docker test relay, a host and a guest, each a `GuestRoomCall` over a real engine and
+  `RelayGuestRoomTransport`, linked and each received more than 20 audio packets. As the message
+  that hands it to the relay, the host's join was 800 bytes, the guest's 512, the offer 7432 and
+  the answer 6916. The host silenced the guest and lifted it, removed the guest, linked to it
+  again under a new key and ended the room, as on the Mac, in 1.3 seconds.
+- On the same relay, two new accounts in a group: Bob's device learned of Alice's room by the
+  next second of the test's log, which counts whole seconds, joined it as a host, the two
+  linked, Alice's device showed Bob under the name of
+  Bob's account, and after Bob's end Alice's device had left and neither listed the room; no
+  message in the chat carried a code. 2.9 seconds. Bob's device showed Alice's without a name,
+  see the gap found in the Linux build above.
+
+Not shown: a public relay; the app started with a guest room, whose views only the pictures of
+`kannu_view_shots` show; a microphone, and whether a silenced device is in fact not heard; a
+guest room between Linux and the Mac, which needs the Mac's side of the rules of 2026-12-16; and
+more than two devices in a room.
 
 ## The web version
 
@@ -1506,6 +1573,8 @@ cannot connect directly, store releases, and what [The voice room](#the-voice-ro
   its npub is on the member list, and the relay tests would need the list opened for them. On 2026-12-08 `relay.primal.net` took
   events so slowly that the voice room could not link two devices, see
   [What the tests showed](#what-the-tests-showed).
+- How a device that joins a guest room learns the names of the devices already in it, found in
+  the Linux build on 2026-12-16, see [Relays](#relays-1) under the room's rules.
 - The web version: whether an account in `marmot-ts` and one in the native apps can share a
   group, where a browser keeps a member's key, and whether it is built before or after big
   files, see [The web version](#the-web-version).

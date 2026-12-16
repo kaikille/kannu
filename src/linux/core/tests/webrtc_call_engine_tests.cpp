@@ -552,6 +552,32 @@ TEST(WebRTCCallEngine, aCallWithoutStartOrAfterStopIsRefused) {
     EXPECT_THROW(alice.accept("v=0\r\n", "to-bob"), Error);
 }
 
+// A guest room's mute: a link plays nothing of what it receives, and stays.
+TEST(WebRTCCallEngine, aLinkThatPlaysNothingKeepsReceiving) {
+    WebRTCCallEngine alice(testOptions());
+    WebRTCCallEngine bob(testOptions());
+    alice.start();
+    bob.start();
+    EXPECT_EQ(alice.isPlaying("to-bob"), std::nullopt);
+
+    // Set before the link is made, it holds once it is.
+    const std::string offer = alice.offer("to-bob");
+    EXPECT_EQ(alice.isPlaying("to-bob"), true);
+    alice.setPlaying(false, "to-bob");
+    alice.accept(bob.answer("to-alice", offer), "to-bob");
+    EXPECT_TRUE(until([&] { return received(alice, "to-bob") > 20; }));
+    EXPECT_EQ(alice.isPlaying("to-bob"), false);
+    EXPECT_EQ(bob.isPlaying("to-alice"), true);
+
+    const auto before = received(alice, "to-bob");
+    EXPECT_TRUE(until([&] { return received(alice, "to-bob") > before + 20; }));
+    alice.setPlaying(true, "to-bob");
+    EXPECT_EQ(alice.isPlaying("to-bob"), true);
+    alice.stop();
+    bob.stop();
+    EXPECT_EQ(alice.isPlaying("to-bob"), std::nullopt);
+}
+
 // Three accounts, each with the room over a real engine, the group a table in memory. All join
 // at the same moment, so offers cross, and every device still ends up linked to both others.
 TEST(WebRTCCallEngine, threeDevicesFormAMesh) {

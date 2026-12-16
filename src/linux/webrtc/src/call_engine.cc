@@ -366,6 +366,8 @@ struct KannuCallEngine {
     KannuCallStatus start(char** error);
     void stop();
     void setMuted(bool muted);
+    KannuCallStatus setPlaying(const std::string& id, bool playing);
+    KannuCallStatus isPlaying(const std::string& id, int* playing);
     KannuCallStatus offer(const std::string& id, char** sdp, char** error);
     KannuCallStatus answer(const std::string& id, const std::string& offer, char** sdp,
                            char** error);
@@ -455,6 +457,44 @@ void KannuCallEngine::stop() {
 void KannuCallEngine::setMuted(bool muted) {
     std::lock_guard lock(mutex);
     if (track) track->set_enabled(!muted);
+}
+
+namespace {
+
+// The track of the link's incoming sound. A disabled remote audio track plays at volume 0.
+webrtc::scoped_refptr<webrtc::MediaStreamTrackInterface> incomingAudio(const Link& link) {
+    for (const auto& transceiver : link.connection->GetTransceivers())
+        if (transceiver->media_type() == webrtc::MediaType::AUDIO && !transceiver->stopped())
+            return transceiver->receiver()->track();
+    return nullptr;
+}
+
+}  // namespace
+
+KannuCallStatus KannuCallEngine::setPlaying(const std::string& id, bool playing) {
+    std::shared_ptr<Link> link;
+    {
+        std::lock_guard lock(mutex);
+        if (auto found = links.find(id); found != links.end()) link = found->second;
+    }
+    if (!link) return KANNU_CALL_NO_SUCH_LINK;
+    auto track = incomingAudio(*link);
+    if (!track) return KANNU_CALL_FAILED;
+    track->set_enabled(playing);
+    return KANNU_CALL_OK;
+}
+
+KannuCallStatus KannuCallEngine::isPlaying(const std::string& id, int* playing) {
+    std::shared_ptr<Link> link;
+    {
+        std::lock_guard lock(mutex);
+        if (auto found = links.find(id); found != links.end()) link = found->second;
+    }
+    if (!link) return KANNU_CALL_NO_SUCH_LINK;
+    auto track = incomingAudio(*link);
+    if (!track) return KANNU_CALL_FAILED;
+    if (playing) *playing = track->enabled() ? 1 : 0;
+    return KANNU_CALL_OK;
 }
 
 std::shared_ptr<Link> KannuCallEngine::open(const std::string& id, bool offering,
@@ -854,6 +894,16 @@ KANNU_EXPORT void kannu_call_engine_stop(KannuCallEngine* engine) {
 
 KANNU_EXPORT void kannu_call_engine_set_muted(KannuCallEngine* engine, int muted) {
     engine->setMuted(muted != 0);
+}
+
+KANNU_EXPORT KannuCallStatus kannu_call_engine_set_playing(KannuCallEngine* engine,
+                                                           const char* link, int playing) {
+    return engine->setPlaying(link, playing != 0);
+}
+
+KANNU_EXPORT KannuCallStatus kannu_call_engine_is_playing(KannuCallEngine* engine,
+                                                          const char* link, int* playing) {
+    return engine->isPlaying(link, playing);
 }
 
 KANNU_EXPORT KannuCallStatus kannu_call_engine_offer(KannuCallEngine* engine, const char* link,

@@ -4,6 +4,9 @@
 #include <QString>
 #include <QtQml/qqmlregistration.h>
 
+#include <optional>
+
+#include "kannu/call_engine.h"
 #include "kannu/models.h"
 #include "kannu/models/enums.h"
 
@@ -37,5 +40,6 @@ private:
 };
 
 KannuEnums::ErrorCode errorCode(Error::Code code);
+KannuEnums::LinkState linkState(const std::optional<CallLinkState>& link);
 
 }  // namespace kannu::models

@@ -21,10 +21,25 @@ KannuEnums::ErrorCode errorCode(Error::Code code) {
         return Code::ScreenNotPicked;
     case Error::Code::screenUnavailable:
         return Code::ScreenUnavailable;
+    case Error::Code::guestRelaysUnreachable:
+        return Code::GuestRelaysUnreachable;
     case Error::Code::other:
         break;
     }
     return Code::Other;
+}
+
+KannuEnums::LinkState linkState(const std::optional<CallLinkState>& link) {
+    if (!link) return KannuEnums::LinkState::None;
+    switch (*link) {
+    case CallLinkState::connecting:
+        return KannuEnums::LinkState::Connecting;
+    case CallLinkState::connected:
+        return KannuEnums::LinkState::Connected;
+    case CallLinkState::failed:
+        break;
+    }
+    return KannuEnums::LinkState::Failed;
 }
 
 void ViewModel::clearError() {

@@ -290,6 +290,8 @@ public:
         screenNotPicked,
         // The desktop offers no screen sharing: no Wayland session, no portal, or it failed.
         screenUnavailable,
+        // No relay took a guest room's event.
+        guestRelaysUnreachable,
         // Marmot C's own description, for errors the app has no wording for.
         other,
     };

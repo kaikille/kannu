@@ -23,6 +23,8 @@ QtObject {
             return qsTr("Nothing is shared: no screen or window was chosen.")
         case Kannu.ErrorCode.ScreenUnavailable:
             return qsTr("This desktop does not let Kannu share a screen.")
+        case Kannu.ErrorCode.GuestRelaysUnreachable:
+            return qsTr("No relay took the guest room's events. Check the connection and try again.")
         case Kannu.ErrorCode.Other:
             return qsTr("Something went wrong: %1").arg(detail)
         }
@@ -44,6 +46,11 @@ QtObject {
     function participant(name, isOwnAccount) {
         if (isOwnAccount) return qsTr("You, on another device")
         return name || qsTr("A member")
+    }
+
+    // A device in a guest room, by the name it gave.
+    function guest(name, isHost) {
+        return name || (isHost ? qsTr("A member") : qsTr("A guest"))
     }
 
     // Who a device saw in a room it is not in: a list of {name, isOwnAccount}.
