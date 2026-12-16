@@ -75,7 +75,7 @@ docs are given from the root.
   by hand, with no framework and no build step; `src/docs/design.md`, under The guests' page,
   names what each file holds. `tests/` holds its tests, which Node runs, with `fakes.mjs` and
   `rooms.mjs`, which they share, and `drive.mjs`, which runs the page as a guest for the Linux
-  relay test.
+  relay test. `publish.sh` puts the page on GitHub Pages.
 - `src/android/`: the Kotlin and Compose app. Not built yet.
 
 ## Building and testing the Apple app
@@ -517,6 +517,16 @@ docker run -d --rm --init --name kannu-test-relay \
   KANNU_PAGE_BROWSER=/usr/bin/google-chrome-stable \
   KANNU_PAGE_SHOTS="$PWD/src/linux/build/page-shots" \
   ctest --test-dir src/linux/build -R aGuestOnThePage -V
+```
+
+GitHub Pages serves the page at https://kaikille.github.io/kannu/ from the branch `gh-pages`.
+Publish it after a change to the page is pushed to `main`, which changes what every guest gets,
+so a session asks Akira before each publish. The script puts the page's files at `HEAD`, or at
+the commit it is given, on that branch and pushes it, and GitHub's `pages-build-deployment` run
+then serves them:
+
+```bash
+src/guest-page/publish.sh
 ```
 
 - A test of the page's rules uses `FakeEngine` and `FakeRelay` of `tests/fakes.mjs`.

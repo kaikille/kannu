@@ -1082,9 +1082,11 @@ Decided:
   asked "Shall I move the kannu repository to github.com/kaikille and serve the page from it?".
   As this repository's project page, a link reads `kaikille.github.io/kannu/#k7qm2-xpd9f`, 37
   characters. A link lives for one match, so the address can change later and break nothing.
-  GitHub Pages is not switched on yet. It publishes the root or the `/docs` folder of a branch,
-  or what a workflow uploads [39]. The page's source is kept under `src/`, as everything here
-  is, so its files are published from the root of a branch of their own (Claude, 2026-12-14).
+  GitHub Pages publishes the root or the `/docs` folder of a branch, or what a workflow uploads
+  [39]. The page's source is kept under `src/`, as everything here is, so its files are
+  published from the root of a branch of their own (Claude, 2026-12-14), `gh-pages`. GitHub
+  Pages serves it since 2026-12-16: Akira, "Yes, publish it", when asked "May I publish the
+  page on GitHub Pages now, from its own gh-pages branch?".
 - A guest room's signalling goes through several Nostr relays at once, the Pi relay among
   them. Akira, 2026-12-14: "cant guest rooms work with all relays", when asked whether guest
   rooms signal through the Pi relay or a public one; then "several including pi", when asked
@@ -1504,6 +1506,7 @@ always a guest. It is not published yet.
 | Test relays | `?relay=` in the address names relays at `ws://127.0.0.1` or `ws://localhost` alone, and a page started so asks no STUN server | The tests run the page against the Docker relay; a link cannot send a guest's page to another relay |
 | Content Security Policy | Scripts and styles from the page's own address only, connections to `wss:` and the loopback relays, no referrer. Names from the room are set as text, never as HTML | The page shows names that strangers type |
 | Texts | English, in `TEXTS` of `main.js` and in `index.html` | Finnish not built |
+| Published | `src/guest-page/publish.sh` puts the page's files, as a commit already pushed to `main` has them, at the root of the branch `gh-pages` with an empty `.nojekyll`, and GitHub Pages serves that branch at `https://kaikille.github.io/kannu/`. The tests and the script stay out | The decision above that GitHub Pages serves the page from a branch of its own |
 
 What the tests showed, on 2026-12-16 on the CachyOS desktop with Node 26.15 and Chrome
 159.0.8154.58. No test touched a public relay or the Pi.
