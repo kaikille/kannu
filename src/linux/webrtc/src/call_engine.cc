@@ -48,11 +48,11 @@
 #include "screen.h"
 #include "silent_audio_device.h"
 
-#ifdef _WIN32
-#define KANNU_EXPORT extern "C" __declspec(dllexport)
-#else
-#define KANNU_EXPORT extern "C" __attribute__((visibility("default")))
+#if defined(WEBRTC_WIN)
+#include "rtc_base/win32_socket_init.h"
 #endif
+
+#define KANNU_EXPORT extern "C" KANNU_CALL_API
 
 namespace {
 
@@ -343,6 +343,11 @@ bool sameName(const std::string& left, const char* right) {
 }  // namespace
 
 struct KannuCallEngine {
+#if defined(WEBRTC_WIN)
+    // WebRTC leaves starting Winsock to the program; without it no socket opens and an offer
+    // carries no candidates. Declared first, so it outlives the threads below.
+    webrtc::WinsockInitializer winsock;
+#endif
     KannuCallAudio audio = KANNU_CALL_AUDIO_DEVICES;
     bool loopbackOnly = false;
     std::vector<std::string> stunServers;

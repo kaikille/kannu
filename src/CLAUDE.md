@@ -495,6 +495,66 @@ cmake --build src/linux/build-release && cmake --install src/linux/build-release
   source archive of its tag, and built into `kannu_core` with only the modules guest rooms use.
   Nothing of it is installed on the system.
 
+## Building and testing the Windows app
+
+It builds on Windows with Visual Studio Community 2026 and its C++ desktop workload, whose
+compiler, CMake and Ninja the commands use: on 2026-12-16 MSVC 19.52, in Windows 11 Pro in the
+container that `src/docs/design.md` names under The Windows app. No view is built yet, so the
+build is `kannu_core`, `kannu_webrtc.dll` and the Linux library's tests.
+
+Marmot C for Windows comes first, built on Linux with Docker, since MDK's releases hold none.
+It puts what the build reads in `src/windows/build/deps/marmot-c-windows-0.21.0`, which goes to
+the same folder of the Windows checkout:
+
+```bash
+src/windows/build-marmot-c.sh
+```
+
+The rest runs on Windows, in PowerShell from the repository root. Open Visual Studio's developer
+shell for x64 in each new window:
+
+```powershell
+& "${env:ProgramFiles}\Microsoft Visual Studio\18\Community\Common7\Tools\Launch-VsDevShell.ps1" `
+  -Arch amd64 -HostArch amd64 -SkipAutomaticLocation
+```
+
+Configure once; the first time downloads LiveKit's WebRTC for Windows, 114 MB, the source of
+libsecp256k1 and GoogleTest. Release is the one build type tried:
+
+```powershell
+cmake -S src/windows -B src/windows/build/msvc -G Ninja `
+  -DCMAKE_BUILD_TYPE=Release
+```
+
+Build:
+
+```powershell
+cmake --build src/windows/build/msvc
+```
+
+The tests, the verify command. They are the Linux library's tests and keep its rules above:
+every `KannuClient` gets a `MemorySecretStore` and every `WebRTCCallEngine` the test options, so
+none opens a window, the microphone or the network:
+
+```powershell
+ctest --test-dir src/windows/build/msvc
+```
+
+What the sealed engine exports, which is the `kannu_call_*` functions but the desktop portal's,
+and nothing else:
+
+```powershell
+dumpbin /exports src/windows/build/msvc/bin/kannu_webrtc.dll
+```
+
+- Sources copied into Windows with `tar` are unpacked with `tar -xmf`, which gives each file the
+  time of the copy. On 2026-12-16 a plain `tar -xf` there gave the files times older than their
+  last build, and Ninja rebuilt none of them.
+- `KannuClient.aRootReachedThroughALinkIsRefused` is skipped on Windows, where Marmot C opens a
+  root behind a link.
+- WebRTC on Windows needs Winsock started by the program, which the engine does: without it no
+  socket opens and an offer carries no candidates.
+
 ## Testing the guests' page
 
 The page's tests, its verify command, run in Node 26 from the repository root, with no network

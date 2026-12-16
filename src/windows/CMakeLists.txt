@@ -18,7 +18,7 @@ set(KANNU_DEPS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/build/deps" CACHE PATH
     "Where downloaded dependencies are kept")
 # Windows 10 1809, the oldest the Windows App SDK runs on. CNG's algorithm handles need 1507.
 add_compile_definitions(_WIN32_WINNT=0x0A00 NTDDI_VERSION=0x0A000006 WIN32_LEAN_AND_MEAN NOMINMAX
-  UNICODE _UNICODE)
+  UNICODE _UNICODE _CRT_SECURE_NO_WARNINGS)
 add_compile_options(/utf-8 /permissive- /Zc:__cplusplus)
 
 # Marmot C of the MDK release src/linux/CMakeLists.txt pins, which MDK does not build for
@@ -68,8 +68,9 @@ target_include_directories(kannu_webrtc SYSTEM PRIVATE "${_include}"
   "${_include}/third_party/libyuv/include")
 set_target_properties(kannu_webrtc PROPERTIES MSVC_RUNTIME_LIBRARY MultiThreaded)
 # The defines that change the layout of WebRTC's types are its own, from webrtc.ninja.
-target_compile_definitions(kannu_webrtc PRIVATE WEBRTC_WIN WEBRTC_USE_H264 RTC_ENABLE_WIN_WGC
-  NDEBUG _HAS_EXCEPTIONS=0 ABSL_ALLOCATOR_NOTHROW=1 _ENABLE_EXTENDED_ALIGNED_STORAGE)
+target_compile_definitions(kannu_webrtc PRIVATE KANNU_WEBRTC_BUILD WEBRTC_WIN WEBRTC_USE_H264
+  RTC_ENABLE_WIN_WGC NDEBUG _HAS_EXCEPTIONS=0 ABSL_ALLOCATOR_NOTHROW=1
+  _ENABLE_EXTENDED_ALIGNED_STORAGE)
 target_compile_options(kannu_webrtc PRIVATE /W3 /wd4100 /EHs-c-)
 target_link_libraries(kannu_webrtc PRIVATE "${KANNU_WEBRTC_DIR}/lib/webrtc.lib" winmm ws2_32
   secur32 iphlpapi crypt32 bcrypt ncrypt strmiids msdmo dmoguids wmcodecdspuuid d3d11 dxgi dwmapi

@@ -730,7 +730,7 @@ All rows: Claude, 2026-12-08, apart from those that name another day. What a row
 | Library | `kannu_core`, a static library in C++20 that uses no Qt: the models, `ChatService` and `KannuClient`, which is the one class that calls Marmot C. The view models are a Qt layer over it, `kannu_models` below | The QML views need QObject view models, while the client below them could serve a Windows app on another toolkit, see [Open](#open) |
 | Threads | Every `ChatService` call blocks until Marmot C answers. The chat list, a conversation and the group events reach handlers on threads of the client, each a `Subscription` that stops when it is destroyed | Marmot C's calls block, by its guide's rules [3]. The app makes them off its UI thread |
 | Marmot C | `libmarmot_c.so` of the release archive, which CMake downloads into `src/linux/build/deps` and checks against the SHA-256 in `src/linux/CMakeLists.txt` | The static library is 687 MB. The `.so` has no SONAME, so it is linked by name and found through the build's RPATH. An installed app finds it beside itself, see Install below |
-| Storage | `$XDG_DATA_HOME/kannu/marmot`, or `~/.local/share/kannu/marmot` when that is unset or relative, mode 700, the path with its links resolved | The place the XDG Base Directory spec gives user data. Marmot C refuses a root with a link in its path: "open directory component ... Not a directory", in the test of 2026-12-08 |
+| Storage | `$XDG_DATA_HOME/kannu/marmot`, or `~/.local/share/kannu/marmot` when that is unset or relative, mode 700, the path with its links resolved | The place the XDG Base Directory spec gives user data. Marmot C refuses a root with a link in its path: "open directory component ... Not a directory", in the test of 2026-12-08. On Windows it opens such a root, in the test of 2026-12-16, so there only the app's own resolving keeps the path free of links |
 | Account keys | Marmot C's default, the Secret Service, under the service `app.kannu` | As on the Mac. The tests pass their own store and point the session bus at a socket that does not exist, so a call that reached for the keyring would fail |
 | Services and what others can see | As on the Mac: the neutral deployment, attachments left to the app, no avatar fetches, no client name | See [The Mac and iPhone app](#the-mac-and-iphone-app) |
 | Sign-in | 2026-12-09: signing in with an existing key as `KannuClient.swift` does it, through Marmot C's onboarding calls, with the same steps, actions and relay proposals. The client checks the nsec's bech32 checksum itself and wipes the key from memory after Marmot C took it. A cancelled sign-in cancels the onboarding and removes the account, so its key leaves the store | Marmot C answers a malformed key such as `nsec1notakey` with status 31, a runtime fault, not `INVALID_IDENTITY` (test of 2026-12-09), so the client could not tell a wrong key from a broken runtime without its own check |
@@ -1646,8 +1646,9 @@ client for windows. cs2 games first then guest access second". Claude's reading,
 Akira: the Windows app is built before the web version and before big files, and within it what
 the group uses while it plays Counter-Strike 2 comes first, chat and the voice room, and a
 member's side of guest rooms second. Its toolkit is WinUI 3 in C++, see [Decisions](#decisions).
-It is built and tested in a container on the CachyOS desktop, as above. Open: whether sharing a
-game's picture belongs to the first part, see [Open](#open).
+It is built and tested in a container on the CachyOS desktop, as above. Sharing a game's picture
+from Windows comes after chat and the voice room: Akira, 2026-12-16, "Yes, after voice", the
+answer to "Should sharing a game's picture from Windows wait until chat and voice work?".
 
 Akira, 2026-12-14, on the Mac, in the same answer: "as soon as this mac/ios thing is finished
 archive. like i said major development happens on desktop since we dont have duns yet". Claude's
@@ -1755,9 +1756,16 @@ cannot connect directly, store releases, and what [The voice room](#the-voice-ro
   Windows yet, so there `WebRTCCallEngine` shares nothing by default. After the change the
   Linux tests passed, 173 of 173, and the 13 files a Windows build takes compiled for Windows
   with the clang 23.1.8 of the image `mstorsjo/llvm-mingw:20261215`, syntax only. The guest
-  relays' WebSocket is Qt's, in `kannu_models`, so the Windows app brings its own. Not
-  checked: the build with Visual Studio's compiler, the tests on Windows, and who Windows lets
-  into the storage root.
+  relays' WebSocket is Qt's, in `kannu_models`, so the Windows app brings its own. Windows 11
+  Pro 26200 lets only SYSTEM, the Administrators group and the user into `LOCALAPPDATA`, by
+  `icacls` in the container on 2026-12-16. On 2026-12-16 MSVC 19.52 of Visual Studio Community
+  2026 built the library, the engine and the tests there, and 117 of the 120 tests passed on
+  Windows: the two relay tests skip without `KANNU_RELAY_TESTS`, and
+  `aRootReachedThroughALinkIsRefused` skips on Windows, see Storage in
+  [The Linux build](#the-linux-build). WebRTC leaves starting Winsock to the program, which the
+  engine does on Windows since then: before, every offer there carried no candidates and 11 of
+  the engine's 14 tests failed. `kannu_webrtc.dll` exports 17 of the 21 functions of
+  `kannu_webrtc.h` and nothing else; the other 4 are the desktop portal's, on Linux alone.
 - How the Linux app reaches other people, such as a Flatpak, and whether such a package ships
   `libmarmot_c.so` beside the app, as the install in [The Linux build](#the-linux-build) does,
   or links Marmot C's static library of 687 MB instead.
@@ -1766,9 +1774,10 @@ cannot connect directly, store releases, and what [The voice room](#the-voice-ro
   of the GPL version 2. Not checked: which licence covers the FFmpeg code that the H.264 decoder
   links, and what follows for the Linux app and for a store release.
 - The Windows app. Its toolkit is WinUI 3 in C++, see [Decisions](#decisions), and it is built
-  and tested in a container on the CachyOS desktop, see [Order of work](#order-of-work). Not
-  checked: the container on rootless Docker, which its run command gives a network device and
-  `NET_ADMIN` [49]. MDK's releases
+  and tested in a container on the CachyOS desktop, see [Order of work](#order-of-work). On
+  rootless Docker the container gives Windows user-mode networking through passt, which for
+  Windows forwards only port 3389, so SSH into it needs `USER_PORTS=22` (dockur 6.06's
+  `/run/network.sh`, read on 2026-12-16). MDK's releases
   0.21.0 to 0.23.0-rc.1 hold nothing built for Windows: MarmotKit is for Swift and Kotlin, and
   Marmot C is one archive for Linux on x86_64, with `libmarmot_c.so`, `libmarmot_c.a` and
   `marmot.h` (read on 2026-12-08) [15]. Marmot C is a C interface over the same runtime as
@@ -1797,8 +1806,10 @@ cannot connect directly, store releases, and what [The voice room](#the-voice-ro
   - `src/windows/build-marmot-c.sh` makes that build in Docker, takes `marmot.h` from the
     Linux release, and writes an import library for Visual Studio's linker with llvm-mingw's
     `llvm-dlltool`, from the functions the DLL exports.
-  - Not checked: Marmot C on Windows itself, from a program built with Microsoft's compiler, and
-    a build for the target `x86_64-pc-windows-msvc`, which needs Microsoft's C runtime and SDK.
+  - On Windows itself Visual Studio's linker takes that import library, and the library's tests,
+    built with Microsoft's compiler, ran Marmot C in Windows 11 Pro 26200 in the container on
+    2026-12-16. Not checked: a build for the target `x86_64-pc-windows-msvc`, which needs
+    Microsoft's C runtime and SDK.
 
   LiveKit's WebRTC of the Linux app's release has a Windows build, `webrtc-win-x64-release.zip`
   of 114 MB [16], made with Visual Studio 2022 and `is_clang=true` [45]. Its `webrtc.lib` of
@@ -1811,8 +1822,9 @@ cannot connect directly, store releases, and what [The voice room](#the-voice-ro
   `CreatePeerConnectionFactory` and `CreateAudioDeviceModule`, OpenH264 and VP8. It has
   Windows' window and screen capture through Windows.Graphics.Capture and DXGI, as
   `WgcCapturerWin` and `ScreenCapturerWinDirectx`, which would take the place of the Linux
-  app's desktop portal. Not checked: the engine compiled against it. libsecp256k1 0.7.1
-  documents a build with Visual Studio 2022 [46].
+  app's desktop portal. The engine compiles against it with MSVC 19.52, and its tests link
+  engines over loopback on Windows, on 2026-12-16. libsecp256k1 0.7.1 documents a build with
+  Visual Studio 2022 [46], and builds with Visual Studio 2026 too.
 - Which relay serves network pairs that cannot connect directly, such as a phone on mobile data
   [4], and how a group names it. Not checked: whether Akira's iPhone on mobile data reaches the
   Mac directly.

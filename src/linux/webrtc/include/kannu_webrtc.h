@@ -8,6 +8,15 @@
 #include <stddef.h>
 #include <stdint.h>
 
+/* On Windows the engine is kannu_webrtc.dll, built with KANNU_WEBRTC_BUILD defined. */
+#if defined(_WIN32) && defined(KANNU_WEBRTC_BUILD)
+#define KANNU_CALL_API __declspec(dllexport)
+#elif defined(_WIN32)
+#define KANNU_CALL_API __declspec(dllimport)
+#else
+#define KANNU_CALL_API __attribute__((visibility("default")))
+#endif
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -76,52 +85,69 @@ typedef struct {
 } KannuCallCallbacks;
 
 /* Strings the engine hands out are freed with kannu_call_string_free, never with free(). */
+KANNU_CALL_API
 void kannu_call_string_free(char* text);
 
 /* Null when WebRTC's threads could not start. */
+KANNU_CALL_API
 KannuCallEngine* kannu_call_engine_new(const KannuCallOptions* options,
                                        const KannuCallCallbacks* callbacks, void* context);
 /* Closes every link and stops WebRTC's threads. */
+KANNU_CALL_API
 void kannu_call_engine_free(KannuCallEngine* engine);
 
 /* Makes the peer connection factory and the audio track. With KANNU_CALL_AUDIO_DEVICES the
  * microphone opens once a link begins sending, not here. */
+KANNU_CALL_API
 KannuCallStatus kannu_call_engine_start(KannuCallEngine* engine, char** error);
 /* Closes every link, ends the share and releases the audio device. The engine can start
  * again. */
+KANNU_CALL_API
 void kannu_call_engine_stop(KannuCallEngine* engine);
 /* Muted, the engine sends silence and keeps its links. */
+KANNU_CALL_API
 void kannu_call_engine_set_muted(KannuCallEngine* engine, int muted);
 /* Stopped, the sound that arrives on a link is not played; the link stays. A link starts out
  * playing. */
+KANNU_CALL_API
 KannuCallStatus kannu_call_engine_set_playing(KannuCallEngine* engine, const char* link,
                                              int playing);
+KANNU_CALL_API
 KannuCallStatus kannu_call_engine_is_playing(KannuCallEngine* engine, const char* link,
                                             int* playing);
 
 /* Each returns the description complete with this device's candidates, or with those found when
  * the gathering timeout ran out. A link of the same name is replaced. */
+KANNU_CALL_API
 KannuCallStatus kannu_call_engine_offer(KannuCallEngine* engine, const char* link, char** sdp,
                                         char** error);
+KANNU_CALL_API
 KannuCallStatus kannu_call_engine_answer(KannuCallEngine* engine, const char* link,
                                          const char* offer, char** sdp, char** error);
+KANNU_CALL_API
 KannuCallStatus kannu_call_engine_accept(KannuCallEngine* engine, const char* link,
                                          const char* answer, char** error);
+KANNU_CALL_API
 void kannu_call_engine_close(KannuCallEngine* engine, const char* link);
 
 /* Audio packets a link has sent and received, as WebRTC's statistics count them. */
+KANNU_CALL_API
 KannuCallStatus kannu_call_engine_audio_counters(KannuCallEngine* engine, const char* link,
                                                  uint64_t* sent, uint64_t* received);
 
 /* Puts a screen's video track on every link, and on every link opened or answered until
  * kannu_call_engine_share_stop. */
+KANNU_CALL_API
 KannuCallStatus kannu_call_engine_share_start(KannuCallEngine* engine);
 /* Sends a picture of the share, with its sides made even and the longer one 1920 pixels at
  * most, and again while no newer one comes: every 100 ms for 3 seconds, then at the refresh
  * interval. Dropped while nothing is shared. */
+KANNU_CALL_API
 void kannu_call_engine_share_picture(KannuCallEngine* engine, const KannuCallPicture* picture);
+KANNU_CALL_API
 void kannu_call_engine_share_stop(KannuCallEngine* engine);
 /* While a link is watched, on_picture receives its pictures, the newest one at once. */
+KANNU_CALL_API
 void kannu_call_engine_watch_screen(KannuCallEngine* engine, const char* link, int watching);
 
 /* The desktop's own screen picker and capture: xdg-desktop-portal's ScreenCast, offering a
@@ -130,15 +156,19 @@ typedef struct KannuCallPortal KannuCallPortal;
 
 /* on_picture runs on PipeWire's thread, its picture valid only while it runs. on_end runs once,
  * on the portal's thread, when the capture ends by itself. Neither may call the portal. */
+KANNU_CALL_API
 KannuCallPortal* kannu_call_portal_new(void (*on_picture)(void* context,
                                                           const KannuCallPicture* picture),
                                        void (*on_end)(void* context), void* context);
 /* Brings up the picker and blocks until the person has chosen, or closed it:
  * KANNU_CALL_NOTHING_PICKED, or KANNU_CALL_NO_SCREEN with error set. A capture that runs is
  * stopped first. */
+KANNU_CALL_API
 KannuCallStatus kannu_call_portal_start(KannuCallPortal* portal, char** error);
 /* Ends the capture and closes the portal's session. No callback runs after it returns. */
+KANNU_CALL_API
 void kannu_call_portal_stop(KannuCallPortal* portal);
+KANNU_CALL_API
 void kannu_call_portal_free(KannuCallPortal* portal);
 
 #ifdef __cplusplus
