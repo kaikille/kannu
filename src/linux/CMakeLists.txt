@@ -291,6 +291,8 @@ if(KANNU_BUILD_TESTS)
       models/tests/guest_relay_tests.cpp)
     target_include_directories(kannu_guest_relay_tests PRIVATE core/tests)
     target_link_libraries(kannu_guest_relay_tests PRIVATE kannu_models kannu_testing GTest::gtest)
+    target_compile_definitions(kannu_guest_relay_tests PRIVATE
+      KANNU_GUEST_PAGE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../guest-page")
     gtest_discover_tests(kannu_guest_relay_tests
       PROPERTIES ENVIRONMENT "${_no_keyring};QT_QPA_PLATFORM=offscreen" TIMEOUT 300)
 

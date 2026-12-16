@@ -1048,7 +1048,8 @@ can join a temporary channel for only during the match and they can join from br
 players are strangers a Counter-Strike match puts on the group's team. The Mac and iPhone apps
 have the room and the group's side of it since 2026-12-14, see The Mac and iPhone build below,
 and the Linux app since 2026-12-16, see [Guest rooms on Linux](#guest-rooms-on-linux). The page a
-guest joins from is not built, so no guest can join yet.
+guest joins from is built since 2026-12-16, see [The guests' page](#the-guests-page), and is not
+published yet, so no guest can join yet.
 
 Decided:
 
@@ -1152,9 +1153,9 @@ Every rule and row in this section: Claude, 2026-12-14, on Akira's decisions abo
 that the apps and the page implement alike, as [The voice room](#the-voice-room) is for a
 group's room, and where it says nothing the voice room's rules hold. The Mac and iPhone apps
 implement it since 2026-12-14, which added the sentences marked "since the first build" below,
-and the Linux app since 2026-12-16; the page does not yet. The sentences marked "since
-2026-12-16" carry Akira's answers on mutes and on names of that day, which the Linux app
-implements and the Mac and iPhone apps do not yet.
+and the Linux app and the guests' page since 2026-12-16. The sentences marked "since
+2026-12-16" carry Akira's answers on mutes and on names of that day, which the Linux app and
+the page implement and the Mac and iPhone apps do not yet.
 
 A host is a device of a member of the group, in the app. A guest is a device on the page. A
 device is in one room at a time, a group's or a guest room.
@@ -1346,8 +1347,9 @@ every host shown as "A member".
 It was to be built once the Linux app had its voice room: Akira, 2026-12-08, "After Linux
 voice", when asked whether then or as a page of its own right away. The room in the Mac and
 iPhone apps was built on the Mac on 2026-12-14, as the next section has it, and the Linux app's
-side on the CachyOS desktop on 2026-12-16. The page is built there too, see
-[Order of work](#order-of-work), and until it exists a guest room holds members only.
+side on the CachyOS desktop on 2026-12-16, and the page there the same day, see
+[The guests' page](#the-guests-page). Until the page is published a guest room holds members
+only.
 
 ### The Mac and iPhone build
 
@@ -1373,7 +1375,7 @@ role exists in `KannuCore` too, where the tests use it.
 | Views | In a group's chat, under the voice room's bar: make a guest room, its link, join, and in the room the devices with their names, a mark on members, mute and remove on guests, the microphone, leave and end. No share button | Sound alone, as the spec has it |
 | Test relay | Started with `-KannuTestRelay`, a debug build sends a guest room's events to that relay alone | No test event reaches a public relay. Not run in the app |
 
-Not built: the page, without which nobody can be a guest; the rule on mutes of 2026-12-16,
+Not built: the rule on mutes of 2026-12-16,
 `at` and a host saying its decisions again at a join; the `name` in offers of 2026-12-16; the
 change to the Pi relay's write
 policy; a notice to the user when a room's `end` arrives, which closes the room without a word;
@@ -1482,6 +1484,51 @@ Not shown: a public relay; the app started with a guest room, whose views only t
 `kannu_view_shots` show; a microphone, and whether a silenced device is in fact not heard; a
 guest room between Linux and the Mac, which needs the Mac's side of the rules of 2026-12-16; and
 more than two devices in a room.
+
+### The guests' page
+
+Built on 2026-12-16 on the CachyOS desktop: Claude, on the spec above, with the rules of that
+day on mutes and names. Every row is Claude's but where it names another source. The page is
+always a guest. It is not published yet.
+
+| Part | Decision | Why |
+| --- | --- | --- |
+| Where | `src/guest-page/`: `index.html`, `page.css` and one module for each part, `signal.js` with the code, the keys and the events, `schnorr.js` with BIP-340, `relays.js` with the relays, `room.js` with the rules, `engine.js` with the browser's WebRTC and `main.js` with the page itself. No framework and no build step | The decision above that guests join from a page written by hand |
+| Curve | `schnorr.js`, secp256k1 and BIP-340 written with JavaScript's `BigInt`, 170 lines, checked against BIP-340's test vectors. It is not constant time | No file of someone else's to vendor and keep current. A key on the page signs a few events of one stay and is thrown away, which Claude judged too little for a timing attack to read it from |
+| PBKDF2, SHA-256 and AES-GCM | The browser's `crypto.subtle` | Every browser with WebRTC has it. It needs a secure context, which `https` and `127.0.0.1` are |
+| Relays | `relays.js`, one `WebSocket` for each relay of `DEFAULT_RELAYS`, the three of the apps' `defaultGuestRelays`, with the apps' subscription, resends, new connection 2 seconds after a drop and 10 seconds for a relay's `OK`. It hands on only an event of the room's subscription whose id, signature, kind and tag hold, each once | As the apps. No ping every 30 seconds: a browser's `WebSocket` has no call that sends one |
+| Where the rules are | `GuestRoom` in `room.js`, a guest's side of every rule as `GuestRoomCall` on Linux has it, over an engine and relays that the tests replace | The rules are tested against a fake engine and fake relays |
+| The link | `engine.js`: one `RTCPeerConnection` for each link, the microphone's track added with `addTrack` so that an offer's audio section takes it over, a video section that sends nothing, and a description sent once its candidates are gathered or after 2 seconds; STUN at `stun.cloudflare.com:3478`. The microphone is asked for with the browser's echo cancellation, noise suppression and gain control | As the apps' engines |
+| Silencing and muting | A received track's `enabled` flag silences a device; the microphone track's mutes the page, which then sends silence | As `setPlaying` and the apps' microphone switch |
+| The code | Read from the address after `#`, which the browser never sends to the server, or typed in a field when the address has none | The spec's link |
+| Test relays | `?relay=` in the address names relays at `ws://127.0.0.1` or `ws://localhost` alone, and a page started so asks no STUN server | The tests run the page against the Docker relay; a link cannot send a guest's page to another relay |
+| Content Security Policy | Scripts and styles from the page's own address only, connections to `wss:` and the loopback relays, no referrer. Names from the room are set as text, never as HTML | The page shows names that strangers type |
+| Texts | English, in `TEXTS` of `main.js` and in `index.html` | Finnish not built |
+
+What the tests showed, on 2026-12-16 on the CachyOS desktop with Node 26.15. No test touched a
+public relay or the Pi.
+
+- 37 tests without network: rows 0, 1, 3, 5, 6 and 8 of BIP-340's test vectors, whose keys
+  and signatures `schnorr.js` makes and checks as the file has them, signatures with fresh
+  randomness that hold too, the code and both derivations against the values the Mac's and
+  Linux's tests use, the host proof, the written form of each signal and event, 17 tests of the
+  rules against a fake engine and fake relays and 5 of `relays.js` against a fake socket.
+- With 15 of the rules broken in `room.js` on purpose, one at a time, at least one test failed
+  for each, among them the offer of the higher key standing, a tie of two mutes that lifts, a
+  `remove` from a guest, nine links and no time limit on a link that does not connect.
+- The 600000 rounds took 160 to 170 milliseconds in Node's `crypto.subtle`.
+- On the Docker test relay, with the Linux app's `GuestRoomCall` as host, the page's own code in
+  Node with an engine that has no WebRTC: the host listed the page under its name, the page
+  listed the host as a member, which it took from the host's proof, the host silenced the page
+  and lifted it, removed it, took it back under a new key and ended the room, which the page
+  left saying it had ended. 1.7 to 1.8 seconds. The host's offer was 7448 bytes as the message
+  that hands it to the relay, and the host refused the page's stand-in answer, which carries no
+  WebRTC. With the page's additional data changed on purpose, the host dropped every event of
+  the page as one that does not open, and the test failed.
+
+Not shown: the page in a browser, so its link and sound, the 600000 rounds there, the names that
+hide its local addresses and how it looks; Firefox and Safari; a phone; a public relay; and more
+than two devices in a room.
 
 ## The web version
 

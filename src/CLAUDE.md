@@ -71,6 +71,11 @@ docs are given from the root.
     C++, which draws a shared screen.
   - `app/`: `main.cpp` of the `kannu` executable, which wires in the real `KannuClient` and
     `WebRTCCallEngine`, and `app.kannu.desktop.in`, the desktop entry the install writes.
+- `src/guest-page/`: the guests' page of a guest room, HTML, CSS and JavaScript modules written
+  by hand, with no framework and no build step; `src/docs/design.md`, under The guests' page,
+  names what each file holds. `tests/` holds its tests, which Node runs, with `fakes.mjs` and
+  `rooms.mjs`, which they share, and `drive.mjs`, which runs the page as a guest for the Linux
+  relay test.
 - `src/android/`: the Kotlin and Compose app. Not built yet.
 
 ## Building and testing the Apple app
@@ -309,10 +314,11 @@ docker stop kannu-test-relay
   and `webrtc/src/call_engine.cc`.
 - A guest room's code, events and rules are a spec in `src/docs/design.md` that the guests' page
   and Linux implement too. Change it there first, then in `GuestRooms/`, `GuestRoomModel` and
-  `GuestRoomsModel`, and on Linux in `GuestSignal`, `GuestRoomCall` and `GuestRooms`. A test of
-  its rules uses `FakeCallEngine` and `FakeGuestRoomTransport`, and a room for a test comes from
-  fixed values, as `GuestRoomCryptoTests.hosted` does and on Linux `core/tests/guest_test_rooms.h`:
-  deriving one takes 600000 rounds.
+  `GuestRoomsModel`, and on Linux in `GuestSignal`, `GuestRoomCall` and `GuestRooms`, and on the
+  page in `signal.js` and `room.js`. A test of its rules uses `FakeCallEngine` and
+  `FakeGuestRoomTransport`, and a room for a test comes from fixed values, as
+  `GuestRoomCryptoTests.hosted` does, on Linux `core/tests/guest_test_rooms.h` and on the page
+  `src/guest-page/tests/rooms.mjs`: deriving one takes 600000 rounds.
 - WebRTC is pinned in `src/apple/KannuCore/Package.swift` by version and checksum. To move it, take
   both from the `Package.swift` of the new release of `livekit/webrtc-xcframework`.
 - `swift-secp256k1` is pinned there at exactly 0.25.1, by its tag. It is the package's one
@@ -369,10 +375,10 @@ nm -D --defined-only src/linux/build/kannu_webrtc/libkannu_webrtc.so
 The relay test makes two throwaway accounts on the relays in `Configuration::defaultRelays()`,
 keeps their keys in memory, chats between them in a group, links the two in the group's voice
 room and shares a generated screen there, with engines that use the silent device and loopback
-addresses. Two more link a host and a guest in a guest room, and two members in a guest room
-their group was told of; with no `KANNU_TEST_RELAYS` those send the room's events to
-`Configuration::defaultGuestRelays()`. They run only with `KANNU_RELAY_TESTS=1`, and
-`KANNU_TEST_RELAYS` names other relays, separated by commas:
+addresses. Three more link a host and a guest in a guest room, a host and the guests' page as its
+guest, and two members in a guest room their group was told of; with no `KANNU_TEST_RELAYS`
+those send the room's events to `Configuration::defaultGuestRelays()`. They run only with
+`KANNU_RELAY_TESTS=1`, and `KANNU_TEST_RELAYS` names other relays, separated by commas:
 
 ```bash
 KANNU_RELAY_TESTS=1 ctest --test-dir src/linux/build -R RelayIntegration -V
@@ -483,6 +489,25 @@ cmake --build src/linux/build-release && cmake --install src/linux/build-release
 - libsecp256k1 is pinned in `src/linux/CMakeLists.txt` by its release and the SHA-256 of the
   source archive of its tag, and built into `kannu_core` with only the modules guest rooms use.
   Nothing of it is installed on the system.
+
+## Testing the guests' page
+
+The page's tests, its verify command, run in Node 26 from the repository root, with no network
+and no browser:
+
+```bash
+node --test src/guest-page/tests/
+```
+
+The Linux relay test `aGuestOnThePageTalksWithAHost` runs the page's own code as the guest of a
+Linux host through `src/guest-page/tests/drive.mjs`, in Node with an engine that has no WebRTC,
+so it checks what crosses the relays and not the link or its sound. It runs with the relay tests
+above and needs `node` on the `PATH`.
+
+- A test of the page's rules uses `FakeEngine` and `FakeRelay` of `tests/fakes.mjs`.
+- The page's text is in `TEXTS` of `main.js` and in `index.html`, and names from the room are
+  set with `textContent`, never as HTML.
+- Never open the page in a browser with a window or a microphone in a test.
 
 ## Rules
 

@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; connect-src wss: ws://127.0.0.1:* ws://localhost:*; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <title>Kannu guest room</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="page.css">
+  <script type="module" src="main.js"></script>
+</head>
+<body>
+  <main>
+    <h1>Kannu guest room <span id="room-code" class="code"></span></h1>
+
+    <form id="entry">
+      <p>A member of a Kannu group asked you in. You join with sound alone, and the people in the
+        room see the name you type.</p>
+      <label id="code-field">Room code
+        <input id="code" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="k7qm2-xpd9f">
+      </label>
+      <label>Your name
+        <input id="name" maxlength="32" autocomplete="nickname">
+      </label>
+      <button id="join">Join</button>
+      <p id="status" role="status"></p>
+    </form>
+
+    <p id="error" class="notice" role="alert" hidden></p>
+    <p id="ending" class="notice" role="status" hidden></p>
+
+    <section id="room" hidden>
+      <p id="silenced" class="notice" hidden>A member muted you. Nobody in the room hears you.</p>
+      <ul id="devices"></ul>
+      <p id="nobody">Nobody else is here yet. The room starts once a member of the group joins.</p>
+      <div class="controls">
+        <button id="mute" aria-pressed="false">Mute</button>
+        <button id="leave">Leave</button>
+      </div>
+    </section>
+  </main>
+</body>
+</html>
