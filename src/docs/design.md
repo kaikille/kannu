@@ -1827,6 +1827,24 @@ cannot connect directly, store releases, and what [The voice room](#the-voice-ro
   app's desktop portal. The engine compiles against it with MSVC 19.52, and its tests link
   engines over loopback on Windows, on 2026-12-16. libsecp256k1 0.7.1 documents a build with
   Visual Studio 2022 [46], and builds with Visual Studio 2026 too.
+
+  How the app itself is built, Claude's choice of 2026-12-16, not put to Akira:
+  - The app is an MSBuild project in `src/windows/app/`, made from Visual Studio 2026's C++
+    template for a WinUI 3 app with one project, since only MSBuild runs WinUI's XAML compiler.
+    It links `kannu_core` and the view models from the CMake build. It runs unpackaged and
+    self-contained, so the build's folder runs as it is, with no MSIX package to sign and no
+    Windows App Runtime to install. Its packages are pinned in `packages.config`, as the
+    template does: of nuget.org's latest releases on 2026-12-16, the Windows App SDK 2.7.2,
+    C++/WinRT 3.1.261203.4, the Windows SDK build tools 10.0.28000.3231 and the Windows
+    Implementation Library 1.0.260126.7. The SDK's package `Microsoft.WindowsAppSDK` pulls in
+    its AI, ML, search and widget parts too; whether the app can take WinUI and what it needs
+    alone is not checked.
+  - The view models are plain C++ in `src/windows/models/`, one per screen over `ChatService`,
+    as `kannu_models` holds them in Qt on Linux. CMake builds them with GoogleTest tests against
+    `FakeChatService`, which open no window. The views are XAML pages whose code only binds
+    values and calls into the view models.
+  - Open: how the app reaches the group's Windows players, such as a zip of that folder, an
+    MSIX package or the Microsoft Store.
 - Which relay serves network pairs that cannot connect directly, such as a phone on mobile data
   [4], and how a group names it. Not checked: whether Akira's iPhone on mobile data reaches the
   Mac directly.
