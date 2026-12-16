@@ -1,0 +1,348 @@
+// A guest's side of a guest room: the rules of "Rules in the room" in src/docs/design.md, as
+// GuestRoomCall has them on Linux, over relays and an engine that tests replace.
+import * as signals from './signal.js';
+
+export const TIMING = {
+  maxEventAge: 60,
+  connectTimeout: 30000,
+  hostlessTimeout: 30000,
+};
+export const MAX_LINKS = 8;
+
+const randomLinkId = () => signals.toHex(crypto.getRandomValues(new Uint8Array(8)));
+
+export class GuestRoom {
+  constructor({
+    makeRelays,
+    engine,
+    now = Date.now,
+    makeKey = () => signals.makeDeviceKey(),
+    makeLinkId = randomLinkId,
+    after = (ms, fn) => setTimeout(fn, ms),
+    timing = TIMING,
+    log = () => {},
+    onChange = () => {},
+  }) {
+    Object.assign(this, { makeRelays, engine, now, makeKey, makeLinkId, after, timing, log, onChange });
+    this.stay = 0;
+    this.stays = 0;
+    this.ownKeys = new Set();
+    this.queue = Promise.resolve();
+    this.state = { phase: 'out', ending: null, deviceKey: null, devices: [], isSilenced: false, isMuted: false };
+    this.reset();
+  }
+
+  reset() {
+    this.room = null;
+    this.key = null;
+    this.relays = null;
+    this.links = new Map();
+    this.names = new Map();
+    this.hosts = new Set();
+    this.gone = new Set();
+    this.removed = new Set();
+    this.decisions = new Map();
+    this.isWatchingHosts = false;
+    this.hostWatch = (this.hostWatch ?? 0) + 1;
+  }
+
+  // Joins a room that openRoom gave, under a new key. Resolves once a relay took the join.
+  async join(room, name) {
+    if (this.state.phase !== 'out') return;
+    this.state = { ...this.state, phase: 'joining', ending: null };
+    this.publish();
+    try {
+      await this.engine.start();
+    } catch (error) {
+      this.state = { ...this.state, phase: 'out' };
+      this.publish();
+      throw error;
+    }
+    const key = this.makeKey();
+    const stay = ++this.stays;
+    this.stay = stay;
+    this.ownKeys.add(key.publicKey);
+    Object.assign(this, { room, key, name: signals.cutName(name), relays: this.makeRelays() });
+    this.state = { ...this.state, deviceKey: key.publicKey, isSilenced: false, isMuted: false };
+    this.relays.open(room.id, (event) => {
+      this.queue = this.queue.then(() => this.receive(event, stay)).catch((error) => {
+        this.log(`an event failed: ${error.message}`);
+      });
+    });
+    const took = await this.send(signals.join(this.name), stay);
+    if (this.stay !== stay) return;
+    if (!took) {
+      this.depart(null, null);
+      throw new Error('no relay took the join');
+    }
+    this.state = { ...this.state, phase: 'in' };
+    this.publish();
+  }
+
+  leave() {
+    this.depart(signals.leave(), null);
+  }
+
+  setMuted(isMuted) {
+    if (!this.room) return;
+    this.engine.setMuted(isMuted);
+    this.state = { ...this.state, isMuted };
+    this.publish();
+  }
+
+  async send(signal, stay) {
+    if (stay !== this.stay || !this.relays) return false;
+    const event = await signals.seal(signal, this.room, this.key, Math.floor(this.now() / 1000));
+    if (stay !== this.stay) return false;
+    this.log(`sending ${signal.t}`);
+    return this.relays.send(event);
+  }
+
+  async receive(event, stay) {
+    const sender = event.pubkey;
+    if (stay !== this.stay || this.ownKeys.has(sender) || this.removed.has(sender)) return;
+    const room = this.room;
+    const opened = await signals.open(event, room);
+    if (!opened) {
+      this.log(`dropped an event of ${sender.slice(0, 8)} that does not open`);
+      return;
+    }
+    const proves =
+      !this.hosts.has(sender) && opened.host && (await signals.isHost(room, opened.host, sender));
+    if (stay !== this.stay || this.removed.has(sender)) return;
+    if (proves) this.hosts.add(sender);
+    this.take(opened.signal, sender, event.created_at);
+  }
+
+  take(signal, sender, createdAt) {
+    const me = this.key.publicKey;
+    const isHost = this.hosts.has(sender);
+    const age = this.now() / 1000 - createdAt;
+    this.log(`got ${signal.t} from ${sender.slice(0, 8)}, ${Math.trunc(age)} s old, host: ${isHost ? 'yes' : 'no'}`);
+    if (signal.t === 'leave') {
+      this.gone.add(sender);
+      this.names.delete(sender);
+      this.closeLink(sender);
+      this.publish();
+      return;
+    }
+    if (Math.abs(age) > this.timing.maxEventAge) {
+      this.log('dropped, too old');
+      return;
+    }
+    switch (signal.t) {
+      case 'end':
+        if (isHost) this.depart(null, 'ended');
+        return;
+      case 'remove':
+        if (!isHost || this.hosts.has(signal.device)) return;
+        if (signal.device === me) {
+          this.depart(null, 'removed');
+          return;
+        }
+        this.drop(signal.device);
+        break;
+      case 'mute':
+        if (!isHost || this.hosts.has(signal.device)) return;
+        if (!this.takes(signal)) {
+          this.log('dropped, an older decision');
+          return;
+        }
+        if (signal.device === me) {
+          this.state = { ...this.state, isSilenced: signal.on };
+          this.publish();
+        } else {
+          this.silence(signal.device);
+        }
+        break;
+      case 'join':
+        if (this.gone.has(sender) || !this.hasRoom(sender)) return;
+        this.names.set(sender, signal.name);
+        this.publish();
+        break;
+      case 'offer':
+        if (this.gone.has(sender)) return;
+        if (signal.name && this.hasRoom(sender)) {
+          this.names.set(sender, signal.name);
+          this.publish();
+        }
+        if (signal.to === me) this.receiveOffer(signal.sdp, signal.link, sender, me);
+        break;
+      case 'answer':
+        if (this.gone.has(sender)) return;
+        if (signal.to === me) this.receiveAnswer(signal.sdp, signal.link, sender);
+        break;
+    }
+    // Any fresh event shows its sender is in the room, also when its join never arrived.
+    if (!this.links.has(sender) && !this.gone.has(sender)) this.startOffer(sender);
+  }
+
+  // Whether a mute is the newest decision for its device: an older one is ignored, and of two
+  // with the same time silenced stands.
+  takes({ device, on, at }) {
+    const held = this.decisions.get(device);
+    if (held && (at < held.at || (at === held.at && held.on && !on))) return false;
+    this.decisions.set(device, { on, at });
+    return true;
+  }
+
+  isSilenced(device) {
+    return this.decisions.get(device)?.on === true;
+  }
+
+  silence(device) {
+    this.links.get(device)?.adapter.setPlaying(!this.isSilenced(device));
+    this.publish();
+  }
+
+  drop(device) {
+    this.removed.add(device);
+    this.names.delete(device);
+    this.decisions.delete(device);
+    this.closeLink(device);
+    this.publish();
+  }
+
+  hasRoom(peer) {
+    if (this.links.has(peer)) return true;
+    let open = 0;
+    for (const link of this.links.values()) if (link.state !== 'failed') open++;
+    return open < MAX_LINKS;
+  }
+
+  startOffer(peer) {
+    if (!this.hasRoom(peer)) return;
+    const link = this.openLink(peer, this.makeLinkId(), 'offering');
+    const name = this.name;
+    this.negotiate(link, peer, async () => signals.offer(peer, link.id, await link.adapter.offer(), name));
+  }
+
+  receiveOffer(sdp, linkId, peer, me) {
+    const existing = this.links.get(peer);
+    if (existing) {
+      if (existing.id === linkId) return;
+      // Both devices offered. The offer of the lower key stands while it can still be answered.
+      if (existing.phase === 'offering' && existing.state !== 'failed' && me < peer) return;
+      this.closeLink(peer);
+    }
+    if (!this.hasRoom(peer)) return;
+    const link = this.openLink(peer, linkId, 'answering');
+    this.negotiate(link, peer, async () => signals.answer(peer, linkId, await link.adapter.answer(sdp)));
+  }
+
+  receiveAnswer(sdp, linkId, peer) {
+    const link = this.links.get(peer);
+    if (!link || link.id !== linkId || link.phase !== 'offering') return;
+    link.phase = 'established';
+    link.adapter.accept(sdp).catch((error) => {
+      this.log(`the answer was refused: ${error.message}`);
+      this.fail(peer, link);
+    });
+  }
+
+  openLink(peer, id, phase) {
+    const adapter = this.engine.makeLink();
+    const link = { id, adapter, phase, state: 'connecting', hasConnected: false };
+    adapter.onState = (state) => this.apply(peer, link, state);
+    this.links.set(peer, link);
+    this.publish();
+    this.after(this.timing.connectTimeout, () => {
+      if (this.links.get(peer) === link && !link.hasConnected) this.fail(peer, link);
+    });
+    return link;
+  }
+
+  // Asks the engine for the link's description and sends it, unless the link was closed or
+  // replaced while the engine gathered its candidates.
+  async negotiate(link, peer, describe) {
+    const stay = this.stay;
+    try {
+      const signal = await describe();
+      if (this.links.get(peer) !== link) {
+        link.adapter.close();
+        return;
+      }
+      link.adapter.setPlaying(!this.isSilenced(peer));
+      await this.send(signal, stay);
+      if (this.links.get(peer) === link && link.phase === 'answering') link.phase = 'established';
+    } catch (error) {
+      this.log(`link to ${peer.slice(0, 8)} failed while negotiating: ${error.message}`);
+      this.fail(peer, link);
+    }
+  }
+
+  apply(peer, link, state) {
+    if (this.links.get(peer) !== link || link.state === 'failed') return;
+    link.state = state;
+    if (state === 'connected') link.hasConnected = true;
+    this.log(`link to ${peer.slice(0, 8)} is ${state}`);
+    if (state === 'failed') link.adapter.close();
+    this.publish();
+  }
+
+  fail(peer, link) {
+    if (this.links.get(peer) !== link) return;
+    link.state = 'failed';
+    this.log(`link to ${peer.slice(0, 8)} failed`);
+    link.adapter.close();
+    this.publish();
+  }
+
+  closeLink(peer) {
+    const link = this.links.get(peer);
+    if (!link) return;
+    link.adapter.close();
+    this.links.delete(peer);
+  }
+
+  // Leaves the room: sends a last signal if there is one, and says why the stay ended.
+  depart(signal, ending) {
+    if (!this.room) return;
+    const { room, key, relays } = this;
+    for (const link of this.links.values()) link.adapter.close();
+    this.stay = 0;
+    this.reset();
+    this.state = { phase: 'out', ending, deviceKey: null, devices: [], isSilenced: false, isMuted: false };
+    this.publish();
+    this.engine.stop();
+    const last = signal
+      ? signals.seal(signal, room, key, Math.floor(this.now() / 1000)).then((event) => relays.send(event))
+      : Promise.resolve();
+    last.catch(() => {}).finally(() => relays.close());
+  }
+
+  publish() {
+    const devices = [];
+    for (const [key, link] of this.links)
+      devices.push({
+        key,
+        name: this.names.get(key) ?? null,
+        isHost: this.hosts.has(key),
+        state: link.state,
+        isSilenced: this.isSilenced(key),
+      });
+    const order = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+    devices.sort((a, b) => order(a.name ?? '', b.name ?? '') || order(a.key, b.key));
+    this.state = { ...this.state, devices };
+    this.onChange(this.state);
+    this.watchHosts();
+  }
+
+  // A guest counts the time it has no connected link to a host, from its join or from the loss
+  // of its last such link, and leaves when that reaches the time the rules give.
+  watchHosts() {
+    if (!this.room) return;
+    const hearsAHost = [...this.links].some(([peer, link]) => this.hosts.has(peer) && link.state === 'connected');
+    if (hearsAHost) {
+      this.isWatchingHosts = false;
+      this.hostWatch++;
+      return;
+    }
+    if (this.isWatchingHosts) return;
+    this.isWatchingHosts = true;
+    const watch = ++this.hostWatch;
+    this.after(this.timing.hostlessTimeout, () => {
+      if (watch === this.hostWatch) this.depart(signals.leave(), 'over');
+    });
+  }
+}
