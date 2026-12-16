@@ -1048,8 +1048,9 @@ can join a temporary channel for only during the match and they can join from br
 players are strangers a Counter-Strike match puts on the group's team. The Mac and iPhone apps
 have the room and the group's side of it since 2026-12-14, see The Mac and iPhone build below,
 and the Linux app since 2026-12-16, see [Guest rooms on Linux](#guest-rooms-on-linux). The page a
-guest joins from is built since 2026-12-16, see [The guests' page](#the-guests-page), and is not
-published yet, so no guest can join yet.
+guest joins from is built since 2026-12-16, see [The guests' page](#the-guests-page), and GitHub
+Pages serves it at `https://kaikille.github.io/kannu/` since the same day. No test has run it
+on the public relays yet.
 
 Decided:
 

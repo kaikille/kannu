@@ -3,12 +3,13 @@
 </p>
 
 Chat and groups run on [Marmot](https://github.com/marmot-protocol/marmot), calls go device to
-device on WebRTC, encrypted end to end.
+device on WebRTC, encrypted end to end. People outside the group join a guest room's call from
+the guests' page, [https://kaikille.github.io/kannu/](https://kaikille.github.io/kannu/).
 
 | Platform | Built with | State |
 | --- | --- | --- |
-| Linux | C++, Qt 6 and QML | chat, the voice room and screen sharing |
-| Mac and iPhone | Swift and SwiftUI | chat, the voice room and screen sharing from the Mac |
+| Linux | C++, Qt 6 and QML | chat, the voice room, screen sharing and guest rooms |
+| Mac and iPhone | Swift and SwiftUI | chat, the voice room, screen sharing from the Mac and guest rooms |
 | Windows | not decided | not started |
 | Android | Kotlin and Compose | not started |
 

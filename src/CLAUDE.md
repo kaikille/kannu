@@ -522,8 +522,8 @@ docker run -d --rm --init --name kannu-test-relay \
 GitHub Pages serves the page at https://kaikille.github.io/kannu/ from the branch `gh-pages`.
 Publish it after a change to the page is pushed to `main`, which changes what every guest gets,
 so a session asks Akira before each publish. The script puts the page's files at `HEAD`, or at
-the commit it is given, on that branch and pushes it, and GitHub's `pages-build-deployment` run
-then serves them:
+the commit it is given, on that branch and pushes it, and GitHub's "pages build and deployment"
+run then serves them, in 33 seconds on 2026-12-16:
 
 ```bash
 src/guest-page/publish.sh
