@@ -1621,6 +1621,15 @@ desktop at home. What every platform shares, such as a room's events and rules, 
 written into this file first, from either machine. So a part is tried on the Mac first only
 where the Apple apps have it.
 
+The Windows app is built and tested on the CachyOS desktop too, in Windows 11 inside a Docker
+container: Akira, 2026-12-16, "Windows in a container", the answer to "Which machine should
+build and test the Windows app?", whose other options were the Windows PC on an ASUS TUF Z690
+board and Windows on a drive of its own in the desktop. The container is dockur/windows, which
+downloads Windows from Microsoft, installs it unattended and runs it on QEMU with KVM; it gives
+no Windows licence [49]. Visual Studio Community builds in it, free for open-source projects
+[50]. The container has no graphics card of its own, so sharing a game's picture is tried on a
+Windows PC with one.
+
 Within a platform: chat first, then voice, then screen sharing, then the map.
 
 Sending big files is built after the guest rooms: Akira, 2026-12-10, in another session, "Yes,
@@ -1637,8 +1646,8 @@ client for windows. cs2 games first then guest access second". Claude's reading,
 Akira: the Windows app is built before the web version and before big files, and within it what
 the group uses while it plays Counter-Strike 2 comes first, chat and the voice room, and a
 member's side of guest rooms second. Its toolkit is WinUI 3 in C++, see [Decisions](#decisions).
-Open: whether sharing a game's picture belongs to the first part, and the machine the app is
-built and tested on, see [Open](#open).
+It is built and tested in a container on the CachyOS desktop, as above. Open: whether sharing a
+game's picture belongs to the first part, see [Open](#open).
 
 Akira, 2026-12-14, on the Mac, in the same answer: "as soon as this mac/ios thing is finished
 archive. like i said major development happens on desktop since we dont have duns yet". Claude's
@@ -1751,8 +1760,10 @@ cannot connect directly, store releases, and what [The voice room](#the-voice-ro
   OpenH264, libvpx, libaom, dav1d, BoringSSL and others, and the FFmpeg part opens with the text
   of the GPL version 2. Not checked: which licence covers the FFmpeg code that the H.264 decoder
   links, and what follows for the Linux app and for a store release.
-- The Windows app: which machine it is built and tested on. Its toolkit is WinUI 3 in C++, see
-  [Decisions](#decisions). MDK's releases
+- The Windows app. Its toolkit is WinUI 3 in C++, see [Decisions](#decisions), and it is built
+  and tested in a container on the CachyOS desktop, see [Order of work](#order-of-work). Not
+  checked: the container on rootless Docker, which its run command gives a network device and
+  `NET_ADMIN` [49]. MDK's releases
   0.21.0 to 0.23.0-rc.1 hold nothing built for Windows: MarmotKit is for Swift and Kotlin, and
   Marmot C is one archive for Linux on x86_64, with `libmarmot_c.so`, `libmarmot_c.a` and
   `marmot.h` (read on 2026-12-08) [15]. Marmot C is a C interface over the same runtime as
@@ -1862,3 +1873,5 @@ cannot connect directly, store releases, and what [The voice room](#the-voice-ro
 46. https://github.com/bitcoin-core/secp256k1/blob/v0.7.1/README.md#building-on-windows
 47. https://github.com/microsoft/WindowsAppSDK/releases/tag/v2.7.2
 48. https://github.com/microsoft/cppwinrt/releases/tag/3.1.261204.4
+49. https://github.com/dockur/windows/blob/v6.06/readme.md
+50. https://visualstudio.microsoft.com/vs/community/
