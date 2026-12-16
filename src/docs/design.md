@@ -1642,10 +1642,12 @@ not asked.
 
 The Windows app comes next: Akira, 2026-12-16, on the CachyOS desktop, while the Pi relay was
 being made to take guest room events, "also we should probably prioritize making the native
-client for windows. cs2 games first then guest access second". Claude's reading, not put to
-Akira: the Windows app is built before the web version and before big files, and within it what
-the group uses while it plays Counter-Strike 2 comes first, chat and the voice room, and a
-member's side of guest rooms second. Its toolkit is WinUI 3 in C++, see [Decisions](#decisions).
+client for windows. cs2 games first then guest access second". So the Windows app is built
+before the web version and before big files, and within it what the group uses while it plays
+Counter-Strike 2 comes first, chat and the voice room, and a member's side of guest rooms
+second: Claude's reading, which Akira confirmed on 2026-12-16 with "Yes, that order", the
+answer to "Should Windows come before the web version and big files, with guest rooms after
+voice?". Its toolkit is WinUI 3 in C++, see [Decisions](#decisions).
 It is built and tested in a container on the CachyOS desktop, as above. Sharing a game's picture
 from Windows comes after chat and the voice room: Akira, 2026-12-16, "Yes, after voice", the
 answer to "Should sharing a game's picture from Windows wait until chat and voice work?".
