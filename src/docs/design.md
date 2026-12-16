@@ -198,13 +198,15 @@ content of its owner's key. Akira, 2026-12-12: "ill use this relay for kohina", 
 when asked whether the group's other members reach it through Tailscale Funnel or through the Pi
 shared to each member's own tailnet.
 
-What it stores for Kannu, from Marmot's Nostr binding [33]. Rows: Claude, 2026-12-12.
+What it stores for Kannu, from Marmot's Nostr binding [33] and the guest room's spec below.
+Rows: Claude, 2026-12-12, and the row for kind 24810 on 2026-12-16.
 
 | Event | Signed by | Stored when |
 | --- | --- | --- |
 | Profile 0, follow list 3, relay lists 10002 and 10050, KeyPackage 30443, deletion 5, backup pointer 30078 | The account | The key is on the member list |
 | Gift wrap 1059, the invitation | A one-time key | A `p` tag names a member or the owner, its content is NIP-44, and that key has had fewer than 30 in the last minute |
 | Group message 445 | A new one-time key for each event | Its tags are one `h` of 64 hex digits and at most one `expiration`, its content is base64 of at least 28 bytes, its key is no member's, and the group under that `h` has had fewer than 120 in the last minute |
+| Guest room event 24810 | A key the device makes when it joins the room | Its tags are one `h` of 64 lowercase hex digits, its content is padded base64 of at least 28 bytes, and the room under that `h` has had fewer than 120 in the last minute. Kept 300 seconds, as every ephemeral event |
 
 Why a group message is taken from any key: Marmot signs each one with a key made for it alone,
 so no relay can tell a member's from a stranger's, and the binding leaves admission to the
@@ -214,6 +216,15 @@ event (`src/apps/relay/RelayIngester.cpp` at the tag). A list of allowed group i
 when a group's id changes, which the binding allows. The limit per group keeps a stranger who
 read a group's id from filling the Pi's card; such a flood still holds up that group's own
 messages for the minute.
+
+A guest room's event is taken from any key for the same reason: a device signs it with a key it
+makes when it joins, and a guest has no account, see
+[Events in the room](#events-in-the-room). strfry 1.1.3 hands an ephemeral event to the write
+policy as it does any other (`src/apps/relay/RelayIngester.cpp` and `RelayWriter.cpp` at the
+tag), refuses one older than 60 seconds and deletes it after the 300 seconds of
+`ephemeralEventsLifetimeSeconds`, both as the kit's `strfry.conf` sets them. Whether a device
+that asks for the last 60 seconds of a room gets the Pi's copies of earlier events is not
+tested.
 
 The member list is `/etc/strfry/members` on the Pi, one npub per line, read again at every
 event. The admin account owns it, so a key is added over SSH with no sudo. A line
@@ -227,6 +238,10 @@ tailnet's policy file to let its members use Funnel. From Akira's CachyOS deskto
 Tailscale, the relay's address resolved to Tailscale's Funnel servers and answered with its
 information document, and both Linux relay tests passed through it, see
 [What the Linux tests showed](#what-the-linux-tests-showed).
+
+On 2026-12-16 the kit's policy with the row for kind 24810 gave the expected answer to 51
+checks on the desktop, and took a join, a leave and an offer with 32500 bytes of `sdp` that the
+guests' page's own code sealed. The Pi does not run it yet.
 
 What Funnel exposes, from Tailscale's Funnel page [34], read 2026-12-12:
 
@@ -1315,9 +1330,10 @@ anew until the room ends, as decided above.
 #### Relays
 
 `wss://relay.primal.net`, `wss://nos.lol` and `wss://nostr.mom`, the three that delivered
-fastest in the test above, and the Pi relay once its write policy takes kind 24810 by its
-shape, limited for each room as kind 445 is for each group. That change to the kit is not
-made.
+fastest in the test above, and the Pi relay, `wss://raspi5.tailfe8ffc.ts.net`, once its write
+policy takes kind 24810 by its shape, limited for each room as kind 445 is for each group. The
+kit's policy takes it since 2026-12-16, see [The Pi relay](#the-pi-relay); the Pi does not
+run that policy yet.
 
 Not built, and not in this spec: screen sharing in a guest room, more than one open guest room
 in a group, a host that hands the room on when its app quits, and a guest's own volume for
