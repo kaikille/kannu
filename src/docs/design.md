@@ -1476,6 +1476,13 @@ Developer Program, so the association cannot publish the Mac and iPhone apps yet
 signed with Akira's own team, see `src/docs/development.md`, and the work that reaches the group
 first is on Linux and in the browser.
 
+Akira, 2026-12-16, on the Mac, when asked whether to start the Swift side of the rule on mutes:
+"no we wont do kannu here until we have duns cuz macos is not the target group really, iphone
+is". So no Kannu work runs on the Mac, for the Mac app or the iPhone app, until Akira says the
+association has its D-U-N-S number, and no prompt for the Apple apps goes to the Mac before
+then. A rule that every platform shares is still written here, and the Apple apps' part of it
+waits in their Not built list.
+
 ## Round one
 
 A Swift app on Akira's Mac and iPhone XR (iOS 18):
