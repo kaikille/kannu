@@ -1151,7 +1151,8 @@ Every rule and row in this section: Claude, 2026-12-14, on Akira's decisions abo
 that the apps and the page implement alike, as [The voice room](#the-voice-room) is for a
 group's room, and where it says nothing the voice room's rules hold. The Mac and iPhone apps
 implement it since 2026-12-14, which added the sentences marked "since the first build" below;
-the page and the Linux app do not yet.
+the page and the Linux app do not yet. The sentences marked "since 2026-12-16" carry Akira's
+answer on mutes of that day, which no app implements yet.
 
 A host is a device of a member of the group, in the app. A guest is a device on the page. A
 device is in one room at a time, a group's or a guest room.
@@ -1225,7 +1226,7 @@ The JSON object has `v`, which is 1, and `t`:
 | `offer` | to open a link to one device | `to`, `link`, `sdp` |
 | `answer` | once, by the device an offer names | `to`, `link`, `sdp` |
 | `remove` | by a host, to put a guest out | `device` |
-| `mute` | by a host, to silence a guest or let it be heard again | `device`, `on` |
+| `mute` | by a host, to silence a guest or let it be heard again | `device`, `on`, `at` |
 | `end` | by a host, to end the room | |
 
 | Field | Value |
@@ -1234,6 +1235,7 @@ The JSON object has `v`, which is 1, and `t`:
 | `to`, `device` | A device's key as `pubkey` has it, 64 lowercase hex digits |
 | `link`, `sdp` | As in the voice room's offer and answer |
 | `on` | `true` to silence, `false` to lift it |
+| `at` | Since 2026-12-16: when a host decided the silence or its lift, as an integer count of milliseconds since 1970-01-01 UTC. A `mute` that says a decision again carries that decision's `at` |
 | `host` | In every event of a host: `{"key": "<the room's public key>", "sig": "<signature>"}`, both in lowercase hex, the BIP-340 signature by the room's key over the SHA-256 of the 19 bytes of `kannu guest host v1`, the 32 bytes of the room's id and the 32 bytes of the device's key, in that order |
 
 A device takes a sender for a host when the code derived from `host.key` is the room's code
@@ -1256,6 +1258,14 @@ taken, the 60 seconds of a timestamp and the 30 seconds of a link. Beside them:
   first build: it sends no `leave`, which every device would ignore.
 - At a `mute`, every device stops playing the named device's sound, or plays it again. The link
   stays, and the named device shows its user that it is silenced.
+- Since 2026-12-16: a device keeps, for each device, the `at` of the newest `mute` it took, and
+  ignores a `mute` for that device with an older `at`. Of two with the same `at`, silenced
+  stands. The 60 seconds count from an event's `created_at`, never from its `at`.
+- Since 2026-12-16: a host that takes a join sends, as new events, its newest decision for every
+  device in the room it holds one for, its own or one it took from another host, silenced or
+  lifted, each with that decision's `at`. So a device that joins after a `mute` learns of it, and
+  a host that missed another host's lift cannot silence the guest again, since its `at` is
+  older.
 - At an `end`, every device leaves and takes no further event of the room. Since the first
   build: none of them sends a `leave`. The host that ends a room also sends the 4821 in the
   group.
@@ -1303,9 +1313,16 @@ Not built, and not in this spec: screen sharing in a guest room, more than one o
 in a group, a host that hands the room on when its app quits, and a guest's own volume for
 each device.
 
-Open in this spec, found in the first build: a device that joins after a `mute` never learns of
-it and plays the silenced device, since no host says the `mute` again; and of two `mute` events
-for one device that relays deliver in the wrong order, the older one stands.
+Found in the first build: a device that joined after a `mute` never learned of it and played the
+silenced device, since no host said the `mute` again; and of two `mute` events for one device
+that relays delivered in the wrong order, the older one stood. Akira, 2026-12-16: "a, newest
+decision", the answer to "Which rule should settle a Kannu guest room's mutes?", which offered
+the `at` of [Rules in the room](#rules-in-the-room) as the recommended answer a; b was a host
+saying its silenced devices again at a join with the newest `created_at` standing, which lets a
+host that missed a lift silence the guest again and leaves two `mute` events in one second to
+chance; c was leaving the gap open. The rule's cost is one event for each such device at every
+join. "Every device in the room" in place of every device a host holds a decision for is
+Claude's, not put to Akira.
 
 It was to be built once the Linux app had its voice room: Akira, 2026-12-08, "After Linux
 voice", when asked whether then or as a page of its own right away. The room in the Mac and
@@ -1338,6 +1355,7 @@ role exists in `KannuCore` too, where the tests use it.
 | Test relay | Started with `-KannuTestRelay`, a debug build sends a guest room's events to that relay alone | No test event reaches a public relay. Not run in the app |
 
 Not built: the page, without which nobody can be a guest; a guest room in the Linux app; the
+rule on mutes of 2026-12-16, `at` and a host saying its decisions again at a join; the
 change to the Pi relay's write policy; a notice to the user when a room's `end` arrives, which
 closes the room without a word; and Finnish for the new texts, which are in the catalog in
 English.
