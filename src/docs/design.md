@@ -1631,6 +1631,14 @@ The web version is built after the guests' page, on the CachyOS desktop: Akira, 
 "sure", see [The web version](#the-web-version). Whether it comes before or after big files was
 not asked.
 
+The Windows app comes next: Akira, 2026-12-16, on the CachyOS desktop, while the Pi relay was
+being made to take guest room events, "also we should probably prioritize making the native
+client for windows. cs2 games first then guest access second". Claude's reading, not put to
+Akira: the Windows app is built before the web version and before big files, and within it what
+the group uses while it plays Counter-Strike 2 comes first, chat and the voice room, and a
+member's side of guest rooms second. Open: whether sharing a game's picture belongs to the first
+part, and the app's toolkit and the machine it is built and tested on, see [Open](#open).
+
 Akira, 2026-12-14, on the Mac, in the same answer: "as soon as this mac/ios thing is finished
 archive. like i said major development happens on desktop since we dont have duns yet". Claude's
 reading, not checked that day and not put to Akira: "we" is Taitoa Kaikille ry, and the D-U-N-S
