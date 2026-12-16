@@ -200,7 +200,7 @@ std::string GuestSignal::plaintext(const std::optional<GuestHostProof>& host) co
     if (type == Type::remove || type == Type::mute) out += "\"device\":" + quoted(device) + ",";
     if (host) out += "\"host\":" + hostJson(*host) + ",";
     if (linking) out += "\"link\":" + quoted(link) + ",";
-    if (type == Type::join) out += "\"name\":" + quoted(name) + ",";
+    if (type == Type::join || type == Type::offer) out += "\"name\":" + quoted(name) + ",";
     if (type == Type::mute) out += std::string("\"on\":") + (on ? "true" : "false") + ",";
     if (linking) out += "\"sdp\":" + quoted(sdp) + ",";
     out += "\"t\":" + quoted(t) + ",";
@@ -241,7 +241,9 @@ std::optional<OpenedGuestSignal> GuestSignal::parse(const std::string& plaintext
         if (!to || !isKey(*to) || !link || !CallSignal::isId(*link) || !sdp || sdp->empty() ||
             sdp->size() > CallSignal::maxDescriptionBytes)
             return std::nullopt;
-        return opened(*t == "offer" ? offer(*to, *link, *sdp) : answer(*to, *link, *sdp));
+        if (*t == "answer") return opened(answer(*to, *link, *sdp));
+        if (name && codePoints(*name) > maxNameLength) return std::nullopt;
+        return opened(offer(*to, *link, *sdp, name.value_or("")));
     }
     if (*t == "remove") {
         if (!device || !isKey(*device)) return std::nullopt;

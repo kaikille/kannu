@@ -141,6 +141,8 @@ TEST(RelayIntegration, aHostAndAGuestTalkInAGuestRoom) {
               [&] { return host.isLinked() && guest.isLinked(); });
     log.stage("join, offer and answer crossed the relays and the link is connected");
     EXPECT_EQ(host.names(), std::vector<std::string>{"Guest"});
+    // The guest joined after the host, so it has the host's name from the offer alone.
+    EXPECT_EQ(guest.names(), std::vector<std::string>{"Host"});
     EXPECT_EQ(host.hosts(), std::vector<bool>{false});
     EXPECT_EQ(guest.hosts(), std::vector<bool>{true});
     waitUntil("audio packets arrive at both devices",
@@ -264,6 +266,7 @@ TEST(RelayIntegration, aGroupLearnsOfAGuestRoomAndOfItsEnd) {
         EXPECT_EQ(aliceDevice.hosts(), std::vector<bool>{true});
         EXPECT_EQ(bobDevice.hosts(), std::vector<bool>{true});
         EXPECT_EQ(aliceDevice.names(), std::vector<std::string>{bobAccount.displayName});
+        EXPECT_EQ(bobDevice.names(), std::vector<std::string>{aliceAccount.displayName});
         log.stage("Bob joined the room as a host");
 
         bobRooms.end();

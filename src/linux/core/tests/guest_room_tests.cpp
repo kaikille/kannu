@@ -205,6 +205,7 @@ TEST(GuestSignal, signalsSurviveTheirWayThroughAnEvent) {
         GuestSignal::join("Alice"),
         GuestSignal::leave(),
         GuestSignal::offer(other, "00000000000000f1", "v=0\r\na=x\r\n"),
+        GuestSignal::offer(other, "00000000000000f3", "v=0\r\n", "Bob"),
         GuestSignal::answer(other, "00000000000000f2", "v=0\r\n"),
         GuestSignal::remove(other),
         GuestSignal::mute(other, true, 1'800'000'000'123),
@@ -252,6 +253,16 @@ TEST(GuestSignal, anEventIsWrittenAsTheSpecHasIt) {
               R"({"at":1800000000123,"device":")" + roomKey().publicKey() +
                   R"(","host":{"key":")" + proof.key + R"(","sig":")" + proof.sig +
                   R"("},"on":true,"t":"mute","v":1})");
+
+    // An offer carries the name of its sender.
+    const auto offer =
+        sealed(GuestSignal::offer(roomKey().publicKey(), "00000000000000f1", "v=0", "Bob"));
+    const auto offered = guest_crypto::open(*fromBase64(offer.content), hostedRoom().contentKey,
+                                            *fromHex(offer.pubkey));
+    ASSERT_TRUE(offered);
+    EXPECT_EQ(std::string(offered->begin(), offered->end()),
+              R"({"link":"00000000000000f1","name":"Bob","sdp":"v=0","t":"offer","to":")" +
+                  roomKey().publicKey() + R"(","v":1})");
 
     // Python: hashlib.sha256(json.dumps([0, pubkey, 1800000000, 24810, [["h", id]],
     //   "a2FubnUgZ3Vlc3Q/"], separators=(",", ":")).encode()).hexdigest()
@@ -380,6 +391,17 @@ TEST(GuestSignal, aMalformedSignalIsNoSignal) {
               std::nullopt);
     EXPECT_NE(opened(R"({"link":"00000000000000f1","sdp":"v=0","t":"offer","to":")" + key +
                      R"(","v":1})"),
+              std::nullopt);
+    // An offer's name is held to a join's length, and an offer without one, as the Mac sends
+    // it, still opens a link.
+    EXPECT_EQ(opened(R"({"link":"00000000000000f1","name":"Bob","sdp":"v=0","t":"offer","to":")" +
+                     key + R"(","v":1})"),
+              GuestSignal::offer(key, "00000000000000f1", "v=0", "Bob"));
+    EXPECT_EQ(opened(R"({"link":"00000000000000f1","sdp":"v=0","t":"offer","to":")" + key +
+                     R"(","v":1})"),
+              GuestSignal::offer(key, "00000000000000f1", "v=0"));
+    EXPECT_EQ(opened(R"({"link":"00000000000000f1","name":")" + repeated(ae, 33) +
+                     R"(","sdp":"v=0","t":"offer","to":")" + key + R"(","v":1})"),
               std::nullopt);
     EXPECT_EQ(opened(R"({"link":"f1","sdp":"v=0","t":"offer","to":")" + key + R"(","v":1})"),
               std::nullopt);

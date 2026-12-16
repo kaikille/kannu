@@ -223,6 +223,8 @@ private:
     // Which stay in a room the device is in, 0 when it is in none.
     std::uint64_t stay_ = 0;
     std::uint64_t stays_ = 0;
+    // The name the device sends in its join and its offers.
+    std::string name_;
     std::optional<GuestKey> key_;
     std::optional<GuestHostProof> proof_;
     std::shared_ptr<GuestRoomTransport> transport_;

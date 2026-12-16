@@ -150,6 +150,7 @@ void GuestRoomCall::join(const GuestRoom& room, Role role, const std::string& na
     {
         std::lock_guard lock(mutex_);
         ownKeys_.insert(key.publicKey());
+        name_ = GuestSignal::cutName(name);
         key_ = key;
         proof_ = proof;
         transport_ = transport;
@@ -331,6 +332,10 @@ std::optional<GuestRoomCall::Departure> GuestRoomCall::take(const GuestSignal& s
         break;
     case GuestSignal::Type::offer:
         if (gone_.contains(sender)) return std::nullopt;
+        if (!signal.name.empty() && hasRoom(sender)) {
+            names_[sender] = signal.name;
+            publish();
+        }
         if (signal.to == me) receiveOffer(signal.sdp, signal.link, sender, me);
         break;
     case GuestSignal::Type::answer:
@@ -423,8 +428,8 @@ void GuestRoomCall::startOffer(const std::string& peer) {
     if (!hasRoom(peer)) return;
     Link link{makeId_(), "link-" + std::to_string(++nextEngineLink_), Link::Phase::offering};
     open(link, peer);
-    negotiate(link, peer, [engine = engine_, link, peer] {
-        return GuestSignal::offer(peer, link.id, engine->offer(link.engineId));
+    negotiate(link, peer, [engine = engine_, link, peer, name = name_] {
+        return GuestSignal::offer(peer, link.id, engine->offer(link.engineId), name);
     });
 }
 

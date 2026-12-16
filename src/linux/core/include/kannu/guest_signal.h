@@ -59,7 +59,7 @@ struct GuestSignal {
     static constexpr std::size_t maxNameLength = 32;
 
     Type type = Type::join;
-    // A join's name.
+    // The name of a join or an offer, empty in an offer that carries none.
     std::string name{};
     // The device an offer or an answer is for, the link's name and the session description.
     std::string to{};
@@ -76,9 +76,10 @@ struct GuestSignal {
         return {.type = Type::join, .name = std::move(name)};
     }
     static GuestSignal leave() { return {.type = Type::leave}; }
-    static GuestSignal offer(std::string to, std::string link, std::string sdp) {
-        return {.type = Type::offer, .to = std::move(to), .link = std::move(link),
-                .sdp = std::move(sdp)};
+    static GuestSignal offer(std::string to, std::string link, std::string sdp,
+                             std::string name = {}) {
+        return {.type = Type::offer, .name = std::move(name), .to = std::move(to),
+                .link = std::move(link), .sdp = std::move(sdp)};
     }
     static GuestSignal answer(std::string to, std::string link, std::string sdp) {
         return {.type = Type::answer, .to = std::move(to), .link = std::move(link),

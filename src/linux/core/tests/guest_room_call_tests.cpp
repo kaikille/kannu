@@ -28,7 +28,7 @@ namespace kannu {
 void PrintTo(const GuestSignal& signal, std::ostream* out) {
     static const char* const names[] = {"join", "leave", "offer", "answer", "remove", "mute", "end"};
     *out << names[static_cast<int>(signal.type)];
-    if (signal.type == GuestSignal::Type::join) *out << " " << signal.name;
+    if (!signal.name.empty()) *out << " " << signal.name;
     if (!signal.to.empty()) *out << " to " << signal.to.substr(0, 8) << " " << signal.link;
     if (!signal.sdp.empty()) *out << " " << signal.sdp;
     if (!signal.device.empty()) *out << " " << signal.device.substr(0, 8);
@@ -222,6 +222,8 @@ TEST(GuestRoomCall, aDeviceInTheRoomOffersToTheOneThatJoins) {
     ASSERT_EQ(device.engine->offered().size(), 1u);
     const std::string engineLink = device.engine->offered().front();
     EXPECT_EQ(offers[0].sdp, "offer:" + engineLink);
+    // The offer carries the name, so a device that joins after this one learns it.
+    EXPECT_EQ(offers[0].name, "Device");
     EXPECT_EQ(device.links(), States{CallLinkState::connecting});
     EXPECT_EQ(device.state().participants.front().name, "Random");
     EXPECT_FALSE(device.state().participants.front().isHost);
@@ -267,6 +269,21 @@ TEST(GuestRoomCall, theDeviceThatJoinsAnswersAnOffer) {
     host.say(GuestSignal::offer(keyOf(3), "00000000000000f2", "for another"));
     settle();
     EXPECT_EQ(device.engine->answered().size(), 1u);
+}
+
+TEST(GuestRoomCall, aDeviceLearnsTheNameOfOneItJoinedAfterFromItsOffer) {
+    // The host's join went out before this device listened, so only its offer arrives.
+    Device device(2, Role::guest);
+    Other host(1, device.relay, true);
+    host.say(GuestSignal::offer(device.id, "00000000000000f1", "the host's offer", "Alice"));
+    ASSERT_EQ(device.state().participants.size(), 1u);
+    EXPECT_EQ(device.state().participants.front().name, "Alice");
+
+    // An offer without a name, as the Mac sends it, leaves the name the device has.
+    host.say(GuestSignal::offer(device.id, "00000000000000f2", "anew"));
+    settle();
+    ASSERT_EQ(device.state().participants.size(), 1u);
+    EXPECT_EQ(device.state().participants.front().name, "Alice");
 }
 
 TEST(GuestRoomCall, whenBothOfferTheOfferOfTheLowerKeyStands) {

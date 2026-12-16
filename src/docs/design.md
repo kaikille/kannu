@@ -1153,8 +1153,8 @@ that the apps and the page implement alike, as [The voice room](#the-voice-room)
 group's room, and where it says nothing the voice room's rules hold. The Mac and iPhone apps
 implement it since 2026-12-14, which added the sentences marked "since the first build" below,
 and the Linux app since 2026-12-16; the page does not yet. The sentences marked "since
-2026-12-16" carry Akira's answer on mutes of that day, which the Linux app implements and the
-Mac and iPhone apps do not yet.
+2026-12-16" carry Akira's answers on mutes and on names of that day, which the Linux app
+implements and the Mac and iPhone apps do not yet.
 
 A host is a device of a member of the group, in the app. A guest is a device on the page. A
 device is in one room at a time, a group's or a guest room.
@@ -1225,7 +1225,7 @@ The JSON object has `v`, which is 1, and `t`:
 | --- | --- | --- |
 | `join` | once, when the device has entered the room | `name` |
 | `leave` | when the device leaves | |
-| `offer` | to open a link to one device | `to`, `link`, `sdp` |
+| `offer` | to open a link to one device | `to`, `link`, `sdp`, `name` |
 | `answer` | once, by the device an offer names | `to`, `link`, `sdp` |
 | `remove` | by a host, to put a guest out | `device` |
 | `mute` | by a host, to silence a guest or let it be heard again | `device`, `on`, `at` |
@@ -1233,7 +1233,7 @@ The JSON object has `v`, which is 1, and `t`:
 
 | Field | Value |
 | --- | --- |
-| `name` | What the room shows for the device: 32 Unicode code points at most, shown as plain text. A guest types it; a host sends its account's name. A device cuts its own name to that length, and a join with a longer name is an event that does not parse |
+| `name` | What the room shows for the device: 32 Unicode code points at most, shown as plain text. A guest types it; a host sends its account's name. A device cuts its own name to that length, and a join with a longer name is an event that does not parse. Since 2026-12-16 an offer carries its sender's `name` too, so a device that joins after another learns that device's name from the offer it gets from it. Claude's reading, 2026-12-16, in the Linux build: an offer with a longer name does not parse either, and one without `name` does, as the Mac and iPhone apps send it; a device shows for each device the name of the latest join or offer it took from that device that carried one |
 | `to`, `device` | A device's key as `pubkey` has it, 64 lowercase hex digits |
 | `link`, `sdp` | As in the voice room's offer and answer |
 | `on` | `true` to silence, `false` to lift it |
@@ -1330,13 +1330,18 @@ chance; c was leaving the gap open. The rule's cost is one event for each such d
 join. "Every device in the room" in place of every device a host holds a decision for is
 Claude's, not put to Akira.
 
-Found in the Linux build, 2026-12-16, and not decided: a device that joins a room after a host
-learns of that host only from the host's offer, which carries no `name`. The host's join went
-out before the newcomer asked the relays for the room's events, and relays keep no event of
-kind 24810. So a guest shows a host it joined after without a name, and the Linux views show it
-as "A member". The same holds for a guest that was in the room before the newcomer. The Mac's
-relay test checks names on the host's side alone, where the guest joins last, and the Linux test
-on the guest's side found the name empty.
+Found in the Linux build, 2026-12-16: a device that joined a room after a host learned of that
+host only from the host's offer, which carried no `name`. The host's join went out before the
+newcomer asked the relays for the room's events, and relays keep no event of kind 24810. So a
+guest showed a host it joined after without a name, and the Linux views showed it as "A
+member". The same held for a guest that was in the room before the newcomer. The Mac's relay
+test checks names on the host's side alone, where the guest joins last, and the Linux test on
+the guest's side found the name empty. Akira, 2026-12-16: "a, name in offers", the answer to
+"Should every offer carry the sender's name, so a newcomer learns everyone's name?", which
+offered the `name` in every offer as the recommended answer a, one field more per offer and no
+event more; b was a host saying its join again at every join, one event more per host per join,
+with a second join from a known device for the rules to ignore; c was leaving the gap open, with
+every host shown as "A member".
 
 It was to be built once the Linux app had its voice room: Akira, 2026-12-08, "After Linux
 voice", when asked whether then or as a page of its own right away. The room in the Mac and
@@ -1369,7 +1374,8 @@ role exists in `KannuCore` too, where the tests use it.
 | Test relay | Started with `-KannuTestRelay`, a debug build sends a guest room's events to that relay alone | No test event reaches a public relay. Not run in the app |
 
 Not built: the page, without which nobody can be a guest; the rule on mutes of 2026-12-16,
-`at` and a host saying its decisions again at a join; the change to the Pi relay's write
+`at` and a host saying its decisions again at a join; the `name` in offers of 2026-12-16; the
+change to the Pi relay's write
 policy; a notice to the user when a room's `end` arrives, which closes the room without a word;
 and Finnish for the new texts, which are in the catalog in English.
 
@@ -1436,6 +1442,7 @@ it.
 | Where the rules are | `GuestRoomCall` in `kannu_core`, over the `CallEngine` the voice room uses, with an engine of its own that has no screen source. Its sends, signing and checking run on threads of its own; the models call it, and the 600000 rounds, from Qt's thread pool | As the voice room's calls, see Threads in the models under [The Linux build](#the-linux-build) |
 | Silencing | `CallEngine::setPlaying`, through `kannu_call_engine_set_playing` of `libkannu_webrtc.so`, which switches off the track a link receives on. The link and its packets go on | As on the Mac |
 | Mutes | The rules of 2026-12-16: `at`, the newest decision standing, and a host saying its decisions again at a join. A `mute` without `at` does not parse, so a Linux device ignores the mutes of a Mac or iPhone app built before those rules | The spec. The Apple apps' side waits with all Kannu work on the Mac, see [Order of work](#order-of-work) |
+| Names | Since 2026-12-16 every offer carries the device's own `name`, and a device takes a name from an offer as from a join. An offer without one, as the Mac and iPhone apps send it, still links | The spec. The Apple apps' side waits with their mutes |
 | The group's side | `GuestRooms` in `kannu_core`, with `GuestRoomsModel` in `kannu_models` as its view model, one for the account, which `SessionModel` makes when it is given a factory for it and an engine | As on the Mac |
 | One room at a time | Making or joining a guest room leaves the voice room, and joining a voice room leaves the guest room, through `VoiceRoom::setBeforeJoining` | The spec's rule |
 | Views | `GuestRoomBar.qml` in a group's chat under the voice room's bar: make a guest room, its link with a copy button, join, and in the room the devices with their names, a mark on members, mute and remove on guests. `GuestRoomControls.qml` below the chat list while the device is in a guest room: the microphone, leave and end. A device whose name has not arrived shows as "A member" or "A guest" | As on the Mac, sound alone |
@@ -1444,13 +1451,13 @@ it.
 What the tests showed, on 2026-12-16 on the CachyOS desktop. No test touched a public relay or
 the Pi, and every engine used the silent device and loopback addresses.
 
-- 59 tests without network, in the 171 of `ctest`, all passing: rows 0, 1, 3, 5, 6 and 8 of
+- 60 tests without network, in the 172 of `ctest`, all passing: rows 0, 1, 3, 5, 6 and 8 of
   BIP-340's test vectors, the code and both derivations against the values the Mac's tests
-  use, the events and what does not parse, 25 tests of the rules against the fake engine and
-  the fake transport, the three rules on mutes among them, 7 of the group's side over the fake
-  service, 10 of `RelayGuestRoomTransport` against a WebSocket server on 127.0.0.1 inside the
-  test process, 4 of the models and one of the engine, in which a link that plays nothing keeps
-  receiving.
+  use, the events and what does not parse, 26 tests of the rules against the fake engine and
+  the fake transport, the three rules on mutes and a name taken from an offer among them, 7 of
+  the group's side over the fake service, 10 of `RelayGuestRoomTransport` against a WebSocket
+  server on 127.0.0.1 inside the test process, 4 of the models and one of the engine, in which a
+  link that plays nothing keeps receiving.
 - With four faults put into `RelayGuestRoomTransport` on purpose, one at a time, the transport's
   tests failed for each: no check of what arrives, no resend to a relay that connects, no new
   connection after a drop, and a refusal that never settles a send. The first try of the second
@@ -1462,13 +1469,14 @@ the Pi, and every engine used the silent device and loopback addresses.
   `RelayGuestRoomTransport`, linked and each received more than 20 audio packets. As the message
   that hands it to the relay, the host's join was 800 bytes, the guest's 512, the offer 7432 and
   the answer 6916. The host silenced the guest and lifted it, removed the guest, linked to it
-  again under a new key and ended the room, as on the Mac, in 1.3 seconds.
+  again under a new key and ended the room, as on the Mac, in 1.3 seconds. The guest showed the
+  host under its name, which since the `name` in offers it learns from the host's offer alone.
 - On the same relay, two new accounts in a group: Bob's device learned of Alice's room by the
   next second of the test's log, which counts whole seconds, joined it as a host, the two
-  linked, Alice's device showed Bob under the name of
-  Bob's account, and after Bob's end Alice's device had left and neither listed the room; no
-  message in the chat carried a code. 2.9 seconds. Bob's device showed Alice's without a name,
-  see the gap found in the Linux build above.
+  linked, Alice's device showed Bob under the name of Bob's account, and after Bob's end
+  Alice's device had left and neither listed the room; no message in the chat carried a code.
+  2.9 seconds. Before the `name` in offers, Bob's device showed Alice's without a name; since
+  then it shows the name of Alice's account.
 
 Not shown: a public relay; the app started with a guest room, whose views only the pictures of
 `kannu_view_shots` show; a microphone, and whether a silenced device is in fact not heard; a
@@ -1573,8 +1581,6 @@ cannot connect directly, store releases, and what [The voice room](#the-voice-ro
   its npub is on the member list, and the relay tests would need the list opened for them. On 2026-12-08 `relay.primal.net` took
   events so slowly that the voice room could not link two devices, see
   [What the tests showed](#what-the-tests-showed).
-- How a device that joins a guest room learns the names of the devices already in it, found in
-  the Linux build on 2026-12-16, see [Relays](#relays-1) under the room's rules.
 - The web version: whether an account in `marmot-ts` and one in the native apps can share a
   group, where a browser keeps a member's key, and whether it is built before or after big
   files, see [The web version](#the-web-version).
