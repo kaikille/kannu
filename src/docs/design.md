@@ -59,6 +59,69 @@ kind-1111 thread message [2]. Two things follow for the later slices (Claude, 20
   over public relays in the relay test. The voice room's events travel the same way since the
   second slice. No location update has been sent yet.
 
+## Relays and direct connections
+
+What goes through Nostr relays and what goes straight from one device to another. Drawn by
+Claude on 2026-12-17 from the sections below and the relay lists in the code; it decides
+nothing. Thick lines go device to device, dotted lines are not built, and the numbers are the
+rows of the table under it.
+
+```mermaid
+flowchart LR
+  subgraph github["GitHub"]
+    repo["kaikille/kannu<br/>the code"]
+    pages["GitHub Pages<br/>kaikille.github.io/kannu"]
+  end
+
+  subgraph servers["Other servers"]
+    stun["STUN<br/>stun.cloudflare.com"]
+    irohrelay["iroh relay<br/>not chosen"]
+    blossom["Blossom media server<br/>not named"]
+  end
+
+  subgraph devices["Devices"]
+    m1["Member's app<br/>Mac, iPhone, Linux, Windows"]
+    m2["Another member's app"]
+    guest["Guest's browser<br/>the guests' page"]
+  end
+
+  subgraph nostr["Nostr relays"]
+    group["relay.primal.net<br/>the group's relay"]
+    guestrelays["relay.primal.net, nos.lol,<br/>nostr.mom, the Pi relay"]
+    lookup["relay.damus.io, nos.lol,<br/>purplepag.es"]
+  end
+
+  repo -- "publish.sh" --> pages
+  pages -- "the page's files" --> guest
+  stun <-- "own address" --> m1
+  irohrelay <-. "6 when no direct path" .-> m1
+  blossom <-. "7 small files" .-> m1
+
+  m1 <== "4 voice and screen" ==> m2
+  m1 <== "5 guest room voice" ==> guest
+  m1 <-. "6 big files" .-> m2
+
+  m1 <-- "1 group events" --> group
+  m2 <-- "1 group events" --> group
+  m1 -- "2 sign-in lookup" --> lookup
+  m1 <-- "3 guest room events" --> guestrelays
+  guest <-- "3 guest room events" --> guestrelays
+```
+
+| Line | What | How | Who can read it |
+| --- | --- | --- | --- |
+| 1 | Chat, the voice room's join, leave, offer and answer, a guest room's open and closed, invitations; later location updates and big file offers | Marmot group events through the group's relay, see [Relays](#relays). The Pi relay is to replace it, when is [Open](#open) | The group's members, by MLS. An account's profile, relay lists and KeyPackage are public |
+| 2 | An existing key's relay lists, looked up when signing in with it | Nostr relays | Anyone: the events are public |
+| 3 | A guest room's join, leave, offer, answer, mute, remove and end | Ephemeral events of kind 24810, each sent to every relay of [the room's list](#relays-1). The Mac and iPhone apps use the three public ones, and the Windows app has no guest rooms yet | Whoever has the room's code, by AES-GCM under a key derived from it |
+| 4 | Sound and shared screens of a group's voice room | WebRTC, device to device, every device in the room to every other | The two ends, by WebRTC's own encryption; the certificate fingerprints arrive in line 1 |
+| 5 | Sound of a guest room, between members and guests alike | WebRTC, device to device | The two ends; the fingerprints arrive in line 3 |
+| 6 | Files of gigabytes. Not built | iroh, QUIC between the two devices, through an iroh relay where hole punching fails, see [Big files](#big-files) | The two ends, by TLS |
+| 7 | Pictures and small files. Not used yet: Kannu names no media server, so a group is text only | An encrypted Blossom attachment and a group message that points to it | The group's members |
+
+The STUN server learns each device's public address when the device opens a connection, and
+nothing of the group. No relay carries sound or pictures: two devices that cannot reach each
+other directly, such as a phone on mobile data, get no connection, see [Not built](#not-built).
+
 ## The Mac and iPhone app
 
 Decided while building chat, the first slice. All rows: Claude, 2026-12-05.
