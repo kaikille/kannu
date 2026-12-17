@@ -11,6 +11,7 @@
 #include "kannu/win/group_models.h"
 #include "kannu/win/sign_in_model.h"
 #include "kannu/win/view_model.h"
+#include "kannu/win/voice_room_model.h"
 
 namespace kannu::win {
 
@@ -20,9 +21,11 @@ enum class Phase { loading, unavailable, welcome, signingIn, ready };
 class SessionModel final : public ViewModel {
 public:
     using ServiceFactory = std::function<std::shared_ptr<ChatService>()>;
+    using EngineFactory = std::function<std::shared_ptr<CallEngine>()>;
 
     SessionModel(Dispatcher& dispatcher, ServiceFactory makeService,
-                 std::chrono::milliseconds setupPollInterval = std::chrono::seconds(1));
+                 std::chrono::milliseconds setupPollInterval = std::chrono::seconds(1),
+                 EngineFactory makeEngine = {});
     ~SessionModel() override;
 
     Phase phase() const { return phase_; }
@@ -48,6 +51,8 @@ public:
     std::shared_ptr<ConversationModel> conversation(const std::string& groupId);
     std::shared_ptr<NewGroupModel> newGroup();
     std::shared_ptr<InviteModel> invite(const std::string& groupId);
+    // The account's voice rooms, for as long as it is signed in. Empty without an engine.
+    const std::shared_ptr<VoiceRoomModel>& voiceRoom() const { return voiceRoom_; }
 
 private:
     struct FirstAccount {
@@ -68,6 +73,7 @@ private:
 
     ServiceFactory makeService_;
     std::chrono::milliseconds setupPollInterval_;
+    EngineFactory makeEngine_;
     std::shared_ptr<ChatService> service_;
     bool isLoading_ = false;
     Phase phase_ = Phase::loading;
@@ -76,6 +82,7 @@ private:
     std::shared_ptr<SignInModel> signIn_;
     std::optional<Account> account_;
     std::optional<AccountSetupState> pendingSetup_;
+    std::shared_ptr<VoiceRoomModel> voiceRoom_;
     // Counts the setup watches started, so a watch that a newer one replaced does nothing.
     int setupWatch_ = 0;
     bool isWorking_ = false;

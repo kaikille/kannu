@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include "fake_call_engine.h"
 #include "fake_chat_service.h"
 #include "kannu/win/session_model.h"
 #include "test_dispatcher.h"
@@ -193,6 +194,25 @@ TEST(SignInModel, cancellingRemovesTheAccountAndEndsTheSignIn) {
     model.cancel();
     ASSERT_TRUE(dispatcher.eventually([&] { return finished; }));
     EXPECT_EQ(service->cancelledSignIns(), std::vector<std::string>{"imported"});
+}
+
+TEST(SessionModel, anAccountGetsAVoiceRoomOnlyWithAnEngine) {
+    TestDispatcher dispatcher;
+    auto without = session(dispatcher, std::make_shared<FakeChatService>());
+    ASSERT_TRUE(loaded(dispatcher, *without));
+    without->createAccount();
+    ASSERT_TRUE(dispatcher.eventually([&] { return without->phase() == Phase::ready; }));
+    EXPECT_EQ(without->voiceRoom(), nullptr);
+
+    auto service = std::make_shared<FakeChatService>();
+    SessionModel with(
+        dispatcher, [service] { return service; }, std::chrono::milliseconds(5),
+        [] { return std::make_shared<kannu::test::FakeCallEngine>(); });
+    ASSERT_TRUE(loaded(dispatcher, with));
+    EXPECT_EQ(with.voiceRoom(), nullptr);
+    with.createAccount();
+    ASSERT_TRUE(dispatcher.eventually([&] { return with.phase() == Phase::ready; }));
+    EXPECT_NE(with.voiceRoom(), nullptr);
 }
 
 }  // namespace

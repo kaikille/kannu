@@ -75,11 +75,14 @@ private:
     controls::ProgressRing loading_{nullptr};
     controls::TextBox draft_;
     controls::Button send_{nullptr};
+    controls::Border voiceHost_;
+    std::shared_ptr<View> voiceBar_;
     Connection changed_;
     Connection messagesChanged_;
 };
 
 void ConversationView::build() {
+    root_.RowDefinitions().Append(row(xaml::GridLengthHelper::Auto()));
     root_.RowDefinitions().Append(row(xaml::GridLengthHelper::Auto()));
     root_.RowDefinitions().Append(row(xaml::GridLengthHelper::Auto()));
     root_.RowDefinitions().Append(row(xaml::GridLengthHelper::FromValueAndType(1, xaml::GridUnitType::Star)));
@@ -108,12 +111,15 @@ void ConversationView::build() {
     controls::Grid::SetRow(error_, 1);
     root_.Children().Append(error_);
 
+    controls::Grid::SetRow(voiceHost_, 2);
+    root_.Children().Append(voiceHost_);
+
     buildList();
 
     loading_ = ring();
     loading_.HorizontalAlignment(xaml::HorizontalAlignment::Center);
     loading_.VerticalAlignment(xaml::VerticalAlignment::Center);
-    controls::Grid::SetRow(loading_, 2);
+    controls::Grid::SetRow(loading_, 3);
     root_.Children().Append(loading_);
 
     controls::Grid composer;
@@ -138,7 +144,7 @@ void ConversationView::build() {
     send_.Click(weakly(*this, [](ConversationView& self) { self.send(); }));
     controls::Grid::SetColumn(send_, 1);
     composer.Children().Append(send_);
-    controls::Grid::SetRow(composer, 3);
+    controls::Grid::SetRow(composer, 4);
     root_.Children().Append(composer);
 
     changed_ = Connection(model_, model_->changed,
@@ -182,7 +188,7 @@ void ConversationView::buildList() {
             args.Handled(true);
             self->model_->appeared(rows[index].id);
         });
-    controls::Grid::SetRow(messages_, 2);
+    controls::Grid::SetRow(messages_, 3);
     root_.Children().Append(messages_);
 }
 
@@ -196,6 +202,10 @@ void ConversationView::render() {
     const auto draft = winrt::to_hstring(model_->draft());
     if (draft_.Text() != draft) draft_.Text(draft);
     send_.IsEnabled(model_->canSend());
+    if (const auto& voice = session_->voiceRoom(); voice && loaded && !voiceBar_) {
+        voiceBar_ = voiceRoomBar(voice, model_->groupId());
+        voiceHost_.Child(voiceBar_->element());
+    }
 }
 
 void ConversationView::syncMessages(const RowChange& change) {

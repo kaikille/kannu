@@ -4,6 +4,7 @@
 
 #include "kannu/configuration.h"
 #include "kannu/kannu_client.h"
+#include "kannu/webrtc_call_engine.h"
 #include "texts.h"
 
 namespace kannu::app {
@@ -16,9 +17,10 @@ int scaled(HWND window, int size) { return MulDiv(size, GetDpiForWindow(window),
 }  // namespace
 
 MainWindow::MainWindow(kannu::win::Dispatcher& dispatcher)
-    : session_(std::make_shared<kannu::win::SessionModel>(dispatcher, [] {
-          return std::make_shared<kannu::KannuClient>(kannu::Configuration::standard());
-      })) {
+    : session_(std::make_shared<kannu::win::SessionModel>(
+          dispatcher,
+          [] { return std::make_shared<kannu::KannuClient>(kannu::Configuration::standard()); },
+          std::chrono::seconds(1), [] { return std::make_shared<kannu::WebRTCCallEngine>(); })) {
     window_.Title(L"Kannu");
     window_.SystemBackdrop(xaml::Media::MicaBackdrop());
 

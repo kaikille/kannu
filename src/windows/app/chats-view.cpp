@@ -44,6 +44,7 @@ private:
     void fillRow(const controls::Grid& grid, const Chat& chat) const;
     void open(const std::string& groupId);
     void selectOpen();
+    void renderRoom();
 
     std::shared_ptr<SessionModel> session_;
     std::shared_ptr<ChatListModel> list_;
@@ -61,10 +62,14 @@ private:
     std::string openId_;
     std::shared_ptr<View> conversation_;
     bool selecting_ = false;
+    controls::Border roomBar_;
+    controls::TextBlock roomTitle_{nullptr};
+    std::shared_ptr<View> roomControls_;
     Connection sessionChanged_;
     Connection listChanged_;
     Connection chatsChanged_;
     Connection invitationsChanged_;
+    Connection voiceChanged_;
 };
 
 void ChatsView::build() {
@@ -91,6 +96,7 @@ void ChatsView::build() {
     listChanged_ = Connection(list_, list_->changed, weakly(*this, [](ChatsView& self) {
                                   self.render();
                                   self.renderInvitations();
+                                  self.renderRoom();
                               }));
     chatsChanged_ = Connection(list_, list_->chats().changed,
                                [weak = weak_from_this()](const RowChange& change) {
@@ -99,8 +105,12 @@ void ChatsView::build() {
     invitationsChanged_ =
         Connection(list_, list_->invitations().changed,
                    weakly(*this, [](ChatsView& self) { self.renderInvitations(); }));
+    if (const auto& voice = session_->voiceRoom())
+        voiceChanged_ = Connection(voice, voice->changed,
+                                   weakly(*this, [](ChatsView& self) { self.renderRoom(); }));
     syncChats({true});
     renderInvitations();
+    renderRoom();
     render();
     list_->observe();
 }
@@ -109,6 +119,7 @@ xaml::UIElement ChatsView::buildList() {
     controls::Grid pane;
     for (int i = 0; i < 4; ++i) pane.RowDefinitions().Append(autoRow());
     pane.RowDefinitions().Append(controls::RowDefinition());
+    pane.RowDefinitions().Append(autoRow());
 
     controls::Grid header;
     header.Padding(xaml::ThicknessHelper::FromLengths(16, 12, 8, 8));
@@ -198,6 +209,35 @@ xaml::UIElement ChatsView::buildList() {
     empty_.Children().Append(hint);
     controls::Grid::SetRow(empty_, 4);
     pane.Children().Append(empty_);
+
+    // The room this device is in, whichever chat is open.
+    roomBar_.BorderBrush(brush(L"DividerStrokeColorDefaultBrush"));
+    roomBar_.BorderThickness(xaml::ThicknessHelper::FromLengths(0, 1, 0, 0));
+    roomBar_.Padding(xaml::ThicknessHelper::FromLengths(8, 8, 8, 8));
+    controls::Grid room;
+    room.ColumnSpacing(8);
+    room.ColumnDefinitions().Append(column(xaml::GridLengthHelper::FromValueAndType(1, xaml::GridUnitType::Star)));
+    room.ColumnDefinitions().Append(column(xaml::GridLengthHelper::Auto()));
+    controls::Button openRoom;
+    openRoom.HorizontalAlignment(xaml::HorizontalAlignment::Stretch);
+    openRoom.HorizontalContentAlignment(xaml::HorizontalAlignment::Left);
+    roomTitle_ = label(L"");
+    roomTitle_.TextWrapping(xaml::TextWrapping::NoWrap);
+    roomTitle_.TextTrimming(xaml::TextTrimming::CharacterEllipsis);
+    openRoom.Content(roomTitle_);
+    openRoom.Click(weakly(*this, [](ChatsView& self) {
+        if (const auto& voice = self.session_->voiceRoom()) self.open(voice->joinedGroupId());
+    }));
+    room.Children().Append(openRoom);
+    if (const auto& voice = session_->voiceRoom()) {
+        roomControls_ = voiceRoomControls(voice);
+        const auto inRoom = roomControls_->element().as<xaml::FrameworkElement>();
+        controls::Grid::SetColumn(inRoom, 1);
+        room.Children().Append(inRoom);
+    }
+    roomBar_.Child(room);
+    controls::Grid::SetRow(roomBar_, 5);
+    pane.Children().Append(roomBar_);
     return pane;
 }
 
@@ -240,6 +280,16 @@ void ChatsView::renderInvitations() {
         item.Children().Append(answers);
         invitations_.Children().Append(card(item));
     }
+}
+
+void ChatsView::renderRoom() {
+    const auto& voice = session_->voiceRoom();
+    const std::string groupId = voice ? voice->joinedGroupId() : std::string();
+    roomBar_.Visibility(visible(!groupId.empty()));
+    if (groupId.empty()) return;
+    const auto& titles = list_->titles();
+    const auto title = titles.find(groupId);
+    roomTitle_.Text(title == titles.end() ? winrt::hstring(L"Voice room") : texts::title(title->second));
 }
 
 void ChatsView::syncChats(const RowChange& change) {

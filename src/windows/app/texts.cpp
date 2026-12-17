@@ -255,6 +255,32 @@ hstring delivery(Delivery delivery) {
     return L"Not sent";
 }
 
+hstring link(CallLinkState state) {
+    switch (state) {
+    case CallLinkState::connecting:
+        return L"Connecting";
+    case CallLinkState::connected:
+        return L"Connected";
+    case CallLinkState::failed:
+        break;
+    }
+    return L"Could not connect";
+}
+
+hstring participant(const VoiceRoom::Participant& participant) {
+    if (participant.isOwnAccount) return L"You, on another device";
+    return present(participant.name) ? text(*participant.name) : hstring(L"A member");
+}
+
+hstring inTheRoom(const std::vector<VoiceRoom::Participant>& seen) {
+    std::wstring listed;
+    for (std::size_t i = 0; i < seen.size(); ++i) {
+        if (i > 0) listed += i + 1 == seen.size() ? L" and " : L", ";
+        listed += participant(seen[i]);
+    }
+    return hstring(L"In the room: " + listed);
+}
+
 hstring time(Timestamp at) { return shortTime(localTime(at)); }
 
 hstring day(Timestamp at) {

@@ -113,6 +113,7 @@
     <ClCompile Include="sign-in-view.cpp" />
     <ClCompile Include="texts.cpp" />
     <ClCompile Include="ui.cpp" />
+    <ClCompile Include="voice-room-bar.cpp" />
     <ClCompile Include="welcome-view.cpp" />
     <ClCompile Include="window.cpp" />
     <ClCompile Include="$(GeneratedFilesDir)module.g.cpp" />

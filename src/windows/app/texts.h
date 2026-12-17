@@ -2,6 +2,7 @@
 
 #include "kannu/models.h"
 #include "kannu/win/group_models.h"
+#include "kannu/win/voice_room_model.h"
 
 // Every text a person reads for a typed value of the view models, as Texts.qml has them on
 // Linux. The models give values; only here do they become words.
@@ -21,6 +22,10 @@ winrt::hstring signInProblem(SignInProgress::Problem problem);
 winrt::hstring action(SignInProgress::Action action);
 winrt::hstring otherDevices(const std::optional<SignInProgress::OtherDevices>& found);
 winrt::hstring delivery(Delivery delivery);
+winrt::hstring link(CallLinkState state);
+winrt::hstring participant(const VoiceRoom::Participant& participant);
+// Who a device saw in a room it is not in.
+winrt::hstring inTheRoom(const std::vector<VoiceRoom::Participant>& seen);
 // The locale's short time.
 winrt::hstring time(Timestamp at);
 // A time today, Yesterday, or else the locale's short date, for the chat list.

@@ -17,6 +17,12 @@ std::shared_ptr<View> signInView(std::shared_ptr<kannu::win::SignInModel> model)
 std::shared_ptr<View> chatsView(std::shared_ptr<kannu::win::SessionModel> session);
 std::shared_ptr<View> conversationView(std::shared_ptr<kannu::win::SessionModel> session,
                                        std::shared_ptr<kannu::win::ConversationModel> model);
+// The group's voice room, above its messages, as VoiceRoomBar.qml on Linux.
+std::shared_ptr<View> voiceRoomBar(std::shared_ptr<kannu::win::VoiceRoomModel> voice,
+                                   std::string groupId);
+// Mute and leave, wherever the room the device is in is shown, as VoiceRoomControls.qml on
+// Linux.
+std::shared_ptr<View> voiceRoomControls(std::shared_ptr<kannu::win::VoiceRoomModel> voice);
 
 // Dialogs over the window, each over a model of its own. A window shows one dialog at a time,
 // so each returns false when another one is open.

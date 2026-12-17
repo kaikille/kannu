@@ -10,7 +10,7 @@ the guests' page, [https://kaikille.github.io/kannu/](https://kaikille.github.io
 | --- | --- | --- |
 | Linux | C++, Qt 6 and QML | chat, the voice room, screen sharing and guest rooms |
 | Mac and iPhone | Swift and SwiftUI | chat, the voice room, screen sharing from the Mac and guest rooms |
-| Windows | C++ and WinUI 3 | chat's views and models, built but not started yet; no voice room |
+| Windows | C++ and WinUI 3 | chat and the voice room, built but not started yet |
 | Android | Kotlin and Compose | not started |
 
 [Design](src/docs/design.md), [building](src/CLAUDE.md), [setup](src/docs/development.md) and

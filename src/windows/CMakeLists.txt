@@ -134,7 +134,8 @@ add_library(kannu_win_models STATIC
   models/src/group_models.cpp
   models/src/session_model.cpp
   models/src/sign_in_model.cpp
-  models/src/view_model.cpp)
+  models/src/view_model.cpp
+  models/src/voice_room_model.cpp)
 target_include_directories(kannu_win_models PUBLIC models/include)
 target_link_libraries(kannu_win_models PUBLIC kannu_core)
 target_compile_options(kannu_win_models PRIVATE /W4)
@@ -226,7 +227,8 @@ if(KANNU_BUILD_TESTS)
   add_executable(kannu_win_model_tests
     models/tests/chat_tests.cpp
     models/tests/group_tests.cpp
-    models/tests/session_tests.cpp)
+    models/tests/session_tests.cpp
+    models/tests/voice_room_tests.cpp)
   target_include_directories(kannu_win_model_tests PRIVATE models/tests)
   target_link_libraries(kannu_win_model_tests PRIVATE kannu_win_models kannu_testing
     GTest::gtest_main)

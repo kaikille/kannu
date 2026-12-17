@@ -3,10 +3,11 @@
 namespace kannu::win {
 
 SessionModel::SessionModel(Dispatcher& dispatcher, ServiceFactory makeService,
-                           std::chrono::milliseconds setupPollInterval)
+                           std::chrono::milliseconds setupPollInterval, EngineFactory makeEngine)
     : ViewModel(dispatcher),
       makeService_(std::move(makeService)),
-      setupPollInterval_(setupPollInterval) {}
+      setupPollInterval_(setupPollInterval),
+      makeEngine_(std::move(makeEngine)) {}
 
 SessionModel::~SessionModel() = default;
 
@@ -106,6 +107,9 @@ void SessionModel::showSignIn(const SignInProgress& progress) {
 void SessionModel::enter(const Account& account) {
     account_ = account;
     signIn_.reset();
+    if (makeEngine_ && !voiceRoom_)
+        voiceRoom_ =
+            std::make_shared<VoiceRoomModel>(dispatcher(), account, service_, makeEngine_());
     setPhase(Phase::ready);
     watchSetup();
 }

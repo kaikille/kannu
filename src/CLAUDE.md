@@ -76,21 +76,25 @@ docs are given from the root.
   names what each file holds. `tests/` holds its tests, which Node runs, with `fakes.mjs` and
   `rooms.mjs`, which they share, and `drive.mjs`, which runs the page as a guest for the Linux
   relay test. `publish.sh` puts the page on GitHub Pages.
-- `src/windows/`: the Windows app on WinUI 3 in C++, started on 2026-12-16. Chat's views are
-  built and the voice room is not. `CMakeLists.txt` builds, with Visual Studio's compiler,
-  `kannu_core` from `src/linux/core` with Windows' own cryptography, the call engine from
-  `src/linux/webrtc` as `kannu_webrtc.dll`, the view models, the tests and the app's icon, and
-  writes `kannu-app.props`, which tells the app's project where they are. `build-marmot-c.sh`
-  builds Marmot C for Windows on Linux, in Docker, since MDK's releases hold none.
+- `src/windows/`: the Windows app on WinUI 3 in C++, started on 2026-12-16. Chat and the voice
+  room are built; screen sharing and guest rooms are not. `CMakeLists.txt` builds, with Visual
+  Studio's compiler, `kannu_core` from `src/linux/core` with Windows' own cryptography, the call
+  engine from `src/linux/webrtc` as `kannu_webrtc.dll`, the view models, the tests and the app's
+  icon, and writes `kannu-app.props`, which tells the app's project where they are.
+  `build-marmot-c.sh` builds Marmot C for Windows on Linux, in Docker, since MDK's releases
+  hold none.
   - `models/`: `kannu_win_models`, one view model per screen over `ChatService` in plain C++
-    without Qt, giving typed values only; `include/kannu/win/view_model.h` holds the
-    `Dispatcher` they run their work through, and `rows.h` the lists that report which rows
-    changed. `tests/` holds their tests, with `test_dispatcher.h`, the tests' `Dispatcher`.
+    without Qt, giving typed values only, `VoiceRoomModel` over the library's `VoiceRoom` among
+    them; `include/kannu/win/view_model.h` holds the `Dispatcher` they run their work through,
+    and `rows.h` the lists that report which rows changed. `tests/` holds their tests, with
+    `test_dispatcher.h`, the tests' `Dispatcher`.
   - `app/`: `Kannu.vcxproj`, the MSBuild project of `Kannu.exe`, with its packages pinned in
     `packages.config`, and the views, built in C++ with no XAML page: `window.cpp` the window,
-    one `*-view.cpp` per screen, `dialogs.cpp` the dialogs, `texts.cpp` the words for every
-    typed value, `ui.cpp` what the views share, and `dispatcher.cpp` the `Dispatcher` on
-    WinUI's `DispatcherQueue`. `App.xaml` only loads WinUI's styles.
+    which wires in the real `KannuClient` and `WebRTCCallEngine`, one `*-view.cpp` per screen,
+    `voice-room-bar.cpp` the voice room's bar and controls, `dialogs.cpp` the dialogs,
+    `texts.cpp` the words for every typed value, `ui.cpp` what the views share, and
+    `dispatcher.cpp` the `Dispatcher` on WinUI's `DispatcherQueue`. `App.xaml` only loads
+    WinUI's styles.
   - `tools/`: `make-icon.cpp`, which packs the Mac app's icon pictures into `kannu.ico`.
 - `src/android/`: the Kotlin and Compose app. Not built yet.
 
@@ -548,7 +552,7 @@ cmake --build src/windows/build/msvc
 The tests, the verify command. They are the Linux library's tests and keep its rules above:
 every `KannuClient` gets a `MemorySecretStore` and every `WebRTCCallEngine` the test options, so
 none opens a window, the microphone or the network. The view models' tests run against
-`FakeChatService`:
+`FakeChatService` and, for the voice room, the fake `CallEngine`:
 
 ```powershell
 ctest --test-dir src/windows/build/msvc
