@@ -76,15 +76,22 @@ docs are given from the root.
   names what each file holds. `tests/` holds its tests, which Node runs, with `fakes.mjs` and
   `rooms.mjs`, which they share, and `drive.mjs`, which runs the page as a guest for the Linux
   relay test. `publish.sh` puts the page on GitHub Pages.
-- `src/windows/`: the Windows app on WinUI 3 in C++, started on 2026-12-16; no view is built
-  yet. `CMakeLists.txt` builds, with Visual Studio's compiler, `kannu_core` from
-  `src/linux/core` with Windows' own cryptography, the call engine from `src/linux/webrtc` as
-  `kannu_webrtc.dll`, the view models and the tests. `build-marmot-c.sh` builds Marmot C for
-  Windows on Linux, in Docker, since MDK's releases hold none.
+- `src/windows/`: the Windows app on WinUI 3 in C++, started on 2026-12-16. Chat's views are
+  built and the voice room is not. `CMakeLists.txt` builds, with Visual Studio's compiler,
+  `kannu_core` from `src/linux/core` with Windows' own cryptography, the call engine from
+  `src/linux/webrtc` as `kannu_webrtc.dll`, the view models, the tests and the app's icon, and
+  writes `kannu-app.props`, which tells the app's project where they are. `build-marmot-c.sh`
+  builds Marmot C for Windows on Linux, in Docker, since MDK's releases hold none.
   - `models/`: `kannu_win_models`, one view model per screen over `ChatService` in plain C++
     without Qt, giving typed values only; `include/kannu/win/view_model.h` holds the
     `Dispatcher` they run their work through, and `rows.h` the lists that report which rows
     changed. `tests/` holds their tests, with `test_dispatcher.h`, the tests' `Dispatcher`.
+  - `app/`: `Kannu.vcxproj`, the MSBuild project of `Kannu.exe`, with its packages pinned in
+    `packages.config`, and the views, built in C++ with no XAML page: `window.cpp` the window,
+    one `*-view.cpp` per screen, `dialogs.cpp` the dialogs, `texts.cpp` the words for every
+    typed value, `ui.cpp` what the views share, and `dispatcher.cpp` the `Dispatcher` on
+    WinUI's `DispatcherQueue`. `App.xaml` only loads WinUI's styles.
+  - `tools/`: `make-icon.cpp`, which packs the Mac app's icon pictures into `kannu.ico`.
 - `src/android/`: the Kotlin and Compose app. Not built yet.
 
 ## Building and testing the Apple app
@@ -501,11 +508,12 @@ cmake --build src/linux/build-release && cmake --install src/linux/build-release
 
 ## Building and testing the Windows app
 
-It builds on Windows with Visual Studio Community 2026 and its C++ desktop workload, whose
-compiler, CMake and Ninja the commands use: on 2026-12-16 MSVC 19.52, in Windows 11 Pro in the
-container that `src/docs/design.md` names under The Windows app. No view is built yet, so the
-build is `kannu_core`, `kannu_webrtc.dll`, the view models, the Linux library's tests and the
-view models' tests.
+It builds on Windows with Visual Studio Community 2026, its C++ desktop workload, whose
+compiler, CMake and Ninja the commands use, and its C++ tools for WinUI apps,
+`Microsoft.VisualStudio.ComponentGroup.WindowsAppDevelopment.VC`: on 2026-12-16 MSVC 19.52, in
+Windows 11 Pro in the container that `src/docs/design.md` names under The Windows app. CMake
+builds `kannu_core`, `kannu_webrtc.dll`, the view models, the Linux library's tests, the view
+models' tests and the app's icon, then MSBuild builds the app.
 
 Marmot C for Windows comes first, built on Linux with Docker, since MDK's releases hold none.
 It puts what the build reads in `src/windows/build/deps/marmot-c-windows-0.21.0`, which goes to
@@ -551,6 +559,29 @@ and nothing else:
 
 ```powershell
 dumpbin /exports src/windows/build/msvc/bin/kannu_webrtc.dll
+```
+
+The app is an MSBuild project, built after CMake, whose build writes the paths the project
+reads. Its NuGet packages come first, and the first restore downloads 290 MB of them into
+`src/windows/build/packages`:
+
+```powershell
+msbuild src/windows/app/Kannu.vcxproj -t:restore -p:RestorePackagesConfig=true
+```
+
+Build it:
+
+```powershell
+msbuild src/windows/app/Kannu.vcxproj -p:Configuration=Release -p:Platform=x64
+```
+
+It puts `Kannu.exe` in `src/windows/build/app/bin`, with every DLL it needs, 236 MB with its
+debug symbols, so the folder runs as it is. Start it there. It opens a window and keeps account
+keys in Windows' Credential Manager and its data under `%LOCALAPPDATA%\kannu`, so a session
+starts it only when asked to:
+
+```powershell
+src/windows/build/app/bin/Kannu.exe
 ```
 
 - Sources copied into Windows with `tar` are unpacked with `tar -xmf`, which gives each file the

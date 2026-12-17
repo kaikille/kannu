@@ -1,0 +1,2 @@
+// kannu.ico is made by the CMake build of src/windows from the Mac app's icon.
+1 ICON "kannu.ico"

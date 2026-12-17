@@ -1831,18 +1831,32 @@ cannot connect directly, store releases, and what [The voice room](#the-voice-ro
   How the app itself is built, Claude's choice of 2026-12-16, not put to Akira:
   - The app is an MSBuild project in `src/windows/app/`, made from Visual Studio 2026's C++
     template for a WinUI 3 app with one project, since only MSBuild runs WinUI's XAML compiler.
-    It links `kannu_core` and the view models from the CMake build. It runs unpackaged and
+    It links `kannu_core` and the view models from the CMake build, which writes their paths
+    into `kannu-app.props` for the project to import, and the build puts `marmot_c.dll`,
+    `libunwind.dll` and `kannu_webrtc.dll` beside `Kannu.exe`. It runs unpackaged and
     self-contained, so the build's folder runs as it is, with no MSIX package to sign and no
     Windows App Runtime to install. Its packages are pinned in `packages.config`, as the
     template does: of nuget.org's latest releases on 2026-12-16, the Windows App SDK 2.7.2,
     C++/WinRT 3.1.261203.4, the Windows SDK build tools 10.0.28000.3231 and the Windows
     Implementation Library 1.0.260126.7. The SDK's package `Microsoft.WindowsAppSDK` pulls in
-    its AI, ML, search and widget parts too; whether the app can take WinUI and what it needs
-    alone is not checked.
+    its AI, ML, search and widget parts too, so the project takes WinUI's package alone with
+    the ones its package names, Base, Foundation, InteractiveExperiences and WebView2
+    1.0.3719.77, and the SDK's Runtime package, by their `.nuspec` files read in the container
+    on 2026-12-17.
   - The view models are plain C++ in `src/windows/models/`, one per screen over `ChatService`,
     as `kannu_models` holds them in Qt on Linux. CMake builds them with GoogleTest tests against
-    `FakeChatService`, which open no window. The views are XAML pages whose code only binds
-    values and calls into the view models.
+    `FakeChatService`, which open no window.
+  - The views are built in C++ over the view models, one class per screen, and hold no rule:
+    they show the models' values and call into them, as the QML views do on Linux. Claude's
+    choice of 2026-12-17: no view is a XAML page, so `App.xaml`, which loads WinUI's styles, is
+    the one file the XAML compiler reads and no type of the app needs an IDL file. A list of
+    chats or messages fills each row it shows from the model's rows, and follows which rows the
+    model appended or changed. Every text a person reads is in the views and in `texts.cpp`,
+    which turns the models' typed values into words, with the wording of the Linux app's
+    `Texts.qml`.
+  - The icon is the Mac app's: `tools/make-icon.cpp` packs five of its pictures, 16 to 256
+    pixels, into `kannu.ico` during the CMake build, and `Kannu.exe` carries it as its first
+    icon resource, which Explorer and the window's title bar show.
   - Built on 2026-12-16 as `kannu_win_models`: `SessionModel`, `SignInModel`, `ChatListModel`,
     `ConversationModel`, `NewGroupModel` and `InviteModel`, with the rules of their Linux
     namesakes. The voice room's model is not built yet. Each gives typed values and a `changed`
@@ -1854,6 +1868,12 @@ cannot connect directly, store releases, and what [The voice room](#the-voice-ro
     place when a message arrives. 29 tests, ported from the Linux model tests, passed on
     Windows in the container with the library's, 146 of 149 run and 3 skipped, and on Linux
     with AddressSanitizer and UndefinedBehaviorSanitizer.
+  - Built on 2026-12-17 as `Kannu.exe`: the window and chat's views, the welcome screen, the
+    sign-in with a key, the list of chats and invitations, a conversation, and the dialogs for a
+    new group, an invitation and the account's key, over the models above. It compiled at
+    warning level 4 with no warning in the container, and the 149 tests ran there again, 146
+    passed and 3 skipped. Not started yet, since it opens a window. The voice room's bar and
+    model are not built.
   - Open: how the app reaches the group's Windows players, such as a zip of that folder, an
     MSIX package or the Microsoft Store.
 - Which relay serves network pairs that cannot connect directly, such as a phone on mobile data

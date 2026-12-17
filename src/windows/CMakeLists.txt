@@ -139,6 +139,40 @@ target_include_directories(kannu_win_models PUBLIC models/include)
 target_link_libraries(kannu_win_models PUBLIC kannu_core)
 target_compile_options(kannu_win_models PRIVATE /W4)
 
+# What the WinUI app in app/ builds on, for its MSBuild project to import: the libraries, the
+# DLLs that go beside Kannu.exe, and the icon, made from the Mac app's pictures.
+add_executable(kannu_make_icon tools/make-icon.cpp)
+set(_icons "${CMAKE_CURRENT_SOURCE_DIR}/../apple/Kannu/Assets.xcassets/AppIcon.appiconset")
+set(_app_icons "${_icons}/icon-mac-16@1x.png" "${_icons}/icon-mac-32@1x.png"
+  "${_icons}/icon-mac-32@2x.png" "${_icons}/icon-mac-128@1x.png" "${_icons}/icon-mac-256@1x.png")
+add_custom_command(OUTPUT "${CMAKE_BINARY_DIR}/kannu.ico"
+  COMMAND kannu_make_icon "${CMAKE_BINARY_DIR}/kannu.ico" ${_app_icons}
+  DEPENDS kannu_make_icon ${_app_icons})
+add_custom_target(kannu_app_icon ALL DEPENDS "${CMAKE_BINARY_DIR}/kannu.ico")
+
+set(_app_includes "${CMAKE_CURRENT_SOURCE_DIR}/models/include" "${_core}/include"
+  "${_linux}/webrtc/include")
+set(_app_libraries "$<TARGET_LINKER_FILE:kannu_win_models>" "$<TARGET_LINKER_FILE:kannu_core>"
+  "$<TARGET_LINKER_FILE:secp256k1>" "$<TARGET_LINKER_FILE:kannu_webrtc>"
+  "${KANNU_MARMOT_C_DIR}/lib/marmot_c.lib" bcrypt.lib)
+set(_app_dlls ${KANNU_RUNTIME_DLLS} "$<TARGET_FILE:kannu_webrtc>")
+file(GENERATE OUTPUT "${CMAKE_BINARY_DIR}/kannu-app.props" CONTENT
+"<?xml version=\"1.0\" encoding=\"utf-8\"?>
+<Project xmlns=\"http://schemas.microsoft.com/developer/msbuild/2003\">
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <AdditionalIncludeDirectories>${_app_includes};%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    </ClCompile>
+    <Link>
+      <AdditionalDependencies>${_app_libraries};%(AdditionalDependencies)</AdditionalDependencies>
+    </Link>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <KannuLibrary Include=\"${_app_dlls}\" />
+  </ItemGroup>
+</Project>
+")
+
 option(KANNU_BUILD_TESTS "Build the tests of kannu_core" ON)
 if(KANNU_BUILD_TESTS)
   enable_testing()
