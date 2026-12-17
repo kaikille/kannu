@@ -11,7 +11,7 @@ end. People outside the group join a guest room's call from the guests' page,
 | --- | --- | --- |
 | Linux | C++, Qt 6 and QML | chat, the voice room, screen sharing and guest rooms |
 | Mac and iPhone | Swift and SwiftUI | chat, the voice room, screen sharing from the Mac and guest rooms |
-| Windows | C++ and WinUI 3 | chat and the voice room, built but not started yet |
+| Windows | C++ and WinUI 3 | chat and the voice room; started, not yet tried with a group |
 | Android | Kotlin and Compose | not started |
 
 [Design](src/docs/design.md), [building](src/CLAUDE.md), [setup](src/docs/development.md) and

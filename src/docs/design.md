@@ -2033,7 +2033,7 @@ cannot connect directly, store releases, and what [The voice room](#the-voice-ro
     sign-in with a key, the list of chats and invitations, a conversation, and the dialogs for a
     new group, an invitation and the account's key, over the models above. It compiled at
     warning level 4 with no warning in the container, and the 149 tests ran there again, 146
-    passed and 3 skipped. Not started yet, since it opens a window.
+    passed and 3 skipped.
   - Built on 2026-12-17 for the voice room: `VoiceRoomModel` in `kannu_win_models`, which runs
     the library's `VoiceRoom` for the signed-in account, as `VoiceRoomModel` runs it on Linux,
     and in `Kannu.exe` the room's bar in a group's chat, with join, who is here with each
@@ -2046,8 +2046,14 @@ cannot connect directly, store releases, and what [The voice room](#the-voice-ro
     passed on Linux with AddressSanitizer and UndefinedBehaviorSanitizer and in the container,
     where 150 of the 153 tests ran and 3 were skipped, and the app compiled at warning level 4
     with no warning. Not checked: a real microphone and speakers on Windows, since no test
-    opens them and the app has not been started. Not built on Windows: sharing a screen or
-    watching one, which comes after voice, and a member's side of guest rooms.
+    opens them. Not built on Windows: sharing a screen or watching one, which comes after
+    voice, and a member's side of guest rooms.
+  - First started on 2026-12-17, at Akira's "Yes, start it", in the container, on the desktop
+    of its signed-in user: the window showed the welcome screen, with the app's icon in its
+    title bar and on the taskbar, and the app made `%LOCALAPPDATA%\kannu\marmot`, ran a
+    minute at 79 MB and left no fault in Windows' Application log. Not tried: a key, a
+    sign-in or a group, which reach the public relays, so neither the voice room on screen nor
+    a real microphone and speakers.
   - Open: how the app reaches the group's Windows players, such as a zip of that folder, an
     MSIX package or the Microsoft Store.
 - Which relay serves network pairs that cannot connect directly, such as a phone on mobile data
