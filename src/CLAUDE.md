@@ -558,6 +558,19 @@ none opens a window, the microphone or the network. The view models' tests run a
 ctest --test-dir src/windows/build/msvc
 ```
 
+The library's relay tests run there as on Linux, over the public relays, once
+`KANNU_RELAY_TESTS` is set in the window. The chat test, with the voice room and a shared
+screen, passed there on 2026-12-17:
+
+```powershell
+$env:KANNU_RELAY_TESTS = '1'
+```
+
+```powershell
+ctest --test-dir src/windows/build/msvc `
+  -R RelayIntegration.twoAccountsChatInAGroup -V
+```
+
 What the sealed engine exports, which is the `kannu_call_*` functions but the desktop portal's,
 and nothing else:
 
@@ -595,6 +608,10 @@ src/windows/build/app/bin/Kannu.exe
   root behind a link.
 - WebRTC on Windows needs Winsock started by the program, which the engine does: without it no
   socket opens and an offer carries no candidates.
+- Windows' clock has to be right. The relays refuse events dated ahead, Marmot reports each
+  refusal as `transport`, and an account made then stayed unpublished in a test, also after a
+  restart. Windows in the container keeps UTC as its time zone for that, see The Windows app in
+  `src/docs/design.md`.
 
 ## Testing the guests' page
 

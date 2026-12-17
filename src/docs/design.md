@@ -1940,7 +1940,10 @@ cannot connect directly, store releases, and what [The voice room](#the-voice-ro
   and tested in a container on the CachyOS desktop, see [Order of work](#order-of-work). On
   rootless Docker the container gives Windows user-mode networking through passt, which for
   Windows forwards only port 3389, so SSH into it needs `USER_PORTS=22` (dockur 6.06's
-  `/run/network.sh`, read on 2026-12-16). MDK's releases
+  `/run/network.sh`, read on 2026-12-16). For the voice room the container gives Windows a
+  sound card through dockur's `ARGUMENTS`, QEMU's `ich9-intel-hda` with an `hda-micro` codec on
+  `-audiodev none`, whose microphone records silence, and Windows' time zone is UTC, which the
+  test of 2026-12-17 below explains. MDK's releases
   0.21.0 to 0.23.0-rc.1 hold nothing built for Windows: MarmotKit is for Swift and Kotlin, and
   Marmot C is one archive for Linux on x86_64, with `libmarmot_c.so`, `libmarmot_c.a` and
   `marmot.h` (read on 2026-12-08) [15]. Marmot C is a C interface over the same runtime as
@@ -2051,9 +2054,31 @@ cannot connect directly, store releases, and what [The voice room](#the-voice-ro
   - First started on 2026-12-17, at Akira's "Yes, start it", in the container, on the desktop
     of its signed-in user: the window showed the welcome screen, with the app's icon in its
     title bar and on the taskbar, and the app made `%LOCALAPPDATA%\kannu\marmot`, ran a
-    minute at 79 MB and left no fault in Windows' Application log. Not tried: a key, a
-    sign-in or a group, which reach the public relays, so neither the voice room on screen nor
-    a real microphone and speakers.
+    minute at 79 MB and left no fault in Windows' Application log.
+  - Tried with a group on 2026-12-17, at Akira's "Yes, test it", the answer to "Shall I test
+    chat and the voice room in the VM with throwaway keys on the public relays?". The app in
+    the container made a key, and a throwaway account on the CachyOS desktop, in a program with
+    no window that ran `KannuClient`, `VoiceRoom` and `WebRTCCallEngine` with the silent device
+    and no STUN server, invited it to a group over `relay.primal.net`. UI Automation drove the
+    app from a task on Windows' desktop, and QEMU's monitor took its pictures. The invitation
+    showed, Accept opened the group, a message from the app reached the desktop and showed
+    Sent, and the desktop's answer showed under its sender's name. Before a join the room's bar
+    showed "In the room:" with the desktop's account. Both sides reported the link connected
+    within 4 seconds of Join, though Windows sat behind two address translations, QEMU's
+    user-mode networking inside rootless Docker, and neither side asked a STUN server: a rule
+    of Windows' firewall kept `Kannu.exe` from ports 3478, 5349 and 19302. The packets of the
+    silent microphone reached the desktop at 50 a second. Mute stopped them and turned the
+    button red, Unmute started them again, and Leave emptied the desktop's room. Not checked:
+    sound arriving in Windows, which the app does not count, and a real microphone and
+    speakers.
+  - Found by that test: Windows in the container ran 8 hours ahead, since its setup chose
+    Pacific time and read QEMU's clock, which runs on UTC, as local time. The relays refused the
+    first account's events, Marmot reported its publication as retried, then deferred, for
+    `transport`, and the app went on saying it was publishing, still a minute after a restart
+    once the clock was right. With Windows on UTC the library's relay test of chat, the voice
+    room and a shared screen passed there in 12.5 seconds, the first relay test run on Windows,
+    and a new key in the app was published within 8 seconds. Each row of the app's lists gives
+    UI Automation, and so a screen reader, the group's or the message's id as its name.
   - Open: how the app reaches the group's Windows players, such as a zip of that folder, an
     MSIX package or the Microsoft Store.
 - Which relay serves network pairs that cannot connect directly, such as a phone on mobile data
