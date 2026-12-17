@@ -1843,6 +1843,17 @@ cannot connect directly, store releases, and what [The voice room](#the-voice-ro
     as `kannu_models` holds them in Qt on Linux. CMake builds them with GoogleTest tests against
     `FakeChatService`, which open no window. The views are XAML pages whose code only binds
     values and calls into the view models.
+  - Built on 2026-12-16 as `kannu_win_models`: `SessionModel`, `SignInModel`, `ChatListModel`,
+    `ConversationModel`, `NewGroupModel` and `InviteModel`, with the rules of their Linux
+    namesakes. The voice room's model is not built yet. Each gives typed values and a `changed`
+    signal, never sentences. Its work runs through a `Dispatcher`, which hands each call to
+    `ChatService` off the app's thread and brings the answer back to it, and drops the answer
+    when the screen's model is gone by then; the app is to make one on WinUI's
+    `DispatcherQueue`, and the tests make one that keeps the answers until the test runs them.
+    A list of rows reports which rows it appended or changed, so a list on screen keeps its
+    place when a message arrives. 29 tests, ported from the Linux model tests, passed on
+    Windows in the container with the library's, 146 of 149 run and 3 skipped, and on Linux
+    with AddressSanitizer and UndefinedBehaviorSanitizer.
   - Open: how the app reaches the group's Windows players, such as a zip of that folder, an
     MSIX package or the Microsoft Store.
 - Which relay serves network pairs that cannot connect directly, such as a phone on mobile data

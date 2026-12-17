@@ -79,8 +79,12 @@ docs are given from the root.
 - `src/windows/`: the Windows app on WinUI 3 in C++, started on 2026-12-16; no view is built
   yet. `CMakeLists.txt` builds, with Visual Studio's compiler, `kannu_core` from
   `src/linux/core` with Windows' own cryptography, the call engine from `src/linux/webrtc` as
-  `kannu_webrtc.dll`, and the Linux tests. `build-marmot-c.sh` builds Marmot C for Windows on
-  Linux, in Docker, since MDK's releases hold none.
+  `kannu_webrtc.dll`, the view models and the tests. `build-marmot-c.sh` builds Marmot C for
+  Windows on Linux, in Docker, since MDK's releases hold none.
+  - `models/`: `kannu_win_models`, one view model per screen over `ChatService` in plain C++
+    without Qt, giving typed values only; `include/kannu/win/view_model.h` holds the
+    `Dispatcher` they run their work through, and `rows.h` the lists that report which rows
+    changed. `tests/` holds their tests, with `test_dispatcher.h`, the tests' `Dispatcher`.
 - `src/android/`: the Kotlin and Compose app. Not built yet.
 
 ## Building and testing the Apple app
@@ -500,7 +504,8 @@ cmake --build src/linux/build-release && cmake --install src/linux/build-release
 It builds on Windows with Visual Studio Community 2026 and its C++ desktop workload, whose
 compiler, CMake and Ninja the commands use: on 2026-12-16 MSVC 19.52, in Windows 11 Pro in the
 container that `src/docs/design.md` names under The Windows app. No view is built yet, so the
-build is `kannu_core`, `kannu_webrtc.dll` and the Linux library's tests.
+build is `kannu_core`, `kannu_webrtc.dll`, the view models, the Linux library's tests and the
+view models' tests.
 
 Marmot C for Windows comes first, built on Linux with Docker, since MDK's releases hold none.
 It puts what the build reads in `src/windows/build/deps/marmot-c-windows-0.21.0`, which goes to
@@ -534,7 +539,8 @@ cmake --build src/windows/build/msvc
 
 The tests, the verify command. They are the Linux library's tests and keep its rules above:
 every `KannuClient` gets a `MemorySecretStore` and every `WebRTCCallEngine` the test options, so
-none opens a window, the microphone or the network:
+none opens a window, the microphone or the network. The view models' tests run against
+`FakeChatService`:
 
 ```powershell
 ctest --test-dir src/windows/build/msvc

@@ -128,6 +128,17 @@ add_library(kannu_testing STATIC ${_core}/testing/fake_chat_service.cpp)
 target_include_directories(kannu_testing PUBLIC ${_core}/testing)
 target_link_libraries(kannu_testing PUBLIC kannu_core)
 
+# One model per screen over ChatService, in plain C++, which the WinUI views bind to.
+add_library(kannu_win_models STATIC
+  models/src/chat_models.cpp
+  models/src/group_models.cpp
+  models/src/session_model.cpp
+  models/src/sign_in_model.cpp
+  models/src/view_model.cpp)
+target_include_directories(kannu_win_models PUBLIC models/include)
+target_link_libraries(kannu_win_models PUBLIC kannu_core)
+target_compile_options(kannu_win_models PRIVATE /W4)
+
 option(KANNU_BUILD_TESTS "Build the tests of kannu_core" ON)
 if(KANNU_BUILD_TESTS)
   enable_testing()
@@ -177,4 +188,14 @@ if(KANNU_BUILD_TESTS)
   target_link_libraries(kannu_relay_tests PRIVATE kannu_core kannu_testing GTest::gtest_main)
   add_dependencies(kannu_relay_tests kannu_runtime_dlls)
   gtest_discover_tests(kannu_relay_tests DISCOVERY_MODE PRE_TEST PROPERTIES TIMEOUT 300)
+
+  add_executable(kannu_win_model_tests
+    models/tests/chat_tests.cpp
+    models/tests/group_tests.cpp
+    models/tests/session_tests.cpp)
+  target_include_directories(kannu_win_model_tests PRIVATE models/tests)
+  target_link_libraries(kannu_win_model_tests PRIVATE kannu_win_models kannu_testing
+    GTest::gtest_main)
+  add_dependencies(kannu_win_model_tests kannu_runtime_dlls)
+  gtest_discover_tests(kannu_win_model_tests DISCOVERY_MODE PRE_TEST)
 endif()
