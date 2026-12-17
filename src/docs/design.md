@@ -1816,7 +1816,13 @@ answer to "Should Windows come before the web version and big files, with guest 
 voice?". Its toolkit is WinUI 3 in C++, see [Decisions](#decisions).
 It is built and tested in a container on the CachyOS desktop, as above. Sharing a game's picture
 from Windows comes after chat and the voice room: Akira, 2026-12-16, "Yes, after voice", the
-answer to "Should sharing a game's picture from Windows wait until chat and voice work?".
+answer to "Should sharing a game's picture from Windows wait until chat and voice work?". It
+also comes after a member's side of guest rooms: Akira, 2026-12-17, "no that is secondary like
+i said", the answer to "Shall I build screen sharing in the Windows app next?", asked once chat
+and the voice room were built and tested, then "does linux and windows voice connection work
+already?". Claude's reading: what comes next on Windows is a voice room between Linux and
+Windows shown to work, then guest rooms, the second part of "cs2 games first then guest access
+second", and screen sharing after both.
 
 Akira, 2026-12-14, on the Mac, in the same answer: "as soon as this mac/ios thing is finished
 archive. like i said major development happens on desktop since we dont have duns yet". Claude's
@@ -2049,8 +2055,8 @@ cannot connect directly, store releases, and what [The voice room](#the-voice-ro
     passed on Linux with AddressSanitizer and UndefinedBehaviorSanitizer and in the container,
     where 150 of the 153 tests ran and 3 were skipped, and the app compiled at warning level 4
     with no warning. Not checked: a real microphone and speakers on Windows, since no test
-    opens them. Not built on Windows: sharing a screen or watching one, which comes after
-    voice, and a member's side of guest rooms.
+    opens them. Not built on Windows: a member's side of guest rooms, then sharing a screen or
+    watching one, in that order, see [Order of work](#order-of-work).
   - First started on 2026-12-17, at Akira's "Yes, start it", in the container, on the desktop
     of its signed-in user: the window showed the welcome screen, with the app's icon in its
     title bar and on the taskbar, and the app made `%LOCALAPPDATA%\kannu\marmot`, ran a
@@ -2086,6 +2092,17 @@ cannot connect directly, store releases, and what [The voice room](#the-voice-ro
     Windows 0987ede8, 11:53 AM" for the answer, and "Chats" and "Kannu Windows test" for the
     two lists. Not checked: Narrator itself, and moving through the app with the keyboard
     alone.
+  - Voice between Linux and Windows both ways, on 2026-12-17, at Akira's "does linux and windows
+    voice connection work already?": the app counts no sound that arrives, so a windowless
+    program in the container, built beside the tests, made a throwaway account and accepted the
+    invitation of the CachyOS desktop's, both running `VoiceRoom` and `WebRTCCallEngine` with
+    the silent device and no STUN server over the default relays. Both offered at once, the
+    offer of the lower device stood, and the link connected a second after the joins. In 60
+    seconds 3008 packets reached Linux and 2998 reached Windows, 50 a second each way. Windows
+    logged "failed while negotiating: WebRTC failed" for its own offer, which the room had
+    closed while the engine still made it; nothing failed. Not checked: real microphones and
+    speakers, the Linux app's views in such a call, and two devices on different networks,
+    since both ran on the CachyOS desktop.
   - Open: how the app reaches the group's Windows players, such as a zip of that folder, an
     MSIX package or the Microsoft Store.
 - Which relay serves network pairs that cannot connect directly, such as a phone on mobile data
