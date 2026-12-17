@@ -544,7 +544,7 @@ call's events from a chat's by, such as their size and timing.
 | WebRTC build | `livekit/webrtc-xcframework` 150.7871.10 [5], a binary target of `KannuCore` pinned by the checksum of its archive | See below |
 | Where WebRTC is used | One file, `Calls/WebRTCCallEngine.swift`, behind the protocol `CallEngine`. The room's rules are in `VoiceRoomModel` | The rules are tested against a fake engine, and another WebRTC build replaces one file |
 | Candidates | Only UDP. A description goes out when candidate gathering is done, or after 2 seconds with those found | One offer and one answer per pair. Where the STUN server does not answer, a description probably waits the whole 2 seconds: not measured |
-| STUN server | `stun:stun.cloudflare.com:3478`, in `KannuConfiguration.defaultStunServers` | Two devices behind different routers can try to reach each other. Open, see below |
+| STUN server | `stun:stun.cloudflare.com:3478`, in `KannuConfiguration.defaultStunServers` | Two devices behind different routers can try to reach each other. Akira picked Cloudflare's on 2026-12-17, over Google's, none, or one of Kannu's own, see below |
 | Session | A new random one at every join, never stored | MarmotKit names no device, and an event for an earlier stay in the room finds nobody |
 | Where the room lives | One `VoiceRoomModel` for the account, beside the chat list | A call goes on while another chat is open, and on the iPhone while the chat list is |
 | Microphone | Asked for at the first join. Refused, the device does not join and says why | Nobody sits in a room unheard without knowing |
@@ -578,6 +578,20 @@ knows it; the tests ask no STUN server, so it is not measured. Cloudflare's docu
 the address among its service addresses [13]. The page prices the relay beside it and states no
 price and no terms for STUN alone. Not checked: whether an app may use it without a Cloudflare
 account.
+
+Why not the relay, or a STUN server on the Pi beside it, as Claude found on 2026-12-17:
+
+- The relay cannot answer for STUN. A call runs over UDP, and a router gives each UDP socket its
+  own outside port [54]. The relay sees only the device's WebSocket, a TCP connection from
+  another socket, so it knows the device's address but not the port a call comes in on.
+- A STUN server on the Pi would carry the load. Each link asks again every 10 seconds for the
+  whole call, and stops after 2 minutes only on 2G, 3G or a mobile network of unknown kind
+  [55][56]. A call of 10 devices asks 9 times a second, and each answer is 60 bytes with its
+  headers, as coturn 4.19.2 in Docker and Cloudflare's server both answered: 4.3 kbit/s. coturn
+  answered 627,709 a second on a desktop Intel 8700K [57]; a Pi 5 is not measured.
+- What stops it: Funnel carries only TLS over TCP, on ports 443, 8443 and 10000 [34]. The home
+  router would forward a UDP port to the Pi, and the home connection's address, which Funnel
+  keeps hidden, would be in every app's settings.
 
 ### What the tests showed
 
@@ -1874,11 +1888,6 @@ cannot connect directly, store releases, and what [The voice room](#the-voice-ro
   database, where MarmotKit stores a custom event like a message. Every join leaves a join there,
   and an offer and an answer of about 1.3 kB each for every device already in the room. Not
   checked: how to keep one out or remove it.
-- Which STUN server the apps ask, Akira's call. The default is Cloudflare's, see
-  [The voice room](#the-voice-room). The choices: a. Cloudflare's; b. Google's
-  `stun.l.google.com:19302`, which most WebRTC examples use and for which no documentation page
-  was looked for; c. none, so calls connect only where the devices' own addresses reach each
-  other, as on one home network; d. a server of Kannu's own, together with the relay below.
 - Why nothing the iPhone sent in the voice room reached the Mac in the iPhone app's first run
   after it accepted the invitation, on 2026-12-07. It did not happen again in three tries the
   same day, see [What the tests showed](#what-the-tests-showed). Ruled out: the relay, which
@@ -2114,3 +2123,7 @@ cannot connect directly, store releases, and what [The voice room](#the-voice-ro
 51. https://github.com/nostr-protocol/nips/blob/master/01.md
 52. https://developers.cloudflare.com/realtime/turn/faq/
 53. https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages
+54. https://www.rfc-editor.org/rfc/rfc8445
+55. https://webrtc.googlesource.com/src/+/refs/branch-heads/7871/p2p/base/p2p_constants.h
+56. https://webrtc.googlesource.com/src/+/refs/branch-heads/7871/p2p/base/stun_port.h
+57. https://github.com/gortc/gortcd
