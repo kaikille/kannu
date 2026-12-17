@@ -1824,6 +1824,13 @@ already?". Claude's reading: what comes next on Windows is a voice room between 
 Windows shown to work, then guest rooms, the second part of "cs2 games first then guest access
 second", and screen sharing after both.
 
+The Windows app waits for the D-U-N-S number: Akira, 2026-12-17, "dont build anything yet. lets
+wait for the duns", the answer to "Shall I build a member's side of guest rooms in the Windows
+app next?", asked once the app was packed for the Microsoft Store and the association's account
+there was left waiting. Claude's reading, not put to Akira: no part of the Windows app is built
+until Akira says the association has its D-U-N-S number, and the words reach only the Windows
+app, not the Linux app, the guests' page or the Pi relay.
+
 Akira, 2026-12-14, on the Mac, in the same answer: "as soon as this mac/ios thing is finished
 archive. like i said major development happens on desktop since we dont have duns yet". Claude's
 reading, not checked that day and not put to Akira: "we" is Taitoa Kaikille ry, and the D-U-N-S
@@ -2152,8 +2159,8 @@ cannot connect directly, store releases, and what [The voice room](#the-voice-ro
     in AppData go to its package's own folder, and whether the Store's certification accepts
     it.
   - Open: the association's account in Partner Center, which waits for its entry in the
-    register, the name reserved there, and the first submission. Until then a Windows player
-    builds the app as above.
+    register and its D-U-N-S number, the name reserved there, and the first submission. Until
+    then a Windows player builds the app as above.
 - Which relay serves network pairs that cannot connect directly, such as a phone on mobile data
   [4], and how a group names it. Not checked: whether Akira's iPhone on mobile data reaches the
   Mac directly.
