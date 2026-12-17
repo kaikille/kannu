@@ -61,9 +61,10 @@ kind-1111 thread message [2]. Two things follow for the later slices (Claude, 20
 
 ## Relays and direct connections
 
-How devices find each other through Nostr relays and then talk straight to each other, and what
-goes which way. Drawn by Claude on 2026-12-17 from the sections below and the relay lists in the
-code. It decides nothing but what [VPNs](#vpns) quotes Akira on.
+How devices find each other through Nostr relays and then talk straight to each other, what goes
+which way, and where people's information lives. Drawn by Claude on 2026-12-17 from the sections
+below, the relay lists in the code and the sources it names. It decides nothing but what
+[VPNs](#vpns) quotes Akira on.
 
 ### How devices connect
 
@@ -150,6 +151,55 @@ Signing in with an existing key also looks up that key's relay lists, which are 
 address when the device opens a connection, and nothing of the group. No relay carries sound or
 pictures: two devices that cannot reach each other directly, such as a phone on mobile data, get
 no connection, see [Not built](#not-built).
+
+### Where people's information lives
+
+Cylinders hold what Kannu stores, and boxes what is seen without Kannu storing it. The table
+under it says who can read each.
+
+```mermaid
+flowchart LR
+  subgraph devices["On the devices"]
+    direction TB
+    key[("A member's keychain<br/>the account's secret key")]
+    db[("A member's database,<br/>encrypted<br/>groups, members,<br/>messages, call offers<br/>and answers")]
+    browser["A guest's browser<br/>keeps nothing"]
+    key ~~~ db ~~~ browser
+  end
+
+  subgraph relays["On the relays"]
+    direction TB
+    public[("The group's relay,<br/>open to anyone<br/>names, profiles,<br/>KeyPackages,<br/>who is invited")]
+    sealed[("The group's relay,<br/>encrypted<br/>messages, invitations,<br/>call events")]
+    guestev[("The guest relays,<br/>encrypted, for minutes<br/>a guest room's names,<br/>offers and answers")]
+    public ~~~ sealed ~~~ guestev
+  end
+
+  subgraph servers["Seen by servers"]
+    direction TB
+    stun["The STUN server<br/>each device's address"]
+    pages["GitHub Pages<br/>each guest's address"]
+    stun ~~~ pages
+  end
+
+  devices ~~~ relays ~~~ servers
+```
+
+| Place | What it holds | Who can read it |
+| --- | --- | --- |
+| A member's keychain | The account's secret key: in the Keychain on the Mac; on the iPhone for that device only, so neither iCloud nor a backup moves it to another [41]; in the Secret Service on Linux and in Credential Manager on Windows. Kannu uses no recovery service | That device alone |
+| A member's database | Groups, members and messages, and the voice room's joins, offers and answers, which hold the public address of each device that was in a call. Under `Application Support/Kannu/marmot` on the Mac and iPhone, kept out of backups; under `~/.local/share/kannu/marmot` on Linux; under `%LOCALAPPDATA%\kannu` on Windows | That device alone: each database's key is derived from the account's secret key [22]. Whether the call events should stay there is [open](#open) |
+| A guest's browser | Nothing: the page uses none of the browser's storage. The room's code is in the page's address after `#`, which the browser never sends to GitHub; the page leaves it there, so the browser's history may keep it | The guest |
+| The group's relay, open | Each account's profile with its name, its follow list, relay lists and KeyPackage, which every account publishes when it is made, and the account each invitation names | Anyone who asks the relay |
+| The group's relay, encrypted | Messages, invitations and every group event: the voice room's joins, offers and answers, and a guest room's open and closed | Messages and events: the group's members, by MLS. An invitation: the account it names. Anyone sees the group's id and each event's time and size. The relay's information document names no limit on how long it keeps them |
+| The guest relays | A guest room's events: each device's name, its offers and answers with its addresses, and a host's mutes and removals | Whoever has the room's code, by AES-GCM. The Pi relay deletes them after 300 seconds. NIP-01 says relays are not expected to store such ephemeral events [51], and on 2026-12-17 none of the three public ones handed out a stored one when asked for kind 24810 |
+| The STUN server | The public address of each device that asks it, at each call | Cloudflare. Its docs say nothing on how long it keeps them [52] |
+| GitHub Pages | The address of each guest who loads the page | GitHub, which logs and stores it for security purposes [53] |
+
+Every relay also sees the address a device connects from, and the Pi relay lets anyone read what
+it stores, see [The Pi relay](#the-pi-relay). Sound and shared screens are kept nowhere: they go
+device to device, and Kannu records no call. With a VPN on, the addresses above are the VPN
+server's, see [VPNs](#vpns).
 
 ### VPNs
 
@@ -2061,3 +2111,6 @@ cannot connect directly, store releases, and what [The voice room](#the-voice-ro
 48. https://github.com/microsoft/cppwinrt/releases/tag/3.1.261204.4
 49. https://github.com/dockur/windows/blob/v6.06/readme.md
 50. https://visualstudio.microsoft.com/vs/community/
+51. https://github.com/nostr-protocol/nips/blob/master/01.md
+52. https://developers.cloudflare.com/realtime/turn/faq/
+53. https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages
