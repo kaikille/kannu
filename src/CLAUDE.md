@@ -79,8 +79,9 @@ docs are given from the root.
 - `src/windows/`: the Windows app on WinUI 3 in C++, started on 2026-12-16. Chat and the voice
   room are built; screen sharing and guest rooms are not. `CMakeLists.txt` builds, with Visual
   Studio's compiler, `kannu_core` from `src/linux/core` with Windows' own cryptography, the call
-  engine from `src/linux/webrtc` as `kannu_webrtc.dll`, the view models, the tests and the app's
-  icon, and writes `kannu-app.props`, which tells the app's project where they are.
+  engine from `src/linux/webrtc` as `kannu_webrtc.dll`, the view models, the tests, the app's
+  icon and the MSIX package's logos, and writes `kannu-app.props`, which tells the app's project
+  where they are.
   `build-marmot-c.sh` builds Marmot C for Windows on Linux, in Docker, since MDK's releases
   hold none.
   - `models/`: `kannu_win_models`, one view model per screen over `ChatService` in plain C++
@@ -89,13 +90,14 @@ docs are given from the root.
     and `rows.h` the lists that report which rows changed. `tests/` holds their tests, with
     `test_dispatcher.h`, the tests' `Dispatcher`.
   - `app/`: `Kannu.vcxproj`, the MSBuild project of `Kannu.exe`, with its packages pinned in
-    `packages.config`, and the views, built in C++ with no XAML page: `window.cpp` the window,
+    `packages.config`, `Package.appxmanifest`, the MSIX package's manifest, and the views, built in C++ with no XAML page: `window.cpp` the window,
     which wires in the real `KannuClient` and `WebRTCCallEngine`, one `*-view.cpp` per screen,
     `voice-room-bar.cpp` the voice room's bar and controls, `dialogs.cpp` the dialogs,
     `texts.cpp` the words for every typed value, `ui.cpp` what the views share, and
     `dispatcher.cpp` the `Dispatcher` on WinUI's `DispatcherQueue`. `App.xaml` only loads
     WinUI's styles.
-  - `tools/`: `make-icon.cpp`, which packs the Mac app's icon pictures into `kannu.ico`.
+  - `tools/`: `make-icon.cpp`, which packs the Mac app's icon pictures into `kannu.ico`, and
+    `scale-picture.cpp`, which scales its 512-pixel picture to the MSIX package's logos.
 - `src/android/`: the Kotlin and Compose app. Not built yet.
 
 ## Building and testing the Apple app
@@ -517,7 +519,7 @@ compiler, CMake and Ninja the commands use, and its C++ tools for WinUI apps,
 `Microsoft.VisualStudio.ComponentGroup.WindowsAppDevelopment.VC`: on 2026-12-16 MSVC 19.52, in
 Windows 11 Pro in the container that `src/docs/design.md` names under The Windows app. CMake
 builds `kannu_core`, `kannu_webrtc.dll`, the view models, the Linux library's tests, the view
-models' tests and the app's icon, then MSBuild builds the app.
+models' tests, the app's icon and the package's logos, then MSBuild builds the app.
 
 Marmot C for Windows comes first, built on Linux with Docker, since MDK's releases hold none.
 It puts what the build reads in `src/windows/build/deps/marmot-c-windows-0.21.0`, which goes to
@@ -601,6 +603,19 @@ starts it only when asked to:
 ```powershell
 src/windows/build/app/bin/Kannu.exe
 ```
+
+The same app packed as MSIX for the Microsoft Store, unsigned, since the Store signs what it
+certifies. It goes in `src/windows/build/package`, built from `src/windows/build/app-package`:
+
+```powershell
+msbuild src/windows/app/Kannu.vcxproj -p:Configuration=Release -p:Platform=x64 `
+  -p:KannuPackage=true
+```
+
+Windows installs a package only once it is signed by a certificate it trusts, so a test signs it
+with one of its own: `src/docs/design.md`, under The Windows app, says how it was tried.
+`Add-AppxPackage` over SSH is refused with access denied, so the install runs in the desktop's
+session.
 
 - Sources copied into Windows with `tar` are unpacked with `tar -xmf`, which gives each file the
   time of the copy. On 2026-12-16 a plain `tar -xf` there gave the files times older than their

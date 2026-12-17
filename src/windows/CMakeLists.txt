@@ -151,6 +151,33 @@ add_custom_command(OUTPUT "${CMAKE_BINARY_DIR}/kannu.ico"
   DEPENDS kannu_make_icon ${_app_icons})
 add_custom_target(kannu_app_icon ALL DEPENDS "${CMAKE_BINARY_DIR}/kannu.ico")
 
+# The MSIX package's logos, scaled from the Mac app's 512-pixel picture. The taskbar and the
+# Start menu take the unplated sizes of Square44x44Logo, and draw any other on a coloured plate.
+add_executable(kannu_scale_picture tools/scale-picture.cpp)
+target_link_libraries(kannu_scale_picture PRIVATE windowscodecs ole32)
+set(_logo_source "${_icons}/icon-mac-512@1x.png")
+set(_logos "Square44x44Logo.scale-100 44" "Square44x44Logo.scale-200 88"
+  "Square44x44Logo.targetsize-16_altform-unplated 16"
+  "Square44x44Logo.targetsize-24_altform-unplated 24"
+  "Square44x44Logo.targetsize-32_altform-unplated 32"
+  "Square44x44Logo.targetsize-48_altform-unplated 48"
+  "Square44x44Logo.targetsize-256_altform-unplated 256"
+  "Square150x150Logo.scale-100 150" "Square150x150Logo.scale-200 300"
+  "StoreLogo.scale-100 50" "StoreLogo.scale-200 100")
+set(_logo_files)
+foreach(_logo IN LISTS _logos)
+  separate_arguments(_logo)
+  list(GET _logo 0 _name)
+  list(GET _logo 1 _size)
+  set(_file "${CMAKE_BINARY_DIR}/package-logos/${_name}.png")
+  add_custom_command(OUTPUT "${_file}"
+    COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_BINARY_DIR}/package-logos"
+    COMMAND kannu_scale_picture "${_logo_source}" "${_file}" ${_size}
+    DEPENDS kannu_scale_picture "${_logo_source}")
+  list(APPEND _logo_files "${_file}")
+endforeach()
+add_custom_target(kannu_package_logos ALL DEPENDS ${_logo_files})
+
 set(_app_includes "${CMAKE_CURRENT_SOURCE_DIR}/models/include" "${_core}/include"
   "${_linux}/webrtc/include")
 set(_app_libraries "$<TARGET_LINKER_FILE:kannu_win_models>" "$<TARGET_LINKER_FILE:kannu_core>"
@@ -178,6 +205,7 @@ file(GENERATE OUTPUT "${CMAKE_BINARY_DIR}/kannu-app.props" CONTENT
   </ItemDefinitionGroup>
   <ItemGroup>
     <KannuLibrary Include=\"${_app_dlls}\" />
+    <KannuPackageLogo Include=\"${_logo_files}\" />
   </ItemGroup>
 </Project>
 ")

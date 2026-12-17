@@ -2004,16 +2004,16 @@ cannot connect directly, store releases, and what [The voice room](#the-voice-ro
     It links `kannu_core` and the view models from the CMake build, which writes their paths
     into `kannu-app.props` for the project to import, and the build puts `marmot_c.dll`,
     `libunwind.dll`, `kannu_webrtc.dll` and the Visual C++ runtime that CMake's
-    `InstallRequiredSystemLibraries` finds beside `Kannu.exe`. It runs unpackaged and
-    self-contained, so the build's folder runs as it is, with no MSIX package to sign and no
-    Windows App Runtime to install. Its packages are pinned in `packages.config`, as the
-    template does: of nuget.org's latest releases on 2026-12-16, the Windows App SDK 2.7.2,
-    C++/WinRT 3.1.261203.4, the Windows SDK build tools 10.0.28000.3231 and the Windows
-    Implementation Library 1.0.260126.7. The SDK's package `Microsoft.WindowsAppSDK` pulls in
-    its AI, ML, search and widget parts too, so the project takes WinUI's package alone with
-    the ones its package names, Base, Foundation, InteractiveExperiences and WebView2
-    1.0.3719.77, and the SDK's Runtime package, by their `.nuspec` files read in the container
-    on 2026-12-17.
+    `InstallRequiredSystemLibraries` finds beside `Kannu.exe`. It is self-contained, so no
+    Windows App Runtime is installed for it: the build's folder runs as it is, unpackaged, and
+    the same app packed as MSIX, below, runs from its package. Its packages are pinned in
+    `packages.config`, as the template does: of nuget.org's latest releases on 2026-12-16, the
+    Windows App SDK 2.7.2, C++/WinRT 3.1.261203.4, the Windows SDK build tools 10.0.28000.3231
+    and the Windows Implementation Library 1.0.260126.7. The SDK's package
+    `Microsoft.WindowsAppSDK` pulls in its AI, ML, search and widget parts too, so the project
+    takes WinUI's package alone with the ones its package names, Base, Foundation,
+    InteractiveExperiences and WebView2 1.0.3719.77, and the SDK's Runtime package, by their
+    `.nuspec` files read in the container on 2026-12-17.
   - The view models are plain C++ in `src/windows/models/`, one per screen over `ChatService`,
     as `kannu_models` holds them in Qt on Linux. CMake builds them with GoogleTest tests against
     `FakeChatService`, which open no window.
@@ -2112,8 +2112,48 @@ cannot connect directly, store releases, and what [The voice room](#the-voice-ro
     into the folder, 8 files, and a Kannu.exe started from it loaded `VCRUNTIME140.dll`,
     `VCRUNTIME140_1.dll` and `MSVCP140.dll` from the folder. Not checked: a start on a Windows
     that never had the runtime installed.
-  - Open: how the app reaches the group's Windows players, such as a zip of that folder, an
-    MSIX package or the Microsoft Store. Until then a Windows player builds it as above.
+  - How the app reaches the group's Windows players: the Microsoft Store, as an MSIX package,
+    under a free Company account of Taitoa Kaikille ry. Akira, 2026-12-17: "Store, as
+    association", the answer to "Which route should the Windows installer take?", asked after
+    "why not just exe? installer would be good. is it signed so people dont get virus reports
+    from windows and or their browser". `Kannu.exe` cannot travel alone, since it loads 41
+    other files from its folder. A download nobody signed gets SmartScreen's "Windows protected
+    your PC" until it builds a reputation, which "can take several weeks and hundreds of clean
+    installs" [58], and Chrome and Edge may warn about an uncommon download [59][60]. The Store
+    signs an MSIX package itself after certification, free, and Windows then shows no warning
+    [61]. A Company account is free and covers non-profits, verified with a D-U-N-S number or
+    the organisation's documents, which may take a manual review of 2 to 5 business days [62].
+    The routes left aside, as read on 2026-12-17: the Store under Akira's own Individual
+    account, verified with Akira's ID and a selfie [62]; an unsigned installer on a GitHub
+    release; and Azure Artifact Signing, about $9.99 a month, open to organisations in the EU
+    but not to individuals outside the USA and Canada, with warnings until the app builds a
+    reputation [61]. Defender found no threat in the app's folder that day, with signatures
+    1.467.39.0.
+  - Built on 2026-12-17: with `-p:KannuPackage=true` the project builds the same app as an MSIX
+    package in `src/windows/build/package`, from `Package.appxmanifest`, unsigned, since the
+    Store signs it. Identity's Name and Publisher, `Kannu` and `CN=Kannu`, stand in for the ones
+    Partner Center gives once the association's account reserves the name. The manifest asks
+    for the microphone and for `runFullTrust`, the restricted capability a desktop app runs
+    with in a package. Its logos are the Mac icon's 512-pixel picture, which
+    `tools/scale-picture.cpp` scales with the Windows Imaging Component during the CMake build,
+    and the sizes the taskbar and the Start menu take are unplated. The package was 65 MB, and
+    261 files, 172 MB, once installed. In the container it was signed
+    with a certificate of its own for `CN=Kannu`, which Windows was told to trust, installed in
+    the desktop's session, since `Add-AppxPackage` over SSH was refused with access denied, and
+    started through its app id, as the Start menu starts it: the window showed the test
+    account's chats, the logo stood on the taskbar and the Application log held no fault. The
+    Windows App Certification Kit 10.0.26100.9457 passed it overall. Its two failed tests are
+    optional ones, on WinUI's own files and on names it found in the libraries: General
+    metadata correctness, for two of WinUI's types that share a GUID with Windows' own, and
+    Blocked executables, for `CreateProcessW` in the Windows App Runtime and the strings "DNX"
+    in `kannu_webrtc.dll` and "reg" in `libunwind.dll`. The packaged app used the account in
+    `%LOCALAPPDATA%\kannu`, which the unpackaged app had made before the install. Not checked:
+    where it keeps its data on a Windows with no such folder, where a packaged app's new files
+    in AppData go to its package's own folder, and whether the Store's certification accepts
+    it.
+  - Open: the association's account in Partner Center, which waits for its entry in the
+    register, the name reserved there, and the first submission. Until then a Windows player
+    builds the app as above.
 - Which relay serves network pairs that cannot connect directly, such as a phone on mobile data
   [4], and how a group names it. Not checked: whether Akira's iPhone on mobile data reaches the
   Mac directly.
@@ -2191,3 +2231,8 @@ cannot connect directly, store releases, and what [The voice room](#the-voice-ro
 55. https://webrtc.googlesource.com/src/+/refs/branch-heads/7871/p2p/base/p2p_constants.h
 56. https://webrtc.googlesource.com/src/+/refs/branch-heads/7871/p2p/base/stun_port.h
 57. https://github.com/gortc/gortcd
+58. https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation
+59. https://support.google.com/chrome/answer/6261569?hl=en
+60. https://support.microsoft.com/en-us/microsoft-edge/how-can-smartscreen-help-protect-me-in-microsoft-edge-1c9a874a-6826-be5e-45b1-67fa445a74c8
+61. https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/code-signing-options
+62. https://learn.microsoft.com/en-us/windows/apps/publish/partner-center/open-a-developer-account

@@ -3,8 +3,15 @@
   <!--
     The Windows App SDK's packages are listed one by one in packages.config, without its
     metapackage, so that only WinUI's part comes in. KannuBuildDir is the CMake build of
-    src/windows, which writes kannu-app.props and kannu.ico.
+    src/windows, which writes kannu-app.props, kannu.ico and the package's logos. With
+    -p:KannuPackage=true the build makes the MSIX package for the Microsoft Store in
+    build\package instead of the folder that runs as it is.
   -->
+  <PropertyGroup>
+    <KannuPackage Condition="'$(KannuPackage)' == ''">false</KannuPackage>
+    <KannuOut Condition="'$(KannuPackage)' != 'true'">app</KannuOut>
+    <KannuOut Condition="'$(KannuPackage)' == 'true'">app-package</KannuOut>
+  </PropertyGroup>
   <PropertyGroup Label="Globals">
     <CppWinRTOptimized>true</CppWinRTOptimized>
     <CppWinRTRootNamespaceAutoMerge>true</CppWinRTRootNamespaceAutoMerge>
@@ -16,7 +23,7 @@
     <DefaultLanguage>en-US</DefaultLanguage>
     <MinimumVisualStudioVersion>17.0</MinimumVisualStudioVersion>
     <AppContainerApplication>false</AppContainerApplication>
-    <AppxPackage>false</AppxPackage>
+    <AppxPackage>$(KannuPackage)</AppxPackage>
     <ApplicationType>Windows Store</ApplicationType>
     <ApplicationTypeRevision>10.0</ApplicationTypeRevision>
     <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
@@ -24,11 +31,19 @@
     <UseWinUI>true</UseWinUI>
     <WinUISDKReferences>false</WinUISDKReferences>
     <EnableMsixTooling>true</EnableMsixTooling>
-    <WindowsPackageType>None</WindowsPackageType>
+    <WindowsPackageType Condition="'$(KannuPackage)' != 'true'">None</WindowsPackageType>
+    <WindowsPackageType Condition="'$(KannuPackage)' == 'true'">MSIX</WindowsPackageType>
     <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
     <KannuPackages>$(MSBuildThisFileDirectory)..\build\packages\</KannuPackages>
     <KannuBuildDir Condition="'$(KannuBuildDir)' == ''">$(MSBuildThisFileDirectory)..\build\msvc\</KannuBuildDir>
-    <GeneratedFilesDir>$(MSBuildThisFileDirectory)..\build\app\generated\</GeneratedFilesDir>
+    <GeneratedFilesDir>$(MSBuildThisFileDirectory)..\build\$(KannuOut)\generated\</GeneratedFilesDir>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(KannuPackage)' == 'true'">
+    <GenerateAppxPackageOnBuild>true</GenerateAppxPackageOnBuild>
+    <AppxPackageDir>$(MSBuildThisFileDirectory)..\build\package\</AppxPackageDir>
+    <AppxBundle>Never</AppxBundle>
+    <AppxPackageSigningEnabled>false</AppxPackageSigningEnabled>
+    <AppxSymbolPackageEnabled>false</AppxSymbolPackageEnabled>
   </PropertyGroup>
   <Import Project="$(KannuPackages)Microsoft.Windows.CppWinRT.3.1.261203.4\build\native\Microsoft.Windows.CppWinRT.props" Condition="Exists('$(KannuPackages)Microsoft.Windows.CppWinRT.3.1.261203.4\build\native\Microsoft.Windows.CppWinRT.props')" />
   <Import Project="$(KannuPackages)Microsoft.Windows.SDK.BuildTools.10.0.28000.3231\build\Microsoft.Windows.SDK.BuildTools.props" Condition="Exists('$(KannuPackages)Microsoft.Windows.SDK.BuildTools.10.0.28000.3231\build\Microsoft.Windows.SDK.BuildTools.props')" />
@@ -59,8 +74,8 @@
     <Import Project="$(KannuBuildDir)kannu-app.props" Condition="Exists('$(KannuBuildDir)kannu-app.props')" />
   </ImportGroup>
   <PropertyGroup>
-    <OutDir>$(MSBuildThisFileDirectory)..\build\app\bin\</OutDir>
-    <IntDir>$(MSBuildThisFileDirectory)..\build\app\obj\</IntDir>
+    <OutDir>$(MSBuildThisFileDirectory)..\build\$(KannuOut)\bin\</OutDir>
+    <IntDir>$(MSBuildThisFileDirectory)..\build\$(KannuOut)\obj\</IntDir>
   </PropertyGroup>
   <ItemDefinitionGroup>
     <ClCompile>
@@ -84,6 +99,16 @@
   <ItemGroup>
     <Manifest Include="app.manifest" />
     <ResourceCompile Include="kannu.rc" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(KannuPackage)' == 'true'">
+    <AppxManifest Include="Package.appxmanifest" />
+    <Image Include="@(KannuPackageLogo)">
+      <Link>Assets\%(Filename)%(Extension)</Link>
+    </Image>
+    <None Include="@(KannuLibrary)">
+      <DeploymentContent>true</DeploymentContent>
+      <Link>%(Filename)%(Extension)</Link>
+    </None>
   </ItemGroup>
   <ItemGroup>
     <ApplicationDefinition Include="App.xaml" />
