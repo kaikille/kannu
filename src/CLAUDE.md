@@ -592,8 +592,9 @@ Build it:
 msbuild src/windows/app/Kannu.vcxproj -p:Configuration=Release -p:Platform=x64
 ```
 
-It puts `Kannu.exe` in `src/windows/build/app/bin`, with every DLL it needs, 236 MB with its
-debug symbols, so the folder runs as it is. Start it there. It opens a window and keeps account
+It puts `Kannu.exe` in `src/windows/build/app/bin`, with every DLL it needs that Windows does
+not have, the Visual C++ runtime among them, 250 MB with its debug symbols and 172 MB without,
+so the folder runs as it is. Start it there. It opens a window and keeps account
 keys in Windows' Credential Manager and its data under `%LOCALAPPDATA%\kannu`, so a session
 starts it only when asked to:
 

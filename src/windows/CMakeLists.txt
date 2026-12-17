@@ -156,7 +156,15 @@ set(_app_includes "${CMAKE_CURRENT_SOURCE_DIR}/models/include" "${_core}/include
 set(_app_libraries "$<TARGET_LINKER_FILE:kannu_win_models>" "$<TARGET_LINKER_FILE:kannu_core>"
   "$<TARGET_LINKER_FILE:secp256k1>" "$<TARGET_LINKER_FILE:kannu_webrtc>"
   "${KANNU_MARMOT_C_DIR}/lib/marmot_c.lib" bcrypt.lib)
-set(_app_dlls ${KANNU_RUNTIME_DLLS} "$<TARGET_FILE:kannu_webrtc>")
+# Kannu.exe loads the Visual C++ runtime, which goes beside it too, so the folder runs on a
+# Windows without the runtime installed.
+set(CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS_SKIP TRUE)
+include(InstallRequiredSystemLibraries)
+if(NOT CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS)
+  message(FATAL_ERROR "InstallRequiredSystemLibraries found no Visual C++ runtime")
+endif()
+set(_app_dlls ${KANNU_RUNTIME_DLLS} "$<TARGET_FILE:kannu_webrtc>"
+  ${CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS})
 file(GENERATE OUTPUT "${CMAKE_BINARY_DIR}/kannu-app.props" CONTENT
 "<?xml version=\"1.0\" encoding=\"utf-8\"?>
 <Project xmlns=\"http://schemas.microsoft.com/developer/msbuild/2003\">

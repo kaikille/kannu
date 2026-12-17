@@ -2003,7 +2003,8 @@ cannot connect directly, store releases, and what [The voice room](#the-voice-ro
     template for a WinUI 3 app with one project, since only MSBuild runs WinUI's XAML compiler.
     It links `kannu_core` and the view models from the CMake build, which writes their paths
     into `kannu-app.props` for the project to import, and the build puts `marmot_c.dll`,
-    `libunwind.dll` and `kannu_webrtc.dll` beside `Kannu.exe`. It runs unpackaged and
+    `libunwind.dll`, `kannu_webrtc.dll` and the Visual C++ runtime that CMake's
+    `InstallRequiredSystemLibraries` finds beside `Kannu.exe`. It runs unpackaged and
     self-contained, so the build's folder runs as it is, with no MSIX package to sign and no
     Windows App Runtime to install. Its packages are pinned in `packages.config`, as the
     template does: of nuget.org's latest releases on 2026-12-16, the Windows App SDK 2.7.2,
@@ -2103,8 +2104,16 @@ cannot connect directly, store releases, and what [The voice room](#the-voice-ro
     closed while the engine still made it; nothing failed. Not checked: real microphones and
     speakers, the Linux app's views in such a call, and two devices on different networks,
     since both ran on the CachyOS desktop.
+  - What the app's folder needs from outside it, on 2026-12-17, at Akira's "so can windows
+    users now run kannu?": of the DLLs that its 34 programs and libraries import, `dumpbin
+    /dependents` found every one but three in the folder or among Windows' own in System32.
+    The three were the Visual C++ runtime's, which Kannu.exe alone imports and which were in
+    System32 only because Visual Studio had installed them. The build now copies the runtime
+    into the folder, 8 files, and a Kannu.exe started from it loaded `VCRUNTIME140.dll`,
+    `VCRUNTIME140_1.dll` and `MSVCP140.dll` from the folder. Not checked: a start on a Windows
+    that never had the runtime installed.
   - Open: how the app reaches the group's Windows players, such as a zip of that folder, an
-    MSIX package or the Microsoft Store.
+    MSIX package or the Microsoft Store. Until then a Windows player builds it as above.
 - Which relay serves network pairs that cannot connect directly, such as a phone on mobile data
   [4], and how a group names it. Not checked: whether Akira's iPhone on mobile data reaches the
   Mac directly.
