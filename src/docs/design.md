@@ -161,24 +161,24 @@ under it says who can read each.
 flowchart LR
   subgraph devices["On the devices"]
     direction TB
-    key[("A member's keychain<br/>the account's secret key")]
-    db[("A member's database,<br/>encrypted<br/>groups, members,<br/>messages, call offers<br/>and answers")]
-    browser["A guest's browser<br/>keeps nothing"]
+    key[("Keychain<br/>the account's<br/>secret key")]
+    db[("Database,<br/>encrypted<br/>groups,<br/>members,<br/>messages, calls")]
+    browser["Guest's browser<br/>keeps nothing"]
     key ~~~ db ~~~ browser
   end
 
   subgraph relays["On the relays"]
     direction TB
-    public[("The group's relay,<br/>open to anyone<br/>names, profiles,<br/>KeyPackages,<br/>who is invited")]
-    sealed[("The group's relay,<br/>encrypted<br/>messages, invitations,<br/>call events")]
-    guestev[("The guest relays,<br/>encrypted, for minutes<br/>a guest room's names,<br/>offers and answers")]
+    public[("Group's relay,<br/>open to anyone<br/>names,<br/>profiles,<br/>KeyPackages,<br/>who is invited")]
+    sealed[("Group's relay,<br/>encrypted<br/>messages,<br/>invitations,<br/>call events")]
+    guestev[("Guest relays,<br/>encrypted<br/>a guest room's<br/>names, offers,<br/>answers")]
     public ~~~ sealed ~~~ guestev
   end
 
   subgraph servers["Seen by servers"]
     direction TB
-    stun["The STUN server<br/>each device's address"]
-    pages["GitHub Pages<br/>each guest's address"]
+    stun["STUN server<br/>each device's<br/>address"]
+    pages["GitHub Pages<br/>each guest's<br/>address"]
     stun ~~~ pages
   end
 
