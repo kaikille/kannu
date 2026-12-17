@@ -61,10 +61,45 @@ kind-1111 thread message [2]. Two things follow for the later slices (Claude, 20
 
 ## Relays and direct connections
 
-What goes through Nostr relays and what goes straight from one device to another. Drawn by
-Claude on 2026-12-17 from the sections below and the relay lists in the code; it decides
-nothing. Thick lines go device to device, dotted lines are not built, and the numbers are the
-rows of the table under it.
+How devices find each other through Nostr relays and then talk straight to each other, and what
+goes which way. Drawn by Claude on 2026-12-17 from the sections below and the relay lists in the
+code. It decides nothing but what [VPNs](#vpns) quotes Akira on.
+
+### How devices connect
+
+Two devices talk directly only once they have found each other through a relay. A device that
+joins a voice room says so in a group event. Each device already in the room then sends it an
+offer through the relay, and it answers each offer the same way. An offer and an answer carry
+the sender's addresses, which it first asks the STUN server for, and its certificate's
+fingerprint. With those the two devices connect directly, and their sound and screens never pass
+a relay. Here device C joins a room where A and B already talk:
+
+```mermaid
+sequenceDiagram
+  participant R as Nostr relay
+  participant B as Device B
+  participant A as Device A
+  participant C as Device C
+  Note over B,A: in the room, connected directly
+  C->>R: 1 join
+  R->>B: 1 C's join
+  R->>A: 1 C's join
+  A->>R: 2 offer to C: addresses, fingerprint
+  R->>C: 2 A's offer
+  C->>R: 3 answer to A: addresses, fingerprint
+  R->>A: 3 C's answer
+  A->>C: 4 sound and screens, directly
+  C->>A: 4 sound and screens, directly
+  Note over B,C: B offers and C answers through the relay the same way,<br/>then B and C connect directly too
+```
+
+A guest room works the same way through its own relays and events, see
+[A guest room's events and rules](#a-guest-rooms-events-and-rules).
+
+### What goes where
+
+Thick lines go device to device, dotted lines are not built, and the numbers are the rows of the
+table under it.
 
 ```mermaid
 flowchart TB
@@ -77,7 +112,7 @@ flowchart TB
 
   subgraph devices["Devices"]
     m1["Member's app<br/>Mac, iPhone, Linux, Windows"]
-    m2["Another member's app"]
+    m2["Another member's app<br/>through a VPN, if they run one"]
     guest["Guest's browser<br/>the guests' page"]
   end
 
@@ -115,6 +150,16 @@ Signing in with an existing key also looks up that key's relay lists, which are 
 address when the device opens a connection, and nothing of the group. No relay carries sound or
 pictures: two devices that cannot reach each other directly, such as a phone on mobile data, get
 no connection, see [Not built](#not-built).
+
+### VPNs
+
+A member or a guest may run a VPN on their device. Akira, 2026-12-17: "some people can use vpn
+if they so choose to". With a VPN on, what the device sends goes through the VPN's server: to
+the relays, to the STUN server and to the other devices alike, which see the server's address
+instead of the device's. Without one, every device in a call learns the public address of every
+other from the offers and answers, a guest's too, see [Guest rooms](#guest-rooms). Not tested:
+a call in which a device runs a VPN, and whether the direct connection forms through the VPN's
+server.
 
 ## The Mac and iPhone app
 
