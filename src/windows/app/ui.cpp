@@ -81,6 +81,16 @@ xaml::DataTemplate gridTemplate() {
         .as<xaml::DataTemplate>();
 }
 
+void nameRow(const xaml::DependencyObject& row, std::initializer_list<winrt::hstring> parts) {
+    std::wstring name;
+    for (const auto& part : parts) {
+        if (part.empty()) continue;
+        if (!name.empty()) name += L", ";
+        name += part;
+    }
+    xaml::Automation::AutomationProperties::SetName(row, winrt::hstring(name));
+}
+
 controls::InfoBar errorBar(std::weak_ptr<kannu::win::ViewModel> model) {
     controls::InfoBar bar;
     bar.Severity(controls::InfoBarSeverity::Error);

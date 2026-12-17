@@ -163,6 +163,7 @@ void ConversationView::buildList() {
     messages_.ItemTemplate(gridTemplate());
     messages_.SelectionMode(controls::ListViewSelectionMode::None);
     messages_.IsItemClickEnabled(false);
+    xaml::Automation::AutomationProperties::SetLabeledBy(messages_, title_);
     messages_.ItemsPanel(fromXaml<controls::ItemsPanelTemplate>(
         L"<ItemsPanelTemplate xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\">"
         L"<ItemsStackPanel ItemsUpdatingScrollMode=\"KeepLastItemInView\"/></ItemsPanelTemplate>"));
@@ -183,10 +184,18 @@ void ConversationView::buildList() {
             const auto& rows = self->model_->messages().rows();
             const auto index = static_cast<std::size_t>(args.ItemIndex());
             if (index >= rows.size()) return;
+            const auto& message = rows[index];
             if (const auto grid = args.ItemContainer().ContentTemplateRoot().try_as<controls::Grid>())
-                self->fillRow(grid, rows[index]);
+                self->fillRow(grid, message);
+            if (std::holds_alternative<SystemEvent>(message.content))
+                nameRow(args.ItemContainer(), {texts::content(message.content)});
+            else
+                nameRow(args.ItemContainer(),
+                        {message.isOwn ? winrt::hstring() : winrt::to_hstring(message.senderName),
+                         texts::content(message.content), texts::time(message.sentAt),
+                         message.delivery ? texts::delivery(*message.delivery) : winrt::hstring()});
             args.Handled(true);
-            self->model_->appeared(rows[index].id);
+            self->model_->appeared(message.id);
         });
     controls::Grid::SetRow(messages_, 3);
     root_.Children().Append(messages_);

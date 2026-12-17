@@ -59,6 +59,9 @@ controls::ProgressRing ring(double size = 32);
 controls::Border card(const xaml::UIElement& content);
 // A template whose root is an empty Grid, which the list fills for each row it shows.
 xaml::DataTemplate gridTemplate();
+// Names a list row by the texts it shows, in order, so that UI Automation, and so a screen
+// reader, reads them in place of the id the list holds for the row.
+void nameRow(const xaml::DependencyObject& row, std::initializer_list<winrt::hstring> parts);
 
 // Shows a model's error until it is closed.
 controls::InfoBar errorBar(std::weak_ptr<kannu::win::ViewModel> model);

@@ -30,5 +30,7 @@ winrt::hstring inTheRoom(const std::vector<VoiceRoom::Participant>& seen);
 winrt::hstring time(Timestamp at);
 // A time today, Yesterday, or else the locale's short date, for the chat list.
 winrt::hstring day(Timestamp at);
+// What a chat's badge counts, for a screen reader.
+winrt::hstring unread(int count);
 
 }  // namespace kannu::app::texts

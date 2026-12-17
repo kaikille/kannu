@@ -168,6 +168,7 @@ xaml::UIElement ChatsView::buildList() {
     chats_.ItemsSource(items_);
     chats_.ItemTemplate(gridTemplate());
     chats_.SelectionMode(controls::ListViewSelectionMode::Single);
+    xaml::Automation::AutomationProperties::SetLabeledBy(chats_, title);
     chats_.ContainerContentChanging(
         [weak = weak_from_this()](controls::ListViewBase const&,
                                   controls::ContainerContentChangingEventArgs const& args) {
@@ -177,8 +178,14 @@ xaml::UIElement ChatsView::buildList() {
             const auto& rows = self->list_->chats().rows();
             const auto index = static_cast<std::size_t>(args.ItemIndex());
             if (index >= rows.size()) return;
+            const auto& chat = rows[index];
             if (const auto grid = args.ItemContainer().ContentTemplateRoot().try_as<controls::Grid>())
-                self->fillRow(grid, rows[index]);
+                self->fillRow(grid, chat);
+            nameRow(args.ItemContainer(),
+                    {texts::title(chat.title),
+                     chat.preview ? texts::day(chat.preview->sentAt) : winrt::hstring(),
+                     chat.preview ? texts::preview(*chat.preview) : winrt::hstring(),
+                     chat.unreadCount > 0 ? texts::unread(chat.unreadCount) : winrt::hstring()});
             args.Handled(true);
         });
     chats_.SelectionChanged(weakly(*this, [](ChatsView& self) {

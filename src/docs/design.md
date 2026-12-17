@@ -2077,8 +2077,15 @@ cannot connect directly, store releases, and what [The voice room](#the-voice-ro
     `transport`, and the app went on saying it was publishing, still a minute after a restart
     once the clock was right. With Windows on UTC the library's relay test of chat, the voice
     room and a shared screen passed there in 12.5 seconds, the first relay test run on Windows,
-    and a new key in the app was published within 8 seconds. Each row of the app's lists gives
-    UI Automation, and so a screen reader, the group's or the message's id as its name.
+    and a new key in the app was published within 8 seconds. Each row of the app's lists gave
+    UI Automation, and so a screen reader, the group's or the message's id as its name, and
+    neither list had a name. Since 2026-12-17 a row is named by the texts it shows, in order,
+    and a list by the heading above it: in that group's history UI Automation read "Kannu
+    Windows test, 11:53 AM, Stellar Kingfisher: Hei Windows 0987ede8" for the chat, "Hello
+    from Kannu on Windows, 11:53 AM, Sent" for the app's message and "Stellar Kingfisher, Hei
+    Windows 0987ede8, 11:53 AM" for the answer, and "Chats" and "Kannu Windows test" for the
+    two lists. Not checked: Narrator itself, and moving through the app with the keyboard
+    alone.
   - Open: how the app reaches the group's Windows players, such as a zip of that folder, an
     MSIX package or the Microsoft Store.
 - Which relay serves network pairs that cannot connect directly, such as a phone on mobile data

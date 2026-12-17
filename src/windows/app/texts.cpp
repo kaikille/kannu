@@ -294,4 +294,8 @@ hstring day(Timestamp at) {
     return shortDate(local);
 }
 
+hstring unread(int count) {
+    return winrt::to_hstring(count) + (count == 1 ? L" unread message" : L" unread messages");
+}
+
 }  // namespace kannu::app::texts
