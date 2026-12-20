@@ -517,7 +517,7 @@ cmake --build src/linux/build-release && cmake --install src/linux/build-release
 It builds on Windows with Visual Studio Community 2026, its C++ desktop workload, whose
 compiler, CMake and Ninja the commands use, and its C++ tools for WinUI apps,
 `Microsoft.VisualStudio.ComponentGroup.WindowsAppDevelopment.VC`: on 2026-12-16 MSVC 19.52, in
-Windows 11 Pro in the container that `src/docs/design.md` names under The Windows app. CMake
+Windows 11 Pro in the container that [Order of work](docs/design.md#order-of-work) names. CMake
 builds `kannu_core`, `kannu_webrtc.dll`, the view models, the Linux library's tests, the view
 models' tests, the app's icon and the package's logos, then MSBuild builds the app.
 
@@ -613,9 +613,9 @@ msbuild src/windows/app/Kannu.vcxproj -p:Configuration=Release -p:Platform=x64 `
 ```
 
 Windows installs a package only once it is signed by a certificate it trusts, so a test signs it
-with one of its own: `src/docs/design.md`, under The Windows app, says how it was tried.
-`Add-AppxPackage` over SSH is refused with access denied, so the install runs in the desktop's
-session.
+with one of its own: the bullet The Windows app under [Open](docs/design.md#open) says how it
+was tried. `Add-AppxPackage` over SSH is refused with access denied, so the install runs in the
+desktop's session.
 
 - Sources copied into Windows with `tar` are unpacked with `tar -xmf`, which gives each file the
   time of the copy. On 2026-12-16 a plain `tar -xf` there gave the files times older than their
@@ -626,8 +626,8 @@ session.
   socket opens and an offer carries no candidates.
 - Windows' clock has to be right. The relays refuse events dated ahead, Marmot reports each
   refusal as `transport`, and an account made then stayed unpublished in a test, also after a
-  restart. Windows in the container keeps UTC as its time zone for that, see The Windows app in
-  `src/docs/design.md`.
+  restart. Windows in the container keeps UTC as its time zone for that, see the bullet The
+  Windows app under [Open](docs/design.md#open).
 
 ## Testing the guests' page
 
