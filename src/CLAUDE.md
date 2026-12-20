@@ -348,13 +348,13 @@ docker stop kannu-test-relay
 
 ## Building and testing the Linux app
 
-It needs `cmake`, `ninja`, `gcc`, `clang`, `gtest`, `openssl`, `qt6-base`, `qt6-declarative`
-and `qt6-websockets` from pacman, and on KDE Plasma `qqc2-desktop-style` for the desktop's own
-style; clang builds only `libkannu_webrtc.so`, which also links `glib2`, `mesa`'s gbm and
-`libdrm`, found through `pkgconf`, for screen sharing. The commands run from the repository
-root. Configure once; the first time downloads Marmot C 0.21.0, 233 MB, WebRTC, 156 MB, 520 MB
-of headers unpacked, and the source of libsecp256k1 0.7.1, 2 MB, which the build compiles in.
-Add `-DKANNU_BUILD_APP=OFF` to build the library and its tests without Qt:
+The packages it needs, which a person installs once, are in
+[src/docs/development.md](docs/development.md#linux). clang builds only `libkannu_webrtc.so`,
+which also links `glib2`, `mesa`'s gbm and `libdrm`, found through `pkgconf`, for screen
+sharing. The commands run from the repository root. Configure once; the first time downloads
+Marmot C 0.21.0, 233 MB, WebRTC, 156 MB, 520 MB of headers unpacked, and the source of
+libsecp256k1 0.7.1, 2 MB, which the build compiles in. Add `-DKANNU_BUILD_APP=OFF` to build the
+library and its tests without Qt:
 
 ```bash
 cmake -S src/linux -B src/linux/build -G Ninja
@@ -514,12 +514,10 @@ cmake --build src/linux/build-release && cmake --install src/linux/build-release
 
 ## Building and testing the Windows app
 
-It builds on Windows with Visual Studio Community 2026, its C++ desktop workload, whose
-compiler, CMake and Ninja the commands use, and its C++ tools for WinUI apps,
-`Microsoft.VisualStudio.ComponentGroup.WindowsAppDevelopment.VC`: on 2026-12-16 MSVC 19.52, in
-Windows 11 Pro in the container that [Order of work](docs/design.md#order-of-work) names. CMake
-builds `kannu_core`, `kannu_webrtc.dll`, the view models, the Linux library's tests, the view
-models' tests, the app's icon and the package's logos, then MSBuild builds the app.
+It builds on Windows with the compiler, CMake and Ninja of Visual Studio, which a person installs
+once as [src/docs/development.md](docs/development.md#windows) says. CMake builds `kannu_core`,
+`kannu_webrtc.dll`, the view models, the Linux library's tests, the view models' tests, the app's
+icon and the package's logos, then MSBuild builds the app.
 
 Marmot C for Windows comes first, built on Linux with Docker, since MDK's releases hold none.
 It puts what the build reads in `src/windows/build/deps/marmot-c-windows-0.21.0`, which goes to

@@ -1,9 +1,11 @@
 # Development
 
 What a person does by hand once. The commands that generate the project, build and test are in
-[src/CLAUDE.md](../CLAUDE.md) and need none of this.
+[src/CLAUDE.md](../CLAUDE.md).
 
 ## Tools
+
+### Mac
 
 - A Mac with Apple silicon. MarmotKit publishes its Mac binary for Apple silicon only.
 - Xcode 27. The app is built with Xcode 27.2; its deployment targets are iOS 18.0 and macOS 15.0.
@@ -14,6 +16,31 @@ What a person does by hand once. The commands that generate the project, build a
   ```bash
   brew install xcodegen xcbeautify
   ```
+
+### Linux
+
+The packages the Linux app builds with, from Arch's repositories:
+
+```bash
+sudo pacman -S --needed cmake ninja gcc clang gtest openssl pkgconf \
+  glib2 mesa libdrm libx11 qt6-base qt6-declarative qt6-websockets
+```
+
+On KDE Plasma also the desktop's own style:
+
+```bash
+sudo pacman -S --needed qqc2-desktop-style
+```
+
+### Windows
+
+- Visual Studio Community 2026 with its C++ desktop workload,
+  `Microsoft.VisualStudio.Workload.NativeDesktop`, whose recommended parts hold CMake and Ninja,
+  and its C++ tools for WinUI apps,
+  `Microsoft.VisualStudio.ComponentGroup.WindowsAppDevelopment.VC`. The compiler was MSVC 19.52
+  on 2026-12-16.
+- Windows 11. The app was built in Windows 11 Pro in the dockur/windows container that
+  [design.md](design.md#order-of-work) describes.
 
 ## Docker on Linux
 
