@@ -1202,7 +1202,7 @@ checked again for these notes:
 | --- | --- |
 | A WebRTC data channel on the link a call makes | In a thread of June 2026, Chrome's data channels did over 500 Mbit/s between two machines on one network but at best 6.8 MiB/s with a delay of 20 ms, four connections in parallel included, where QUIC in Rust did about ten times that. A reply there puts it down to SCTP's congestion control [30]. Kannu's own data channel speed is not measured |
 | Nostr relays | A croc built on relays alone in that session measured about 0.9 MB/s, 20 MB in 23 seconds over five public relays, which already limited its rate. A GiB is 32,768 events of 32 KiB |
-| A media server | Primal's web app caps an upload at 100 MB, and at 1 GB with Premium, and Primal's terms give a free account media files that are images and videos [32] |
+| A media server | Primal's web app caps an upload at 100 MB, and at 1 GB with Premium, and Primal's terms give a free account media files that are images and videos, and delete the older ones once new uploads pass its storage limit [32] |
 
 For scale, croc itself settled around 54 MB/s with files of 5 to 10 GB over the internet in one
 write-up of 2023 [31].
@@ -1219,6 +1219,10 @@ What iroh offers, read the same day:
 
 Proposed by Claude, not decided: one small Rust crate with a C interface over iroh and
 iroh-blobs, which the Swift app and the Linux app in C++ both call.
+
+For whoever builds the receiving side: croc published four advisories of medium severity in August
+and September 2026, in which a sender's file names, paths or symlinks reached files on the
+receiver's machine that a transfer should not touch [63].
 
 Not checked: the licences of iroh and iroh-blobs against the rule that a dependency allows App
 Store distribution, what the crate adds to each app's size, and how a transfer behaves when the
@@ -2243,3 +2247,4 @@ cannot connect directly, store releases, and what [The voice room](#the-voice-ro
 60. https://support.microsoft.com/en-us/microsoft-edge/how-can-smartscreen-help-protect-me-in-microsoft-edge-1c9a874a-6826-be5e-45b1-67fa445a74c8
 61. https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/code-signing-options
 62. https://learn.microsoft.com/en-us/windows/apps/publish/partner-center/open-a-developer-account
+63. https://github.com/schollz/croc/security/advisories
