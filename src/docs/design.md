@@ -40,6 +40,7 @@ Akira's words:
 | Repository | Public, on GitHub as `kaikille/kannu`, in the organisation that GitHub names Taitoa Kaikille ry. Until 2026-12-14 it was `zululima/kannu`, under Akira's own account, and GitHub sends that address on to the new one | Akira, 2026-12-08: "Public now", after asking "why private?"; 2026-12-14: "Yes, move it", when asked "Shall I move the kannu repository to github.com/kaikille and serve the page from it?" |
 | Relay | Akira's own strfry relay on their Raspberry Pi 5, which every member's device reaches through Tailscale Funnel at `wss://raspi5.tailfe8ffc.ts.net`. It stores what a Kannu group needs from the keys on its member list, see [The Pi relay](#the-pi-relay). Not in `defaultRelays` until the relay test passes on it alone | Akira, 2026-12-12: "ill use this relay for kohina" (Kohina is Kannu), then "a, Funnel", when asked how the group's other members reach it |
 | Guest rooms | A temporary voice room that people outside the group join from a browser by a link, with direct links as in the group's room, see [Guest rooms](#guest-rooms) | Akira, 2026-12-08, below |
+| Signing out | Removes everything from the device, in every app: the account leaves its groups, and its key and messages are deleted, after a warning to save the key first, see [Signing out](#signing-out) | Akira, 2026-12-23: "yes", the answer to "Should signing out delete everything from the device in every Kannu app, as on Android?", whose other option kept everything on the device |
 | Big files | A file of gigabytes goes from one device to another over iroh, with its offer as a custom event in the group, see [Big files](#big-files). Not built | Akira, 2026-12-10: "b, iroh" |
 | Licence | The code AGPL-3.0-or-later with an app store exception, in `LICENSE` and `LICENSE-APP-STORE-EXCEPTION`, both as Mismeet has them; the rest, such as the docs and the pictures, CC BY-SA 4.0 in `LICENSE-PROSE`. MDK is MIT, and MarmotKit's generated Swift keeps MDK's licence beside it. The repository of the WebRTC build for Apple platforms is MIT [5], and the framework in it carries WebRTC's own licence, BSD with three clauses (the `LICENSE` file inside the framework archive); the Android build's licence [6] is not checked. White Noise's Mac and iPhone apps are AGPL-3.0; Kannu holds no code of theirs | Akira's licence for their own repositories, with the public repository of 2026-12-08 |
 
@@ -200,6 +201,31 @@ Every relay also sees the address a device connects from, and the Pi relay lets 
 it stores, see [The Pi relay](#the-pi-relay). Sound and shared screens are kept nowhere: they go
 device to device, and Kannu records no call. With a VPN on, the addresses above are the VPN
 server's, see [VPNs](#vpns).
+
+### Signing out
+
+Signing out leaves nothing of the account on the device, on every platform. The rules below are
+Claude's, 2026-12-23, from that answer and from MDK's docs at 0.21.0:
+
+- It is MarmotKit's `signOutAndWipe`, in Marmot C `marmot_sign_out_and_wipe`, never the sign-out
+  that keeps the account's data. It leaves the account's groups, deletes the device's KeyPackage
+  from the relays, and deletes the databases and the secret key. A joined voice room, a group's or
+  a guest room, is left first.
+- The app asks before it does this. The question says that the key and the messages go from this
+  device, that coming back takes the saved key and a new invitation to each group, and that this
+  may be the only copy of the key. It leads to the key.
+- The key is shown only when asked for, and copied only by a press of its button, marked for the
+  system's clipboard as a secret wherever the system has such a mark. Nothing else shows, logs or
+  copies it.
+- A group's only admin cannot leave it. Where another member is an admin too, MDK takes the
+  account off the admin list and then leaves. So the question names each group where the account is
+  the only admin among other members, before anything is deleted, and says that the group would
+  stay without an admin anyone can act as.
+- It can take a minute: MDK waits up to about 30 seconds for the account's other devices, and
+  about 30 more for the groups it had to step down in first. The app shows that it is working.
+- What could not be done is shown afterwards: a group that was not left, a KeyPackage still on the
+  relays, by which people could go on inviting a key this device no longer has, and local data
+  that was not deleted. The rest is deleted all the same.
 
 ### VPNs
 
