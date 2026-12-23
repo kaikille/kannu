@@ -871,13 +871,14 @@ share, and a device outside the room does not learn of one.
   such offer exists outside this repository's history.
 - A device that can neither share nor show a screen yet, as the Linux app could not from
   2026-12-10 to 2026-12-13, keeps the section all the same: it offers it and answers it open both
-  ways, with the codecs it would show, sends nothing on it, and shows nothing that arrives on
-  it. Claude, 2026-12-10: so every offer still has the section, as the first rule says, the
+  ways, with the list [Which format goes which way](#which-format-goes-which-way) gives it, sends
+  nothing on it, and shows nothing that arrives on it.
+  Claude, 2026-12-10: so every offer still has the section, as the first rule says, the
   Mac's link to such a device stays a link like any other, and the device shows a share as soon
   as it can draw one, with no change to what it sends. The cost: a device that shares sends its
   pictures to one that drops them.
-- The video codec is the one the two devices' WebRTC agrees on, VP8 by default since 2026-12-23,
-  see [Video format and quality](#video-format-and-quality).
+- The video format is the sharer's pick among those the watcher shows, VP8 by default since
+  2026-12-23, see [Which format goes which way](#which-format-goes-which-way).
 - Any number of devices in a room can share at once. Which screen a device shows is its own
   choice.
 
@@ -889,6 +890,100 @@ cannot show that someone shares.
 
 A device that shares encodes its screen once for every device it has a link to, as
 [Decisions](#decisions) says of the call's size.
+
+### Which format goes which way
+
+Claude, 2026-12-23. Not built yet. The apps of that day keep rules 1 to 3 as they are: Linux,
+Windows and Android list VP8 alone, the Mac and the iPhone H.264 and then VP8, and each can decode
+what it lists. A Linux app built before that day lists H.264 first, unmarked, and can draw it.
+
+A graphics card can make a format that its own device cannot show, such as H.264 on Linux. The one
+video section stays, open both ways, and each device says in its own offer or answer what it shows:
+
+1. **VP8 is in every list, first and never marked**, also on a device that draws no screen yet. Only
+   a Mac and an iPhone put H.264 before it. A sharer that picks nothing sends the first format of
+   the watcher's list that it can encode. The Apple library cannot pick for each watcher, and this
+   order alone has it send H.264 between a Mac and an iPhone and VP8 to everyone else.
+2. **After it, every other format the device can send or show**, one of the two being enough.
+   - It can show a format once a device of its kind has drawn 1920 by 1080 at 30 pictures a second
+     in it. AV1, which every library decodes in software, has not been measured so on any platform.
+   - It can send a card's format once the card has passed a check as the app starts, off the
+     interface thread: the driver's libraries load, an encoder opens and encodes one picture. The
+     format is then listed whether the card is chosen or not, since a list holds as long as its
+     link.
+   - H.264 is listed in its Constrained Baseline profile with packetization mode 1 and
+     `level-asymmetry-allowed=1`, on a Mac and an iPhone after the Constrained High they have today.
+     Android and Windows list it without the mark only when the device's decoder takes level 5.1 or
+     higher, and name that level. It covers the largest share, 1920 by 1920 at 60 pictures a second.
+     The level 3.1 that WebRTC names for every Android device ends at 1280 by 720.
+3. **The mark.** A format the device lists and cannot show carries `x-kannu-shown=0` in its `a=fmtp`
+   line. Without the mark the device can decode it, and shows it once it draws screens at all. An
+   app takes the mark off in the build that can show the format, never before. An example:
+
+   ```text
+   a=fmtp:98 level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=42e02a;x-kannu-shown=0
+   ```
+
+4. **The sharer picks for each watcher**, on Linux and Windows. With the card chosen, it sends the
+   card's format, AV1 or on an older card H.264, to a watcher that lists it unmarked, and VP8 to
+   everyone else. It compares the name and, for H.264, the profile and the packetization mode, never
+   the level, since each side names its own. It names its pick to WebRTC in one step with the
+   quality's limits, VP8 too, since a Mac's list would otherwise choose H.264. It does so once the
+   link's answer is in place, before the share goes on the link, and again when a share starts or
+   the quality or the card changes, with no event and no new offer. If WebRTC refuses the pick, the
+   limits are refused with it, so the app then sets VP8 with the limits.
+5. **When the card's encoder breaks**, the app names VP8 and the lighter quality in one step, on
+   every link. The card then counts as not chosen, also on a link opened later, until the next share
+   starts or the person chooses the card again. After a VP8 encoder that breaks, the share comes off
+   that link. The app tells the sharer of each once. It does all this itself, on Linux and Windows,
+   because WebRTC's own way takes another format of the list and does not know the mark.
+6. **A picture in a marked format is a fault of the app that sent it.** The watcher's screen stays
+   off, as with no share, and its app writes a line in its log.
+
+An app that encodes and shows VP8 alone keeps every rule by listing VP8 alone.
+
+**Why not two one-way sections**, my screen and your screen, which this file asked for until
+2026-12-23. In them WebRTC itself refuses a format the watcher does not list. But no order of the
+two works both ways with an app of today. Three ways around that, none of them run:
+
+- A field in the events that says which offers an app takes, and two kinds of offer.
+- Today's section first and one-way sections for a card's formats after it. Every offer grows, and
+  each app has to find the screen among several sections.
+- A new offer under a new `link` once an answer shows an old app. That link opens later.
+
+With one section no app has to know how old another is, and the Mac, the iPhone and the guests' page
+change nothing. The price is that Kannu's own code keeps a format from a device that cannot show it,
+and that a program without these rules takes a marked format for one that is shown. With VP8 first
+it sends that format only once its VP8 encoder has broken. A Mac does so too, and its watcher then
+sees nothing, as with VP8 alone, where WebRTC has nothing else to take. For H.264 the standard has a
+receiver ignore a parameter it does not know
+([RFC 6184](https://www.rfc-editor.org/rfc/rfc6184#section-8.2), section 8.2).
+
+Run on 2026-12-23 with a changed copy of the Linux engine, over loopback, a picture of 640 by 360
+and silent sound, two devices at a time. Software encoders stood in for the cards, and the Mac and
+the Android device were their lists of formats in the Linux library:
+
+- 20 links: a card with H.264, one with AV1, a Mac, an Android device, and the Linux library of that
+  day unchanged, most pairs with each side offering once. All 40 shares were drawn, each of their
+  100 pictures too. The Mac and Android got H.264 from the card, Linux got VP8, or AV1 where it
+  listed it, and the Mac sent VP8 to all but a Mac.
+- 8 links with the Linux app of 16 December, which lists H.264 first. All 16 shares were drawn.
+- A sharer made to ignore the mark sent 100 pictures and none was drawn. The sound went on.
+- A card that broke during a share, 10 times, to the Mac's and Android's lists. The quality was then
+  changed twice and a second watcher joined. The card's encoder was not made again, the limits were
+  the new ones, and every picture after the change to VP8 was drawn. The watcher's picture stood
+  still for 0.1 seconds with a card that failed at once and for 2.1 with one that hung for a second
+  a picture. Where the broken card still counted as chosen, the hanging one was tried again at every
+  change: the picture stood still for 6 seconds and the screen went off.
+- A VP8 encoder that broke: the share came off the link and the sound went on.
+- A share that ran before the offer, its quality changed before the answer: every picture was drawn.
+- The card was chosen and dropped during a share, and every picture was drawn.
+- An offer grew from 2.9 to 3.2 kB with H.264 and to 3.5 kB with AV1 too.
+
+Not run: a Mac, an iPhone, an Android device, Windows, a card itself, a picture larger than 640 by
+360. The rules rest on three things WebRTC m150 does and, in what was read of it, promises nowhere:
+it keeps a parameter it does not know, it takes a listed format that has no decoder, and it lets the
+encoders listed differ from those there are. Each gets a test, which a new WebRTC has to pass.
 
 ### Video format and quality
 
@@ -986,28 +1081,33 @@ a second agent. Nothing here is in the app yet, and the plan is Claude's.
 - **An RTX 3060** therefore sends H.264, made by NVENC, NVIDIA's encoder in the card. Akira asked for
   NVENC there on 2026-12-23. Claude's reading, the same day: an older AMD card, which has no AV1
   either, sends H.264 too.
-- **Who sees H.264**: a Mac, an iPhone and an Android device can. Windows needs a decoder built on
-  Media Foundation first. Linux gets VP8, which the sharer's processor encodes beside the card's
-  picture, so a share to Linux watchers alone gains nothing from the card.
-- **Two one-way video sections**, my screen and your screen, come before any of this. In today's
-  single section WebRTC keeps only a format that a device both encodes and decodes. It changes every
-  app, the guests' page and this spec's section on screen sharing.
+- **Who sees H.264**: a Mac and an iPhone with the app of today, and an Android device once its app
+  lists it. Windows needs a decoder built on Media Foundation first. Linux gets VP8, which the
+  sharer's processor encodes beside the card's picture, so a share to Linux watchers alone gains
+  nothing from the card.
+- **How two devices agree** on a card's format is under
+  [Which format goes which way](#which-format-goes-which-way), in the one video section of today. In
+  it WebRTC keeps only a format that is in both of a device's lists, what it encodes and what it
+  decodes. So a device that can do one of the two names the format in both, with no encoder or no
+  decoder behind the other entry. Two one-way video sections, which stood here as the first step
+  until 2026-12-23, are not needed.
 - **On an NVIDIA card** the encoder is NVENC, through the MIT headers of FFmpeg's `nv-codec-headers`
   13.0, which need driver 570 or newer, never NVIDIA's own sample classes, whose licence bars them
   from an open source app. **On an AMD card** it is VA-API on Linux and Media Foundation on Windows,
   which serves Intel's too.
 - **When the card's encoder fails** during a share, the app goes back to VP8 at the lighter quality
-  and says so in one line. WebRTC goes back to VP8 by itself, at the same quality, so the lighter one
-  and the line are the app's own code. An encoder that gives no picture for 1 second counts as
-  failed: with 2 seconds the watcher's picture stood still for up to 2.8, and a device turns a
-  screen off after 3.
+  and says so in one line, and leaves the card alone until the next share or until the person
+  chooses it again. All of it is the app's own code: WebRTC by itself drops the first format of the
+  watcher's list, which for most watchers is VP8, and takes the next. An encoder that gives no
+  picture for 1 second counts as failed: with 2 seconds the watcher's picture stood still for up to
+  2.8, and a device turns a screen off after 3.
 - NVIDIA allows 12 encodings at a time in one computer. On the RTX 3060 five at once ran at about 66
   pictures a second each, a test pattern at 1920 by 1080, on a busy machine.
 - **A trial on the RTX 3060** on 2026-12-23, outside the app: a share of 1920 by 1080 at 30 pictures
   a second set to sharpness, over loopback, NVENC and the app's VP8 in turns, three runs each. The
   load average was 39 to 70 on 12 threads, and another program was encoding on the
   same card. When the card failed, the watcher's picture stood still for 0.3 to 0.6 seconds, and for
-  1.5 to 2.0 when it hung. Not tried: the two one-way sections, a driver under 570, Windows, and a
+  1.5 to 2.0 when it hung. Not tried: a watcher that marks H.264, a driver under 570, Windows, and a
   Mac, an iPhone or an Android device as the watcher.
 
 | Watchers | Pictures a second, card | VP8 | Sharer's share of one core, card | VP8 | Median delay, card | VP8 |
@@ -1025,7 +1125,7 @@ a second agent. Nothing here is in the app yet, and the plan is Claude's.
 | Capture | ScreenCaptureKit, at most 30 pictures a second, the longer side at most 1920 pixels, the pointer shown | Claude's judgement, not measured |
 | Still screen | ScreenCaptureKit sends no picture while nothing on the screen changes, so the app sends the last one again: every 100 milliseconds for 3 seconds after the newest picture, then every second | The rule above, and the first test below |
 | Sending | At most 30 pictures a second, and every link, with a screen on it or not, starts from an assumed 1.5 Mbit/s where WebRTC's own start is 300 kbit/s | The first test below |
-| Codec | H.264 offered first, VP8 second, each with the entries that resend and protect its packets. VP9, AV1 and H.265 are left out | Both devices encode and decode H.264 in hardware. VP8 is for a platform whose WebRTC has no H.264. Fewer codecs keep the session description small |
+| Codec | H.264 offered first, VP8 second, each with the entries that resend and protect its packets. VP9, AV1 and H.265 are left out | Both devices encode and decode H.264 in hardware. VP8 is for a platform whose WebRTC has no H.264. Fewer codecs keep the session description small. [Which format goes which way](#which-format-goes-which-way) rests on this order and leaves it as it is |
 | What the picker allows | One display, one app or one window. The whole display stays on offer: Akira, 2026-12-10, "Yes, keep it", when asked "Should the Mac's sharing picker keep offering the whole display?". Changing the content from the menu bar while sharing is switched off | A full-screen game or the whole desktop is shared as a display. The running capture is not moved to new content |
 | Drawing | The call engine hands the decoded pictures on as pixel buffers, and a view of the app draws them with `AVSampleBufferDisplayLayer` | WebRTC stays in the one file that imports it |
 | Which screen | The first sharing device in the room's list | Choosing between two shares is not built |
@@ -1124,7 +1224,7 @@ keeps them. What its tests showed is under
 | Quality | Since 2026-12-23 the person who shares picks one of three while sharing: Lighter, at most 1280 pixels on the longer side, 30 pictures a second and 1.5 Mbit/s for each link; Normal, 1920, 30 and 2.5 Mbit/s; Higher, 1920, 60 and 6 Mbit/s. Normal is what an app starts with. The table is `limitsOf` in `call_engine.cc`. A change goes to every link at once, with no new offer, and a still screen goes out again at its new size | [Video format and quality](#video-format-and-quality). Normal is what went out before, with WebRTC's own limit of 2.5 Mbit/s for that size. Claude, 2026-12-23 |
 | Movement or text | Since 2026-12-23 the person who shares picks what the picture keeps when the computer or a link is too slow for both: smooth movement, which every app starts with, sends smaller pictures; sharp text sends fewer. It is WebRTC's content hint of the track, `kFluid` or `kText`, changed while the share runs with no new offer. Each link's encoder gets the picture at the size it asks for itself, so a slow link makes only its own picture smaller | A game or a video needs the one, a page or code the other, and no source tells which is shared. WebRTC's own source gives every encoder the smallest size any of them asks for. Claude, 2026-12-23 |
 | Where the two are picked | A button beside the one that shares, shown while this device shares. Both choices hold for later shares and rooms until Kannu quits, and are not written down | A choice made for one game would surprise in the next day's meeting. Claude, 2026-12-23 |
-| Codec | Since 2026-12-23 VP8 alone, encoded and decoded by libvpx, with its rtx, red and ulpfec entries. An offer that names H.264 first, as the Mac's does, is answered with VP8. Until then H.264 through OpenH264 came first | [Video format and quality](#video-format-and-quality) |
+| Codec | Since 2026-12-23 VP8 alone, encoded and decoded by libvpx, with its rtx, red and ulpfec entries. An offer that names H.264 first, as the Mac's does, is answered with VP8. Until then H.264 through OpenH264 came first. Not built yet, Claude, 2026-12-23: after VP8, the format of the computer's card, with the mark when Linux cannot show it, and AV1 once it is measured | [Video format and quality](#video-format-and-quality), [Which format goes which way](#which-format-goes-which-way) |
 | Drawing | The engine hands each decoded picture of a link a view watches across the C API as a plain buffer of 4 bytes a pixel, `KannuCallPicture`, and none of a link nobody watches. `ScreenFeed` in `kannu_models` keeps the newest as a `QImage`, with at most one hand-over to the UI thread queued, and `ScreenView`, a `QQuickItem` in C++ in `kannu_views`, draws it with a scene graph image node, where `ScreenZoom` puts it, on black in a band 16:9 of the width and at most 360 pixels high under the voice room's bar | No new dependency. An image node draws under both the GPU renderer and the software one the pictures of the views use; an image provider would reload by address for every picture |
 | Which screen | Until the person picks, the first sharing device in the room's list, as on the Mac. Since 2026-12-23, with more than one device sharing, each of their rows has the choice "Show screen", with the shown one marked. The picked screen stays shown while that device's share goes on, whoever else starts or stops. Once it ends, or the link closes, the pick is over and the first sharing device is shown again, also when the picked device shares again later. With one device sharing, its row says "Sharing a screen" and there is nothing to pick. A pick is this device's own and no other device learns of it | Which screen a device shows is its own choice, by the rules above. A pick that outlived its share would take the screen from someone who shares now. Claude, 2026-12-23 |
 | Zoom | Since 2026-12-23. A shown screen starts whole, fitted and centred. It can be drawn up to 8 times that size, and the band it is drawn in keeps its size. The mouse wheel and a touchpad's pinch zoom around the pointer, a wheel's notch by a quarter. Dragging with the mouse and scrolling with two fingers on a touchpad move it. Over a whole picture, which cannot move, two fingers scroll the room's bars where those scroll. With the keyboard on the picture, which a click or Tab puts there, plus and minus zoom around the middle, the arrow keys move it by an eighth of the band, and 0 shows the whole picture. While it is zoomed, a "Whole picture" button in its corner does the same as 0. An edge of the picture never comes further in than the band's edge, or than the middle leaves it when the picture is narrower than the band. A zoom holds while that screen is shown, also when the picture or the window changes size, and another screen starts whole | A screen of 1920 by 1080 pixels is drawn in a band at most 360 high, where small text cannot be read. 8 times that is a little under 3 of the band's pixels for each of the picture's. The sum is `ScreenZoom` in `kannu_models`, which the tests hold to this row. Claude, 2026-12-23 |
@@ -1214,12 +1314,12 @@ All rows: Claude, 2026-12-08, apart from those that name another day. What a row
 | Listing devices | Claude, 2026-12-23: the PulseAudio server, or PipeWire in its place, is asked for its sources and sinks through libpulse, loaded when first needed as WebRTC loads it, every 2 seconds while a call runs or the menu is open and never otherwise. No reading opens a device. With no such server nothing is listed and nobody can join a call: WebRTC's audio device opens PulseAudio alone, and ALSA by itself is not supported. A server that is there and does not answer within 2 seconds is an error, for the list and for the start of a call | WebRTC's PulseAudio list gives a device's description and no stable name. Its order is the server's, and it opens the device that stands at a place, so the place of the chosen name is looked for each time WebRTC opens a device, with the description checked beside it. A reading took 1.3 ms, 0.2 ms of it processor time, on a private PipeWire with made-up devices on 2026-12-23 |
 | Where the choice is kept | Claude, 2026-12-23: `~/.config/Kannu/settings.ini`, or under `$XDG_CONFIG_HOME`, Qt's `QSettings` in its INI format, the app's first settings | The place the XDG Base Directory spec gives a person's settings. It is no secret, so it needs no keyring |
 | Candidates | 2026-12-10: as on the Mac: UDP only, gathered once, and a description goes out when gathering is done or after 2 seconds. The STUN server is `Configuration::defaultStunServers()`, Cloudflare's, as the Mac's. With loopback only, the engine gathers on the loopback interface and keeps only candidates on 127.0.0.1 or ::1 in its descriptions; the tests also pass no STUN server | Two platforms that gather alike link alike. The tests stay off the network |
-| Video section | 2026-12-10: every offer has a video section open both ways, since 2026-12-23 with VP8 alone and its rtx, red and ulpfec entries; the answer keeps it. Since 2026-12-13 a share goes out on it and a shared screen is drawn from it, see [Screen sharing on Linux](#screen-sharing-on-linux) | The rules of [Screen sharing](#screen-sharing) |
+| Video section | 2026-12-10: every offer has a video section open both ways, since 2026-12-23 with VP8 alone and its rtx, red and ulpfec entries; the answer keeps it. It stays the one section when a card's format joins its list. Since 2026-12-13 a share goes out on it and a shared screen is drawn from it, see [Screen sharing on Linux](#screen-sharing-on-linux) | The rules of [Screen sharing](#screen-sharing) |
 | Events and rules | 2026-12-10: `CallSignal` writes and reads the four events of [Events](#events) as the Swift `CallSignal` does, with sorted keys. `VoiceRoom` holds the rules of [Rules](#rules), as `VoiceRoomModel` does on the Mac, and since 2026-12-13 those of the screen. A small JSON reader and writer of its own, `core/src/json.cpp`, strict to RFC 8259 and at most 32 levels deep, reads the events | `kannu_core` had no JSON library, and the events are small. A reader that refuses what Swift's `JSONDecoder` refuses keeps the two platforms' rules alike |
 | Threads in the room | 2026-12-10: one lock guards the room's state. Calls into the engine and the service, which block, run on threads of the room's own, and so do the 30-second timers; the room's destructor leaves the room and waits for them all. Ending a subscription of the client, the engine or the room waits for a handler of it that runs (`kannu/listeners.h`) | So no handler runs on a room that is gone. `KannuClient`'s event subscription did not wait before |
 | The room in the app | 2026-12-10: `VoiceRoomModel` in `kannu_models`, one per account, which `SessionModel` makes when it is given an engine factory; the app gives it `WebRTCCallEngine` with its defaults. The bar of the voice room is above a group's messages and, while the device is in a room, below the chat list with the room's chat, mute and leave, as `VoiceRoomView.swift` and `ChatsView.swift` have it. Since 2026-12-13 both have the share button, and a shared screen shows under the bar | A call goes on while another chat is open, as on the Mac |
 | Test doubles | 2026-12-10: the fake `ChatService` moved to `core/testing/`, the library `kannu_testing`, with group members, group events and a hub that hands one account's events to every account's fake; beside it a fake `CallEngine`, and since 2026-12-13 `GeneratedScreenSource` | The room's tests in `kannu_core` need them, and the model tests and the pictures keep using them |
-| Video codecs | The app builds its own codec factories from WebRTC's template headers, since 2026-12-23 for VP8 alone, so nothing of OpenH264 or FFmpeg is linked: `nm` and `strings` find neither in `libkannu_webrtc.so`, which went from 17.4 to 14.1 MB | `libwebrtc.a` has neither `EnableMediaWithDefaults` nor built-in video factories: the probe's first link failed on the former. The codec is [Video format and quality](#video-format-and-quality)'s |
+| Video codecs | The app builds its own codec factories from WebRTC's template headers, since 2026-12-23 for VP8 alone, so nothing of OpenH264 or FFmpeg is linked: `nm` and `strings` find neither in `libkannu_webrtc.so`, which went from 17.4 to 14.1 MB. Not built yet, Claude, 2026-12-23: both factories also name a card's format, the one for decoding with no decoder behind it where Linux has none | `libwebrtc.a` has neither `EnableMediaWithDefaults` nor built-in video factories: the probe's first link failed on the former. The codec is [Video format and quality](#video-format-and-quality)'s |
 | Test relay | 2026-12-12: `Configuration::allowsLoopbackRelays` gives Marmot C the relay policy `MARMOT_RELAY_POLICY_ALLOW_LOOPBACK`, which lets `ws://` through at 127.0.0.1 and localhost, as `KannuConfiguration.allowsLoopbackRelays` does on the Mac. The relay test turns it on when every relay it is given is on this machine; since 2026-12-13 it also shares a generated screen in the voice room. A build without `NDEBUG` started with `--test-relay <address>` uses that relay alone, under the storage root `marmot-test` and the keyring service `app.kannu.test`; a build with `NDEBUG` ignores the argument | As on the Mac: a relay test runs on a relay that no public relay's slow day stops, and the app's normal accounts stay apart |
 | Tests | GoogleTest, run by ctest | On the desktop already, and ctest runs each test in a process of its own |
 | Install | 2026-12-13: a Release build in `src/linux/build-release`, installed with `cmake --install` into the prefix it was configured with, `~/.local` on Akira's desktop. It puts `kannu` in `bin`, `libmarmot_c.so` and `libkannu_webrtc.so` in `lib/kannu`, which the app finds through its RUNPATH `$ORIGIN/../lib/kannu`, the desktop entry `app.kannu.desktop`, whose `Exec` names the installed app by its full path, in `share/applications`, and the Mac's icon at 16 to 512 pixels as `app.kannu` in `share/icons/hicolor`. The app sets `app.kannu` as its desktop file name and window icon | Akira, 2026-12-13: "Yes, install it", asked whether to build a Linux install step and install the app on the desktop. The rest Claude's, the same day: a prefix in the home folder needs no root; the RUNPATH keeps `libmarmot_c.so`, which has no SONAME, out of every other program's library path; KWin on Wayland finds a window's icon through the desktop file the app names. A package for other people is open, see [Open](#open) |
@@ -1608,7 +1708,7 @@ The events and the rules are those of [The voice room](#the-voice-room). What An
 | Another app that takes the sound for good, such as music someone starts | The room goes on beside it | Android never gives the sound back after that, so a room on hold would stay so |
 | A microphone that does not open, or that Android gives to another app | The device stays in the room, and the room says that the others do not hear it | The person can still listen, and must not talk to nobody |
 | The addresses in the first offer or answer | WebRTC's watch over the device's networks starts with the join, before the first link. A gathering that ends without any address counts as not ended, so the device waits the whole 2 seconds of [Events](#events), since WebRTC reports the end only once | WebRTC starts that watch with the first link otherwise, knows no network for some 70 milliseconds, and calls the gathering complete with nothing gathered. In the emulator on 2026-12-23, 5 of 7 first links of a started app did not connect for it |
-| Video section | Offered and answered open both ways with VP8, rtx, red and ulpfec and nothing else | [Video format and quality](#video-format-and-quality) |
+| Video section | Offered and answered open both ways with VP8, rtx, red and ulpfec and nothing else. Not built yet, Claude, 2026-12-23: H.264 after VP8, without the mark, on a phone whose decoder takes level 5.1, once a phone has drawn a card's share of 1920 by 1080. The app's own two factories then name that one entry, with no encoder behind it, read in the library's source and not run | [Video format and quality](#video-format-and-quality). A card's share then reaches the phone in H.264, and a Mac still sends it VP8, by [Which format goes which way](#which-format-goes-which-way) |
 | A pause | `PauseWatch`, as on the Mac, on Android's `SystemClock.elapsedRealtime()`, which goes on while the phone sleeps and which nobody can set | In the emulator on 2026-12-23 Android did not pause the app: 5 minutes with the screen off, on battery and in Doze, it ran on beside its foreground service, the link stayed connected on both devices, and Android's sound system held a wake lock. With the process stopped by hand for 75 seconds the link failed on both, and 5 seconds after it ran again it sent its join and the two were linked anew. Not seen on a phone, whose maker may stop apps by rules of its own |
 | Signing out | The sign-out's mark is written first, then the device leaves the room, then the account is removed. A mark that cannot be written leaves the device in the room, its microphone and its notification as they were | The others see the leave, which needs the account's key. An app ended in between asks at its next start whether to finish. The text says that nothing was changed |
 
@@ -1993,7 +2093,9 @@ taken, the 60 seconds of a timestamp and the 30 seconds of a link. Beside them:
   has stopped, so no two microphones are open. A member who makes a room sends its 4820 only once a
   relay took the join, so a room given up before that has neither a 4820 nor a 4821.
 - A guest room carries sound alone. Its offers and answers keep the video section as the
-  voice room's have it, and no device sends on it.
+  voice room's have it, and no device sends on it. Claude, 2026-12-23: a card's format and its mark,
+  by [Which format goes which way](#which-format-goes-which-way), stay out of its list, so no
+  browser gets them and the guests' page needs no change.
 
 #### What is authenticated
 
