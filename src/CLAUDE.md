@@ -101,7 +101,18 @@ docs are given from the root.
     WinUI's styles.
   - `tools/`: `make-icon.cpp`, which packs the Mac app's icon pictures into `kannu.ico`, and
     `scale-picture.cpp`, which scales its 512-pixel picture to the MSIX package's logos.
-- `src/android/`: the Kotlin and Compose app. Not built yet.
+- `src/android/`: the Kotlin and Compose app, started on 2026-12-23. Its chat is written and
+  compiles, and the app has not been started yet; the voice room, screen sharing and guest rooms
+  are not built. It builds in a container: `container/run.sh` without an argument lists its
+  commands.
+  - `marmotkit/`: MarmotKit's Kotlin and libraries, unpacked from its release by the build.
+  - `core/`: everything that is not a view, with the names of `KannuCore`: `client/` with
+    `KannuClient` behind `ChatService`, `models/`, `calls/` and `viewmodels/`, and the unit tests.
+    `src/androidTest/` holds the tests against the real MarmotKit and the test relay, which
+    `container/run.sh test` runs in the emulator.
+  - `testing/`: `FakeChatService`, `MemorySecretStore` and the values the tests share.
+  - `app/`: the Compose views and the resources. `scripts/draw-icon.java` draws its icon from the
+    Mac app's.
 
 ## Building and testing the Apple app
 

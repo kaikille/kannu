@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- What the window shows until Compose draws. The colours of the app itself are in Theme.kt. -->
+    <style name="Theme.Kannu" parent="android:Theme.Material.Light.NoActionBar" />
+</resources>

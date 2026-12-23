@@ -1,0 +1,280 @@
+package app.kannu.core.client
+
+import app.kannu.core.models.AccountSetupState
+import app.kannu.core.models.Chat
+import app.kannu.core.models.ChatMessage
+import app.kannu.core.models.ChatTitle
+import app.kannu.core.models.Conversation
+import app.kannu.core.models.GroupEvent
+import app.kannu.core.models.GroupMessage
+import app.kannu.core.models.MemberOutcome
+import app.kannu.core.models.SignInProgress
+import app.kannu.core.models.SignOutResult
+import dev.ipf.marmotkit.AccountSetupReadinessFfi
+import dev.ipf.marmotkit.ChatListWindowSnapshotFfi
+import dev.ipf.marmotkit.ConversationWindowSnapshotFfi
+import dev.ipf.marmotkit.GroupMemberDetailsFfi
+import dev.ipf.marmotkit.GroupSystemEventFfi
+import dev.ipf.marmotkit.MarmotEventFfi
+import dev.ipf.marmotkit.MarmotKitException
+import dev.ipf.marmotkit.MemberResolutionOutcomeFfi
+import dev.ipf.marmotkit.MemberResolutionStatusFfi
+import dev.ipf.marmotkit.OnboardingActionFfi
+import dev.ipf.marmotkit.OnboardingDeviceDiscoveryFfi
+import dev.ipf.marmotkit.OnboardingIssueFfi
+import dev.ipf.marmotkit.OnboardingSnapshotFfi
+import dev.ipf.marmotkit.OnboardingStatusFfi
+import dev.ipf.marmotkit.OnboardingStepFfi
+import dev.ipf.marmotkit.OnboardingStepStateFfi
+import dev.ipf.marmotkit.PresentationTextFfi
+import dev.ipf.marmotkit.PresentedChatRowFfi
+import dev.ipf.marmotkit.SelectedChatPreviewFfi
+import dev.ipf.marmotkit.TimelineMessageRecordFfi
+import dev.ipf.marmotkit.WipeOutcomeFfi
+import java.time.Instant
+
+/** MarmotKit's records turned into Kannu's models. No call here touches MarmotKit's runtime. */
+internal object Mapping {
+    fun date(unixSeconds: ULong): Instant = Instant.ofEpochSecond(unixSeconds.toLong())
+
+    fun title(text: PresentationTextFfi): ChatTitle = when (text) {
+        is PresentationTextFfi.Literal -> ChatTitle.Named(text.text)
+        is PresentationTextFfi.UnnamedGroup -> ChatTitle.UnnamedGroup(text.memberCount?.toInt())
+        PresentationTextFfi.UnavailableConversation -> ChatTitle.Unavailable
+    }
+
+    fun setupState(readiness: AccountSetupReadinessFfi): AccountSetupState = when (readiness) {
+        AccountSetupReadinessFfi.INITIALIZING -> AccountSetupState.Initializing
+        AccountSetupReadinessFfi.LOCAL_READY -> AccountSetupState.LocalReady
+        AccountSetupReadinessFfi.PUBLISHING -> AccountSetupState.Publishing
+        AccountSetupReadinessFfi.NETWORK_READY -> AccountSetupState.NetworkReady
+        AccountSetupReadinessFfi.RECOVERY_REQUIRED -> AccountSetupState.RecoveryRequired
+    }
+
+    /**
+     * Whether the account is the only admin among other members and so cannot leave. MarmotKit's own
+     * `isLastAdmin` is not asked, since a group of one member leaves nobody behind.
+     */
+    fun isOnlyAdmin(members: List<GroupMemberDetailsFfi>): Boolean =
+        members.size > 1 && members.any { it.isSelf && it.isAdmin } && members.none { !it.isSelf && it.isAdmin }
+
+    fun signOut(outcome: WipeOutcomeFfi) = SignOutResult(
+        groupsNotLeft = outcome.groupLeaveFailures.size, isKeyPackageLeft = outcome.keyPackageFailures.isNotEmpty(),
+        areDevicesNotReached = outcome.siblingsNotReached, isRemoved = outcome.localCleanup.completed,
+    )
+
+    fun outcome(outcome: MemberResolutionOutcomeFfi): MemberOutcome {
+        val status = when (outcome.status) {
+            MemberResolutionStatusFfi.SELECTED -> MemberOutcome.Status.Added
+            MemberResolutionStatusFfi.MISSING_KEY_PACKAGE,
+            MemberResolutionStatusFfi.INVALID_KEY_PACKAGE -> MemberOutcome.Status.NotReachable
+            MemberResolutionStatusFfi.OBSOLETE_KEY_PACKAGE,
+            MemberResolutionStatusFfi.INCOMPATIBLE_KEY_PACKAGE -> MemberOutcome.Status.NeedsAppUpdate
+            MemberResolutionStatusFfi.MISSING_INBOX_ROUTE -> MemberOutcome.Status.NoInboxRelay
+            MemberResolutionStatusFfi.INCOMPLETE -> MemberOutcome.Status.LookupIncomplete
+        }
+        return MemberOutcome(outcome.accountIdHex, status)
+    }
+
+    fun chats(snapshot: ChatListWindowSnapshotFfi, ownId: String): List<Chat> =
+        snapshot.rows.map { chat(it, ownId) }
+
+    fun chat(presented: PresentedChatRowFfi, ownId: String): Chat {
+        val row = presented.row
+        val last = row.lastMessage.takeIf { presented.preview is SelectedChatPreviewFfi.Message }
+        val preview = last?.let {
+            val content = content(it.kind, it.plaintext, it.deleted, it.groupSystem) ?: return@let null
+            Chat.Preview(it.senderDisplayName, it.sender == ownId, content, date(it.timelineAt))
+        }
+        return Chat(
+            id = row.groupIdHex, title = title(presented.presentation.title),
+            isInvitation = row.pendingConfirmation, preview = preview,
+            unreadCount = row.unreadCount.toInt(), lastActivity = date(row.activitySortAt),
+        )
+    }
+
+    fun conversation(snapshot: ConversationWindowSnapshotFfi): Conversation {
+        val names = snapshot.identities.associate { it.accountIdHex to it.displayName }
+        val capabilities = snapshot.header.capabilities
+        return Conversation(
+            title = title(snapshot.header.selected.title),
+            memberCount = snapshot.header.memberCount?.toInt(),
+            messages = snapshot.messages.mapNotNull { message(it.timeline, names) },
+            isInvitation = snapshot.pendingConfirmation,
+            canSend = capabilities.canSend, canInvite = capabilities.canInvite,
+        )
+    }
+
+    /** Null for a row the chat view does not draw: an app-defined event such as a voice room's join. */
+    fun message(record: TimelineMessageRecordFfi, names: Map<String, String>): ChatMessage? {
+        val content = content(record.kind, record.plaintext, record.deleted, record.groupSystem)
+            ?: return null
+        val isOwn = record.direction == "sent"
+        return ChatMessage(
+            id = record.messageIdHex, senderId = record.sender,
+            senderName = names[record.sender].orEmpty(), isOwn = isOwn, content = content,
+            sentAt = date(record.timelineAt), delivery = if (isOwn) delivery(record) else null,
+        )
+    }
+
+    fun delivery(record: TimelineMessageRecordFfi): ChatMessage.Delivery = when {
+        record.sourceMessageIdHex != null || record.recipientConfirmed -> ChatMessage.Delivery.Sent
+        record.invalidationStatus == "local_publish_failed" -> ChatMessage.Delivery.Failed
+        else -> ChatMessage.Delivery.Pending
+    }
+
+    fun content(
+        kind: ULong, plaintext: String, deleted: Boolean, system: GroupSystemEventFfi?,
+    ): ChatMessage.Content? = when {
+        system != null -> ChatMessage.Content.System(systemEvent(system))
+        kind != GroupMessage.CHAT_KIND.toULong() -> null
+        deleted -> ChatMessage.Content.Deleted
+        else -> ChatMessage.Content.Text(plaintext)
+    }
+
+    fun systemEvent(event: GroupSystemEventFfi): ChatMessage.SystemEvent {
+        val kind = when (event.systemType) {
+            "member_added" -> ChatMessage.SystemEvent.Kind.MemberAdded
+            "member_removed" -> ChatMessage.SystemEvent.Kind.MemberRemoved
+            "member_left" -> ChatMessage.SystemEvent.Kind.MemberLeft
+            "group_renamed" -> ChatMessage.SystemEvent.Kind.GroupRenamed
+            else -> ChatMessage.SystemEvent.Kind.Other
+        }
+        return ChatMessage.SystemEvent(
+            kind, event.actorDisplayName, event.subjectDisplayName, event.name)
+    }
+
+    fun groupEvent(event: MarmotEventFfi): GroupEvent? = when (event) {
+        is MarmotEventFfi.MessageReceived -> {
+            val message = event.received.message
+            GroupEvent(
+                event.received.accountIdHex, message.groupIdHex,
+                GroupEvent.Payload.Message(
+                    GroupMessage(
+                        id = message.messageIdHex, senderId = message.sender,
+                        // An event's kind is a 16-bit number in Nostr.
+                        kind = message.kind.coerceAtMost(Int.MAX_VALUE.toULong()).toInt(),
+                        content = message.plaintext, tags = message.tags.map { it.values },
+                        sentAt = date(message.recordedAt),
+                    ),
+                ),
+            )
+        }
+        is MarmotEventFfi.GroupJoined ->
+            GroupEvent(event.accountIdHex, event.groupIdHex, GroupEvent.Payload.Joined)
+        is MarmotEventFfi.GroupStateUpdated ->
+            GroupEvent(event.accountIdHex, event.groupIdHex, GroupEvent.Payload.StateChanged)
+        else -> null
+    }
+
+    /**
+     * What the debug log keeps of an event: the group's state and MarmotKit's own faults, never a
+     * message.
+     */
+    fun logLine(event: MarmotEventFfi): String? = when (event) {
+        is MarmotEventFfi.GroupJoined -> "group ${event.groupIdHex.take(8)}: joined"
+        is MarmotEventFfi.GroupStateUpdated -> "group ${event.groupIdHex.take(8)}: state updated"
+        is MarmotEventFfi.GroupEvent -> "group ${event.groupIdHex.take(8)}: ${event.event}"
+        is MarmotEventFfi.AccountError -> "account error: ${event.message}"
+        is MarmotEventFfi.EpochStallEscalated -> "group ${event.groupIdHex.take(8)}: stuck at epoch " +
+            "${event.stalledEpoch} after ${event.arms} backfills"
+        is MarmotEventFfi.GroupChangeSuperseded -> "group ${event.groupIdHex.take(8)}: its " +
+            "${event.kind} lost a race, ${event.outcome}, ${event.reason}"
+        else -> null
+    }
+
+    fun signIn(snapshot: OnboardingSnapshotFfi) = SignInProgress(
+        accountId = snapshot.accountIdHex, revision = snapshot.revision,
+        recoveryEpoch = snapshot.recoveryEpoch,
+        isReady = snapshot.ready && !snapshot.cancellationPending,
+        steps = snapshot.steps.map(::step),
+        proposal = snapshot.proposal?.let {
+            SignInProgress.Proposal(
+                stepKind(it.step), (it.readRelays + it.writeRelays).distinct(), it.inconclusive)
+        },
+        otherDevices = when (snapshot.singleDeviceNotice?.discovery) {
+            null -> null
+            OnboardingDeviceDiscoveryFfi.NONE_FOUND -> SignInProgress.OtherDevices.NoneFound
+            OnboardingDeviceDiscoveryFfi.OTHER_INSTALLATION_POSSIBLE -> SignInProgress.OtherDevices.Possible
+            OnboardingDeviceDiscoveryFfi.UNKNOWN -> SignInProgress.OtherDevices.Unknown
+        },
+    )
+
+    fun step(state: OnboardingStepStateFfi) = SignInProgress.Step(
+        kind = stepKind(state.step),
+        status = when (state.status) {
+            OnboardingStatusFfi.PENDING -> SignInProgress.Status.Pending
+            OnboardingStatusFfi.CHECKING,
+            OnboardingStatusFfi.WAITING_FOR_SIGNER -> SignInProgress.Status.Checking
+            OnboardingStatusFfi.PASSED -> SignInProgress.Status.Passed
+            OnboardingStatusFfi.NEEDS_INPUT -> SignInProgress.Status.NeedsInput
+            OnboardingStatusFfi.RETRYABLE_FAILURE -> SignInProgress.Status.Failed
+            OnboardingStatusFfi.SKIPPED -> SignInProgress.Status.Skipped
+        },
+        actions = state.actions.mapNotNull {
+            when (it) {
+                OnboardingActionFfi.RETRY -> SignInProgress.Action.Retry
+                OnboardingActionFfi.CONTINUE_WITHOUT -> SignInProgress.Action.ContinueWithout
+                OnboardingActionFfi.USE_RECOMMENDED_RELAYS -> SignInProgress.Action.UseRecommendedRelays
+                OnboardingActionFfi.CONTINUE_ANYWAY -> SignInProgress.Action.ContinueAnyway
+                else -> null
+            }
+        },
+        problems = state.findings.mapNotNull { problem(it.issue) }.distinct(),
+    )
+
+    fun stepKind(step: OnboardingStepFfi): SignInProgress.StepKind = when (step) {
+        OnboardingStepFfi.PROFILE -> SignInProgress.StepKind.Profile
+        OnboardingStepFfi.FOLLOWS -> SignInProgress.StepKind.Follows
+        OnboardingStepFfi.RELAYS -> SignInProgress.StepKind.Relays
+        OnboardingStepFfi.INBOX_RELAYS -> SignInProgress.StepKind.InboxRelays
+        OnboardingStepFfi.SINGLE_DEVICE -> SignInProgress.StepKind.DeviceNotice
+        OnboardingStepFfi.KEY_PACKAGE -> SignInProgress.StepKind.KeyPackage
+    }
+
+    fun ffiStep(kind: SignInProgress.StepKind): OnboardingStepFfi = when (kind) {
+        SignInProgress.StepKind.Profile -> OnboardingStepFfi.PROFILE
+        SignInProgress.StepKind.Follows -> OnboardingStepFfi.FOLLOWS
+        SignInProgress.StepKind.Relays -> OnboardingStepFfi.RELAYS
+        SignInProgress.StepKind.InboxRelays -> OnboardingStepFfi.INBOX_RELAYS
+        SignInProgress.StepKind.DeviceNotice -> OnboardingStepFfi.SINGLE_DEVICE
+        SignInProgress.StepKind.KeyPackage -> OnboardingStepFfi.KEY_PACKAGE
+    }
+
+    /** Null for a finding that reports no problem. */
+    fun problem(issue: OnboardingIssueFfi): SignInProgress.Problem? = when (issue) {
+        OnboardingIssueFfi.INSPECTION_COMPLETED,
+        OnboardingIssueFfi.OTHER_INSTALLATION_POSSIBLE,
+        OnboardingIssueFfi.MULTI_DEVICE_UNSUPPORTED -> null
+        OnboardingIssueFfi.MISSING -> SignInProgress.Problem.Missing
+        OnboardingIssueFfi.UNREACHABLE,
+        OnboardingIssueFfi.TIMED_OUT,
+        OnboardingIssueFfi.NO_USABLE_ROUTE,
+        OnboardingIssueFfi.DISCOVERY_INCOMPLETE,
+        OnboardingIssueFfi.INTERRUPTED -> SignInProgress.Problem.Unreachable
+        OnboardingIssueFfi.AUTHENTICATION_REQUIRED,
+        OnboardingIssueFfi.PAYMENT_REQUIRED,
+        OnboardingIssueFfi.ACCESS_RESTRICTED,
+        OnboardingIssueFfi.RATE_LIMITED,
+        OnboardingIssueFfi.PUBLICATION_FAILED -> SignInProgress.Problem.Refused
+        OnboardingIssueFfi.MALFORMED,
+        OnboardingIssueFfi.FUTURE_DATED,
+        OnboardingIssueFfi.INVALID_RELAY,
+        OnboardingIssueFfi.RETIRED_RELAY,
+        OnboardingIssueFfi.UNSAFE_RELAY,
+        OnboardingIssueFfi.TOO_MANY_RELAYS -> SignInProgress.Problem.Invalid
+        OnboardingIssueFfi.SIGNER_UNAVAILABLE,
+        OnboardingIssueFfi.SIGNER_REJECTED,
+        OnboardingIssueFfi.RECORD_CHANGED -> SignInProgress.Problem.Other
+    }
+
+    fun error(error: Exception): KannuError = when (error) {
+        is MarmotKitException.RuntimeBusy -> KannuError.StorageBusy
+        is MarmotKitException.InvalidIdentity,
+        is MarmotKitException.InvalidHex -> KannuError.InvalidMemberReference
+        is MarmotKitException.DuplicateIdentity -> KannuError.AccountAlreadyOnDevice
+        is MarmotKitException.ChatPresentationNotReady,
+        is MarmotKitException.ConversationWindowNotReady -> KannuError.NotReady
+        else -> KannuError.of(error)
+    }
+}

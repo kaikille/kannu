@@ -1,0 +1,144 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">Kannu</string>
+
+    <string name="ok">OK</string>
+    <string name="cancel">Cancel</string>
+    <string name="close">Close</string>
+    <string name="done">Done</string>
+    <string name="back">Back</string>
+    <string name="copy">Copy</string>
+    <string name="share">Share</string>
+    <string name="open_settings">Open settings</string>
+    <string name="loading">Loading</string>
+
+    <!-- Errors -->
+    <string name="error_storage_title">Kannu could not open its storage</string>
+    <string name="error_storage_busy">Another copy of Kannu is using the same storage. Close it and try again.</string>
+    <string name="error_member_reference">That is not a public key. Paste an npub.</string>
+    <string name="error_secret_key">That is not a secret key. It starts with nsec1.</string>
+    <string name="error_account_exists">This key is already on this device.</string>
+    <string name="error_not_ready">Kannu is still catching up. Try again in a moment.</string>
+    <string name="error_microphone">Kannu may not use the microphone. Allow it in the app\'s settings, then join again.</string>
+    <string name="error_other">Something went wrong: %1$s</string>
+
+    <!-- Welcome -->
+    <string name="welcome_text">Private chat for a small group. Your identity is a Nostr key that stays on this device.</string>
+    <string name="welcome_create">Create a new key</string>
+    <string name="welcome_sign_in">Sign in with an existing key</string>
+    <string name="secret_key_field">Secret key (nsec1...)</string>
+    <string name="sign_in">Sign in</string>
+
+    <!-- The checks on an existing key -->
+    <string name="sign_in_checking">Checking your key</string>
+    <string name="sign_in_nothing_published">Kannu publishes nothing for this key before you approve it.</string>
+    <string name="sign_in_chats">Chats on this device</string>
+    <string name="sign_in_chats_text">Signing in alone does not restore your existing chats or messages. If you use another device, keep its app and data until you have checked your chats here.</string>
+    <string name="sign_in_others_possible">Other sign-in records were found. They may belong to another installation or an earlier one.</string>
+    <string name="sign_in_others_unknown">Other sign-ins could not be checked.</string>
+    <string name="sign_in_others_none">No other sign-in records were found on the relays that answered.</string>
+    <string name="sign_in_proposed_relays">Proposed relays</string>
+    <string name="sign_in_proposed_inbox_relays">Proposed inbox relays</string>
+    <string name="sign_in_inconclusive">Not every relay answered, so a newer list of yours may exist somewhere. Approving replaces it at your own risk.</string>
+    <string name="sign_in_publish">Publish this list</string>
+    <string name="sign_in_discard">Discard</string>
+    <string name="step_profile">Profile</string>
+    <string name="step_follows">Follow list</string>
+    <string name="step_relays">Relays</string>
+    <string name="step_inbox_relays">Inbox relays</string>
+    <string name="step_key_package">Key for invitations</string>
+    <string name="status_pending">Waiting</string>
+    <string name="status_checking">Checking</string>
+    <string name="status_passed">Passed</string>
+    <string name="status_skipped">Skipped</string>
+    <string name="status_needs_input">Needs your answer</string>
+    <string name="status_failed">Failed</string>
+    <string name="problem_missing">Nothing was found on the relays.</string>
+    <string name="problem_unreachable">A relay did not answer.</string>
+    <string name="problem_refused">A relay refused.</string>
+    <string name="problem_invalid">What was found cannot be used.</string>
+    <string name="problem_other">The check did not finish.</string>
+    <string name="action_retry">Try again</string>
+    <string name="action_continue_without">Continue without</string>
+    <string name="action_recommended_relays">Use Kannu\'s relays</string>
+    <string name="action_continue">Continue</string>
+
+    <!-- Chats -->
+    <string name="chats">Chats</string>
+    <string name="invitations">Invitations</string>
+    <string name="accept">Accept</string>
+    <string name="decline">Decline</string>
+    <string name="no_chats_title">No chats yet</string>
+    <string name="no_chats_text">Create a group, or give someone your public key so they can invite you.</string>
+    <string name="setup_publishing">Publishing your account to the relays. Others can invite you once this is done.</string>
+    <string name="setup_failed">Kannu could not publish your account to the relays. Check the connection and restart Kannu.</string>
+    <string name="title_group_of">Group of %1$d</string>
+    <string name="title_unnamed">Unnamed group</string>
+    <string name="title_unavailable">Chat unavailable</string>
+    <string name="preview_own">You: %1$s</string>
+    <string name="preview_from">%1$s: %2$s</string>
+    <plurals name="unread">
+        <item quantity="one">%1$d unread message</item>
+        <item quantity="other">%1$d unread messages</item>
+    </plurals>
+
+    <!-- A chat -->
+    <string name="message_field">Message</string>
+    <string name="send">Send</string>
+    <string name="message_deleted">This message was deleted.</string>
+    <string name="delivery_pending">Sending</string>
+    <string name="delivery_sent">Sent</string>
+    <string name="delivery_failed">Not sent</string>
+    <string name="event_added_by">%1$s added %2$s.</string>
+    <string name="event_joined">%1$s joined.</string>
+    <string name="event_removed_by">%1$s removed %2$s.</string>
+    <string name="event_removed">%1$s was removed.</string>
+    <string name="event_left">%1$s left.</string>
+    <string name="event_renamed_to">The group is now called %1$s.</string>
+    <string name="event_renamed">The group was renamed.</string>
+    <string name="event_changed">The group changed.</string>
+
+    <!-- Groups and their members -->
+    <string name="new_group">New group</string>
+    <string name="group_name">Group name</string>
+    <string name="create">Create</string>
+    <string name="people">People</string>
+    <string name="people_text">Ask each person for their public key. They find it under Your key.</string>
+    <string name="public_key_field">Public key (npub1...)</string>
+    <string name="add">Add</string>
+    <string name="remove">Remove</string>
+    <string name="not_added">Not added</string>
+    <string name="outcome_added">Added.</string>
+    <string name="outcome_not_reachable">Has not set up Kannu or another Marmot app yet.</string>
+    <string name="outcome_needs_update">Needs to update their app first.</string>
+    <string name="outcome_no_inbox">Has no relay that takes invitations.</string>
+    <string name="outcome_incomplete">Could not be looked up right now. Try again.</string>
+    <string name="entry_yourself">That is your own key.</string>
+    <string name="entry_listed">That key is already on the list.</string>
+    <string name="members">Members</string>
+    <string name="member_you">%1$s (you)</string>
+    <string name="invite">Invite</string>
+
+    <!-- Your key -->
+    <string name="your_key">Your key</string>
+    <string name="name">Name</string>
+    <string name="public_key">Public key</string>
+    <string name="public_key_text">Give this key to the people who should be able to invite you. It is safe to share.</string>
+    <string name="secret_key">Secret key</string>
+    <string name="secret_key_text">Whoever has this key can read your chats and write in your name. Kannu keeps the only copy unless you save one, such as in a password manager.</string>
+    <string name="secret_key_show">Show secret key</string>
+    <string name="sign_out">Sign out</string>
+    <string name="sign_out_title">Sign out of this device?</string>
+    <string name="sign_out_text">You leave your chats, and this device loses your messages and your secret key, which may be the only copy. To come back you need a saved copy of the key and a new invitation to each chat.</string>
+    <string name="sign_out_only_admin">You are the only admin of these chats, so you cannot leave them. Their members still see you there, and nobody can invite or remove people in them any more:</string>
+    <string name="sign_out_not_checked">Kannu could not check in every chat whether you are its only admin. Such a chat would stay without an admin anyone can act as.</string>
+    <string name="sign_out_duration">This can take a minute.</string>
+    <string name="signing_out">Signing out</string>
+    <plurals name="sign_out_not_left">
+        <item quantity="one">%1$d chat still lists you as a member. You are its only admin, or Kannu could not reach it in time. Without an admin nobody can invite or remove people there.</item>
+        <item quantity="other">%1$d chats still list you as a member. You are their only admin, or Kannu could not reach them in time. Without an admin nobody can invite or remove people there.</item>
+    </plurals>
+    <string name="sign_out_key_left">A relay may still offer your key for invitations. People can go on inviting you, but no device of yours receives it.</string>
+    <string name="sign_out_devices_not_reached">Kannu could not reach your other devices. They may still list this one until you remove it from one of them.</string>
+    <string name="sign_out_not_removed">Some of your data may still be on this device. Remove Kannu to delete it.</string>
+</resources>

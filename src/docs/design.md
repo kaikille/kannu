@@ -189,8 +189,8 @@ flowchart LR
 
 | Place | What it holds | Who can read it |
 | --- | --- | --- |
-| A member's keychain | The account's secret key: in the Keychain on the Mac; on the iPhone for that device only, so neither iCloud nor a backup moves it to another [41]; in the Secret Service on Linux and in Credential Manager on Windows. Kannu uses no recovery service | That device alone |
-| A member's database | Groups, members and messages, and the voice room's joins, offers and answers, which hold the public address of each device that was in a call. Under `Application Support/Kannu/marmot` on the Mac and iPhone, kept out of backups; under `~/.local/share/kannu/marmot` on Linux; under `%LOCALAPPDATA%\kannu` on Windows | That device alone: each database's key is derived from the account's secret key [22]. Whether the call events should stay there is [open](#open) |
+| A member's keychain | The account's secret key: in the Keychain on the Mac; on the iPhone for that device only, so neither iCloud nor a backup moves it to another [41]; in the Secret Service on Linux and in Credential Manager on Windows; on Android in the app's preferences, encrypted by a key in the Android Keystore. Kannu uses no recovery service | That device alone |
+| A member's database | Groups, members and messages, and the voice room's joins, offers and answers, which hold the public address of each device that was in a call. Under `Application Support/Kannu/marmot` on the Mac and iPhone, kept out of backups; under `~/.local/share/kannu/marmot` on Linux; under `%LOCALAPPDATA%\kannu` on Windows; under `no_backup/marmot` in the app's own directory on Android, kept out of backups | That device alone: each database's key is derived from the account's secret key [22]. Whether the call events should stay there is [open](#open) |
 | A guest's browser | Nothing: the page uses none of the browser's storage. The room's code is in the page's address after `#`, which the browser never sends to GitHub; the page leaves it there, so the browser's history may keep it | The guest |
 | The group's relay, open | Each account's profile with its name, its follow list, relay lists and KeyPackage, which every account publishes when it is made, and the account each invitation names | Anyone who asks the relay |
 | The group's relay, encrypted | Messages, invitations and every group event: the voice room's joins, offers and answers, and a guest room's open and closed | Messages and events: the group's members, by MLS. An invitation: the account it names. Anyone sees the group's id and each event's time and size. The relay's information document names no limit on how long it keeps them |
@@ -235,6 +235,9 @@ Claude's, 2026-12-23, from that answer and from MDK's docs at 0.21.0:
   relays, by which people could go on inviting a key this device no longer has, local data that was
   not deleted, and the account's other devices not reached in time, `siblingsNotReached`, which may
   list this device until the user removes it from one of them. The rest is deleted all the same.
+
+Android has it, see [Accounts and storage on Android](#accounts-and-storage-on-android). The
+other apps do not yet.
 
 ### VPNs
 
@@ -1235,6 +1238,63 @@ in KDE's picker, a picker closed with nothing chosen, the pointer in the picture
 another app's window shared, a share stopped from the desktop and whether a still screen sends
 pictures; a share between Linux and the Mac either way; the dialogs opened inside the window,
 whose views the pictures show alone; keyboard use and screen readers.
+
+## The Android app
+
+Started on 2026-12-23 under `src/android/`. The plan and every decision below: Claude, 2026-12-23,
+unless a row names Akira. Akira has no working Android phone, so an emulator in a container is the
+test device.
+
+As of 2026-12-23 the build, the library's chat part and the chat views are written. The library's
+unit tests pass, and in the emulator its tests against the real MarmotKit pass: two throwaway
+accounts chat over a local relay. The app has not been started, in the emulator or on a phone, and
+the voice room is not built.
+
+| Part | Decision | Why |
+| --- | --- | --- |
+| Toolkit | Kotlin and Jetpack Compose with Material 3, no cross-platform toolkit and no web view | "no flutter. native only" (Akira, 2026-12-05), see [Decisions](#decisions) |
+| Modules | `marmotkit`, MarmotKit's generated Kotlin and its libraries, unpacked by the build; `core`, everything that is not a view, which corresponds to `KannuCore`; `testing`, the fakes that the tests and the pictures share; `app`, the Compose views and the system's parts, such as the service a call runs in | As `KannuCore` and `Kannu` are on the Mac. MarmotKit's Kotlin is one file of 2.5 MB, so a module of its own keeps it from being compiled again on every change to `core` |
+| Lowest Android version | Android 8.0, API level 26 | MarmotKit's libraries are built for API level 26 (`android_api` in the archive's `manifest.json`). Compose UI 1.13.1 asks for 24 and WebRTC for 21 (the manifests in their archives) |
+| Target version | API level 37 (`targetSdk`), compiled against 37.1 | The newest the Android plugin 9.4 supports. Compose UI 1.13.1 refuses to be compiled against anything older than 37.1 |
+| ABIs | arm64-v8a, which phones have, and x86_64, which the emulator has | MarmotKit's archive also has armeabi-v7a and x86, 44 MB and 78 MB more. 32-bit phones that run Android 8 or newer are left out |
+| Build tools | Gradle 9.8.1, Android plugin 9.4.1, Kotlin 2.5.0, Compose BOM 2026.12.00 (Compose UI 1.13.1, Material 3 1.5.0), JDK 21 | The newest that [Kotlin's own table](https://kotlinlang.org/docs/gradle-configure-project.html) calls fully supported together: Kotlin 2.5.0 goes up to Gradle 9.8.1 and the Android plugin 9.4.1. Gradle 9.9.4 and the Android plugin 9.5.3 are newer and past that table |
+| MarmotKit | `marmotkit-android-0.21.0.zip` of the release `marmotkit-v0.21.0`, the version of the Mac's MarmotKit and Linux's Marmot C | One runtime on every platform |
+| WebRTC | `libwebrtc.aar` of `webrtc-sdk/android` release v150.7871.10, with the software codecs and the package name `org.webrtc` | Built from commit `45da21b2e4`, the Mac's [18]. The release also holds a build without software codecs, which has no VP8 of its own, and one under LiveKit's package name |
+| Pinned downloads | Gradle fetches both archives from their GitHub releases as dependencies, and `gradle/verification-metadata.xml` holds the SHA-256 of these and of every other file the build downloads. A file with another checksum stops the build. The wrapper checks Gradle itself against the checksum in `gradle-wrapper.properties` | Gradle's own mechanism does what `CMakeLists.txt` does on Linux, for every dependency and with no code of Kannu's |
+| Icons | Google's Material Symbols, as vector drawables under `app/src/main/res/drawable/`, under the Apache License 2.0. `app/src/main/assets/licenses/material-symbols.txt` names the files and holds the licence, and travels inside the app | The system's own style, with no icon library to add |
+| Where it builds | In a container, `src/android/container/`, with the JDK, the Android SDK, the emulator and one system image, Android 17 without Google's services. Android Studio opens `src/android` with the same files | Nothing is installed on Akira's desktop |
+
+### Accounts and storage on Android
+
+- `KannuClient` in `core` is the one class that talks to MarmotKit, behind `ChatService`, with the
+  names, models and errors of the Mac's. Each call runs on a background thread, since several of
+  MarmotKit's calls read the database before they return.
+- MarmotKit aborts most calls whose coroutine is cancelled, and Compose cancels a screen's
+  coroutines when the screen goes away. So a call that changes something runs to its end in
+  `KannuClient`'s own scope, and a view starts what a person asked for with `rememberCommands()`,
+  which belongs to the process. A view's own scope carries only what draws that view.
+- The key is kept by MarmotKit's own store for Android: an AES key inside the Android Keystore,
+  which the app can use and not read, encrypts the account's key, and the result lies in the
+  app's preferences. Kannu adds no store of its own, as on the Mac, where MarmotKit uses the
+  keychain.
+- The databases are in the directory Android leaves out of every backup, and backups and transfers
+  to a new phone are off for the whole app: a copy without the Keystore's key could not be opened.
+- The view models are in `core`, one per screen, as on the Mac. They hold Compose's snapshot
+  state, which comes from Compose's runtime and draws nothing, as the Mac's use Observation.
+- MarmotKit takes its storage for one process and keeps it until it is closed, and a call has to
+  outlive the screen it was joined on. So the session and the voice room belong to the process,
+  `KannuApplication`, and an activity only shows them. The activity handles a rotation and a change
+  of theme or font size itself, so no draft is lost to one.
+- Signing out follows [Signing out](#signing-out), which no other platform does yet. The question
+  waits until every chat's admins are read, and says so when some could not be read.
+- When a wipe did not finish, the storage's directory stays, as [Signing out](#signing-out) says:
+  MarmotKit has `.wipe-tombstones` and `.pending-credential-cleanups` in it, which by their names
+  finish the wipe at a later start. Its docs do not say so.
+- The dialog that shows the key is left blank by screenshots and by the list of recent apps, and
+  closes when Kannu leaves the screen. A copied key is marked as sensitive, so Android's own preview
+  of the clipboard hides it.
+- A debug build started with the extra `KannuTestRelay` uses that relay alone, with a storage root
+  and key names of its own, as on the Mac.
 
 ## Big files
 

@@ -1,0 +1,99 @@
+package app.kannu.core.client
+
+import app.kannu.core.models.Account
+import app.kannu.core.models.AccountSetupState
+import app.kannu.core.models.Chat
+import app.kannu.core.models.Conversation
+import app.kannu.core.models.GroupCreation
+import app.kannu.core.models.GroupEvent
+import app.kannu.core.models.GroupMember
+import app.kannu.core.models.Member
+import app.kannu.core.models.MemberOutcome
+import app.kannu.core.models.OnlyAdminChats
+import app.kannu.core.models.SignInCommand
+import app.kannu.core.models.SignInProgress
+import app.kannu.core.models.SignOutResult
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.SharedFlow
+
+/**
+ * Everything the view models ask of the chat backend. [KannuClient] is the one that talks to
+ * MarmotKit; tests use a fake. A call that fails throws a [KannuError].
+ */
+interface ChatService {
+    suspend fun start()
+    suspend fun close()
+
+    /** Tells MarmotKit the network is usable again, so sends waiting on a retry go out now. */
+    suspend fun connectivityRestored()
+
+    suspend fun accounts(): List<Account>
+    suspend fun createAccount(): Account
+    suspend fun setupState(account: Account): AccountSetupState
+
+    /** The account's key as an nsec, for the person to keep. Never logged. */
+    suspend fun secretKey(account: Account): String
+
+    /** The chats with other members whose only admin is the account. It cannot leave them. */
+    suspend fun onlyAdminChats(account: Account): OnlyAdminChats
+
+    /** Leaves the account's chats and removes its key and its messages from this device. */
+    suspend fun signOut(account: Account): SignOutResult
+
+    suspend fun beginSignIn(secretKey: String): SignInProgress
+
+    /** The unfinished sign-in of an account, or null when it has none. */
+    suspend fun pendingSignIn(accountId: String): SignInProgress?
+    fun signInUpdates(accountId: String): Flow<SignInProgress>
+
+    /** Runs the checks until they finish or need the user. */
+    suspend fun continueSignIn(accountId: String): SignInProgress
+    suspend fun performSignIn(command: SignInCommand, progress: SignInProgress): SignInProgress
+    suspend fun cancelSignIn(accountId: String)
+
+    /** Reads an npub, a hex key, an nprofile or a `nostr:` link. */
+    suspend fun resolveMember(reference: String): Member
+    suspend fun createGroup(name: String, members: List<Member>, account: Account): GroupCreation
+    suspend fun invite(members: List<Member>, groupId: String, account: Account): List<MemberOutcome>
+    suspend fun acceptInvitation(groupId: String, account: Account)
+    suspend fun declineInvitation(groupId: String, account: Account)
+
+    /** The accounts in the group now, each once however many devices it has there. */
+    suspend fun members(groupId: String, account: Account): List<GroupMember>
+
+    fun chats(account: Account): Flow<List<Chat>>
+    fun conversation(groupId: String, account: Account): Flow<Conversation>
+    suspend fun sendText(text: String, groupId: String, account: Account)
+    suspend fun markRead(messageId: String, groupId: String, account: Account)
+
+    /**
+     * Sends an app-defined event to the group, encrypted like any message. The voice room's
+     * events and location updates go through here.
+     */
+    suspend fun sendGroupEvent(
+        kind: Int, content: String, tags: List<List<String>>, groupId: String, account: Account,
+    )
+
+    /** Every group event of every account on this device, from the moment of collecting. */
+    val groupEvents: SharedFlow<GroupEvent>
+}
+
+sealed class KannuError(message: String? = null) : Exception(message, null, false, false) {
+    /** Another process holds the storage root. */
+    data object StorageBusy : KannuError()
+    data object InvalidMemberReference : KannuError()
+    data object InvalidSecretKey : KannuError()
+    data object AccountAlreadyOnDevice : KannuError()
+    data object NotReady : KannuError()
+
+    /** The person or the system refused Kannu the microphone. */
+    data object MicrophoneDenied : KannuError()
+
+    /** MarmotKit's own description, for errors the app has no wording for. */
+    data class Other(val description: String) : KannuError(description)
+
+    companion object {
+        fun of(error: Throwable): KannuError = error as? KannuError
+            ?: Other(listOfNotNull(error::class.simpleName, error.message).joinToString(": "))
+    }
+}

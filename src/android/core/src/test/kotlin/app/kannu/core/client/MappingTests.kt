@@ -1,0 +1,251 @@
+package app.kannu.core.client
+
+import app.kannu.core.models.ChatMessage
+import app.kannu.core.models.GroupEvent
+import app.kannu.core.models.MemberOutcome
+import app.kannu.core.models.SignInProgress
+import app.kannu.core.models.SignOutResult
+import dev.ipf.marmotkit.DeletionSourceFfi
+import dev.ipf.marmotkit.GroupLeaveFailureFfi
+import dev.ipf.marmotkit.GroupMemberDetailsFfi
+import dev.ipf.marmotkit.GroupSystemEventFfi
+import dev.ipf.marmotkit.GroupSystemEventProvenanceFfi
+import dev.ipf.marmotkit.LocalCleanupReportFfi
+import dev.ipf.marmotkit.MarkdownDocumentFfi
+import dev.ipf.marmotkit.MarmotEventFfi
+import dev.ipf.marmotkit.MarmotKitException
+import dev.ipf.marmotkit.MemberResolutionOutcomeFfi
+import dev.ipf.marmotkit.MemberResolutionStatusFfi
+import dev.ipf.marmotkit.MessageTagFfi
+import dev.ipf.marmotkit.OnboardingActionFfi
+import dev.ipf.marmotkit.OnboardingCheckOutcomeFfi
+import dev.ipf.marmotkit.OnboardingCheckPurposeFfi
+import dev.ipf.marmotkit.OnboardingFindingContextFfi
+import dev.ipf.marmotkit.OnboardingFindingFfi
+import dev.ipf.marmotkit.OnboardingIssueFfi
+import dev.ipf.marmotkit.OnboardingRelayCapabilityFfi
+import dev.ipf.marmotkit.OnboardingRepairProposalFfi
+import dev.ipf.marmotkit.OnboardingSnapshotFfi
+import dev.ipf.marmotkit.OnboardingStatusFfi
+import dev.ipf.marmotkit.OnboardingStepFfi
+import dev.ipf.marmotkit.OnboardingStepStateFfi
+import dev.ipf.marmotkit.ReceivedMessageFfi
+import dev.ipf.marmotkit.RelayFailureFfi
+import dev.ipf.marmotkit.RuntimeMessageReceivedFfi
+import dev.ipf.marmotkit.TimelineMessageRecordFfi
+import dev.ipf.marmotkit.TimelineReactionSummaryFfi
+import dev.ipf.marmotkit.WipeOutcomeFfi
+import java.time.Instant
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+private val noMarkdown = MarkdownDocumentFfi(emptyList(), truncated = false, blankLinesBefore = ByteArray(0))
+
+private fun record(
+    kind: ULong = 9u, direction: String = "received", text: String = "hi", source: String? = null,
+    system: GroupSystemEventFfi? = null, deleted: Boolean = false, invalidation: String? = null,
+    confirmed: Boolean = false,
+) = TimelineMessageRecordFfi(
+    clientToken = null, hasReports = false, poll = null, messageIdHex = "m1", sourceMessageIdHex = source,
+    sourceEpoch = null, retentionSeconds = null, retentionExpiresAt = null, direction = direction,
+    groupIdHex = "g1", sender = "alice", plaintext = text, contentTokens = noMarkdown, kind = kind,
+    tags = emptyList(), sticker = null, timelineAt = 1_800_000_000u, receivedAt = 1_800_000_001u,
+    replyToMessageIdHex = null, replyPreview = null, thread = null, mediaJson = null, media = emptyList(),
+    groupSystem = system, agentItem = null, agentItemFirstEventMissing = false,
+    reactions = TimelineReactionSummaryFfi(emptyList(), emptyList()), edit = null, deleted = deleted,
+    deletionSource = DeletionSourceFfi.UNKNOWN, deletedByMessageIdHex = null, invalidationStatus = invalidation,
+    recipientConfirmed = confirmed, importedFrom = null, historyImportProvenance = null,
+)
+
+private fun system(type: String) = GroupSystemEventFfi(
+    provenance = GroupSystemEventProvenanceFfi.AUTHENTICATED_GROUP_STATE, actorDisplayName = "Alice",
+    subjectDisplayName = "Bob", systemType = type, text = "ignored", actorAccountIdHex = null,
+    subjectAccountIdHex = null, name = "Sauna", oldName = null, oldRetentionSeconds = null,
+    newRetentionSeconds = null,
+)
+
+private fun step(
+    step: OnboardingStepFfi, status: OnboardingStatusFfi, actions: List<OnboardingActionFfi> = emptyList(),
+    issues: List<OnboardingIssueFfi> = emptyList(),
+) = OnboardingStepStateFfi(
+    step, status,
+    issues.map {
+        OnboardingFindingFfi(
+            it, endpoint = null, context = OnboardingFindingContextFfi.UNKNOWN,
+            purpose = OnboardingCheckPurposeFfi.UNKNOWN, outcome = OnboardingCheckOutcomeFfi.UNKNOWN,
+            declaredCapability = OnboardingRelayCapabilityFfi.NONE, actions = emptyList(),
+            observedRevision = null)
+    },
+    actions, checkedAt = null,
+)
+
+private fun snapshot(
+    ready: Boolean = false, steps: List<OnboardingStepStateFfi> = emptyList(),
+    proposal: OnboardingRepairProposalFfi? = null, cancelling: Boolean = false,
+) = OnboardingSnapshotFfi(
+    accountIdHex = "a", recoveryEpoch = null, revision = 7u, ready = ready, steps = steps,
+    proposal = proposal, singleDeviceNotice = null, cancellationPending = cancelling,
+)
+
+class MappingTests {
+    @Test fun aReceivedTextMessageKeepsItsSenderNameAndHasNoDeliveryState() {
+        val message = Mapping.message(record(), mapOf("alice" to "Alice"))!!
+        assertEquals(ChatMessage.Content.Text("hi"), message.content)
+        assertEquals("Alice", message.senderName)
+        assertFalse(message.isOwn)
+        assertNull(message.delivery)
+        assertEquals(Instant.ofEpochSecond(1_800_000_000), message.sentAt)
+    }
+
+    @Test fun anOwnMessageIsPendingUntilARelayStoredIt() {
+        val pending = Mapping.message(record(direction = "sent"), emptyMap())!!
+        assertTrue(pending.isOwn)
+        assertEquals(ChatMessage.Delivery.Pending, pending.delivery)
+        val stored = Mapping.message(record(direction = "sent", source = "e1"), emptyMap())!!
+        assertEquals(ChatMessage.Delivery.Sent, stored.delivery)
+    }
+
+    @Test fun aFailedSendAPeerReactedToCountsAsSent() {
+        assertEquals(
+            ChatMessage.Delivery.Failed, Mapping.delivery(record(invalidation = "local_publish_failed")))
+        assertEquals(
+            ChatMessage.Delivery.Sent,
+            Mapping.delivery(record(invalidation = "local_publish_failed", confirmed = true)))
+    }
+
+    @Test fun anAppDefinedEventIsNotAChatRow() {
+        assertNull(Mapping.message(record(kind = 30_555u, text = "call key"), emptyMap()))
+    }
+
+    @Test fun aDeletedMessageShowsNoText() {
+        val message = Mapping.message(record(text = "secret", deleted = true), emptyMap())
+        assertEquals(ChatMessage.Content.Deleted, message?.content)
+    }
+
+    @Test fun systemRowsCarryTypedEventsNotMarmotKitsEnglishText() {
+        val added = Mapping.message(record(kind = 1210u, system = system("member_added")), emptyMap())
+        assertEquals(
+            ChatMessage.Content.System(
+                ChatMessage.SystemEvent(ChatMessage.SystemEvent.Kind.MemberAdded, "Alice", "Bob", "Sauna")),
+            added?.content)
+        assertEquals(ChatMessage.SystemEvent.Kind.Other, Mapping.systemEvent(system("something_new")).kind)
+    }
+
+    @Test fun memberOutcomesFoldMarmotKitsReasons() {
+        fun status(status: MemberResolutionStatusFfi) =
+            Mapping.outcome(MemberResolutionOutcomeFfi("a", status, 0u)).status
+        assertEquals(MemberOutcome.Status.Added, status(MemberResolutionStatusFfi.SELECTED))
+        assertEquals(MemberOutcome.Status.NotReachable, status(MemberResolutionStatusFfi.MISSING_KEY_PACKAGE))
+        assertEquals(MemberOutcome.Status.NeedsAppUpdate, status(MemberResolutionStatusFfi.OBSOLETE_KEY_PACKAGE))
+        assertEquals(
+            MemberOutcome.Status.NeedsAppUpdate, status(MemberResolutionStatusFfi.INCOMPATIBLE_KEY_PACKAGE))
+        assertEquals(MemberOutcome.Status.NoInboxRelay, status(MemberResolutionStatusFfi.MISSING_INBOX_ROUTE))
+        assertEquals(MemberOutcome.Status.LookupIncomplete, status(MemberResolutionStatusFfi.INCOMPLETE))
+    }
+
+    @Test fun incomingEventsOfAnyKindReachTheGroupEventStream() {
+        val received = ReceivedMessageFfi(
+            messageIdHex = "m9", groupIdHex = "g1", sender = "bob", senderDisplayName = null,
+            plaintext = "{\"k\":1}", contentTokens = noMarkdown, kind = 30_555u,
+            tags = listOf(MessageTagFfi(listOf("call", "c1"))), sticker = null, sourceEpoch = 3u,
+            retentionSeconds = null, retentionExpiresAt = null, recordedAt = 1_800_000_000u,
+            receivedAt = 1_800_000_002u)
+        val event = Mapping.groupEvent(
+            MarmotEventFfi.MessageReceived(RuntimeMessageReceivedFfi("me", "me", received)))!!
+        assertEquals("me", event.accountId)
+        assertEquals("g1", event.groupId)
+        val message = (event.payload as GroupEvent.Payload.Message).message
+        assertEquals(30_555, message.kind)
+        assertEquals("{\"k\":1}", message.content)
+        assertEquals(listOf(listOf("call", "c1")), message.tags)
+        assertNull(Mapping.groupEvent(MarmotEventFfi.RelayHealthChanged("me", "me")))
+    }
+
+    @Test fun signInOffersOnlyTheActionsKannuBuilt() {
+        val progress = Mapping.signIn(
+            snapshot(
+                steps = listOf(
+                    step(OnboardingStepFfi.PROFILE, OnboardingStatusFfi.PASSED),
+                    step(
+                        OnboardingStepFfi.RELAYS, OnboardingStatusFfi.NEEDS_INPUT,
+                        listOf(
+                            OnboardingActionFfi.USE_RECOMMENDED_RELAYS, OnboardingActionFfi.EDIT_RELAYS,
+                            OnboardingActionFfi.RETRY),
+                        listOf(
+                            OnboardingIssueFfi.MISSING, OnboardingIssueFfi.MISSING,
+                            OnboardingIssueFfi.INSPECTION_COMPLETED)),
+                    step(
+                        OnboardingStepFfi.SINGLE_DEVICE, OnboardingStatusFfi.NEEDS_INPUT,
+                        listOf(OnboardingActionFfi.CONTINUE_ANYWAY, OnboardingActionFfi.CANCEL_ONBOARDING)),
+                    step(
+                        OnboardingStepFfi.KEY_PACKAGE, OnboardingStatusFfi.RETRYABLE_FAILURE,
+                        listOf(OnboardingActionFfi.RETRY),
+                        listOf(OnboardingIssueFfi.TIMED_OUT, OnboardingIssueFfi.RATE_LIMITED)))))
+        assertEquals(7uL, progress.revision)
+        assertTrue(progress.needsUser)
+        assertEquals(
+            listOf(
+                SignInProgress.StepKind.Profile, SignInProgress.StepKind.Relays,
+                SignInProgress.StepKind.DeviceNotice, SignInProgress.StepKind.KeyPackage),
+            progress.steps.map { it.kind })
+        assertEquals(
+            listOf(SignInProgress.Action.UseRecommendedRelays, SignInProgress.Action.Retry),
+            progress.steps[1].actions)
+        assertEquals(listOf(SignInProgress.Problem.Missing), progress.steps[1].problems)
+        assertEquals(listOf(SignInProgress.Action.ContinueAnyway), progress.steps[2].actions)
+        assertEquals(SignInProgress.Status.Failed, progress.steps[3].status)
+        assertEquals(
+            listOf(SignInProgress.Problem.Unreachable, SignInProgress.Problem.Refused),
+            progress.steps[3].problems)
+    }
+
+    @Test fun aSignInBeingCancelledIsNotReady() {
+        assertFalse(Mapping.signIn(snapshot(ready = true, cancelling = true)).isReady)
+        assertTrue(Mapping.signIn(snapshot(ready = true)).isReady)
+    }
+
+    @Test fun aRelayProposalListsEachRelayOnce() {
+        val proposal = OnboardingRepairProposalFfi(
+            step = OnboardingStepFfi.RELAYS, revision = 2u, previousEventId = null,
+            readRelays = listOf("wss://a", "wss://b"), writeRelays = listOf("wss://b", "wss://c"),
+            profile = null, follows = null, relayRepair = null, inconclusive = true)
+        val mapped = Mapping.signIn(snapshot(proposal = proposal)).proposal
+        assertEquals(listOf("wss://a", "wss://b", "wss://c"), mapped?.relays)
+        assertEquals(true, mapped?.isInconclusive)
+    }
+
+    @Test fun aSignOutReportsWhatItLeftBehind() {
+        val outcome = WipeOutcomeFfi(
+            groupsLeft = 1u, groupLeaveFailures = listOf(GroupLeaveFailureFfi("g2", "offline")),
+            keyPackagesDeleted = 1u, keyPackageFailures = emptyList(),
+            localCleanup = LocalCleanupReportFfi(completed = true, reason = null), groupsLeftToSiblings = 0u,
+            siblingsNotReached = false)
+        assertEquals(
+            SignOutResult(groupsNotLeft = 1, isKeyPackageLeft = false, areDevicesNotReached = false, isRemoved = true),
+            Mapping.signOut(outcome))
+        val refused = outcome.copy(keyPackageFailures = listOf(RelayFailureFfi("e1", "refused")))
+        assertTrue(Mapping.signOut(refused).isKeyPackageLeft)
+        assertTrue(Mapping.signOut(outcome.copy(siblingsNotReached = true)).areDevicesNotReached)
+    }
+
+    @Test fun theOnlyAdminAmongOtherMembersCannotLeave() {
+        fun member(id: String, isAdmin: Boolean, isSelf: Boolean = false) = GroupMemberDetailsFfi(
+            memberIdHex = id, account = null, local = isSelf, isAdmin = isAdmin, isSelf = isSelf, npub = "npub$id",
+            displayName = null)
+        val me = member("me", isAdmin = true, isSelf = true)
+        assertTrue(Mapping.isOnlyAdmin(listOf(me, member("sam", isAdmin = false))))
+        assertFalse(Mapping.isOnlyAdmin(listOf(me, member("sam", isAdmin = true))))
+        assertFalse(Mapping.isOnlyAdmin(listOf(member("me", false, isSelf = true), member("sam", isAdmin = true))))
+        assertFalse(Mapping.isOnlyAdmin(listOf(me)))
+    }
+
+    @Test fun marmotKitErrorsBecomeErrorsTheAppHasWordsFor() {
+        assertEquals(KannuError.StorageBusy, Mapping.error(MarmotKitException.RuntimeBusy()))
+        assertEquals(KannuError.NotReady, Mapping.error(MarmotKitException.ChatPresentationNotReady()))
+        assertEquals(KannuError.AccountAlreadyOnDevice, Mapping.error(MarmotKitException.DuplicateIdentity("a")))
+        assertTrue(Mapping.error(MarmotKitException.SecretNotFound("a")) is KannuError.Other)
+    }
+}
