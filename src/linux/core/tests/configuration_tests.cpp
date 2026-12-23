@@ -50,6 +50,8 @@ TEST(Configuration, defaultsMatchTheAppleApp) {
     EXPECT_EQ(configuration.discoveryRelays,
               (std::vector<std::string>{"wss://relay.primal.net", "wss://relay.damus.io",
                                         "wss://nos.lol", "wss://purplepag.es"}));
+    EXPECT_EQ(configuration.positionRelays,
+              (std::vector<std::string>{"wss://relay.primal.net", "wss://nos.lol"}));
     EXPECT_EQ(configuration.keychainService, "app.kannu");
 }
 
@@ -121,6 +123,7 @@ TEST(Configuration, aTestRelayIsUsedAloneWithItsOwnRootAndKeyring) {
     EXPECT_EQ(configuration.relays, relay);
     EXPECT_EQ(configuration.inboxRelays, relay);
     EXPECT_EQ(configuration.discoveryRelays, relay);
+    EXPECT_EQ(configuration.positionRelays, relay);
     EXPECT_EQ(configuration.keychainService, "app.kannu.test");
     EXPECT_TRUE(configuration.allowsLoopbackRelays);
 

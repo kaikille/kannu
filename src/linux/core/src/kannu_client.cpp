@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cctype>
+#include <chrono>
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
@@ -13,11 +14,14 @@
 #include <set>
 #include <string_view>
 #include <thread>
+#include <utility>
 
 #include <marmot.h>
 
 #include "kannu/listeners.h"
 #include "mapping.h"
+#include "pause_watch.h"
+#include "relay_proof.h"
 #include "storage.h"
 #include "wipe.h"
 
@@ -31,6 +35,12 @@ constexpr std::uint32_t pollMilliseconds = 250;
 // at most 200.
 constexpr std::uint32_t chatListRows = 100;
 constexpr std::uint32_t conversationRows = 200;
+// Between two looks at what Marmot says of the groups that catch up, and between two at which of
+// them it lists, which can be over sooner.
+constexpr std::chrono::milliseconds answerPoll{100};
+constexpr std::chrono::milliseconds listingPoll{5};
+// Longer than this and the account's worker was at something else when it was asked.
+constexpr std::chrono::milliseconds workerDelay{500};
 
 std::string lastError() {
     char* message = marmot_last_error_message();
@@ -166,6 +176,63 @@ void freeSecret(void*, char* secret) {
 
 void destroyStore(void* userData) {
     delete static_cast<StoreBox*>(userData);
+}
+
+// Whether the account's worker answered at once. What Marmot says of the groups is a copy that the
+// worker renews before it answers, and never while it waits for a relay with a message.
+bool answersAtOnce(MarmotClient* client, const Account& account) {
+    const auto asked = std::chrono::steady_clock::now();
+    Owned<MarmotLinkedDeviceList, marmot_linked_device_list_free> devices;
+    return marmot_linked_devices(client, account.reference.c_str(), devices.out()) ==
+               MARMOT_STATUS_OK &&
+           std::chrono::steady_clock::now() - asked < workerDelay;
+}
+
+std::set<std::string> connectedRelays(MarmotClient* client, const Account& account) {
+    Owned<MarmotRelayLivenessList, marmot_relay_liveness_list_free> relays;
+    check(marmot_account_relay_liveness(client, account.reference.c_str(), relays.out()));
+    std::set<std::string> connected;
+    for (std::size_t i = 0; i < relays->len; ++i)
+        if (relays->items[i].status == MARMOT_RELAY_STATUS_CONNECTED)
+            connected.insert(mapping::text(relays->items[i].url));
+    return connected;
+}
+
+// The groups Marmot lists as catching up: a relay of theirs has not answered yet.
+std::set<std::string> catchingUp(MarmotClient* client, const Account& account) {
+    Owned<MarmotAccountRecoveryStatus, marmot_account_recovery_status_free> recovery;
+    check(marmot_account_recovery_status(client, account.reference.c_str(), recovery.out()));
+    std::set<std::string> groupIds;
+    for (std::size_t i = 0; i < recovery->catching_up_group_ids_hex_len; ++i)
+        groupIds.insert(mapping::text(recovery->catching_up_group_ids_hex[i]));
+    return groupIds;
+}
+
+// What Marmot says now of groups and the relays each has.
+RelayProof::Look lookAt(MarmotClient* client, const Account& account,
+                        const std::map<std::string, std::set<std::string>>& relaysOf) {
+    RelayProof::Look look;
+    look.from = uptime();
+    look.isRenewed = answersAtOnce(client, account);
+    const auto listed = catchingUp(client, account);
+    const auto connected = connectedRelays(client, account);
+    for (const auto& [groupId, relays] : relaysOf) {
+        RelayProof::Group& group = look.groups[groupId];
+        group.isListed = listed.contains(groupId);
+        group.isConnected =
+            std::includes(connected.begin(), connected.end(), relays.begin(), relays.end());
+        Owned<MarmotAppGroupMlsState, marmot_app_group_mls_state_free> state;
+        if (marmot_group_mls_state(client, account.reference.c_str(), groupId.c_str(),
+                                   state.out()) != MARMOT_STATUS_OK)
+            continue;
+        // It keeps back what others change while a change of this device's own waits for a relay,
+        // and the roster stays the one from before.
+        group.takesChangesIn = !state->convergence_parked &&
+                               state->lifecycle_state == MARMOT_GROUP_LIFECYCLE_STATE_STABLE;
+        group.epoch = state->epoch;
+    }
+    look.to = uptime();
+    return look;
 }
 
 }  // namespace
@@ -445,6 +512,85 @@ void KannuClient::close() {
 
 void KannuClient::connectivityRestored() {
     marmot_notify_connectivity_restored(runtime_->client);
+}
+
+std::set<std::string> KannuClient::catchUp(const std::vector<std::string>& groupIds,
+                                           const Account& account) {
+    // Marmot calls a connection that went silent connected, and marmot_catch_up_accounts asks no
+    // relay. On a new connection, once it is made, Marmot asks for what it missed, and lists a
+    // group as catching up until its relays answered.
+    std::map<std::string, std::set<std::string>> relaysOf;
+    std::map<std::string, std::string> urlOf;
+    for (const auto& groupId : groupIds) {
+        Owned<MarmotGroupDetails, marmot_group_details_free> details;
+        if (marmot_group_details(runtime_->client, account.reference.c_str(), groupId.c_str(),
+                                 details.out()) != MARMOT_STATUS_OK) {
+            runtime_->note("a group could not be read: " + lastError());
+            continue;
+        }
+        const MarmotAppGroupRecord& group = details->group;
+        for (std::size_t i = 0; i < group.relays_len; ++i) {
+            const auto relay = mapping::text(group.relays[i]);
+            relaysOf[groupId].insert(relay);
+            urlOf.emplace(relay, "");
+        }
+    }
+    // The address Marmot calls the relay by, or empty when it makes no new connection to it.
+    const auto connect = [&](const std::string& relay) {
+        Owned<MarmotRelayLiveness, marmot_relay_liveness_free> liveness;
+        if (marmot_reconnect_relay(runtime_->client, account.reference.c_str(), relay.c_str(),
+                                   liveness.out()) == MARMOT_STATUS_OK)
+            return mapping::text(liveness->url);
+        runtime_->note("a group's relay was not connected again: " + lastError());
+        return std::string();
+    };
+    const auto waitToConnect = [] {
+        std::this_thread::sleep_for(
+            RelayProof::untilConnecting(std::chrono::duration_cast<RelayProof::Time>(
+                std::chrono::system_clock::now().time_since_epoch())));
+    };
+    waitToConnect();
+    const auto listedBefore = catchingUp(runtime_->client, account);
+    for (auto& [relay, url] : urlOf) url = connect(relay);
+    std::set<std::string> asked;
+    for (auto each = relaysOf.begin(); each != relaysOf.end();) {
+        std::set<std::string> urls;
+        for (const auto& relay : each->second) urls.insert(urlOf.at(relay));
+        if (urls.contains("")) {
+            each = relaysOf.erase(each);
+            continue;
+        }
+        each->second = std::move(urls);
+        asked.insert(each->first);
+        ++each;
+    }
+    if (asked.empty()) return {};
+
+    RelayProof proof(asked, listedBefore, uptime());
+    bool isSentAgain = false;
+    while (true) {
+        proof.add(lookAt(runtime_->client, account, relaysOf));
+        if (proof.isOver()) return proof.proven();
+        // Between two tries at a change of this device's own Marmot waits up to an hour.
+        if (proof.isHeldBack() && !std::exchange(isSentAgain, true)) {
+            marmot_notify_connectivity_restored(runtime_->client);
+            proof.startAgain(uptime());
+        }
+        if (const auto unlisted = proof.unlisted(); !unlisted.empty()) {
+            std::set<std::string> relays;
+            for (const auto& groupId : unlisted)
+                relays.insert(relaysOf.at(groupId).begin(), relaysOf.at(groupId).end());
+            waitToConnect();
+            for (const auto& relay : relays) connect(relay);
+            proof.connectedAgain(uptime());
+        }
+        const auto next = std::chrono::steady_clock::now() + answerPoll;
+        while (proof.isWaitingForListing() && std::chrono::steady_clock::now() < next) {
+            std::this_thread::sleep_for(listingPoll);
+            proof.list(catchingUp(runtime_->client, account));
+        }
+        std::this_thread::sleep_until(next);
+    }
 }
 
 // Accounts
@@ -844,6 +990,16 @@ std::vector<GroupMember> KannuClient::members(const std::string& groupId, const 
     return result;
 }
 
+GroupRoster KannuClient::roster(const std::string& groupId, const Account& account) {
+    Owned<MarmotGroupRoster, marmot_group_roster_free> roster;
+    check(marmot_group_roster(runtime_->client, account.reference.c_str(), groupId.c_str(),
+                              roster.out()));
+    Owned<MarmotGroupDetails, marmot_group_details_free> details;
+    check(marmot_group_details(runtime_->client, account.reference.c_str(), groupId.c_str(),
+                               details.out()));
+    return mapping::roster(*roster, details->group);
+}
+
 // Chat list and chat
 
 std::unique_ptr<Subscription> KannuClient::chats(const Account& account,
@@ -919,7 +1075,7 @@ void KannuClient::markRead(const std::string& messageId, const std::string& grou
 
 // Group events
 
-void KannuClient::sendGroupEvent(std::uint64_t kind, const std::string& content,
+bool KannuClient::sendGroupEvent(std::uint64_t kind, const std::string& content,
                                  const std::vector<std::vector<std::string>>& tags,
                                  const std::string& groupId, const Account& account) {
     std::vector<CStrings> values;
@@ -939,11 +1095,20 @@ void KannuClient::sendGroupEvent(std::uint64_t kind, const std::string& content,
     runtime_->note("Marmot took " + std::to_string(kind) + ": " +
                    (disposition < 3 ? dispositions[disposition] : "unknown") + ", published " +
                    std::to_string(summary->published));
+    return summary->accept_disposition == MARMOT_SEND_ACCEPT_DISPOSITION_PUBLISHED;
 }
 
 std::unique_ptr<Subscription> KannuClient::groupEvents(
     std::function<void(const GroupEvent&)> onEvent) {
     return runtime_->listeners->add(std::move(onEvent));
+}
+
+std::vector<StoredGroupEvent> KannuClient::storedGroupEvents(
+    const std::string& groupId, const std::vector<std::uint64_t>& kinds, const Account& account) {
+    Owned<MarmotAppMessageRecordList, marmot_app_message_record_list_free> records;
+    check(marmot_messages(runtime_->client, account.reference.c_str(), groupId.c_str(), 0, 0,
+                          kinds.data(), kinds.size(), records.out()));
+    return records ? mapping::storedGroupEvents(*records) : std::vector<StoredGroupEvent>();
 }
 
 }  // namespace kannu

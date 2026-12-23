@@ -1,9 +1,12 @@
 #pragma once
 
+#include <ctime>
+#include <functional>
 #include <map>
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -80,9 +83,40 @@ public:
     // Runs inside members on the calling thread, before it answers.
     void onMembers(std::function<void()> during);
     void setHub(std::shared_ptr<FakeGroupHub> hub);
+    void setDeviceCount(int count, const std::string& memberId, const std::string& groupId);
+    void setEpoch(std::uint64_t epoch, const std::string& groupId);
+    // This device is in every group until told otherwise.
+    void setIsInGroup(bool isInGroup, const std::string& groupId);
+    // Without an event, as Marmot may leave it. Nothing can be sent to the group from then on.
+    void disband(const std::string& groupId);
+    // Fails roster alone, for one group.
+    void setRosterFailure(std::optional<Error> failure, const std::string& groupId);
+    // Runs inside roster on the calling thread, once it has the answer.
+    void onRoster(std::function<void()> during);
     // Fails sendGroupEvent alone.
     void setSendFailure(std::optional<Error> failure);
-    // Hands the event to every group event handler, on the calling thread.
+    // Runs inside sendGroupEvent on the calling thread, before the group has the event.
+    void onSendEvent(std::function<void(const SentEvent&)> before);
+    // Keeps what sendGroupEvent is given from the group until publishHeld, dropHeld or refuseHeld,
+    // which leaves it among the stored events for good, as Marmot does with one it refused.
+    void setHoldsBack(bool holdsBack);
+    void publishHeld();
+    void dropHeld();
+    void refuseHeld();
+    // Dates what is held back. The system's clock without it.
+    void setClock(std::function<Timestamp()> now);
+    // Takes a stored message away, as Marmot does once the group went on without it.
+    void invalidate(const std::string& content);
+    // Fails catchUp alone.
+    void setCatchUpFailure(std::optional<Error> failure);
+    // The relays of a silent group never answer in catchUp.
+    void setIsSilent(bool isSilent, const std::string& groupId);
+    // Runs inside catchUp on the calling thread, for what the relays held back.
+    void onCatchUp(std::function<void()> during);
+    // The groups each catchUp was asked for.
+    std::vector<std::vector<std::string>> catchUps();
+    // Hands the event to every group event handler, on the calling thread. A message is stored
+    // too.
     void pushEvent(const GroupEvent& event);
     int openEventFeeds();
     std::vector<SentEvent> sentEvents();
@@ -103,6 +137,8 @@ public:
     void start() override;
     void close() override;
     void connectivityRestored() override;
+    std::set<std::string> catchUp(const std::vector<std::string>& groupIds,
+                                  const Account& account) override;
 
     std::vector<Account> accounts() override;
     Account createAccount() override;
@@ -133,6 +169,7 @@ public:
     void acceptInvitation(const std::string& groupId, const Account& account) override;
     void declineInvitation(const std::string& groupId, const Account& account) override;
     std::vector<GroupMember> members(const std::string& groupId, const Account& account) override;
+    GroupRoster roster(const std::string& groupId, const Account& account) override;
 
     std::unique_ptr<Subscription> chats(const Account& account,
                                         std::function<void(std::vector<Chat>)> onUpdate,
@@ -145,11 +182,14 @@ public:
     void markRead(const std::string& messageId, const std::string& groupId,
                   const Account& account) override;
 
-    void sendGroupEvent(std::uint64_t kind, const std::string& content,
+    bool sendGroupEvent(std::uint64_t kind, const std::string& content,
                         const std::vector<std::vector<std::string>>& tags,
                         const std::string& groupId, const Account& account) override;
     std::unique_ptr<Subscription> groupEvents(
         std::function<void(const GroupEvent&)> onEvent) override;
+    std::vector<StoredGroupEvent> storedGroupEvents(const std::string& groupId,
+                                                    const std::vector<std::uint64_t>& kinds,
+                                                    const Account& account) override;
 
 private:
     template <typename Value>
@@ -157,6 +197,7 @@ private:
 
     void failIfAsked();
     std::vector<MemberOutcome> outcomes(const std::vector<Member>& members);
+    GroupRoster& rosterOf(const std::string& groupId);
     SignInProgress nextSignIn(const SignInProgress& fallback);
     template <typename Value>
     std::unique_ptr<Subscription> feed(Feeds<Value>& feeds, std::function<void(Value)> handler);
@@ -201,6 +242,19 @@ private:
     std::vector<SentEvent> sentEvents_;
     std::shared_ptr<FakeGroupHub> hub_;
     std::optional<Error> sendFailure_;
+    std::optional<Error> catchUpFailure_;
+    std::function<void()> duringCatchUp_;
+    std::function<void()> duringRoster_;
+    std::map<std::string, Error> rosterFailures_;
+    std::vector<std::vector<std::string>> catchUps_;
+    std::set<std::string> silent_;
+    std::map<std::string, GroupRoster> rosters_;
+    bool holdsBack_ = false;
+    std::vector<GroupEvent> heldEvents_;
+    std::vector<GroupEvent> refusedEvents_;
+    std::function<void(const SentEvent&)> beforeSendEvent_;
+    std::function<Timestamp()> now_ = [] { return static_cast<Timestamp>(std::time(nullptr)); };
+    std::vector<GroupEvent> storedEvents_;
     std::shared_ptr<Listeners<GroupEvent>> eventFeeds_ = std::make_shared<Listeners<GroupEvent>>();
 };
 

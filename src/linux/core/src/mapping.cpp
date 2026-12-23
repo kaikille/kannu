@@ -367,25 +367,59 @@ SystemEvent systemEvent(const MarmotGroupSystemEvent& event) {
             optionalText(event.name)};
 }
 
+namespace {
+
+// Of a MarmotReceivedMessage or a MarmotAppMessageRecord, which name their fields alike.
+template <typename Record>
+GroupMessage groupMessage(const Record& message) {
+    GroupMessage payload;
+    payload.id = text(message.message_id_hex);
+    payload.senderId = text(message.sender);
+    payload.kind = message.kind;
+    payload.content = text(message.plaintext);
+    payload.sentAt = message.recorded_at;
+    for (std::size_t i = 0; i < message.tags_len; ++i) {
+        const MarmotMessageTag& tag = message.tags[i];
+        std::vector<std::string> values;
+        for (std::size_t j = 0; j < tag.values_len; ++j) values.push_back(text(tag.values[j]));
+        payload.tags.push_back(std::move(values));
+    }
+    return payload;
+}
+
+}  // namespace
+
+GroupRoster roster(const MarmotGroupRoster& roster, const MarmotAppGroupRecord& group) {
+    // Marmot counts an account as a member from the invitation on.
+    const bool isIn =
+        roster.self_membership == MARMOT_SELF_MEMBERSHIP_MEMBER && !group.pending_confirmation;
+    // And in a disbanded group for good.
+    const bool isDisbanded = roster.lifecycle_state == MARMOT_GROUP_LIFECYCLE_STATE_DISBANDED;
+    GroupRoster result{isIn && !isDisbanded, roster.epoch, {}, isDisbanded};
+    for (std::size_t i = 0; i < roster.members_len; ++i)
+        result.devices[text(roster.members[i].member_id_hex)] =
+            static_cast<int>(roster.members[i].device_count);
+    return result;
+}
+
+std::vector<StoredGroupEvent> storedGroupEvents(const MarmotAppMessageRecordList& records) {
+    std::vector<StoredGroupEvent> result;
+    for (std::size_t i = 0; i < records.len; ++i) {
+        const MarmotAppMessageRecord& record = records.items[i];
+        if (record.invalidated) continue;
+        // Marmot gives an own event its epoch once it is published.
+        result.push_back({groupMessage(record),
+                          text(record.direction) != "sent" || record.has_source_epoch});
+    }
+    return result;
+}
+
 std::optional<GroupEvent> groupEvent(const MarmotEvent& event) {
     switch (event.tag) {
     case MARMOT_EVENT_MESSAGE_RECEIVED: {
         const MarmotRuntimeMessageReceived& received = event.MESSAGE_RECEIVED.received;
-        const MarmotReceivedMessage& message = received.message;
-        GroupMessage payload;
-        payload.id = text(message.message_id_hex);
-        payload.senderId = text(message.sender);
-        payload.kind = message.kind;
-        payload.content = text(message.plaintext);
-        payload.sentAt = message.recorded_at;
-        for (std::size_t i = 0; i < message.tags_len; ++i) {
-            const MarmotMessageTag& tag = message.tags[i];
-            std::vector<std::string> values;
-            for (std::size_t j = 0; j < tag.values_len; ++j) values.push_back(text(tag.values[j]));
-            payload.tags.push_back(std::move(values));
-        }
-        return GroupEvent{text(received.account_id_hex), text(message.group_id_hex),
-                          std::move(payload)};
+        return GroupEvent{text(received.account_id_hex), text(received.message.group_id_hex),
+                          groupMessage(received.message)};
     }
     case MARMOT_EVENT_GROUP_JOINED:
         return GroupEvent{text(event.GROUP_JOINED.account_id_hex),
@@ -406,6 +440,8 @@ std::optional<GroupEvent> groupEvent(const MarmotEvent& event) {
         case MARMOT_GROUP_EVENT_KIND_EPOCH_CHANGED:
         case MARMOT_GROUP_EVENT_KIND_COMMIT_ROLLED_BACK:
         case MARMOT_GROUP_EVENT_KIND_LOCAL_GROUP_COPY_RESTORED:
+        // A stored event the group went on without, such as a location share's.
+        case MARMOT_GROUP_EVENT_KIND_APP_MESSAGE_INVALIDATED:
             return GroupEvent{accountId, groupId, GroupStateChanged{}};
         case MARMOT_GROUP_EVENT_KIND_LOCAL_GROUP_COPY_TERMINATED:
             return GroupEvent{accountId, groupId, GroupLeft{}};

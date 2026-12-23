@@ -210,6 +210,69 @@ TEST(Mapping, aReceivedEventKeepsItsKindContentAndTags) {
                                       1'800'000'300}));
 }
 
+TEST(Mapping, theRosterCountsTheDevicesOfEachAccount) {
+    MarmotGroupMemberDetails members[2]{};
+    members[0].member_id_hex = c("alice");
+    members[0].device_count = 1;
+    members[1].member_id_hex = c("bob");
+    members[1].device_count = 3;
+    MarmotGroupRoster roster{};
+    roster.members = members;
+    roster.members_len = 2;
+    roster.epoch = 7;
+    roster.self_membership = MARMOT_SELF_MEMBERSHIP_MEMBER;
+    MarmotAppGroupRecord group{};
+    EXPECT_EQ(mapping::roster(roster, group), (GroupRoster{true, 7, {{"alice", 1}, {"bob", 3}}}));
+    // Invited, perhaps after a removal, and not accepted yet.
+    group.pending_confirmation = true;
+    EXPECT_FALSE(mapping::roster(roster, group).isThisDeviceIn);
+    group.pending_confirmation = false;
+    roster.self_membership = MARMOT_SELF_MEMBERSHIP_REMOVED;
+    EXPECT_FALSE(mapping::roster(roster, group).isThisDeviceIn);
+    // Marmot goes on counting the account as a member of a group that was disbanded.
+    roster.self_membership = MARMOT_SELF_MEMBERSHIP_MEMBER;
+    EXPECT_FALSE(mapping::roster(roster, group).isDisbanded);
+    roster.lifecycle_state = MARMOT_GROUP_LIFECYCLE_STATE_DISBANDED;
+    EXPECT_TRUE(mapping::roster(roster, group).isDisbanded);
+    EXPECT_FALSE(mapping::roster(roster, group).isThisDeviceIn);
+}
+
+TEST(Mapping, storedGroupEventsKeepTheirOrderWithoutInvalidatedOnes) {
+    char* values[] = {c("t"), c("kannu-test")};
+    MarmotMessageTag tag{values, 2};
+    MarmotAppMessageRecord rows[4]{};
+    rows[0].direction = c("received");
+    rows[0].message_id_hex = c("e1");
+    rows[0].sender = c("alice");
+    rows[0].plaintext = c("{\"v\":1}");
+    rows[0].kind = 4840;
+    rows[0].tags = &tag;
+    rows[0].tags_len = 1;
+    rows[0].recorded_at = 1'800'000'300;
+    rows[1].message_id_hex = c("e2");
+    rows[1].kind = 4840;
+    rows[1].direction = c("sent");
+    rows[1].has_source_epoch = true;
+    rows[1].invalidated = true;
+    rows[2].direction = c("sent");
+    rows[2].has_source_epoch = true;
+    rows[2].message_id_hex = c("e3");
+    rows[2].sender = c("bob");
+    rows[2].plaintext = c("{}");
+    rows[2].kind = 4841;
+    // Marmot still holds it back.
+    rows[3] = rows[2];
+    rows[3].message_id_hex = c("e4");
+    rows[3].has_source_epoch = false;
+
+    const MarmotAppMessageRecordList list{rows, 4};
+    EXPECT_EQ(mapping::storedGroupEvents(list),
+              (std::vector<StoredGroupEvent>{
+                  {{"e1", "alice", 4840, "{\"v\":1}", {{"t", "kannu-test"}}, 1'800'000'300}, true},
+                  {{"e3", "bob", 4841, "{}", {}, 0}, true},
+                  {{"e4", "bob", 4841, "{}", {}, 0}, false}}));
+}
+
 TEST(Mapping, joinsAndStateChangesArriveAndOtherEventsDoNot) {
     MarmotEvent joined{};
     joined.tag = MARMOT_EVENT_GROUP_JOINED;
@@ -236,7 +299,8 @@ TEST(Mapping, whatAnotherMemberChangedArrivesAndSoDoesTheEndOfTheGroupHere) {
     for (const auto kind :
          {MARMOT_GROUP_EVENT_KIND_EPOCH_CHANGED, MARMOT_GROUP_EVENT_KIND_GROUP_STATE_CHANGED,
           MARMOT_GROUP_EVENT_KIND_COMMIT_ROLLED_BACK,
-          MARMOT_GROUP_EVENT_KIND_LOCAL_GROUP_COPY_RESTORED}) {
+          MARMOT_GROUP_EVENT_KIND_LOCAL_GROUP_COPY_RESTORED,
+          MARMOT_GROUP_EVENT_KIND_APP_MESSAGE_INVALIDATED}) {
         event.GROUP_EVENT.event.tag = kind;
         EXPECT_EQ(mapping::groupEvent(event), (GroupEvent{"bob", "g1", GroupStateChanged{}}))
             << kind;

@@ -49,6 +49,8 @@ public:
     void start() override;
     void close() override;
     void connectivityRestored() override;
+    std::set<std::string> catchUp(const std::vector<std::string>& groupIds,
+                                  const Account& account) override;
 
     std::vector<Account> accounts() override;
     Account createAccount() override;
@@ -79,6 +81,7 @@ public:
     void acceptInvitation(const std::string& groupId, const Account& account) override;
     void declineInvitation(const std::string& groupId, const Account& account) override;
     std::vector<GroupMember> members(const std::string& groupId, const Account& account) override;
+    GroupRoster roster(const std::string& groupId, const Account& account) override;
 
     std::unique_ptr<Subscription> chats(const Account& account,
                                         std::function<void(std::vector<Chat>)> onUpdate,
@@ -91,11 +94,14 @@ public:
     void markRead(const std::string& messageId, const std::string& groupId,
                   const Account& account) override;
 
-    void sendGroupEvent(std::uint64_t kind, const std::string& content,
+    bool sendGroupEvent(std::uint64_t kind, const std::string& content,
                         const std::vector<std::vector<std::string>>& tags,
                         const std::string& groupId, const Account& account) override;
     std::unique_ptr<Subscription> groupEvents(
         std::function<void(const GroupEvent&)> onEvent) override;
+    std::vector<StoredGroupEvent> storedGroupEvents(const std::string& groupId,
+                                                    const std::vector<std::uint64_t>& kinds,
+                                                    const Account& account) override;
 
     struct Runtime;
 

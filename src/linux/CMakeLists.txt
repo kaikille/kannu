@@ -127,6 +127,8 @@ add_library(kannu_core STATIC
   core/src/guest_signal.cpp
   core/src/json.cpp
   core/src/kannu_client.cpp
+  core/src/location_shares.cpp
+  core/src/location_signal.cpp
   core/src/mapping.cpp
   core/src/portal_screen_source.cpp
   core/src/voice_room.cpp
@@ -278,7 +280,11 @@ if(KANNU_BUILD_TESTS)
     core/tests/guest_room_call_tests.cpp
     core/tests/guest_room_tests.cpp
     core/tests/guest_rooms_tests.cpp
+    core/tests/json_tests.cpp
+    core/tests/location_shares_tests.cpp
+    core/tests/location_signal_tests.cpp
     core/tests/mapping_tests.cpp
+    core/tests/relay_proof_tests.cpp
     core/tests/voice_room_tests.cpp)
   target_include_directories(kannu_core_tests PRIVATE core/src core/tests)
   target_link_libraries(kannu_core_tests PRIVATE kannu_core kannu_testing marmot_c
@@ -296,7 +302,7 @@ if(KANNU_BUILD_TESTS)
   add_test(NAME Screen COMMAND "${_webrtc_build}/screen_tests")
 
   # Runs only with KANNU_RELAY_TESTS=1; skipped otherwise.
-  add_executable(kannu_relay_tests core/tests/relay_tests.cpp)
+  add_executable(kannu_relay_tests core/tests/location_relay_tests.cpp core/tests/relay_tests.cpp)
   target_include_directories(kannu_relay_tests PRIVATE core/tests)
   target_link_libraries(kannu_relay_tests PRIVATE kannu_core kannu_testing marmot_c
     GTest::gtest_main)

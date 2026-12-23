@@ -29,7 +29,8 @@ struct Value {
 };
 
 // Nil for text that is not one JSON value in UTF-8, and for an object with a key written twice,
-// which other readers take the first or the last of.
+// which other readers take the first or the last of. A number a double cannot hold reads as
+// infinity.
 std::optional<Value> parse(const std::string& text);
 
 // The text in quotes, escaped as Swift's JSONEncoder does with slashes left as they are.

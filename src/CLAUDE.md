@@ -63,13 +63,17 @@ docs are given from the root.
     behind `ScreenSource`, `AudioDevices` with the picked microphone and speaker and the rules
     for one that is gone, `CallSignal` and `VoiceRoom` with the room's rules; a guest room's
     code, keys and events in `GuestRoom` and `GuestSignal`, its rules in `GuestRoomCall` over
-    `GuestRoomTransport`, and what a group knows of its guest room in `GuestRooms`;
+    `GuestRoomTransport`, and what a group knows of its guest room in `GuestRooms`; the live
+    map's events in `LocationShareNotice` and `PositionEvent`, and its rules in `LocationShares`
+    over `PositionTransport` and `LocationShareStore`;
     `src/guest_room.cpp` is the one file that includes secp256k1, and `src/mapping.cpp` turns
     Marmot C's records into the models; `testing/` the fake `ChatService`, the fake
-    `CallEngine`, the fake `GuestRoomTransport`, the fake `AudioDeviceSource` and
-    `GeneratedScreenSource`, which the tests and the pictures use; `tests/` the GoogleTest
-    tests, `relay_tests.cpp` among them, and `relay_test_support.h` with what the relay tests
-    share.
+    `CallEngine`, the fake `GuestRoomTransport`, the fake `PositionTransport`, the fake
+    `LocationShareStore`, the fake `AudioDeviceSource` and `GeneratedScreenSource`, which the
+    tests and the pictures use; `tests/` the GoogleTest
+    tests, `relay_tests.cpp` and `location_relay_tests.cpp` among them,
+    `relay_test_support.h` with what the relay tests share, and `silent_relay.h`, a proxy on this
+    machine that keeps a connection open and lets nothing back.
   - `models/`: `kannu_models`, the QML module `Kannu.Models`, one QObject view model per screen
     over `ChatService`, giving typed values only, `VoiceRoomModel` with its `ScreenFeed` and
     `GuestRoomsModel` among them, and `RelayGuestRoomTransport`, which talks to a guest room's
@@ -387,8 +391,12 @@ docker stop kannu-test-relay
   ```
 
   Read MarmotKit's guides at the tag of that release, never on `master`.
+- Marmot's own catch-up says OK on a connection that is open and silent. So a position, which may go
+  out only when nobody was taken out of the group meanwhile, waits for the steps of the spec's
+  "Proof that a relay answered", `ChatService::catchUp` in `kannu_core`.
 - Group events have one way in and one way out: `ChatService.groupEvents()` and
-  `ChatService.sendGroupEvent`. The voice room's events and location updates go through them.
+  `ChatService.sendGroupEvent`. The voice room's events go through them, and a location share's
+  start and end.
   The chat view skips every event kind it does not draw.
 - The voice room's event kinds, fields and rules, and the rules of screen sharing, are a spec in
   `src/docs/design.md` that Linux, Windows and Android implement too. Change it there first, then in
@@ -403,6 +411,10 @@ docker stop kannu-test-relay
   test comes from fixed values, as `GuestRoomCryptoTests.hosted` does, on Linux
   `core/tests/guest_test_rooms.h` and on the page `src/guest-page/tests/rooms.mjs`: deriving one
   takes 600000 rounds.
+- The live map's events and rules are a spec in `src/docs/design.md` that every platform implements
+  too. Change it there first, then in `LocationShareNotice`, `PositionEvent` and `LocationShares`
+  of `kannu_core`, the one place that has them so far. A position never travels as a group event,
+  and no log names a position, a share's keys or a map picture's address.
 - WebRTC is pinned in `src/apple/KannuCore/Package.swift` by version and checksum. To move it, take
   both from the `Package.swift` of the new release of `livekit/webrtc-xcframework`.
 - `swift-secp256k1` is pinned there at exactly 0.25.1, by its tag. It is the package's one
@@ -461,8 +473,15 @@ keeps their keys in memory, chats between them in a group, links the two in the 
 room and shares a generated screen there, with engines that use the silent device and loopback
 addresses. Three more link a host and a guest in a guest room, a host and the guests' page as its
 guest, and two members in a guest room their group was told of; with no `KANNU_TEST_RELAYS`
-those send the room's events to `Configuration::defaultGuestRelays()`. They run only with
-`KANNU_RELAY_TESTS=1`, and `KANNU_TEST_RELAYS` names other relays, separated by commas:
+those send the room's events to `Configuration::defaultGuestRelays()`. Eight more are the live
+map's, whose made-up positions go to a fake and to no relay. One shares in a group, one asks a quiet
+group's relay again and again, and one ends a share at a new invitation. Four take a member out:
+while the sender's connection is open and silent, while no new one is made, after a change of the
+sender's own waited for the relay, and while the relay's information document comes late. One uses a
+relay that Marmot refuses to ask anew. The last five need `KANNU_TEST_RELAYS` to start with a relay
+at `ws://127.0.0.1`, whose information document states a `max_limit`, and are skipped otherwise.
+They run only with `KANNU_RELAY_TESTS=1`, and `KANNU_TEST_RELAYS` names other relays, separated by
+commas:
 
 ```bash
 KANNU_RELAY_TESTS=1 ctest --test-dir src/linux/build -R RelayIntegration -V
@@ -635,9 +654,10 @@ engine's own tests run too, but for the choice of devices, whose tests need Puls
 ctest --test-dir src/windows/build/msvc
 ```
 
-The library's relay tests run there as on Linux, over the public relays, once
-`KANNU_RELAY_TESTS` is set in the window. The chat test, with the voice room and a shared
-screen, passed there on 2026-12-17:
+The library's relay tests run there as on Linux, over the public relays, once `KANNU_RELAY_TESTS` is
+set in the window. Those that need `silent_relay.h` are not built there, and the live map's were
+never run there: they need a relay 5 ms or more away, which the public ones are. The chat test, with
+the voice room and a shared screen, passed there on 2026-12-17:
 
 ```powershell
 $env:KANNU_RELAY_TESTS = '1'
@@ -870,9 +890,14 @@ src/guest-page/publish.sh
   and JavaScript written by hand, which no native app shows inside itself.
 - Chat, groups and identity come from MDK's MarmotKit, the same version on every platform. Voice
   and screen sharing run device to device on WebRTC, with no call server.
-- Nothing leaves a device unencrypted for anyone but the group: messages, call signalling and
-  locations all travel inside the Marmot group, and a call's sound over links whose certificates
-  the group vouched for.
+- No message, call or position that Kannu sends through a relay or straight to another device is
+  readable by anyone but the group: messages and call signalling travel inside the Marmot group, a
+  member's position in an event only a key handed out in the group opens, and a call's sound over
+  links whose certificates the group vouched for. A guest reads the guest room they were let into,
+  and nothing of the group. Public by design are an account's profile, relay lists and KeyPackage.
+  Two more things reach others, both in the spec's "The live map": the server of the map's pictures
+  sees which area is on the screen, and the maps app a person opens for directions gets that one
+  position.
 - The app's name is Kannu. The folder, the repository and identifiers are lowercase `kannu`.
 - The code is AGPL-3.0-or-later with the app store exception in `LICENSE-APP-STORE-EXCEPTION` and
   the one for Microsoft's libraries in `LICENSE-WINDOWS-EXCEPTION`, everything else CC BY-SA 4.0.

@@ -27,6 +27,10 @@ std::vector<std::string> Configuration::defaultGuestRelays() {
             "wss://raspi5.tailfe8ffc.ts.net"};
 }
 
+std::vector<std::string> Configuration::defaultPositionRelays() {
+    return {"wss://relay.primal.net", "wss://nos.lol"};
+}
+
 namespace {
 
 namespace fs = std::filesystem;
@@ -68,6 +72,7 @@ Configuration Configuration::standard(const std::string& testRelay) {
         configuration.inboxRelays = {testRelay};
         configuration.discoveryRelays = {testRelay};
         configuration.guestRelays = {testRelay};
+        configuration.positionRelays = {testRelay};
         configuration.keychainService = std::string(keychainServiceName) + ".test";
         configuration.allowsLoopbackRelays = isOnThisDevice(testRelay);
     }

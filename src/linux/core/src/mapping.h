@@ -53,6 +53,11 @@ std::optional<MessageContent> content(std::uint64_t kind, const char* plaintext,
 SystemEvent systemEvent(const MarmotGroupSystemEvent& event);
 
 std::optional<GroupEvent> groupEvent(const MarmotEvent& event);
+// The group's record is read after its roster: an invitation that comes in between is not to pass
+// for membership.
+GroupRoster roster(const MarmotGroupRoster& roster, const MarmotAppGroupRecord& group);
+// Without the invalidated ones, of which Marmot keeps the row.
+std::vector<StoredGroupEvent> storedGroupEvents(const MarmotAppMessageRecordList& records);
 // What the debug log keeps of an event: the group's state and Marmot's own faults, never a
 // message.
 std::optional<std::string> logLine(const MarmotEvent& event);

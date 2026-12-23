@@ -42,7 +42,7 @@ Akira's words:
 | Screen sharing's video format | VP8, for now, with a choice of quality for the person who shares, see [Video format and quality](#video-format-and-quality) | Akira, 2026-12-23: "vp8 for now though there should be option to stream higher quality with the cpu/gpu hit. or even nvidia/amd own codec or just worse quality but better perf", the answer to "Should Kannu keep H.264 for screen sharing while only your group uses it?" |
 | Encoding on the graphics card | A choice for the person who shares. AV1 on a card that encodes it, and H.264 through NVENC on an older NVIDIA card such as the RTX 3060, see [Encoding on the graphics card](#encoding-on-the-graphics-card) | Akira, 2026-12-23: "yes av1 but cant rtx 3060 use hevc", then "sorry i meant nvec on rtx 3060". That this means H.264 is Claude's reading: NVENC makes H.264 or HEVC on that card, and few could watch HEVC |
 | Call signalling | Joining and leaving a group's voice room are custom events in the group. Nothing announces a call and nothing rings | Claude, 2026-12-05 |
-| Live map | Location updates are custom events in the group, sent after a significant move, as Mismeet sends them | Claude, 2026-12-05 |
+| Live map | A location share is announced in the group with a key of its own. Positions travel outside the group's messages, encrypted with that key, in one relay event that each new one replaces and that relays are asked to drop after 24 hours. Phones share, computers watch, see [The live map](#the-live-map). Until 2026-12-23 the plan was a custom event in the group for each position | Akira, 2026-12-23: "also implement mismeet there". The rest is Claude's reading of that, the same day |
 | The map itself | OpenStreetMap on every platform, with the shops and other places on it and what is known of each, such as opening hours. The aim is everything Google Maps shows of a place, an area and a way there, as far as open sources have it; which parts have one is being researched. The places come from a file that Akira's Linux desktop makes anew each week. The iPhone and the Mac leave Apple's map for it, and with that its satellite pictures, Look Around and 3D view: MapLibre Native draws it there from OpenFreeMap, as on Android. Being designed | Akira, 2026-12-23: "the map should be also openstreetmap but better like there should be info on shops etc", "yes, switch iphone and mac to openstreetmap", and "by shop i meant like literally all data that gmaps would otherwise show" |
 | Repository | Public, on GitHub as `kaikille/kannu`, in the organisation that GitHub names Taitoa Kaikille ry. Until 2026-12-14 it was `zululima/kannu`, under Akira's own account, and GitHub sends that address on to the new one | Akira, 2026-12-08: "Public now", after asking "why private?"; 2026-12-14: "Yes, move it", when asked "Shall I move the kannu repository to github.com/kaikille and serve the page from it?" |
 | Relay | Akira's own strfry relay on their Raspberry Pi 5, which every member's device reaches through Tailscale Funnel at `wss://raspi5.tailfe8ffc.ts.net`. It stores what a Kannu group needs from the keys on its member list, see [The Pi relay](#the-pi-relay). Not in `defaultRelays` until the relay test passes on it alone | Akira, 2026-12-12: "ill use this relay for kohina" (Kohina is Kannu), then "a, Funnel", when asked how the group's other members reach it |
@@ -68,7 +68,8 @@ kind-1111 thread message [2]. Two things follow for the later slices (Claude, 20
   kinds it knows, kind 9 text and the group's own notices, and skips the rest.
 - Sent through the app's client, an event of kind 4242 reached the other member's event stream
   over public relays in the relay test. The voice room's events travel the same way since the
-  second slice. No location update has been sent yet.
+  second slice. A location share's start and end are to travel so too, and its positions not, see
+  [Why a position is no group event](#why-a-position-is-no-group-event).
 
 ## Relays and direct connections
 
@@ -120,6 +121,7 @@ flowchart TB
     stun["STUN<br/>stun.cloudflare.com"]
     irohrelay["iroh relay<br/>not chosen"]
     blossom["Blossom media server<br/>not named"]
+    pictures["The map's<br/>pictures<br/>OpenFreeMap,<br/>OpenStreetMap"]
   end
 
   subgraph devices["Devices"]
@@ -131,6 +133,7 @@ flowchart TB
   subgraph nostr["Nostr relays"]
     group["relay.primal.net<br/>the group's relay"]
     guestrelays["relay.primal.net, nos.lol,<br/>nostr.mom, the Pi relay"]
+    positionrelays["relay.primal.net,<br/>nos.lol"]
   end
 
   pages -- "the page's files" --> guest
@@ -146,16 +149,20 @@ flowchart TB
   m2 <-- "1 group events" --> group
   m1 <-- "2 guest room events" --> guestrelays
   guest <-- "2 guest room events" --> guestrelays
+  m1 <-. "7 positions" .-> positionrelays
+  pictures -. "8 the map" .-> m1
 ```
 
 | Line | What | How | Who can read it |
 | --- | --- | --- | --- |
-| 1 | Chat, the voice room's join, leave, offer and answer, a guest room's open and closed, invitations; later location updates and big file offers | Marmot group events through the group's relay, see [Relays](#relays). The Pi relay is to replace it, at a time still [open](#open) | The group's members, by MLS. An account's profile, relay lists and KeyPackage are public |
+| 1 | Chat, the voice room's join, leave, offer and answer, a guest room's open and closed, invitations; later a location share's start and end and big file offers | Marmot group events through the group's relay, see [Relays](#relays). The Pi relay is to replace it, at a time still [open](#open) | The group's members, by MLS. An account's profile, relay lists and KeyPackage are public |
 | 2 | A guest room's join, leave, offer, answer, mute, remove and end | Ephemeral events of kind 24810, each sent to every relay of [the room's list](#relays-1) | Whoever has the room's code, by AES-GCM under a key derived from it |
 | 3 | Sound and shared screens of a group's voice room | WebRTC, device to device, every device in the room to every other | The two ends, by WebRTC's own encryption; the certificate fingerprints arrive in line 1 |
 | 4 | Sound of a guest room, between members and guests alike | WebRTC, device to device | The two ends; the fingerprints arrive in line 2 |
 | 5 | Files of gigabytes. Not built | iroh, QUIC between the two devices, through an iroh relay where hole punching fails, see [Big files](#big-files) | The two ends, by TLS |
 | 6 | Pictures and small files. Not used yet: Kannu names no media server, so a group is text only | An encrypted Blossom attachment and a group message that points to it | The group's members |
+| 7 | Positions of the members who share where they are. Not built in any app yet | One event of kind 34830 for each share, which the next one replaces, at every relay of [a fixed list](#the-relays-for-positions) | The group's members, by AES-GCM under the share's key, which arrives in line 1 |
+| 8 | The map's pictures or their data, while a person has the map open. Not built in any app yet | HTTPS from OpenFreeMap on Android, iPhone and Mac and from OpenStreetMap on Linux and Windows, see [Drawing the map](#drawing-the-map) | That server sees which area is on the screen, and no member and no position |
 
 Signing in with an existing key also looks up that key's relay lists, which are public, on
 `relay.damus.io`, `nos.lol` and `purplepag.es`. The STUN server learns each device's public
@@ -200,12 +207,16 @@ flowchart LR
 | --- | --- | --- |
 | A member's keychain | The account's secret key: in the Keychain on the Mac; on the iPhone for that device only, so neither iCloud nor a backup moves it to another [41]; in the Secret Service on Linux and in Credential Manager on Windows; on Android in the app's preferences, encrypted by a key in the Android Keystore. Kannu uses no recovery service | That device alone |
 | A member's database | Groups, members and messages, and the voice room's joins, offers and answers, which hold the public address of each device that was in a call. Under `Application Support/Kannu/marmot` on the Mac and iPhone, kept out of backups; under `~/.local/share/kannu/marmot` on Linux; under `%LOCALAPPDATA%\kannu` on Windows; under `no_backup/marmot` in the app's own directory on Android, kept out of backups | That device alone: each database's key is derived from the account's secret key [22]. Whether the call events should stay there is [open](#open) |
+| A sharing phone's own store, once an app has [the live map](#the-live-map) | The keys of the shares this phone runs, the group and end of each, the members' device counts, the group's epoch and the time of the last event, and no position. In the iPhone's Keychain for that device only; on Android in a file under `no_backup`, encrypted by a key in the Android Keystore. A computer runs no share. When its Stop for a share of the phone has not reached the group yet, it keeps that share's id, group and end and no key, beside the account's key: in the Keychain on the Mac, for that device only, in the Secret Service on Linux and in Credential Manager on Windows | That device alone |
+| The map's stored pictures, once an app has the map | The areas the person looked at, at most 50 MB: under `~/.cache/kannu/map` on Linux, `%LOCALAPPDATA%\kannu\map` on Windows and in MapLibre's store in the app's own directory on Android, iPhone and Mac | Whoever can read that user's files |
 | A guest's browser | Nothing: the page uses none of the browser's storage. The room's code is in the page's address after `#`, which the browser never sends to GitHub; the page leaves it there, so the browser's history may keep it | The guest |
 | The group's relay, open | Each account's profile with its name, its follow list, relay lists and KeyPackage, which every account publishes when it is made, and the account each invitation names | Anyone who asks the relay |
 | The group's relay, encrypted | Messages, invitations and every group event: the voice room's joins, offers and answers, and a guest room's open and closed | Messages and events: the group's members, by MLS. An invitation: the account it names. Anyone sees the group's id and each event's time and size. The relay's information document names no limit on how long it keeps them |
 | The guest relays | A guest room's events: each device's name, its offers and answers with its addresses, and a host's mutes and removals | Whoever has the room's code, by AES-GCM. The Pi relay deletes them after 300 seconds. NIP-01 says relays are not expected to store such ephemeral events [51], and on 2026-12-17 none of the three public ones handed out a stored one when asked for kind 24810 |
 | The STUN server | The public address of each device that asks it, at each call | Cloudflare. Its docs say nothing on how long it keeps them [52] |
 | GitHub Pages | The address of each guest who loads the page | GitHub, which logs and stores it for security purposes [53] |
+| The relays for positions, once an app has [the live map](#the-live-map) | Each position of a location share, under a key that names nobody. The relays are asked to keep only the newest and to drop it after 24 hours, and may keep them all [51] [66] | The group's members, by AES-GCM. Anyone sees when that key sent |
+| The map's server, once an app has it: OpenFreeMap on Android, iPhone and Mac, OpenStreetMap on Linux and Windows | The part of the map on the screen, and the device's address | That server |
 
 Every relay also sees the address a device connects from, and the Pi relay lets anyone read what
 it stores, see [The Pi relay](#the-pi-relay). Sound and shared screens are kept nowhere: they go
@@ -220,8 +231,12 @@ Claude's, 2026-12-23, from that answer and from MDK's docs at 0.21.0:
 - It is MarmotKit's `signOutAndWipe`, in Marmot C `marmot_sign_out_and_wipe`, never the sign-out
   that keeps the account's data. It leaves the account's groups, deletes the device's KeyPackage
   from the relays, and deletes the databases and the secret key. A joined voice room, a group's or
-  a guest room, is left first. A file the app itself wrote that names an account goes too, such as
-  the debug log on the Mac and iPhone.
+  a guest room, is left first, and beside that a location share is stopped, see
+  [What the device that shares does](#what-the-device-that-shares-does). What the app keeps
+  outside that directory goes too: a share's keys and notes, in the iPhone's Keychain, on Android
+  in their file under `no_backup` and on a computer beside the account's key; the map's pictures,
+  on a computer as well, under `~/.cache/kannu/map`, `%LOCALAPPDATA%\kannu\map` and in
+  MapLibre's store; and a file that names an account, such as the debug log on the Mac and iPhone.
 - That call leaves a cache of profiles, `shared.sqlite3` in the storage's directory, not encrypted,
   with the id, npub and name of the account and of the people it met. MDK 0.21.0 has no call that
   clears it: read in the Android emulator on 2026-12-23, and `libmarmot_c.so` of that release holds
@@ -266,6 +281,10 @@ by reading, led to the rules below. They are Claude's too. Android, Linux and Wi
   the mark there and the account still listed, the app says that signing out did not finish and asks
   whether to finish it. With no account listed, it shows what could not be done. The mark goes once
   that is read.
+- The mark is written before the location shares are stopped. While it is there, a start sends no
+  position, one that the system makes in the background too: it stops every share this device runs
+  and deletes their keys, without asking, and only then asks whether to finish. A share stopped so
+  stays stopped when the answer is no. An iPhone that shares needs the mark too.
 - A start that finds no account at all in a storage that is not new deletes the directory before
   the welcome screen, unless `.pending-credential-cleanups` in it still lists a key to delete. No
   account at all means that `accounts` in the storage holds no account's directory either: the
@@ -307,8 +326,8 @@ Decided while building chat, the first slice. All rows: Claude, 2026-12-05.
 | Project | XcodeGen spec `src/apple/project.yml`, Swift 6, as in Mismeet | The project file is generated, so it is never merged by hand |
 | MarmotKit | Release 0.21.0, pinned by checksum: its binary for each platform, its generated Swift and its privacy manifest, in the local package `KannuCore` | The way its distribution guide gives for a Swift package [11] |
 | Where MarmotKit is used | One object, `KannuClient`, behind the protocol `ChatService`. Views and view models never import MarmotKit | View models are tested against a fake, with no relay and no keychain |
-| Group events | One stream in, `groupEvents()`, and one call out, `sendGroupEvent`, both on `ChatService` | The voice room's events and location updates travel this way |
-| Storage | MarmotKit's databases under `Application Support/Kannu/marmot`, kept out of backups. The app keeps no store of its own | A second store drifts from the first. The database keys stay on the device, so a restored copy could not be read |
+| Group events | One stream in, `groupEvents()`, and one call out, `sendGroupEvent`, both on `ChatService` | The voice room's events travel this way, and a location share's start and end. Positions do not, see [The live map](#the-live-map) |
+| Storage | MarmotKit's databases under `Application Support/Kannu/marmot`, kept out of backups. The app keeps no store of its own, apart from the keys and notes of the shares this device runs and of the Stops still to be told, in the Keychain, once it has [the live map](#the-live-map) | A second store drifts from the first. The database keys stay on the device, so a restored copy could not be read |
 | Account keys | In the system keychain, through MarmotKit, under the service `app.kannu` | MarmotKit's default on both platforms [2] |
 | Services | MarmotKit's neutral settings: none of White Noise's media, picture, ranking or recovery services. A new group is text only until Kannu names a media server | Nothing falls back to another project's servers [2] |
 | What others can see | No client name on the published KeyPackage, and no fetching of profile pictures or attachments | A client name tells every relay which app a key uses; a fetch tells a server who looks at whom |
@@ -701,6 +720,9 @@ event (`src/apps/relay/RelayIngester.cpp` at the tag). A list of allowed group i
 when a group's id changes, which the binding allows. The limit per group keeps a stranger who
 read a group's id from filling the Pi's card; such a flood still holds up that group's own
 messages for the minute.
+
+A position's event, kind 34830, is refused until the policy has a row for it, see
+[The relays for positions](#the-relays-for-positions).
 
 A guest room's event is taken from any key for the same reason: a device signs it with a key it
 makes when it joins, and a guest has no account, see
@@ -3112,6 +3134,825 @@ on one network, where a browser without the microphone's permission may hide its
 behind `.local` names; Firefox and Safari; a phone; a public relay; and more than two devices in
 a room.
 
+## The live map
+
+A member shares where they are with a group, and the whole group sees it on a map. Akira,
+2026-12-23: "also implement mismeet there". Mismeet is Akira's own location sharing app, and Kannu's
+map follows it. Every rule, row and figure in this section is Claude's of that day, drawn from those
+words, and "Judgement" marks one with no source. It is a spec that every platform implements alike,
+as [The voice room](#the-voice-room) is for a group's room. Built on 2026-12-23: the rules in
+`kannu_core`, which Linux and Windows share, behind interfaces for the relays and for where the
+shares are kept. Built and tested on Linux; the Windows build has the files on its list and was not
+run with them. No app shows a map or sends a position yet.
+
+Four choices were open. Doing as Mismeet does [67] settles the first two and part of the others. The
+rest are Claude's:
+
+| Question | Decision | From |
+| --- | --- | --- |
+| How a position travels | Outside the group's messages, encrypted with a key the group hands out. Relays are asked to keep only the newest one and to drop it after a day | Mismeet |
+| For how long a share runs | 1 hour, until the end of the day or until the person stops it | Mismeet |
+| Where the map comes from | OpenStreetMap everywhere: from OpenFreeMap on Android, iPhone and Mac, and as pictures from OpenStreetMap's own server on Linux and Windows | Akira, 2026-12-23, for the iPhone and the Mac, where Mismeet has Apple's map: "yes, switch iphone and mac to openstreetmap". Mismeet's Android app draws OpenStreetMap's pictures with osmdroid 6.1.20, whose repository is archived [90], so Android takes a library that is kept up. Linux and Windows have no map of their own that is free of an account or a key |
+| Which devices share | Phones share, computers watch | Mismeet has phones only. That computers watch is Claude's, for the reasons under [What a person sees and does](#what-a-person-sees-and-does) |
+
+### Why a position is no group event
+
+The plan of 2026-12-05 was one group event for each position. Read in MDK's code at 0.21.0, that
+works badly:
+
+- The event that carries a group message may have only the group's tag and an expiration, and the
+  expiration comes from the group's own message retention, never from one event [64] [65]. To
+  expire positions, Kannu would have to expire the chat.
+- A custom event is a row of its own in the chat [2], and Kannu reads the last 200 rows. At one
+  position every 10 minutes, Mismeet's pace on Android, one person makes 144 rows a day, so the
+  chat would be pushed out of those rows in about a day and a half, and every member's device
+  would keep everyone's movements for good.
+
+What this costs: MLS changes its keys as the group goes on, while a share's key stays until the
+share gets a new one. The relays, and anyone who asks them for this kind as the events come, can
+keep every encrypted position. Whoever has them and later gets a member's device can read the whole
+track of each share whose key is among that device's messages. A new key for every share, at every
+change of members and at least every 7 days, limits that and does not remove it.
+
+### What a person sees and does
+
+On a phone:
+
+1. A group's chat has a map button in its header. While anyone shares, it shows how many.
+2. It opens a full screen map with a sheet of the members at the bottom, as in Mismeet, and two
+   buttons within reach of a thumb: fit everyone on the screen, and go to my own position.
+3. The sheet's first row is "Share my location" with a switch, off in every group until the person
+   turns it on. Turned on, it asks for how long: 1 hour, until the end of the day, which is the
+   next midnight on the phone's own clock, or until I stop. Turning it on is off with Join, by the
+   rule on `canSend` in [The voice room](#rules), and with no text about it, which would flash each
+   time a chat is opened. Stop is never off.
+4. Before the system's own question for the permission, Kannu shows a page of its own: who will
+   see the position, that it goes on while Kannu is closed, and how to stop it.
+5. Below are the members who share, each with a name, the age of the position and the distance
+   when this phone's own position is known. A tap shows a circle for the accuracy and a button for
+   directions, which hands that position to the system's maps app. Members who do not share are
+   listed without a position. Nobody is told who opened the map.
+6. While a share runs, a bar on every screen of Kannu says with which group and until when, with a
+   Stop button. On Android the notification that the system requires says the same and has the
+   button too.
+7. The profile screen lists every group this device shares with, with Stop for each and Stop all.
+
+The texts say it as it is:
+
+- On an iPhone that allows the location only while the app is used, or that has Background App
+  Refresh off: that others see the person move only while Kannu is open.
+- On a phone that gives only a rough position: that others see only roughly where the person is.
+- On Android after a restart, an update or a stop by the system: that sharing is paused, with a tap
+  to go on. On an iPhone, on the page before the system's question: that after a restart sharing
+  may wait until Kannu is opened.
+- On Android with notifications refused: that Android will not show the notice with the Stop button,
+  so that sharing is stopped in Kannu.
+- On that same page: that Stop in Kannu ends sharing at once, and that taking the permission away
+  in the system's settings does so only when Kannu next runs.
+- When the group's relays gave no answer at the last send: that no relay answers and the others get
+  no new position until one does. It goes away by itself with the first send that gets through.
+- When a start got no answer: "Could not start sharing. No relay of this group answers. Try again."
+  When it could not send the event that announces the share: "Could not start sharing. Try again."
+- When no relay has taken a position for 30 minutes, Judgement: since when the others see an old
+  one, and to look at the phone's date and time when a relay's answer speaks of `created_at`.
+- After a Stop that has not reached everyone yet: "Your last position can stay readable to the group
+  for up to a day".
+- After a Stop that the phone could not write down, such as with a full disk: that sharing has
+  stopped, and that it may start again if Kannu is closed before there is room.
+- Of a share with no position for 24 hours: "No position for a day". An older position is never
+  shown.
+
+On a computer the same button opens the map in a panel beside the chat. It shows positions and
+shares none: a desktop computer stands where it stands, Linux finds its place only through a
+service that is not installed on Akira's desktop, and a wrong guess on the map is worse than none.
+Stop works there for a share that the person's phone runs.
+
+Left out of the first build, Judgement: a street address or a place's name beside a member, an
+estimate of where a moving person is now, a history, alerts for arriving and the battery level.
+Shops and other places on the map are a design of their own, see the row The map itself in
+[Decisions](#decisions).
+
+### A share and its end
+
+- A share belongs to one account, one group and one device, and goes to the whole group.
+- A person has at most one share in a group. Starting one on a second phone ends the first.
+- A share ends at its time, by Stop on any device of the same account, when the person leaves the
+  group or is removed from it, when the device that shares signs out or is taken out of the group,
+  and when that device loses the permission.
+- A share that has ended stays ended, also when the person comes back to the group with a new
+  invitation.
+- So a device ends its own shares in a group the moment Marmot tells it that it is out,
+  `MARMOT_GROUP_EVENT_KIND_LOCAL_GROUP_COPY_TERMINATED` in Marmot C, and not once it has looked at
+  the group: by then it can be back in it.
+- A group that an admin disbanded, which another Marmot app can do, counts as one that this device
+  is not in, although Marmot still calls the account a member: `lifecycle_state` in its roster is
+  `Disbanded`. Marmot tells of it with `MARMOT_GROUP_EVENT_KIND_GROUP_STATE_CHANGED` and the change
+  `group_disbanded`, and repeats that once at most, at the next start, so it can be missed. A device
+  that hears it ends its share there at once, and one that did not looks at each wake, before a
+  start and before a send. The share ends, the closing events go and then the keys, and it sends no
+  position and no 4841, since nothing can be sent to that group. That Marmot tells it, and once more
+  at the next start, was run on Linux on 2026-12-23. The rest was read in MDK's code at 0.21.0 and
+  not run.
+- This device is in a group only when three things hold: `self_membership` in the group's roster is
+  `Member`, the invitation is accepted and the group is not disbanded. The account's name among the
+  members is not enough, since another device of the account can be in the group without this one.
+  The group's record is read after its roster, so that it is never the older of the two.
+- A group whose invitation is not accepted yet, `pending_confirmation` in the group's record, counts
+  as one that this device is not in: nothing is shared there, and a share from before is over.
+- Before a device tells Marmot that an invitation is accepted, it ends its own shares in that group.
+  Any that it still has there is from before the invitation, taken out and invited again while the
+  app was closed. It writes that down, sends nothing and waits for no relay, so that accepting is
+  not held up, and what is still to be told goes at the next wake or start. When it cannot write it
+  down, the person's answer goes on, and the shares have ended until a restart.
+- A share whose phone is lost or wiped can send no end. So the event that announces it counts for
+  7 days at most, Judgement, and a phone that shares longer sends a new one before that.
+- A guest of a guest room never gets the map, a share's events or its key.
+- Whoever joins the group later sees each person from that person's next position on.
+
+### A share's events in the group
+
+Two custom events in the group, sent and read as the voice room's are: no tags, a JSON object with
+its keys in alphabetical order as content.
+
+| Kind | Name | Sent | Fields |
+| --- | --- | --- | --- |
+| 4840 | location share on | when a share starts, when it gets a new key, and before the last one is 7 days old | `v`, `at`, `share`, `author`, `key`, `until` |
+| 4841 | location share off | when a share ends before its time | `v`, `share` |
+
+| Field | Value |
+| --- | --- |
+| `v` | 1 |
+| `at` | When it was sent, in whole milliseconds since 1970-01-01 UTC, from 0 to 2^53 - 1 |
+| `share` | The share's id: 16 random bytes in lowercase hex, the same through every change of key |
+| `author` | The public key that signs the positions, 64 lowercase hex digits. Its secret half never leaves the phone |
+| `key` | 32 random bytes in lowercase hex, which the positions are encrypted with |
+| `until` | The share's end in whole seconds since 1970, from 0 to 2^53 - 1. Left out when the person stops it themselves |
+
+A 4840 reads, on one line and with every digit written out:
+
+```json
+{"at":1766480000000,"author":"9c..","key":"4f..","share":"a1..","until":1766483600,"v":1}
+```
+
+- An event of either kind with more than 1024 bytes of content is ignored before anything in it is
+  read. Kannu's own have under 300.
+- The keys can come in any order, and an app ignores a field it does not know. It ignores an event
+  with another `v`, with a field missing or of another type, or with one outside these limits; one
+  whose text is not valid UTF-8; and one with an object that has a key twice. An `until` before
+  `at` is within the limits, since another phone's fast clock can push `at` ahead, see below.
+- MLS vouches for the sender. A 4841 counts only for a share of the account that sent it.
+- A 4840 or 4841 is sent once Marmot says that it was published, and not before:
+  `MARMOT_SEND_ACCEPT_DISPOSITION_PUBLISHED` in Marmot C, `Published` of `SendAcceptDispositionFfi`
+  in uniffi. Its two other answers, accepted and pending, and completion unknown, both count as held
+  back here. Marmot holds an event back while the group settles, which is for a second or more after
+  it took in a change of members, and drops it without another try when the settled group refuses it
+  [2]. An event held back is not sent again. The device that sent it finds out at a later wake, from
+  its own row in Marmot's storage: the row has a `source_epoch` once the event is published. Run on
+  2026-12-23: the row of an event that was published at once has one. Read in MDK's code at 0.21.0
+  and not run: that a held back one gets it later, and that Marmot does not mark the row of one it
+  dropped. So a row that has none an hour after it was sent counts as refused. The hour is
+  Judgement.
+- A row in Marmot's storage marked `invalidated` counts for nobody. Marmot marks one so when the
+  group went on without the change it was sent after. So an app judges a group's stored rows again
+  when it opens the map and when the group changes, and keeps no 4840 or 4841 only because it once
+  arrived.
+- Of one account's 4840s in a group the one with the highest `at` counts, and of two with the same
+  `at` the one with the higher `author`. An older one that arrives late, or a repeat, changes
+  nothing. When the one that counts has ended, no older one takes its place.
+- A device sends an `at` above the highest it knows from its own account in that group, whichever
+  device sent that one, also when its own clock is behind. The guest rooms' mute has the same rule.
+- A 4841 ends the share with that id under every key it had or gets, also when it arrives before
+  the 4840. That is why the id is not the key: a Stop on a computer can cross a change of key on
+  the phone.
+- A 4840 no longer counts once its `until` is reached or its `at` is 7 days old, by the reader's
+  clock. One whose `at` lies more than 7 days ahead is ignored when it is read, for `at` too.
+- An app that starts later reads both kinds from Marmot's storage: `marmot_messages` with `kinds`
+  in Marmot C, `messages(accountRef:groupIdHex:limit:kinds:)` in MarmotKit.
+
+4840 and 4841 stand for nothing in the registry of kinds [40], read on 2026-12-23. Kannu uses 4810
+to 4813, 4820 and 4821. 4830 and 4831 are kept free for the feed, which is not designed here yet.
+
+### A position's event
+
+A Nostr event of kind 34830. Of kinds from 30000 to 39999 a relay must keep the newest event for
+each key and `d` tag, and may drop the older ones [51]. 34830 is not in the registry [40] either.
+Mismeet's 31122 is not used again, since its content differs.
+
+| Part | Value |
+| --- | --- |
+| `pubkey` | The 4840's `author`, a key made for this share alone. It names neither the account nor the group |
+| `created_at` | The time of sending, at least one second above the last one sent under this key |
+| `tags` | Exactly `["d","position"]` and `["expiration","<seconds>"]` [66], in that order. The seconds are `created_at` + 86400, whatever the share's end is: a share until the end of the day would otherwise write the phone's midnight, and with it the phone's time zone, for anyone to read |
+| `content` | Base64, in the standard alphabet and padded, of 12 random bytes, then the AES-256-GCM encryption of the text below under the 4840's `key` with those bytes as the nonce and the 32 bytes of `pubkey` as associated data, the tag of 16 bytes last, as in [Events in the room](#events-in-the-room) |
+| `id`, `sig` | As NIP-01 has them, signed by the share's key |
+
+The text is a JSON object, written with its keys in alphabetical order and filled with spaces at its
+end to exactly 256 bytes, so that every `content` has 380 characters and the size does not tell a
+position from an end:
+
+```json
+{"acc":12,"lat":60.169856,"lon":24.938379,"ts":1766480000,"v":1}
+```
+
+| Field | Value |
+| --- | --- |
+| `v` | 1 |
+| `ts` | When the phone measured the position, in whole seconds since 1970, from 3600 before `created_at` to `created_at`. One that the satellites' clock dates later is written as `created_at` |
+| `lat`, `lon` | WGS 84 degrees, at most 6 decimals, from -90 to 90 and from -180 to 180 |
+| `acc` | The accuracy in whole metres, from 0 to 100000. A position without a known one is never sent |
+| `end` | `true` in the closing event, whose text is `{"end":true,"v":1}` |
+
+What a reader does with the text:
+
+- It reads the keys in any order and ignores a field it does not know, so that a later version can
+  add one.
+- `v` has to be 1.
+- With `end`, `true` makes it a closing event whatever else is there, and any other value makes the
+  event invalid.
+- Without `end`, a position needs `ts`, `lat`, `lon` and `acc`, each a number within its limits,
+  `ts` and `acc` whole ones.
+- Text that is not valid UTF-8, or an object that has a key twice, makes the event invalid.
+
+The fields are Mismeet's [67] without altitude, speed, direction and battery level. A device writes
+numbers with a point, without an exponent and without zeros it does not need, whatever language
+the system is set to, and reads any number JSON allows and a double can hold, see
+[Limits that stay](#limits-that-stay), whatever the language too. Both ways of
+getting that wrong were there: C's `strtod` stops at the point under a Finnish locale, so 60.169856
+read as 60, which `kannu_core` did until 2026-12-23, and Kotlin writes a small number as `1.0E-5`.
+
+Two events every platform's tests can open, made with Node's own AES-GCM and the guests' page's
+signing code. The share's secret key is 63 zeros and a 3, `key` is the bytes 00 to 1f, the nonce
+is a0 to ab, and the 32 bytes of extra randomness of BIP-340's signing are zeros. The first is the
+position above, sent at 1766480005. The second ends it a second later:
+
+```json
+{"content":"oKGio6SlpqeoqaqrnTodTibpOI5QSaW/Zg7i5EacdyGkjnpZqiIE6hDFVzvgQmnGnBpgCmawJrx6WLnIcC1wfFrgKk5xcikohkq0zZScpU8QhcTA1MLfOK/u7JrtK4uE5eG5Ws5VHrqRum20r6QLiyOOr7u++yZwpajNCARwQY7+FbscD+/+hJR10m3lMZBf82KgNxd53qsyarH2qPmNS57w2qzd7Z3Vj+cUC+Y4P5GWSmA2oioLAk/ylsFXBt24IkaOHqKiVhl8oj93FBZs6UDxm83TfWDvaQQSlXLJxMgfQ/iYzeF4xX3m+kdIcRIBmU35H+CcYn9iK2BfK53iH6lyUKdLjY1KRRMIsso70VWfmPqYysel6GpM15A=","created_at":1766480005,"id":"b672e529a87f8f566256a1020a909d9d6697a140e5236c18f31b811e32bae78b","kind":34830,"pubkey":"f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9","sig":"63e7c45612a53f568cd26a1a90f8ad8d37efae0776b7b3b25650317f28a7c0fc4e14910f72c6e0ca90d80e03c243165afb7647127ad01fe7271009ee22274aa7","tags":[["d","position"],["expiration","1766566405"]]}
+{"content":"oKGio6SlpqeoqaqrnToZQyHpOMsQEOL/JQzi5EHReTCyl2JMvC4Gpl+LVSHyVmffjwJzHX+8JOgpWqPZZztmaELwOl5hfit+hFClkJScpU8QhcTA1MLfOK/u7JrtK4uE5eG5Ws5VHrqRum20r6QLiyOOr7u++yZwpajNCARwQY7+FbscD+/+hJR10m3lMZBf82KgNxd53qsyarH2qPmNS57w2qzd7Z3Vj+cUC+Y4P5GWSmA2oioLAk/ylsFXBt24IkaOHqKiVhl8oj93FBZs6UDxm83TfWDvaQQSlXLJxMgfQ/iYzeF4xX3m+kdIcRIBmU35H+CcYn9iK2BfK53iH6lyUKdLjY1KRRMIsg9o82mGapdkW8SNe6aBqmU=","created_at":1766480006,"id":"ed7fa35d4745c04a9bb19a770250d149885ea01b66732b5b7bd4f6ab30a2f7d4","kind":34830,"pubkey":"f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9","sig":"d5818f186909e8228c7fd175468032758ad0d4a667c73fe89d13af7eaa63f2d278dcb945ff4ec0555dcebfa9718229746c7271bfc33f5bdec836a4719d906707","tags":[["d","position"],["expiration","1766566406"]]}
+```
+
+### What the device that shares does
+
+When it sends:
+
+- When the share starts, when Kannu comes to the front and when the person asks. On an iPhone when
+  the phone leaves a circle of 150 m around the newest position it measured, sent or not, on a
+  significant change of location, and in a background refresh asked for 4 hours after the last send,
+  or at the share's end when that comes first. While Kannu is on an iPhone's screen, ordinary
+  location updates run too, and it sends 150 m from the last position it sent. On Android every 10
+  minutes, as near as the system lets it, moved or not, so that the times say nothing of movement.
+  The figures are Mismeet's [67], except that the ordinary updates are Claude's.
+- Never twice within 60 seconds under one key, apart from the closing event. So the first position
+  under a new key is not held back. A send that no relay took does not count.
+- One look at the groups serves every share of the account, at most once in 60 seconds, so that two
+  shares never have the phone connect to the same relay twice in a minute. Shares started at
+  different times go out together from their second position on, which can hold one back for up to a
+  minute more. These look for themselves at once: a start, the first position of a share, the first
+  one under a new key, and a send that has a refused 4840 to send again.
+- After a look in which a group's relays gave no answer, every share there waits until 60 seconds
+  after that look, the first position and a refused 4840 included. Only a start always looks for
+  itself.
+- A position that the 60 seconds held back, or that no relay took, goes when they are over or at the
+  next chance, as the newest position known by then. Otherwise a person who drives off within the 60
+  seconds would stand at the start until the next wake, hours later.
+- With shares in several groups, one position goes out as one event for each group, each under
+  that share's own key.
+- Before each send, and before a start, the group's relays have to answer in that very call, see
+  [Proof that a relay answered](#proof-that-a-relay-answered). Then it looks at the share events of
+  its own account and at the group's roster: the members, the number of devices of each, and the
+  group's epoch, which Marmot gives in one answer, `marmot_group_roster` in Marmot C and
+  `groupRoster` in MarmotKit. If any of this fails for a group, it sends nothing there, and the
+  share says that no relay answers when that was why.
+- A position goes out only within 10 seconds of the relays' answer, Judgement, looked at right
+  before it leaves. With several groups in one send, one whose turn comes later than that has got no
+  answer. A position that has become more than an hour old while the relays were asked goes nowhere.
+
+When the share gets a new key:
+
+- When the roster is not the one saved before its last 4840: a member, a number of devices or the
+  epoch differs. Devices count, not only accounts: an account's new device cannot read an old 4840,
+  and a device taken out still has the key. Every device that comes or goes raises the epoch, so a
+  lost device swapped for a new one between two looks shows too. Marmot's own upkeep raises it as
+  well, which costs one more 4840 each time.
+- When its last 4840 is 6 days old, or dated more than 7 days ahead of the phone's clock, which a
+  reader ignores.
+- When the phone's clock was set back, so that it shows more than 600 seconds less than the last
+  event under that key: a `created_at` above that one would be too far ahead for a reader.
+
+A new key goes in this order, and each step waits until the one before it is done:
+
+1. Save the new keys, with the roster looked at.
+2. Send the position under the new key. One relay is enough.
+3. Send a 4840 with the same `share` and `until` and the new `author` and `key`, and wait until it
+   is published.
+4. Send the closing event under every older key that may still have a position out, and delete that
+   key. First look again whether the group still has the newest key, or the share has ended: another
+   send may have made a newer one meanwhile.
+
+Until the 4840 comes, nobody can ask for the new position and the old one counts. Once it comes, the
+new position is there. So a phone put to sleep at any point leaves the person on every map, one
+opened before it and one opened after it, and goes on from the saved keys at the next wake. When the
+roster changed again before the 4840 was published, it makes the keys anew, since someone who has
+left may get the 4840 that waits. The keys it gives up belong to step 4 too.
+
+A 4840 that Marmot holds back is not sent a second time while it waits, and the next positions go
+under the new key all the same. One that was refused or is marked `invalidated` goes again at the
+next send: under the same keys with a higher `at` when the roster is as it was, else under new ones.
+
+A share's first 4840 goes before the first position, which can take up to 45 seconds to measure, so
+that the group sees the share at once. A start that has a position in hand sends it in the same
+call, right after the 4840, by the relays' answer that the start already waited for. It does so only
+when:
+
+- Marmot published the 4840 in that call.
+- The roster, read again, is the one that the answer gave, its epoch too, and the device is still in
+  the group.
+- At most 10 seconds have passed since the answer, Judgement. A removal that reaches the relays in
+  those seconds, and not yet the phone, is not seen, as one is not that comes right after the answer
+  to any send.
+- No Stop and no signing out came in between.
+
+Else the position goes with the next send, which is due at once and asks the relays itself.
+
+So a removed member can read nothing sent after the group's relays could have told the phone of the
+removal. What is left is under [Proof that a relay answered](#proof-that-a-relay-answered).
+
+A start ends in one of three ways:
+
+- No relay answers. Nothing was sent and nothing is shared, and the app says so.
+- Sending the 4840 fails. The app ends the share at once and says that it could not start. The 4840
+  may have gone out all the same, so a 4841 is owed as after any Stop.
+- Marmot published the 4840 or holds it back. The share runs.
+
+How a share ends:
+
+- Stop, in this order: note on the device that the share has ended; end the watching or the service
+  when no other share needs it; send the 4841 and, at the same time, the closing event under each
+  key that may still have a position out, since the group's relays can be silent while the
+  positions' answer; delete the keys and then the note. All this waits for no look at the group.
+  Beside it the app looks whether another device of the account has a newer share there, which the
+  Stop ends too. What is left goes at the next wake or start.
+- Stop and signing out wait for no start and no send that is under way. Each of those looks again,
+  after every wait and right before each thing that leaves the phone, whether the share was stopped
+  meanwhile, and sends nothing more if so.
+- Stop says how far it came: the group was told and no position is left on a relay; it ended here
+  and the rest goes later; or something is left and the phone could not write that down, which every
+  later step tries again. After the last one the app must not say that all is done. The first one
+  is never said of a 4841 or a closing event that did not go out, whatever the clock shows.
+- The 4841 is done when it is published. A closing event is done when every relay in the list has
+  taken it: one relay is enough for a position, and the other would go on handing out the old one.
+  After a Stop both are tried until they went out, whatever the phone's clock says, since that clock
+  can be ahead: a closing event whose position has expired by it is dated one second after the last
+  event, and dated now when no relay takes that. After any other end, and after a restart of the
+  app, each is given up once it changes nothing by the clock: a closing event when the last position
+  under that key has expired, a 4841 when its 4840 no longer counts.
+- Until the note is gone, one way to wake stays: the background refresh request on an iPhone, and a
+  job that waits for a network on Android.
+- A start whose 4840 could not be sent is stopped the same way, at once and by the app, since the
+  4840 may have gone out all the same.
+- At its own time a share ends without a 4841, since every reader knows `until`. The last position
+  has up to a day left on the relays, so the closing event goes at the next wake: on an iPhone the
+  refresh asked for at the share's end, on Android the next alarm. It does not go at the second of
+  the end, which would write the phone's midnight again.
+- A newer 4840 of its own account with another `share` ends its share: it sends the closing events
+  and deletes the keys. It sends no 4841, since the newer 4840 has taken the share's place.
+- A 4841 for its share has it do the same, its own one too from the moment Marmot has it, sent or
+  still held back.
+- Leaving a group: Stop first, then leave, since nothing can be sent after it.
+- Being removed, or this device being taken out while the account stays: the closing events, which
+  need no group, then the keys go. The 4841 cannot be sent, so the note stays, without a key, until
+  the 4840 no longer counts. When the device is in the group again before that, it sends the 4841.
+  Otherwise the old 4840 would show the person as sharing after a new invitation, with no device
+  that shares. Where the account stays, Stop on another device of it does the same at once.
+- The permission taken away: a Stop, made when Kannu next runs, since an iPhone tells only an app
+  that runs [68] and starts none without it, and Android ends the app. Until then the others see the
+  share and its last position. A change from Always to While Using, or to a rough position, ends
+  nothing.
+- Signing out: write the mark of [Signing out](#signing-out), and right after it end every share on
+  the device, so that no position leaves from then on. Telling the groups and the relays runs beside
+  leaving the voice rooms, neither waiting for the other, before the library's call and for at most
+  10 seconds in all. Then the keys, the notes and the map's pictures go in any case, and the
+  iPhone's circle, significant changes and refresh request end, so that nothing wakes the app. What
+  was not taken back is named in the notice: "Your last position can stay readable to the group for
+  up to a day". A share on another device of the account goes on.
+- Deleting the app sends nothing. Relays are asked to drop the last position after 24 hours. Not
+  checked: whether the shares' keys stay in the iPhone's Keychain after that, and what a start does
+  with shares it finds there without the group's storage.
+
+### Proof that a relay answered
+
+A phone that has not heard of a removal goes on sending under a key that the removed member has. A
+connection can be open and silent, after a change of network or when a relay hangs, and then nothing
+on the phone says so. Run on 2026-12-23 on the CachyOS desktop, Marmot C 0.21.0, with a proxy that
+kept the connection open and let nothing back: `marmot_catch_up_accounts` said OK after 0.11
+seconds, `MarmotRelayLiveness` called the relay connected, and a member taken out during the silence
+could read the next position. So `catch_up_accounts` alone is not enough on any platform.
+
+Before a position or a share's first 4840 goes out, every platform takes these steps, and sends
+nothing to a group that does not get through them:
+
+| Step | Marmot C | MarmotKit's uniffi, for Swift and Kotlin |
+| --- | --- | --- |
+| 1. Read the relays of each group that is due. A group with none is out. Wait for the start of a second of the system's clock, at most its first 0.1. Then reconnect each relay once, and keep the `url` that this answers: step 4 looks for that spelling. A group with a relay that Marmot refuses to reconnect is out | `marmot_group_details`, `marmot_reconnect_relay` | `group_details`, `reconnect_relay` |
+| 2. Every 0.1 seconds, ask for something that the account's worker has to answer itself. Within 0.5 seconds, what steps 3, 5 and 8 read is new; later or with an error, it may be old | `marmot_linked_devices` | `linked_devices` |
+| 3. Read the recovery status of the account that sends, and of no other. It lists a group until each of its relays has answered on the new connection | `marmot_account_recovery_status` | `account_recovery_status` |
+| 4. Read which of the account's relays are connected | `marmot_account_relay_liveness` | `account_relay_liveness` |
+| 5. Read the state of each group. It takes in what others change only while its `lifecycle_state` is `Stable` and `convergence_parked` is false | `marmot_group_mls_state` | `group_mls_state` |
+| 6. The first time that a group passes steps 2 to 4 and not step 5, tell Marmot that the connection works again, so that it sends what waits at once | `marmot_notify_connectivity_restored` | `notify_connectivity_restored` |
+| 7. Look at the list alone every 5 to 20 ms until it named each group once, counted from step 1 on and not from a listing that was there before. For the groups it has not named within 2 seconds, do step 1 once more, and never a third time | `marmot_account_recovery_status` | `account_recovery_status` |
+| 8. Go on with a group once the list named it since step 1 and it then passed steps 2 to 5 in every round for 3 seconds on end: the worker answered in time, `catching_up_group_ids_hex` did not name the group, all its relays were connected, its state was the right one and its epoch the same. Only then read its roster. The seconds begin again after each round that fails and after two rounds more than 1 second apart. A group that has not got there 10 seconds after step 1 is out. When over 5 seconds lie between two rounds, by a clock that counts sleep, the device slept and every group is out | `marmot_group_roster` | `group_roster` |
+
+The uniffi names were read at MDK's 0.21.0 tag and not called.
+
+Each step closes a gap that was seen in a run, or in the code where that is said:
+
+- Step 2: Marmot answers steps 3, 5 and 8 from a copy that the account's worker renews only when it
+  is free. While it sends a chat message to a silent relay, about 12 seconds, no group is listed and
+  the roster is the old one. Read in MDK's code at 0.21.0, and run with two messages that waited for
+  such a relay.
+- Step 4: the reconnect answers OK as soon as it dials, and Marmot lists a group only once the
+  connection is made. When nothing answered that dial, or the relay closed it at once, a position
+  went out over the dead connection.
+- Steps 5 and 6: Marmot renews this device's own keys in a group it joined 75 to 105 seconds after
+  the last change there, and then every 24 to 36 days, which is a change like any other. While such
+  a change waits for a relay, Marmot stores what the others change without a look at it. After a
+  silence the relay had answered, no list named the group, and 15 seconds later the roster still
+  held a member who had been taken out: a position went out under a key of theirs. Marmot sends the
+  waiting change again after 30 seconds, then after twice as long each time, up to an hour
+  (`crates/marmot-session/src/runtime.rs` at the 0.21.0 tag). Without step 6 the group had no
+  position for the 2 minutes that the run waited.
+- Step 7: not being on the list is no sign of an answer. Before Marmot looks at a group again after
+  a reconnect it reads each relay's information document, one relay after another and for up to 10
+  seconds each, and until then the old, empty list stands. It asks again when the document is 60
+  minutes old, or 5 after a try that failed. And it never lists a group whose relay refused it or
+  gave it no progress six times in a row, one whose copy it calls unrecoverable, or one whose
+  missing change it gave up looking for (`recovery_runner.rs` and `recovery_runner/select.rs` of
+  `crates/marmot-app` at the 0.21.0 tag). The document was run on 2026-12-23, with a relay that
+  takes 8 seconds for it and is silent on the new connection: nothing went out. The three kinds of
+  group are read, not run; they get no answer. Read too: a relay that says nothing cannot bring its
+  group to the second kind within a proof, since a request without an answer does not count as one
+  without progress.
+- The 3 seconds: Marmot takes a change of a group in once no other came for a second, at most 5
+  seconds later (`crates/cgka-engine/src/canonicalization.rs` at the 0.21.0 tag).
+
+Measured with the same setup, at a load of 22 to 38 on that desktop:
+
+| What | Time |
+| --- | --- |
+| Until the reconnect returned | 1 to 190 ms |
+| From then until a group with a silent relay was listed | 9 ms to 0.85 s |
+| From then until a group with a relay that works was off the list | 36 to 160 ms |
+| From then until a removal missed in the silence was in the roster | 1.1 to 1.7 s |
+
+It costs, for each send, one new connection to each relay of the groups that are due, or two when a
+group was not listed, two requests and at times one read of the relay's information document on
+each, and about 3.2 seconds, or 10 with a silent relay. The wait for the start of a second adds up
+to 0.9, half a second on average. While the account sends chat messages to a silent relay, the
+reconnect waits for each of them, about 12 seconds, and the last question of step 2 for up to 10:
+about 20 seconds with one message, longer with more. Of 15 chat messages sent during 12 such
+reconnects all arrived, none slower than 15 sent without. The cost in battery on a phone is not
+measured.
+
+The first position of a share, on 2026-12-23, over the core and Marmot with a relay on the same
+desktop and a load of 20 to 27, from the tap until the relays had it: 3.2 seconds, the median of 12
+starts 40 seconds apart, and 8.1 at worst, before step 1 waited for the start of a second. The other
+member's map showed it at 3.2 and 8.1 too. The app has a position in hand there when the person taps
+and hands it to the start. A start without one leaves the position to the next send, which asks the
+relays again: 6.6 seconds, the median of 6 starts, and 16.1 at worst. The relays of the positions
+were a fake in memory, so what the network takes comes on top.
+
+How often the list names a quiet group after a reconnect, measured on 2026-12-23 on the CachyOS
+desktop with a relay on the same machine that held each answer back for the time given. Each row
+counts every group after every reconnect; the load was 8 to 34, with other builds beside it, where
+nothing else is said:
+
+| Time to the relay | Reconnects apart | Never named |
+| --- | --- | --- |
+| None | 1 s | 501 of 900 |
+| None | 61 s | 95 of 210 |
+| 1 ms | 1 s | 105 of 280 |
+| 2 ms | 1 s | 43 of 280 |
+| 5 ms | 1 to 3 s | 71 of 780 |
+| 10, 20 and 100 ms | 1 s | 0 of 840 |
+| 40 ms | 1 to 3 s | 12 of 3,600 |
+| 40 ms | 61 s | 0 of 210 |
+| 40 ms, at a load of 24 to 58 | 61 s | 12 of 360 |
+| 300 ms | 3 s | 0 of 600 |
+
+Marmot names a group only when it looks at it between the new connection and the relay's answer, so
+the time to the relay decides. With no time to the relay, telling Marmot that the connection works
+again or two or three reconnects at once made a listing likelier at best, never certain.
+
+What this does not cover, with what was run and what was only read in MDK's code at 0.21.0:
+
+- A relay that answers but holds the removal back. The phone cannot tell, and goes on under the old
+  key until another relay or a later answer brings the removal. Not run: it follows from the steps.
+- A removal that comes after the last round is seen at the next send. The roster is never older than
+  that round, also when the account began to send something since.
+- A group with a relay that is not on the account's own lists. Marmot refuses to reconnect it,
+  "relay is not configured for this account", so such a group gets no proof and shares nothing. Run.
+- A busy account gets its positions late. While chat messages wait for a silent relay its groups get
+  none. After a silence the worker was also busy for about 12 seconds with messages of its own that
+  had waited, by Marmot's audit log. And step 6 asks every account that runs on the device, so
+  another busy one can hold that send up. The position goes with a later send. The last of these is
+  read, not run.
+- A group with several relays needs an answer from each. While one of them is down, this device
+  sends no position to that group, also when the others answer, and one that is away for good stops
+  the sharing until the group's list of relays is changed. Kannu's own groups have one relay today,
+  `Configuration::defaultRelays`, so this takes a group that another Marmot app made, or a Pi relay
+  beside the public one. Accepted for now, Claude, 2026-12-23: a removal may lie on the relay that
+  does not answer. Read, not run.
+- A relay that states no `max_limit` in its information document. Marmot may then not count its
+  answer as whole and lists the group on, so that nothing goes out. Read, not run.
+- A relay less than about 5 ms away, on the same machine or in the same house, often counts as one
+  that does not answer, by the table above, and the send is lost. So the relay tests for the map put
+  20 ms each way before the test relay. A relay a group reaches over the internet is farther. A Pi
+  relay in the house of one of the members reaches that member through Tailscale Funnel, whose time
+  was not measured.
+- A member who joined less than about 15 seconds ago gets no answer, and the start says that no
+  relay does: Marmot does not list a group in that time (`MAINTENANCE_POST_EOSE_GRACE_SECS` in
+  `crates/marmot-session/src/runtime.rs` at the 0.21.0 tag). Run: 10 of 10 reconnects in the first
+  15 seconds were not listed, and all later ones were.
+- A relay that refuses the request on the new connection counts as one that answered, since it did,
+  until Marmot has given it up. Read, not run.
+- A sleep of under 5 seconds during the proof starts the 3 seconds again and nothing more. A listing
+  that begins in the milliseconds between the look before step 1 and the reconnect counts although
+  it is from before it.
+- A removal that Marmot fails to apply. The group stays `Stable`, with `convergence_parked` false,
+  between its tries, and only the 12th failure in a row parks it, after waits of 1 second that
+  double up to 300 (`crates/cgka-engine/src/distributed_convergence.rs` at the 0.21.0 tag). Until
+  then the removal is not in the roster, and nothing that Marmot C or uniffi gives tells of it.
+  Read, not run.
+- A phone so slow that the list names the group more than 2 seconds after both connections: it gets
+  no answer. The slowest seen on the desktop was 0.85 after the reconnect.
+- A group that changes more than once a second for longer than the wait. Read, not run.
+- One group with a silent relay holds the shares in the account's other groups up for the 10
+  seconds, at every send while it lasts.
+- The notices on history that Marmot may lack, `notices` in the same answer, are not judged.
+
+Open: positions that are lost although the relay answered. Marmot then lists the group on, for 5
+seconds or until the next reconnect, so the proof gives no answer and nothing goes out. That is safe
+and leaves the others with an older position. With 40 ms to the relay and reconnects 61 seconds
+apart, as in a real share, 135 of 210 groups were off the list within 0.2 seconds, 41 after about 5
+and 31 not within 10. One part of it is understood: Marmot counts in whole seconds what a relay
+owes, and when the new connection and the answer fell in two different seconds 6 of 9 groups stayed
+listed. So step 1 waits for the start of a second. That helped and did not end it: 2 of 280
+reconnects made so were listed for over 0.3 seconds, against 22 of 560 made later in the second; in
+a second run it was 3 of the first 140 and 19 of the last 100. At 61 seconds apart and a load of 24
+to 58 it was 11 of 48, against 19 of 48 at any time of the second, and 1 against 6 were listed for
+so long that the 10 seconds were not enough. With one more reconnect for a group that is still
+listed after 2 seconds none was: 0 of 48, the longest 5.1. That is not built and is the first thing
+to try. Still to be measured before release: how many sends of a real share get no answer, a minute
+and ten minutes apart, on a phone and over the public relay. The other way is a proof that MDK
+itself hands out.
+
+Open: a start that is refused for a minute. In the relay tests of 2026-12-23, with 20 ms each way
+and a load of 4 to 26, a member who had just been invited again got no answer in 10 of 30 runs, and
+one who had just joined for the first time in 3 of 33, each at every try for the minute that the
+test waits. Five of these runs logged what Marmot said: the relay was connected, and the group stood
+on the recovery list from before the first new connection until after the last of six, 11 seconds
+apart. So a further reconnect is no cure for it. Nothing goes out meanwhile, and the person can
+start again later. Marmot's own code waits 30 seconds and more between two tries at what it misses,
+which would fit; which of its waits it is, and how long the list stays so, was not looked at. In 3
+of 5 runs a start or a send within seconds of others got no answer either.
+
+Run too, each on its own, and nothing went out: a relay that takes the new connection and then says
+nothing, one that never answers the request for it, one that closes it at once, and one that also
+takes 8 seconds for its information document. With the same document and a relay that answers, a
+position went out. Nor did anything go out while chat messages, sent right after the removal, waited
+for the silent relay. A quiet group had an answer in 15 of 15 proofs right after one another, in
+each of four runs, and in 14 of 15 before step 1 waited for the start of a second.
+
+### What the device that watches does
+
+- It asks the relays only while the map is open, for `{"kinds":[34830],"authors":[<the open
+  shares' keys>],"#d":["position"]}`, for the shares of the group's members now and no others, and
+  again when one of those has another `author` or `key`. The subscription ends with the map.
+- It checks the id, the signature, the kind, the exact tags and the length of the content, opens it
+  with that share's `key`, and ignores an event whose text is invalid by the rules above.
+- It judges an event for every account whose counting 4840 names its `pubkey`, each with that
+  4840's own `key`, and keeps what it took for each account and key apart. A member can copy
+  another's `author`, with a wrong `key` or the right one, and neither may take the other person off
+  the map. Nothing proves a position: MLS vouches for who sent the 4840, and a member can send any
+  place as their own, another member's too.
+- It ignores an event that is not newer than the last one it took from that key, where the lower
+  `id` counts at the same `created_at` as in NIP-01 [51]; one past its expiration; one dated at the
+  share's end or later; and one under a key that a newer 4840 replaced, a closing event too.
+- One dated more than 600 seconds ahead of its own clock has to wait. It keeps the newest such event
+  for each key and takes it once its date is no longer that far ahead, since a relay hands an event
+  to an open subscription once.
+- An event it ignored for its key is not taken: it counts when a relay hands it over again under a
+  4840 that names it.
+- A closing event takes the person's position away. Until the 4841 comes the share still runs,
+  without a position.
+- A position on the screen stays through a change of key until the first event under the new key
+  comes. It goes when it is 24 hours old, by its `ts`, or its event expires. With another `share` it
+  goes at once.
+- The age shown comes from `ts`, never below zero.
+- Only a member of the group now is shown. So the device looks at the roster and the stored 4840s
+  and 4841s again each time the map opens and at each change of the group. A look that fails is
+  repeated after 1 second, then 2, 4 and so on up to 64, and until one works the map stays as the
+  last look had it, apart from what time ends. A look that began before this device was told that it
+  is out of the group does not put it back in. Marmot tells of a change that this device made as
+  `GROUP_STATE_UPDATED`, and of one that another member made only as `GROUP_EVENT` with a kind such
+  as `EPOCH_CHANGED`, seen for a member who came and one who was taken out on 2026-12-23. An app
+  that listens to the first alone keeps a removed person on an open map.
+- Expired is judged by the device: relays "SHOULD" delete an expired event and "MAY" keep it [66].
+
+### Limits that stay
+
+Each of these would take a rule that costs more than it gives. Judgement, Claude, 2026-12-23:
+
+- A 4840 that Marmot held back and then dropped is sent again only after the hour that its row is
+  waited for. Until then the others get no position under the new key. Marmot tells of the refusal
+  with `QueuedIntentRefused`, which names the group and not the event, and Kannu does not use it
+  yet. Read in MDK's code at 0.21.0, not run.
+- Every look at a group reads every 4840 and 4841 it has stored, and Marmot keeps them. A member
+  with an app of their own could send thousands and slow the map, the sends and the starts of the
+  whole group for good. What bounds it: an event is at most 1024 bytes, looks that come together
+  become one, and a Stop's closing events wait for none; its 4841 waits for one such read. How slow
+  it gets was not measured. An app that reads only what came since its last look would not have
+  this.
+- A new key that the first phone makes by itself, in the seconds in which the person starts a share
+  on a second phone, can get the higher `at`. The first phone's share then goes on and the second
+  one's ends, which the bar on each phone shows. A start brings the groups up to date first, so it
+  takes a crossing of seconds.
+- A 4840 dated over 7 days ahead is ignored, and counts for an app that reads it once its date is
+  nearer than that. It takes a phone whose clock is more than a week ahead and a relay that takes
+  its events all the same.
+- An event is ignored as a whole when any number in it is one that a double cannot hold, such as
+  `1e999` or `1e-999`, or when a value in it lies inside more than 32 objects and lists, also in a
+  field that the app does not know. Kannu writes neither.
+- When a phone cannot write a stop down, it first tries to keep an empty list of shares in place of
+  the one that has the share running, which a full disk may still allow. An app closed then has
+  forgotten its shares in other groups too: they send nothing more, and count for the group until
+  their `until` or for 7 days at most.
+- When not even that works and Marmot does not have the 4841 either, an app that is closed before a
+  later step succeeds runs the share again at its next start. It says so at the Stop. A Stop that
+  was written down and did not reach anyone goes on after a restart, but then the clock decides, and
+  one that is far ahead gives it up.
+- After a restart, a share whose Stop could not be written down and whose 4841 Marmot still holds
+  back is listed as running until the first look at the group. So an app goes on with what is left
+  before it shows its own shares.
+- A removal, or an invitation's acceptance, that this device could not write down before it was
+  closed: the share runs again after the next start until the first look at the group. That look
+  ends it while the invitation still waits for its answer, and no longer once it is accepted.
+- Kannu sets no retention of messages. In a group where another Marmot client turned one on that is
+  shorter than a share, Marmot deletes the 4840 with the messages, so an app that starts later shows
+  nobody until the next 4840. Read in MDK's code at 0.21.0, not run.
+- A phone whose clock is far ahead shows nobody its position. A relay may refuse such an event, at
+  15 minutes in the settings strfry comes with [92], and the text for a position no relay takes
+  helps.
+
+### The relays for positions
+
+A fixed list in `Configuration`, as guest rooms have, never taken from a 4840: a member could
+otherwise point the others at a server of their own and learn their addresses. It is
+`wss://relay.primal.net` and `wss://nos.lol`. A device sends each event to both, and it asks both. A
+position is sent once one of them took it, and a closing event once both did, see
+[What the device that shares does](#what-the-device-that-shares-does). A refusal that begins with
+`duplicate:` or `replaced:` counts as taken, since that relay has the event or a newer one of the
+same key. A send waits for the relays for at most 5 seconds in all, Judgement.
+
+The connection for positions is Kannu's own, apart from Marmot's, and never signs in. nos.lol and
+nostr.mom open one with a NIP-42 challenge, which stays unanswered: an answer signed by the account
+would tell the relay whose the share's key is.
+
+What relays do with kind 34830, tested on 2026-12-23 from the CachyOS desktop, one run each: four
+events of one key made for the test, with 284 random bytes as content.
+
+| Relay | What happened |
+| --- | --- |
+| `relay.primal.net`, `nos.lol`, `nostr.mom` | Took the first event and gave it to a query by author and `#d`. Took a newer one, handed it to a waiting subscription, and gave a query that one alone. Refused an older one: "replaced: have newer event". Refused one already expired: "invalid: event expired". Still gave the newer one 595 seconds after the test began and no longer at 620, with an expiration of 600 |
+| `relay.nostr.net` | No answer to three events within 15 seconds each, and a query gave nothing. Refused the expired one in the same words |
+| The Pi relay | Refused: "blocked: this relay only stores its owner's and members' events", and the expired one as the others did |
+
+- nos.lol and nostr.mom name one key as their operator's in their own descriptions, so a third
+  relay would add no other operator, and one more place that sees when a share's phone sends.
+  `wss://relay.nostr.net`, Mismeet's second choice, had answered for its kind on 2026-11-09 [67].
+- Mismeet's record says that nos.lol answered no event from 2026-11-05 on [67]. It has taken Kannu's
+  own on several days from 2026-12-05 to 2026-12-23. While one of the two is away, positions go on
+  through the other, and closing events wait for it. The test is repeated on several days before
+  release.
+- NIP-40 asks a client not to send expiring events to a relay that does not support it [66].
+  relay.primal.net, nos.lol and nostr.mom name it in their descriptions, read on 2026-12-23. A
+  relay added later is looked at the same way.
+- The Pi relay needs a row in its write policy first: kind 34830 with exactly the two tags, an
+  expiration 86400 seconds after `created_at`, 380 characters of content, and a limit for
+  each key and each address.
+- relay.primal.net is also the group's own relay, so one company sees both, see
+  [Who learns what of a share](#who-learns-what-of-a-share).
+
+### Sending while Kannu is closed
+
+On an iPhone:
+
+| Part | How |
+| --- | --- |
+| Permission | "While Using" first, then "Always". Only Always lets the system start a closed app for a significant change or a region, and an app can ask for it once [68] |
+| Waking | Significant changes, after 500 m or more and at most every five minutes [69], and one circle of 150 m around the last position with `CLMonitor`, made again under the same name at every start [70]. A `CLServiceSession` for Always, made again at once when the system starts the app [71] |
+| Time at a wake | About 10 seconds, more with `beginBackgroundTask`, by Apple's archived guide [72]. Whether that is enough to open MarmotKit, catch up and send is measured first |
+| Background App Refresh | With it off for Kannu or the whole phone, the system wakes no app for a region [72] or a significant change, and hands over neither while the app is open [85]. Low Power Mode turns it off too [86]. So Kannu reads `backgroundRefreshStatus` when a share starts and when it comes to the front. While that is denied or restricted, the share's row says that others see the person move only while Kannu is open, which the ordinary location updates see to. For denied it says where the setting is. For restricted it asks for nothing, as Apple's page has it [86] |
+| After a restart | The circle is gone [70], and Apple's page on significant changes says nothing of a start after one [69]. Kannu makes the circle again when it next runs. Tested on the phone before the texts are final |
+| Rough position only | With Precise Location off, circles cannot be watched [73]. Significant changes and the refresh are what is left |
+| A phone that stays put | `BGAppRefreshTask` [74]. The system picks the time |
+| Settings | `UIBackgroundModes` gets `location` and `fetch`; `BGTaskSchedulerPermittedIdentifiers`; the two texts for While Using and Always |
+| Keys | In the keychain, readable after the first unlock and on this device only, as MDK keeps the account's [41] |
+
+An iPhone sends when it moves, so a relay can see from the times that this share's phone moves.
+Mismeet names the same leak [67]. If a wake proves too short, a share with an end can run on a
+`CLBackgroundActivitySession` [75] in place of the wakes, which needs no Always and keeps the
+location running all that time.
+
+On Android:
+
+| Part | How |
+| --- | --- |
+| Service | A foreground service of type `location`, started by the person's tap while Kannu is on the screen, which Android counts as location in the foreground [76]. `START_NOT_STICKY` |
+| Permissions | `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION`, `FOREGROUND_SERVICE_LOCATION`, `RECEIVE_BOOT_COMPLETED`, `WAKE_LOCK`, and `POST_NOTIFICATIONS`, asked for with the location at the first share from Android 13 on. Not `ACCESS_BACKGROUND_LOCATION`: without it Android refuses to start such a service from the background [77], so a share pauses after a reboot, an update of Kannu and a stop by the system, with a notification to tap |
+| Notifications refused | The share runs all the same. Its notice then stands only in the system's Task Manager and a paused share gets none [87], so the page before the question says so, and a paused share is shown at the top of Kannu when it opens |
+| Stop in the Task Manager | Android ends the whole app without telling it [88]. The next start reads `ApplicationExitInfo`, and `REASON_USER_REQUESTED` [89] counts as the person's own Stop. Any other reason leaves the share paused |
+| Position | The system's `LocationManager`, satellites and network at once, no Google services. A network answer good to 100 m is taken after 10 seconds, else up to 45, then the last known one if it is at most an hour old. Judgement on the 100 m and the 10 seconds |
+| Timer | `AlarmManager.setAndAllowWhileIdle` for each send, and a wake lock from the alarm until the relay answers. In Doze such an alarm comes at most once in nine minutes and can come late [78] |
+| Network in Doze | Android's page on Doze names no exception for a foreground service [78], and its code has one, read and not run. Tested before release with `dumpsys deviceidle force-idle` |
+| Keys | In a file under `no_backup`, encrypted with a key of the system's key store |
+
+Android's own page names a family's lasting share as a feature that needs the background permission
+[76]. If Google's review or the tests say so, "until I stop" goes on Android, or that permission
+comes.
+
+The battery's cost is not measured on either phone, and no store text gives a figure before it is.
+
+### Drawing the map
+
+| Platform | Drawn with | Pictures from |
+| --- | --- | --- |
+| Android | MapLibre Native 13.8.1, the OpenGL build, BSD with two clauses [80] | OpenFreeMap's vector tiles, styles Liberty and Dark, free and without a key [81] |
+| iPhone | MapLibre Native 7.1.0 for iOS [93], not tried yet | The same |
+| Mac | MapLibre Native 7.0.0 for macOS [94], not tried yet | The same |
+| Linux | Kannu's own code: which pictures to show, their store and the maths in `kannu_core`, drawn by an item in C++ as `ScreenView` is | OpenStreetMap's own server, 256 pixel pictures [82] |
+| Windows | The same core, drawn on a WinUI canvas | The same |
+
+None is a web view. Google's Maps SDK needs a key, a project with billing and Google Play services;
+WinUI's map control needs an account at Azure Maps; Qt Location would serve Linux alone. Until
+2026-12-23 the iPhone and the Mac were to have Apple's map [79], see [Decisions](#decisions).
+
+- The credit is always visible on the map, with the real copyright sign in place of (c). On Android,
+  iPhone and Mac it reads "OpenFreeMap (c) OpenMapTiles Data from OpenStreetMap", whose last two
+  parts the licences ask for [81]. MapLibre's own shows it only behind an icon, so Kannu draws a
+  line of its own. On Linux and Windows it reads "(c) OpenStreetMap contributors", with a "Report a
+  map issue" link [82].
+- What OpenStreetMap's server asks for [82]: a `User-Agent` that names Kannu and its page, no
+  `Referer`, each picture kept as long as the server's headers say or 7 days, only pictures that
+  are on the screen, and an address that can be changed without a new version, so it is a setting.
+  An old picture is asked for with its `ETag` in `If-None-Match` or its `Last-Modified` in
+  `If-Modified-Since`, so both are stored with it, and an answer of 304 keeps the one there is.
+- When no picture comes, the map still shows the people on a plain ground with a scale, and says
+  that the map did not load.
+- No picture is fetched before the person opens the map. The first view is framed on the people and
+  never closer than a few streets, and no position is sent to a server to be drawn or named.
+- The pictures on Linux and Windows are kept in a folder of Kannu's own that only the user can read,
+  `~/.cache/kannu/map` and `%LOCALAPPDATA%\kannu\map`, at most 50 MB. On Android, iPhone and Mac
+  MapLibre's own store gets the same limit. A sign-out empties it, on Android with `OfflineManager`
+  and on iPhone and Mac with `MLNOfflineStorage`.
+
+### Who learns what of a share
+
+| Who | Learns | Does not learn |
+| --- | --- | --- |
+| A relay for positions | That some key sends an encrypted event of one size, when and from which address; for a device that watches, which keys it asks for, so which addresses belong to one circle. It may keep every event for good | The position, the account and the group |
+| Anyone who asks those relays for the kind | Each key's times, as they come, and so when it starts and stops. They can keep every event too | The same, and the addresses |
+| Whoever has or had one of a person's 4840s: a member, one who was removed, a lost device | Whose key it is, and so the person's times. A new key starts within seconds of the old one's last event, so the times can be followed through every change of key. Shares in several groups send in the same second, so a member of one group can see that the person shares with another | A position under a key they were not given, and which other group |
+| nos.lol, which also answers the lookup of an existing key's relay lists | The account behind a share's key, when that phone signed in with an existing key from the same address | The position and the group |
+| The group's own relays | A new connection from the phone's address about 3 seconds before each position, see [Proof that a relay answered](#proof-that-a-relay-answered), and so that this account's device shares and when it sends | The position and the share's key |
+| relay.primal.net, which is also the group's relay | It can put the above beside the group's messages and the public profiles that come from the same address at the same time, and so work out which account and group a key belongs to | The position |
+| The maps app a person opens for directions | The exact position of the member it was opened for | Who that is |
+| OpenFreeMap or OpenStreetMap | The part of the map on the screen and the device's address. The map starts framed on the people, so that is a hint of where they are | The members, and that these points are people |
+
+A member's device, or one of a former member, together with events that a relay or anyone else kept,
+gives the positions sent under each key it was given, see
+[Why a position is no group event](#why-a-position-is-no-group-event).
+
+What a device keeps: the two share events in Marmot's encrypted database like any message, which
+hold keys and times and no position; on the phone that shares, the share's keys, its group, its end,
+the members' device counts, the group's epoch and the time of its last event; on a device whose Stop
+for another one's share has not reached the group yet, that share's id, group and end; positions in
+memory only, others' and its own; and the map's pictures. Never logged: a position, a share's keys
+and the address of a picture.
+
+### What the stores ask of a share
+
+- Apple: background services only for their purpose, and location only where it is directly
+  relevant, with notice and consent [83]. The page before the question, a privacy policy and the
+  review notes made from Mismeet's, which Apple approved with the same use.
+- Google: a foreground service of type location is declared with a video, and "User-initiated
+  location sharing" is one of the listed uses [84]. The page before the question says what is used,
+  why and that it goes on when the app is not in use.
+- Google again, from 2027-01-27 for an app that targets API level 37, as Kannu does: a second
+  declaration, of why `ACCESS_FINE_LOCATION` is needed in place of a rough position or the system's
+  location button [91]. The reason: friends look for each other on foot, where a rough position is
+  too far off, and a share goes on for hours without a press.
+- Kannu has no privacy policy yet. Mismeet's is the base.
+
 ## The web version
 
 Akira, 2026-12-14: "yes and kannu should also have a web version", in the answer that allowed the
@@ -3276,10 +4117,10 @@ cannot connect directly, store releases, and what [The voice room](#the-voice-ro
   one, as Marmot orders a chat by whole seconds, see
   [What the Linux tests showed](#what-the-linux-tests-showed). Not checked: whether MarmotKit
   orders the same on the Mac, and which order the chat view should show.
-- Whether the voice room's events and location updates should stay in each member's message
-  database, where MarmotKit stores a custom event like a message. Every join leaves a join there,
-  and an offer and an answer of about 1.3 kB each for every device already in the room. Not
-  checked: how to keep one out or remove it.
+- Whether the voice room's events should stay in each member's message database, where MarmotKit
+  stores a custom event like a message. Every join leaves a join there, and an offer and an answer
+  of about 1.3 kB each for every device already in the room. Not checked: how to keep one out or
+  remove it.
 - Why nothing the iPhone sent in the voice room reached the Mac in the iPhone app's first run
   after it accepted the invitation, on 2026-12-07. It did not happen again in three tries the
   same day, see [What the tests showed](#what-the-tests-showed). Ruled out: the relay, which
@@ -3708,3 +4549,34 @@ cannot connect directly, store releases, and what [The voice room](#the-voice-ro
 61. https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/code-signing-options
 62. https://learn.microsoft.com/en-us/windows/apps/publish/partner-center/open-a-developer-account
 63. https://github.com/schollz/croc/security/advisories
+64. https://github.com/marmot-protocol/mdk/blob/marmotkit-v0.21.0/crates/transport-nostr-peeler/src/event.rs
+65. https://github.com/marmot-protocol/mdk/blob/marmotkit-v0.21.0/crates/traits/src/peeler.rs
+66. https://github.com/nostr-protocol/nips/blob/master/40.md
+67. https://github.com/zululima/mismeet
+68. https://developer.apple.com/documentation/corelocation/requesting-authorization-to-use-location-services
+69. https://developer.apple.com/documentation/corelocation/cllocationmanager/startmonitoringsignificantlocationchanges()
+70. https://developer.apple.com/documentation/corelocation/monitoring-the-user-s-proximity-to-geographic-regions
+71. https://developer.apple.com/documentation/corelocation/handling-location-updates-in-the-background
+72. https://developer.apple.com/library/archive/documentation/UserExperience/Conceptual/LocationAwarenessPG/RegionMonitoring/RegionMonitoring.html
+73. https://developer.apple.com/documentation/corelocation/cllocationmanager/accuracyauthorization
+74. https://developer.apple.com/documentation/backgroundtasks/bgapprefreshtask
+75. https://developer.apple.com/documentation/corelocation/clbackgroundactivitysession-3mzv3
+76. https://developer.android.com/develop/sensors-and-location/location/permissions
+77. https://developer.android.com/develop/background-work/services/fgs/restrictions-bg-start
+78. https://developer.android.com/training/monitoring-device-state/doze-standby
+79. https://developer.apple.com/documentation/mapkit/map
+80. https://github.com/maplibre/maplibre-native/releases/tag/android-v13.8.1
+81. https://openfreemap.org/
+82. https://operations.osmfoundation.org/policies/tiles/
+83. https://developer.apple.com/app-store/review/guidelines/
+84. https://support.google.com/googleplay/android-developer/answer/13392821
+85. https://developer.apple.com/library/archive/documentation/UserExperience/Conceptual/LocationAwarenessPG/CoreLocation/CoreLocation.html
+86. https://developer.apple.com/documentation/uikit/uiapplication/backgroundrefreshstatus
+87. https://developer.android.com/develop/ui/views/notifications/notification-permission
+88. https://developer.android.com/develop/background-work/services/fgs/handle-user-stopping
+89. https://developer.android.com/reference/android/app/ApplicationExitInfo
+90. https://github.com/osmdroid/osmdroid
+91. https://support.google.com/googleplay/android-developer/answer/16909972
+92. https://github.com/hoytech/strfry/blob/1.1.3/strfry.conf
+93. https://github.com/maplibre/maplibre-native/releases/tag/ios-v7.1.0
+94. https://github.com/maplibre/maplibre-native/releases/tag/macos-v7.0.0

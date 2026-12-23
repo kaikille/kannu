@@ -1,9 +1,11 @@
 #include "json.h"
 
 #include <algorithm>
+#include <charconv>
 #include <cstdint>
-#include <cstdlib>
+#include <limits>
 #include <string_view>
+#include <system_error>
 
 namespace kannu::json {
 
@@ -236,8 +238,12 @@ private:
             if (at_ < text_.size() && (text_[at_] == '+' || text_[at_] == '-')) ++at_;
             if (digits() == 0) return std::nullopt;
         }
-        const std::string number = text_.substr(start, at_ - start);
-        return Value{std::strtod(number.c_str(), nullptr)};
+        // Not strtod, which follows the system's language: in Finnish it stops at the point.
+        double value = 0;
+        const auto read = std::from_chars(text_.data() + start, text_.data() + at_, value);
+        if (read.ec == std::errc::result_out_of_range)
+            value = std::numeric_limits<double>::infinity();
+        return Value{value};
     }
 
     const std::string& text_;

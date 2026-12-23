@@ -4,6 +4,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -31,6 +32,12 @@ public:
     virtual void close() = 0;
     // Tells Marmot the network is usable again, so sends waiting on a retry go out now.
     virtual void connectivityRestored() = 0;
+    // The groups among these whose relays answered in this call, with everything they had to say
+    // taken in, so that the rosters are as the relays have them. Blocks for 3 to 11 seconds, and
+    // for some 12 more for each message that the account is sending to a silent relay. Throws when
+    // Marmot cannot tell.
+    virtual std::set<std::string> catchUp(const std::vector<std::string>& groupIds,
+                                          const Account& account) = 0;
 
     virtual std::vector<Account> accounts() = 0;
     virtual Account createAccount() = 0;
@@ -82,6 +89,7 @@ public:
     // The accounts in the group now, each once however many devices it has there.
     virtual std::vector<GroupMember> members(const std::string& groupId,
                                              const Account& account) = 0;
+    virtual GroupRoster roster(const std::string& groupId, const Account& account) = 0;
 
     virtual std::unique_ptr<Subscription> chats(const Account& account,
                                                 std::function<void(std::vector<Chat>)> onUpdate,
@@ -95,13 +103,20 @@ public:
                           const Account& account) = 0;
 
     // Sends an app-defined event to the group, encrypted like any message. The voice room's
-    // events and location updates go through here.
-    virtual void sendGroupEvent(std::uint64_t kind, const std::string& content,
+    // events and those of a location share go through here. False while Marmot holds it back,
+    // which can end in dropping it: storedGroupEvents tells.
+    virtual bool sendGroupEvent(std::uint64_t kind, const std::string& content,
                                 const std::vector<std::vector<std::string>>& tags,
                                 const std::string& groupId, const Account& account) = 0;
     // Every group event of every account on this device, from the moment of the call.
     virtual std::unique_ptr<Subscription> groupEvents(
         std::function<void(const GroupEvent&)> onEvent) = 0;
+    // The group's events of these kinds that this device has stored, the newest last. One the
+    // group went on without is not among them. One of this device's own that was dropped stays, as
+    // not published.
+    virtual std::vector<StoredGroupEvent> storedGroupEvents(
+        const std::string& groupId, const std::vector<std::uint64_t>& kinds,
+        const Account& account) = 0;
 };
 
 }  // namespace kannu

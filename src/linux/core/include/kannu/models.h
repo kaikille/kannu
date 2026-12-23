@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <map>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -130,6 +131,22 @@ struct GroupMember {
     std::string displayName;
 
     bool operator==(const GroupMember&) const = default;
+};
+
+// Who is in a group, as one look at what is stored here has it.
+struct GroupRoster {
+    // The account can be there without this device, on another one. False too until the person
+    // accepts the invitation, a new one after a removal as well.
+    bool isThisDeviceIn = false;
+    // Rises with every device that comes or goes, and at other changes of the group's keys.
+    std::uint64_t epoch = 0;
+    // The accounts with the number of devices of each.
+    std::map<std::string, int> devices;
+    // An admin ended the group for everyone, which other Marmot apps can. This device is not in it
+    // then, and nothing can be sent to it.
+    bool isDisbanded = false;
+
+    bool operator==(const GroupRoster&) const = default;
 };
 
 // Whether an account named in a new group or an invitation could be added.
@@ -298,6 +315,15 @@ struct GroupMessage {
     bool operator==(const GroupMessage&) const = default;
 };
 
+// A group's event as Marmot keeps it.
+struct StoredGroupEvent {
+    GroupMessage message;
+    // False for one of this device's own that Marmot has not handed to the group yet.
+    bool isPublished = true;
+
+    bool operator==(const StoredGroupEvent&) const = default;
+};
+
 struct GroupJoined {
     bool operator==(const GroupJoined&) const = default;
 };
@@ -312,8 +338,8 @@ struct GroupLeft {
     bool operator==(const GroupLeft&) const = default;
 };
 
-// Something that happened in a group. Chat text, the voice room's events and later location
-// updates all arrive as a GroupMessage.
+// Something that happened in a group. Chat text, the voice room's events and those of a location
+// share all arrive as a GroupMessage.
 struct GroupEvent {
     std::string accountId;
     std::string groupId;

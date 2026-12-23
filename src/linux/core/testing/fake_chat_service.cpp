@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cctype>
 #include <ctime>
+#include <iterator>
 
 namespace kannu::test {
 
@@ -258,6 +259,25 @@ void FakeChatService::connectivityRestored() {
     ++restoredConnectivity_;
 }
 
+std::set<std::string> FakeChatService::catchUp(const std::vector<std::string>& groupIds,
+                                               const Account&) {
+    std::function<void()> during;
+    {
+        std::lock_guard lock(mutex_);
+        catchUps_.push_back(groupIds);
+        failIfAsked();
+        if (catchUpFailure_) throw *catchUpFailure_;
+        during = duringCatchUp_;
+    }
+    if (during) during();
+    std::set<std::string> answered(groupIds.begin(), groupIds.end());
+    std::lock_guard lock(mutex_);
+    std::erase_if(answered, [this](const std::string& groupId) {
+        return silent_.contains(groupId) || rosterOf(groupId).isDisbanded;
+    });
+    return answered;
+}
+
 std::vector<Account> FakeChatService::accounts() {
     std::lock_guard lock(mutex_);
     return accounts_;
@@ -406,6 +426,37 @@ std::vector<GroupMember> FakeChatService::members(const std::string& groupId, co
     return found == groupMembers_.end() ? std::vector<GroupMember>() : found->second;
 }
 
+GroupRoster FakeChatService::roster(const std::string& groupId, const Account&) {
+    std::function<void()> during;
+    GroupRoster result;
+    {
+        std::lock_guard lock(mutex_);
+        failIfAsked();
+        const auto failure = rosterFailures_.find(groupId);
+        if (failure != rosterFailures_.end()) throw failure->second;
+        result = rosterOf(groupId);
+        during = duringRoster_;
+    }
+    if (during) during();
+    return result;
+}
+
+void FakeChatService::setRosterFailure(std::optional<Error> failure, const std::string& groupId) {
+    std::lock_guard lock(mutex_);
+    rosterFailures_.erase(groupId);
+    if (failure) rosterFailures_.emplace(groupId, *failure);
+}
+
+void FakeChatService::onRoster(std::function<void()> during) {
+    std::lock_guard lock(mutex_);
+    duringRoster_ = std::move(during);
+}
+
+// Called with the lock held.
+GroupRoster& FakeChatService::rosterOf(const std::string& groupId) {
+    return rosters_.try_emplace(groupId, GroupRoster{true, 0, {}}).first->second;
+}
+
 std::unique_ptr<Subscription> FakeChatService::chats(
     const Account&, std::function<void(std::vector<Chat>)> onUpdate, ErrorHandler) {
     std::lock_guard lock(mutex_);
@@ -444,7 +495,7 @@ void FakeChatService::markRead(const std::string& messageId, const std::string&,
     readMarks_.push_back(messageId);
 }
 
-void FakeChatService::sendGroupEvent(std::uint64_t kind, const std::string& content,
+bool FakeChatService::sendGroupEvent(std::uint64_t kind, const std::string& content,
                                      const std::vector<std::vector<std::string>>&,
                                      const std::string& groupId, const Account& account) {
     std::function<void()> during;
@@ -454,19 +505,56 @@ void FakeChatService::sendGroupEvent(std::uint64_t kind, const std::string& cont
     }
     if (during) during();
     std::shared_ptr<FakeGroupHub> hub;
+    std::function<void(const SentEvent&)> before;
+    {
+        std::lock_guard lock(mutex_);
+        before = beforeSendEvent_;
+    }
+    if (before) before({kind, content, groupId});
     {
         std::lock_guard lock(mutex_);
         failIfAsked();
         if (sendFailure_) throw *sendFailure_;
+        if (rosterOf(groupId).isDisbanded) throw Error(Error::Code::other, "disbanded");
         sentEvents_.push_back({kind, content, groupId});
+        if (holdsBack_) {
+            GroupMessage message;
+            message.id = "held-" + std::to_string(sentEvents_.size());
+            message.senderId = account.id;
+            message.kind = kind;
+            message.content = content;
+            message.sentAt = now_();
+            heldEvents_.push_back({account.id, groupId, message});
+            return false;
+        }
         hub = hub_;
     }
     if (hub) hub->carry(kind, content, groupId, account.id);
+    return true;
 }
 
 std::unique_ptr<Subscription> FakeChatService::groupEvents(
     std::function<void(const GroupEvent&)> onEvent) {
     return eventFeeds_->add(std::move(onEvent));
+}
+
+std::vector<StoredGroupEvent> FakeChatService::storedGroupEvents(
+    const std::string& groupId, const std::vector<std::uint64_t>& kinds, const Account& account) {
+    std::lock_guard lock(mutex_);
+    failIfAsked();
+    std::vector<StoredGroupEvent> result;
+    const auto add = [&](const std::vector<GroupEvent>& events, bool arePublished) {
+        for (const auto& event : events) {
+            const auto& message = std::get<GroupMessage>(event.payload);
+            if (event.groupId == groupId && event.accountId == account.id &&
+                std::find(kinds.begin(), kinds.end(), message.kind) != kinds.end())
+                result.push_back({message, arePublished});
+        }
+    };
+    add(storedEvents_, true);
+    add(heldEvents_, false);
+    add(refusedEvents_, false);
+    return result;
 }
 
 void FakeChatService::setMembers(const std::vector<std::string>& names,
@@ -478,7 +566,102 @@ void FakeChatService::setMembers(const std::vector<std::string>& names,
         members.push_back({name, display});
     }
     std::lock_guard lock(mutex_);
+    auto& devices = rosterOf(groupId).devices;
+    devices.clear();
+    for (const auto& member : members) devices[member.id] = 1;
     groupMembers_[groupId] = std::move(members);
+}
+
+void FakeChatService::setDeviceCount(int count, const std::string& memberId,
+                                     const std::string& groupId) {
+    std::lock_guard lock(mutex_);
+    rosterOf(groupId).devices[memberId] = count;
+}
+
+void FakeChatService::setEpoch(std::uint64_t epoch, const std::string& groupId) {
+    std::lock_guard lock(mutex_);
+    rosterOf(groupId).epoch = epoch;
+}
+
+void FakeChatService::setIsInGroup(bool isInGroup, const std::string& groupId) {
+    std::lock_guard lock(mutex_);
+    rosterOf(groupId).isThisDeviceIn = isInGroup;
+}
+
+void FakeChatService::disband(const std::string& groupId) {
+    std::lock_guard lock(mutex_);
+    rosterOf(groupId).isThisDeviceIn = false;
+    rosterOf(groupId).isDisbanded = true;
+}
+
+void FakeChatService::setHoldsBack(bool holdsBack) {
+    std::lock_guard lock(mutex_);
+    holdsBack_ = holdsBack;
+}
+
+void FakeChatService::publishHeld() {
+    std::vector<GroupEvent> held;
+    std::shared_ptr<FakeGroupHub> hub;
+    {
+        std::lock_guard lock(mutex_);
+        held.swap(heldEvents_);
+        hub = hub_;
+    }
+    for (const auto& event : held) {
+        const auto& message = std::get<GroupMessage>(event.payload);
+        if (hub) hub->carry(message.kind, message.content, event.groupId, message.senderId);
+    }
+}
+
+void FakeChatService::dropHeld() {
+    std::lock_guard lock(mutex_);
+    heldEvents_.clear();
+}
+
+void FakeChatService::refuseHeld() {
+    std::lock_guard lock(mutex_);
+    std::move(heldEvents_.begin(), heldEvents_.end(), std::back_inserter(refusedEvents_));
+    heldEvents_.clear();
+}
+
+void FakeChatService::setClock(std::function<Timestamp()> now) {
+    std::lock_guard lock(mutex_);
+    now_ = std::move(now);
+}
+
+void FakeChatService::onSendEvent(std::function<void(const SentEvent&)> before) {
+    std::lock_guard lock(mutex_);
+    beforeSendEvent_ = std::move(before);
+}
+
+void FakeChatService::invalidate(const std::string& content) {
+    std::lock_guard lock(mutex_);
+    std::erase_if(storedEvents_, [&](const GroupEvent& event) {
+        return std::get<GroupMessage>(event.payload).content == content;
+    });
+}
+
+void FakeChatService::setCatchUpFailure(std::optional<Error> failure) {
+    std::lock_guard lock(mutex_);
+    catchUpFailure_ = std::move(failure);
+}
+
+void FakeChatService::onCatchUp(std::function<void()> during) {
+    std::lock_guard lock(mutex_);
+    duringCatchUp_ = std::move(during);
+}
+
+void FakeChatService::setIsSilent(bool isSilent, const std::string& groupId) {
+    std::lock_guard lock(mutex_);
+    if (isSilent)
+        silent_.insert(groupId);
+    else
+        silent_.erase(groupId);
+}
+
+std::vector<std::vector<std::string>> FakeChatService::catchUps() {
+    std::lock_guard lock(mutex_);
+    return catchUps_;
 }
 
 void FakeChatService::setSendFailure(std::optional<Error> failure) {
@@ -497,6 +680,10 @@ void FakeChatService::setHub(std::shared_ptr<FakeGroupHub> hub) {
 }
 
 void FakeChatService::pushEvent(const GroupEvent& event) {
+    if (std::holds_alternative<GroupMessage>(event.payload)) {
+        std::lock_guard lock(mutex_);
+        storedEvents_.push_back(event);
+    }
     eventFeeds_->deliver(event);
 }
 
