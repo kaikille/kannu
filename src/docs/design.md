@@ -1703,21 +1703,45 @@ also when the room's `end` never reached it.
 Each event is a Nostr event of kind 24810, which is in the range relays treat as ephemeral and
 which the registry of kinds lists for nothing (read on 2026-12-14) [40].
 
+Rules marked "the review of 2026-12-23", here and in [Rules in the room](#rules-in-the-room), are
+Claude's, from a review of the Linux code and the guests' page, and not put to Akira. No app has
+them on GitHub yet: Linux and the page get them first, then the Mac and iPhone.
+
 | Part | Value |
 | --- | --- |
 | `pubkey` | The device's key: a secp256k1 key pair the device makes when it joins and never stores. It is the device's name in the room, where a group's room has the account and the session |
 | `tags` | One tag: `["h", "<the room's id in hex>"]` |
 | `content` | Base64, in the standard alphabet and padded, of 12 random bytes, then the AES-256-GCM encryption of a JSON object under the room's content key with those bytes as the nonce and the 32 bytes of `pubkey` as associated data, the tag of 16 bytes last |
-| `id`, `sig` | As NIP-01 has them. A device checks both itself on every event and drops an event it has seen |
+| `id`, `sig` | As NIP-01 has them. A device checks both itself on every event and drops one whose id it remembers, see below |
 
-Since the first build: a device drops an event with any other kind, with any tag beside that one
-or with a key, an id or a signature that is not lowercase hex of its length. The time of an event
-is its `created_at`.
+Since the first build: a device drops an event with any other kind, with any tag beside that one or
+with a key, an id or a signature that is not lowercase hex of its length. The time of an event is
+its `created_at`. The review of 2026-12-23: a device also drops one whose `created_at` lies outside
+plus or minus 9007199254740991, 2^53 - 1, a `leave` too. It remembers an event's id only once the
+event has passed these checks, so that a copy with a false signature cannot block the real event,
+and only when it is dated within 60 seconds of its clock, earlier or later. It forgets the id some
+time after that, since anybody can fill a longer memory with events under a key of their own. A
+`leave` dated outside those 60 seconds may come through more than once and changes nothing the
+second time.
 
 A device asks every relay for `{"kinds":[24810],"#h":["<id>"],"since":<now less 60>}`, sends
 each event to every relay it is connected to, and has joined once one relay took its join, which
 is that relay's `OK` with `true`. A relay hands a device its own events back, and the device
 ignores them.
+
+The review of 2026-12-23: what one device reads and another drops splits the room, so all of them
+refuse the same JSON, in the relay's message and in the encrypted object: text that is not UTF-8 or
+starts with a byte order mark, half a surrogate pair in a key or a text, a key written twice in one
+object at any depth, and a value inside more than 32 arrays and objects. Two keys are the same when
+their code points are, once escapes are read and with no Unicode normalization. The depth counts
+from the relay's whole message, whose array is the first level, and in the encrypted object from
+that object.
+
+A field the tables below name makes the whole event one that does not parse when its value has
+another type, also where the event's `t` does not use that field: a `name` that is no text, a `v` or
+an `at` that is no whole number within plus or minus 2^53 - 1, a `host` without a text `key` and a
+text `sig`. A whole number may be written `1.0`. A field that is `null` counts as absent, and one no
+table names is ignored, whatever it holds.
 
 The JSON object has `v`, which is 1, and `t`:
 
@@ -1733,7 +1757,7 @@ The JSON object has `v`, which is 1, and `t`:
 
 | Field | Value |
 | --- | --- |
-| `name` | What the room shows for the device: 32 Unicode code points at most, shown as plain text. A guest types it; a host sends its account's name. A device cuts its own name to that length, and a join with a longer name is an event that does not parse. Since 2026-12-16 an offer carries its sender's `name` too, so a device that joins after another learns that device's name from the offer it gets from it. Claude's reading, 2026-12-16, in the Linux build: an offer with a longer name does not parse either, and one without `name` does, as a Mac or iPhone app built before 2026-12-23 sends it; a device shows for each device the name of the latest join or offer it took from that device that carried one. Since 2026-12-23, Claude's reading of Akira's "a, name in offers", in the Mac build: an answer carries its sender's `name` too, under the rules for an offer's, since a newcomer that opens the link itself gets only the other device's answer. An empty name in an offer or an answer counts as none. The Linux app and the guests' page send no `name` in an answer yet and ignore one |
+| `name` | What the room shows for the device: 32 Unicode code points at most, shown as plain text. A guest types it; a host sends its account's name. A device cuts its own name to that length, and a join with a longer name is an event that does not parse. Since 2026-12-16 an offer carries its sender's `name` too, so a device that joins after another learns that device's name from the offer it gets from it. Claude's reading, 2026-12-16, in the Linux build: an offer with a longer name does not parse either, and one without `name` does, as a Mac or iPhone app built before 2026-12-23 sends it; a device shows for each device the name of the latest join or offer it took from that device that carried one. Since 2026-12-23, Claude's reading of Akira's "a, name in offers", in the Mac build: an answer carries its sender's `name` too, under the rules for an offer's, since a newcomer that opens the link itself gets only the other device's answer. An empty name in an offer or an answer counts as none. The Linux app and the guests' page send no `name` in an answer yet and ignore one. The review of 2026-12-23: a device shows a name as one line, with each run of characters that have Unicode's White_Space or Bidi_Control property or are control characters (Cc) as one space, and none at either end. A name with nothing left but spaces and Default_Ignorable_Code_Point characters counts as none, in a join too, and takes no known name away. A device cleans its own name so before it cuts it, and sends an empty `name` when nothing is left, since a join without the field does not parse. It counts the 32 code points of another's name as it came |
 | `to`, `device` | A device's key as `pubkey` has it, 64 lowercase hex digits |
 | `link`, `sdp` | As in the voice room's offer and answer |
 | `on` | `true` to silence, `false` to lift it |
@@ -1763,13 +1787,22 @@ taken, the 60 seconds of a timestamp and the 30 seconds of a link. Beside them:
 - Since 2026-12-16: a device keeps, for each device, the `at` of the newest `mute` it took, and
   ignores a `mute` for that device with an older `at`. Of two with the same `at`, silenced
   stands. The 60 seconds count from an event's `created_at`, never from its `at`.
-- Since 2026-12-16: a host that takes a join sends, as new events, the newest decision it holds
-  for the device that joins and for each device it has a link to, its own or one it took from
-  another host, silenced or lifted, each with that decision's `at`. So a device that joins after
-  a `mute` learns of it, and a host that missed another host's lift cannot silence the guest
-  again, since its `at` is older. Since 2026-12-23, Claude's reading in the Mac build, not yet in
-  the Linux app: a host does so once for each device that joins, however often that device says
-  its join.
+- Since 2026-12-16: a host that takes a join sends, as new events, the newest decision it holds for
+  the device that joins and for each device it has a link to, its own or one it took from another
+  host, silenced or lifted, each with that decision's `at`. So a device that joins after a `mute`
+  learns of it, and a host that missed another host's lift cannot silence the guest again, since its
+  `at` is older. Since 2026-12-23, Claude's reading in the Mac build, not yet in the Linux app: a
+  host does so once for each device that joins, however often that device says its join. The review
+  of 2026-12-23: it does so at the first event within the 60 seconds that it takes from that device,
+  whatever its `t` other than a `leave`, also when it has no place for a link to it, and it says
+  every decision it holds, also for devices it has no link to. A join can be lost on the way, and a
+  silenced guest that hides from the hosts was heard by everyone who joined later.
+- The review of 2026-12-23: a host that gets an event within the 60 seconds, other than a `leave`,
+  from a guest that was put out or has left sends a `remove` for that guest, each time. If the guest
+  had only left, the host counts it as put out from then on. A device makes a new key for each stay,
+  so one that goes on under its old key is hiding from the hosts, who no longer list it, and it
+  reaches a device that joined later only with an event the hosts get too. Every other device
+  ignores such an event, as after a leave in the voice room.
 - Since 2026-12-16, Claude's reading in the Linux build: a host's own new decision for a device
   takes as `at` the time on its clock, or one more than the `at` of the decision it holds for
   that device when that is not older. So a host whose clock runs behind another host's still
@@ -1781,14 +1814,38 @@ taken, the 60 seconds of a timestamp and the 30 seconds of a link. Beside them:
   build: none of them sends a `leave`. The host that ends a room also sends the 4821 in the
   group.
 - A host that leaves while it knows no other host in the room sends an `end` in place of its
-  `leave`. Since the first build: it sends the 4821 with it, and it knows another host while it
-  has a link, not failed, to a device it took for a host.
+  `leave`. Since the first build: it sends the 4821 with it, and it knows another host while it has
+  a link, not failed, to a device it took for a host. The review of 2026-12-23: a host that has just
+  joined may not have met the other host yet, and one it cannot reach directly is in the room all
+  the same, and an `end` would put everyone out. So a host now knows another one from any event it
+  takes from it until that host's `leave`, or until a link to it that had connected fails, and again
+  from its next event. A link that never connected does not make it forget that host. It sends the
+  `end` and the 4821 only when it knows no other host, a relay took its join, and either this stay
+  began with its making the room or 30 seconds have passed since a relay took its join. In every
+  other case, a maker that left and joined again among them, it sends its `leave` and no 4821. The
+  cost: when the last member leaves within 30 seconds of joining, the guests leave on their own
+  within 30 seconds, and the group's apps show the room until its 4820 is 12 hours old. Still open:
+  a host that finds the room full hears of no host there and may end it. Ending the room by hand is
+  unchanged.
 - A guest with no connected link to a host for 30 seconds, counted from its join or from the
   loss of its last such link, leaves and says that the room is over. So a guest who opens the
   link of a room that has ended, or not begun, hears nobody.
 - A device keeps links to 8 other devices at most and ignores the join and the offer of a
   ninth. Claude's judgement, as the call's size in [Decisions](#decisions) is. Since the first
   build: a failed link is not counted among the 8.
+- The review of 2026-12-23: with one device, a device opens at most 8 new links in any 30 seconds,
+  its own offers and those it answers counted together. Each counts for 30 seconds from the moment
+  it was opened, also when it has failed or was closed or replaced since. Over that, it sends no
+  offer and ignores one, before it closes the link it has, and still takes the `name` in it. Each
+  new offer otherwise makes it start WebRTC anew. A guest that takes a new key for each join is not
+  held back by this.
+- The review of 2026-12-23: a device is in one room at a time, the voice room or a guest room, and
+  the room the person asked for last is the one they end up in. A join is on its way until a relay
+  took it. One given up before that, by a leave or by the wish for another room, undoes itself: it
+  stops its engine, also one that was still starting, and sends a `leave` when its join was handed
+  to a relay, never an `end`. The engine of the next room starts only once that of the room before
+  has stopped, so no two microphones are open. A member who makes a room sends its 4820 only once a
+  relay took the join, so a room given up before that has neither a 4820 nor a 4821.
 - A guest room carries sound alone. Its offers and answers keep the video section as the
   voice room's have it, and no device sends on it.
 
