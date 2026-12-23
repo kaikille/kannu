@@ -26,7 +26,8 @@ class VoiceRoom;
 
 // The guest rooms of one account's groups on this device: which group has one open, making one,
 // joining it as a host and ending it. The room itself, with its rules, is the GuestRoomCall.
-// src/docs/design.md has the two events a group is told with; GuestRoomsModel.swift on the Mac.
+// src/docs/guest-rooms.md has the two events a group is told with; on the Mac it is
+// GuestRoomsModel.swift.
 class GuestRooms {
 public:
     struct OpenRoom {

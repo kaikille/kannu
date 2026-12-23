@@ -2,10 +2,12 @@
 
 Everything with your friends, in one app: encrypted chat on Marmot, a voice room, screen sharing and
 a live map. [src/docs/design.md](docs/design.md) holds every decision with its source, and a decision
-changes there first, then in the code. It is too long to read whole: before any work here, list its
-headings with `grep -n '^#' src/docs/design.md`, then read Decisions, Order of work and the sections
-on the part in hand, its bullets under Open included. A prompt that hands work here to another
-session names those sections too, never the whole file.
+changes there first, then in the code. Six parts of it have files of their own beside it. All of it
+is too long to read whole: before any work here, list the headings with `grep -n '^#' src/docs/*.md`,
+then read Decisions, Order of work and the sections on the part in hand, its bullets under Open
+included. A prompt that hands work here to another session names those sections too, never the whole
+file. GitHub shows a Markdown file of 366 KB and not one of 438 KB (2026-12-23), so a file here
+stays under 350 KB.
 
 ## Layout
 
@@ -17,8 +19,10 @@ docs are given from the root.
   licence texts, see [Rules](#rules).
 - `src/CLAUDE.md`: this file. `src/installing.md`: what installing Kannu puts where and how each
   part comes out again.
-- `src/docs/`: `design.md`, the decisions, the order of work and what is still open;
-  `development.md`, what a person sets up once.
+- `src/docs/`: `design.md`, the decisions, the order of work, what is still open and every part
+  without a file of its own; `guest-rooms.md`, `map.md`, `feed.md`, `status.md`, `money.md` and
+  `members.md`, the spec of each of those parts, with its sources; `development.md`, what a person
+  sets up once.
 - `src/assets/`: the README's banner, the repository's social preview card and
   `make-images.swift`, which draws both.
 - `src/apple/`: the Swift and SwiftUI app for Mac and iPhone. Chat, the voice room, screen
@@ -91,7 +95,7 @@ docs are given from the root.
   - `app/`: `main.cpp` of the `kannu` executable, which wires in the real `KannuClient` and
     `WebRTCCallEngine`, and `app.kannu.desktop.in`, the desktop entry the install writes.
 - `src/guest-page/`: the guests' page of a guest room, HTML, CSS and JavaScript modules written
-  by hand, with no framework and no build step; `src/docs/design.md`, under The guests' page,
+  by hand, with no framework and no build step; `src/docs/guest-rooms.md`, under The guests' page,
   names what each file holds. `tests/` holds its tests, which Node runs, with `fakes.mjs` and
   `rooms.mjs`, which they share, and `drive.mjs`, which runs the page as a guest for the Linux
   relay test. `publish.sh` puts the page on GitHub Pages.
@@ -403,16 +407,16 @@ docker stop kannu-test-relay
   `src/docs/design.md` that Linux, Windows and Android implement too. Change it there first, then in
   `CallSignal`, `VoiceRoomModel` and `WebRTCCallEngine`, and on Linux in `CallSignal`, `VoiceRoom`
   and `webrtc/src/call_engine.cc`.
-- A guest room's code, events and rules are a spec in `src/docs/design.md` that the guests' page,
-  Linux and Windows implement too. Change it there first, then in `GuestRooms/`, `GuestRoomModel`
-  and `GuestRoomsModel`, and on Linux in `GuestSignal`, `GuestRoomCall` and `GuestRooms`, and on the
-  page in `signal.js` and `room.js`. Windows takes the rules from Linux's `kannu_core` and has its
-  own `RelayGuestRoomTransport` and `GuestRoomsModel` in `src/windows/models`, which change with
-  Linux's. A test of its rules uses `FakeCallEngine` and `FakeGuestRoomTransport`, and a room for a
-  test comes from fixed values, as `GuestRoomCryptoTests.hosted` does, on Linux
-  `core/tests/guest_test_rooms.h` and on the page `src/guest-page/tests/rooms.mjs`: deriving one
-  takes 600000 rounds.
-- The live map's events and rules are a spec in `src/docs/design.md` that every platform implements
+- A guest room's code, events and rules are a spec in `src/docs/guest-rooms.md` that the guests'
+  page, Linux and Windows implement too. Change it there first, then in `GuestRooms/`,
+  `GuestRoomModel` and `GuestRoomsModel`, and on Linux in `GuestSignal`, `GuestRoomCall` and
+  `GuestRooms`, and on the page in `signal.js` and `room.js`. Windows takes the rules from Linux's
+  `kannu_core` and has its own `RelayGuestRoomTransport` and `GuestRoomsModel` in
+  `src/windows/models`, which change with Linux's. A test of its rules uses `FakeCallEngine` and
+  `FakeGuestRoomTransport`, and a room for a test comes from fixed values, as
+  `GuestRoomCryptoTests.hosted` does, on Linux `core/tests/guest_test_rooms.h` and on the page
+  `src/guest-page/tests/rooms.mjs`: deriving one takes 600000 rounds.
+- The live map's events and rules are a spec in `src/docs/map.md` that every platform implements
   too. Change it there first, then in `LocationShareNotice`, `PositionEvent` and `LocationShares`
   of `kannu_core`, the one place that has them so far. A member's position never travels as a group
   event, and no log names a position, a share's keys, a map picture's address or a place someone
@@ -421,15 +425,15 @@ docker stop kannu-test-relay
 - On Mac and iPhone nothing in Kannu links `sqlite3` or a static library that needs it: MarmotKit
   holds an encrypted SQLite under the same names, and a second one can switch the chat database's
   encryption off without an error.
-- The feed's events and rules are a spec in `src/docs/design.md`, The feed, that every platform
-  implements too. Nothing has them yet: change them there first. No log holds a post or its id.
-- The status's event and rules are a spec in `src/docs/design.md`, The status, that every platform
-  implements too, with the feed's rules on what a row says of a send. Nothing has them yet: change
-  them there first. No log holds a status.
+- The feed's events and rules are a spec in `src/docs/feed.md` that every platform implements too.
+  Nothing has them yet: change them there first. No log holds a post or its id.
+- The status's event and rules are a spec in `src/docs/status.md` that every platform implements
+  too, with the feed's rules on what a row says of a send. Nothing has them yet: change them there
+  first. No log holds a status.
 - The events, states and order before a payment of money between friends are a spec in
-  `src/docs/design.md`, Money between friends, that every platform is to implement too. Nothing has
-  them yet: change them there first. Kannu holds no friend's money and runs no mint. No log holds a
-  bill, a sum, a payment address or a phone number.
+  `src/docs/money.md` that every platform is to implement too. Nothing has them yet: change
+  them there first. Kannu holds no friend's money and runs no mint. No log holds a bill, a sum, a
+  payment address or a phone number.
 - WebRTC is pinned in `src/apple/KannuCore/Package.swift` by version and checksum. To move it, take
   both from the `Package.swift` of the new release of `livekit/webrtc-xcframework`.
 - `swift-secp256k1` is pinned there at exactly 0.25.1, by its tag. It is the package's one

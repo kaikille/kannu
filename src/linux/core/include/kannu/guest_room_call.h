@@ -44,7 +44,7 @@ struct GuestRoomTiming {
 
 // One device in a guest room: the room it is in and its links to the other devices there. A
 // device is the key it made when it joined. The app is always a host; the guest is what the page
-// is, and here so that the rules can be run from both sides. src/docs/design.md has the rules
+// is, and here so that the rules can be run from both sides. src/docs/guest-rooms.md has the rules
 // as the spec every platform follows, GuestRoomModel.swift on the Mac; where it says nothing,
 // VoiceRoom's hold.
 class GuestRoomCall {

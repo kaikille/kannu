@@ -13,7 +13,7 @@
 #include "kannu/location_signal.h"
 
 // The events of a location share: the two in the group and the one on the relays, with the two
-// position events src/docs/design.md gives every platform, which Node made.
+// position events src/docs/map.md gives every platform, which Node made.
 namespace kannu {
 namespace {
 

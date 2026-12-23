@@ -8,7 +8,7 @@
 
 #include "relay_proof.h"
 
-// When a group's relays count as having answered, as src/docs/design.md has it, over values that
+// When a group's relays count as having answered, as src/docs/map.md has it, over values that
 // Marmot could give.
 namespace kannu {
 namespace {

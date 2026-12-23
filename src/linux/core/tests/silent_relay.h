@@ -28,7 +28,7 @@ namespace kannu::test {
 class SilentRelay {
 public:
     // How long everything takes in each direction. Marmot mostly does not list a group whose relay
-    // answers within a millisecond or two, so its answer would not count (src/docs/design.md).
+    // answers within a millisecond or two, so its answer would not count (src/docs/map.md).
     static constexpr std::chrono::milliseconds distance{20};
 
     // What a connection made from now on meets.

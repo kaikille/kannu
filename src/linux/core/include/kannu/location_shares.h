@@ -26,7 +26,7 @@ class Listeners;
 class Tasks;
 
 // The location shares in one account's groups: who shares now and where they are, and the shares
-// this device runs. src/docs/design.md has the rules, which every platform implements alike.
+// this device runs. src/docs/map.md has the rules, which every platform implements alike.
 class LocationShares {
 public:
     // A member whose location share counts now.

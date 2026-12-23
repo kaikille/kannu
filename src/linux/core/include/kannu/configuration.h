@@ -13,11 +13,11 @@ struct Configuration {
     // Where a device in a voice room learns the address its router shows the internet.
     static std::vector<std::string> defaultStunServers();
     // The relays that carry a guest room's events, the same list in every app and on the page:
-    // a code short enough to type names no relay. src/docs/design.md has the test that picked
+    // a code short enough to type names no relay. src/docs/guest-rooms.md has the test that picked
     // them.
     static std::vector<std::string> defaultGuestRelays();
     // The relays that carry the positions of the live map, the same list in every app: a phone
-    // and those who watch it meet on them. src/docs/design.md has the test that picked them.
+    // and those who watch it meet on them. src/docs/map.md has the test that picked them.
     static std::vector<std::string> defaultPositionRelays();
     // The page guests join from. A room's link is this, /# and the room's code.
     static constexpr const char* guestPage = "kaikille.github.io/kannu";

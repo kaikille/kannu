@@ -59,7 +59,7 @@ struct GuestRoomEvent {
 
 struct OpenedGuestSignal;
 
-// What a device says in a guest room. src/docs/design.md has the spec the page and the other
+// What a device says in a guest room. src/docs/guest-rooms.md has the spec the page and the other
 // platforms implement.
 struct GuestSignal {
     enum class Type { join, leave, offer, answer, remove, mute, end };

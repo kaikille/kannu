@@ -1,5 +1,5 @@
 // A guest room's code, keys and events, as "A guest room's events and rules" in
-// src/docs/design.md has them.
+// src/docs/guest-rooms.md has them.
 import { concat, makeSecret, publicKey, sha256, sign, verify } from './schnorr.js';
 
 export const KIND = 24810;

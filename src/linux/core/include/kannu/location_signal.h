@@ -14,7 +14,7 @@ namespace kannu {
 struct GuestRoomEvent;
 
 // The two events that tell a group of a member's location share, sent and read like the voice
-// room's. src/docs/design.md has the spec every platform implements.
+// room's. src/docs/map.md has the spec every platform implements.
 struct LocationShareNotice {
     enum class Type { on, off };
 

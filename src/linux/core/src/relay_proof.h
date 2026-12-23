@@ -13,7 +13,7 @@ namespace kannu {
 
 // Which groups have had an answer from their relays since those were connected anew, judged look by
 // look from what Marmot says of them. It has no network and no clock of its own, so that the rule
-// can be tested alone. src/docs/design.md has what Marmot does behind it.
+// can be tested alone. src/docs/map.md has what Marmot does behind it.
 class RelayProof {
 public:
     // Of uptime(), which counts a sleep too.

@@ -27,7 +27,7 @@
 #include "guest_test_rooms.h"
 #include "kannu/location_shares.h"
 
-// The rules of the live map in src/docs/design.md, against a fake group, a relay in memory and a
+// The rules of the live map in src/docs/map.md, against a fake group, a relay in memory and a
 // clock the tests set.
 namespace kannu {
 namespace {

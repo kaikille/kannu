@@ -1,4 +1,4 @@
-// A guest's side of a guest room: the rules of "Rules in the room" in src/docs/design.md, as
+// A guest's side of a guest room: the rules of "Rules in the room" in src/docs/guest-rooms.md, as
 // GuestRoomCall has them on Linux, over relays and an engine that tests replace.
 import * as signals from './signal.js';
 

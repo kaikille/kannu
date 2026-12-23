@@ -42,7 +42,7 @@ private:
 };
 
 // The 10 characters at the end of a guest room's link. They are the room's secret, and a
-// fingerprint of the room's key. src/docs/design.md has the spec every platform follows.
+// fingerprint of the room's key. src/docs/guest-rooms.md has the spec every platform follows.
 struct GuestRoomCode {
     // The 10 characters, without the hyphen.
     std::string characters;
