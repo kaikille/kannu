@@ -169,17 +169,19 @@ xcrun devicectl device install app --device "$(cat src/apple/.device-id)" \
   src/apple/build/Build/Products/Debug-iphoneos/Kannu.app
 ```
 
-Build the iPhone app for the simulator (`xcrun simctl list devices available` lists them):
+Build the iPhone app for the simulator:
 
 ```bash
 set -o pipefail && xcodebuild -project src/apple/Kannu.xcodeproj \
-  -scheme Kannu-iOS -destination 'platform=iOS Simulator,name=iPhone 17' \
-  -derivedDataPath src/apple/build CODE_SIGNING_ALLOWED=NO build | xcbeautify
+  -scheme Kannu-iOS -destination 'generic/platform=iOS Simulator' \
+  -derivedDataPath src/apple/build CODE_SIGNING_ALLOWED=NO ARCHS=arm64 build | \
+  xcbeautify
 ```
 
 That build shows that the app compiles, but it cannot hold an account: unsigned, it has no
 keychain, and creating a key fails with "A required entitlement is not present". To use the app in
-the simulator, build it signed to run locally, which needs no account and no profile:
+the simulator, build it signed to run locally, which needs no account and no profile, for one that
+`xcrun simctl list devices available` lists:
 
 ```bash
 set -o pipefail && xcodebuild -project src/apple/Kannu.xcodeproj \

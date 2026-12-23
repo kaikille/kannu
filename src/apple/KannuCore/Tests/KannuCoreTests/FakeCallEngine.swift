@@ -13,7 +13,12 @@ actor FakeCallEngine: CallEngine {
     private(set) var closed: [String] = []
     /// By link, whether its sound is played, for the links that were ever told.
     private(set) var playing: [String: Bool] = [:]
+    /// Whether a sound is played, each time it was told, in order.
+    private(set) var toldToPlay: [Bool] = []
     var startFailure: KannuError?
+    var acceptFailure: KannuError?
+    /// Makes an offer take until it is false again, as gathering candidates does.
+    var holdsOffers = false
     nonisolated let canShareScreen: Bool
     /// What the person does in the picker: true picks something, false nothing.
     var picks = true
@@ -31,6 +36,8 @@ actor FakeCallEngine: CallEngine {
     }
 
     func set(startFailure: KannuError?) { self.startFailure = startFailure }
+    func set(acceptFailure: KannuError?) { self.acceptFailure = acceptFailure }
+    func set(holdsOffers: Bool) { self.holdsOffers = holdsOffers }
     func emit(_ state: CallLinkState, on link: String) {
         feeds.forEach { $0.yield(CallLinkUpdate(link: link, state: state)) }
     }
@@ -56,10 +63,14 @@ actor FakeCallEngine: CallEngine {
         isSharingScreen = false
     }
     func setMuted(_ muted: Bool) async { isMuted = muted }
-    func setPlaying(_ plays: Bool, link: String) async { playing[link] = plays }
+    func setPlaying(_ plays: Bool, link: String) async {
+        playing[link] = plays
+        toldToPlay.append(plays)
+    }
 
     func offer(link: String) async throws -> String {
         offered.append(link)
+        while holdsOffers { try await Task.sleep(for: .milliseconds(5)) }
         return "offer:\(link)"
     }
 
@@ -68,7 +79,10 @@ actor FakeCallEngine: CallEngine {
         return "answer:\(link)"
     }
 
-    func accept(answer: String, link: String) async throws { accepted.append((link, answer)) }
+    func accept(answer: String, link: String) async throws {
+        if let acceptFailure { throw acceptFailure }
+        accepted.append((link, answer))
+    }
     func close(link: String) async { closed.append(link) }
 
     func updates() async -> AsyncStream<CallLinkUpdate> {

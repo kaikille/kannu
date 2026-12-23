@@ -65,14 +65,18 @@ public struct GuestRoomEvent: Sendable, Equatable, Codable {
 public enum GuestSignal: Sendable, Equatable {
     case join(name: String)
     case leave
-    case offer(to: String, link: String, sdp: String)
-    case answer(to: String, link: String, sdp: String)
+    /// `name` is the sender's own. Nil from an app built before offers and answers carried one.
+    case offer(to: String, link: String, sdp: String, name: String? = nil)
+    case answer(to: String, link: String, sdp: String, name: String? = nil)
     case remove(device: String)
-    case mute(device: String, on: Bool)
+    /// `at` is when a host decided it, in milliseconds since 1970.
+    case mute(device: String, on: Bool, at: Int)
     case end
 
     static let version = 1
     static let maxNameLength = 32
+    /// The largest whole number that JavaScript, and so the guests' page, holds exactly.
+    static let maxAt = 9_007_199_254_740_991
 
     /// A name as an event may carry it: its first 32 Unicode code points.
     public static func name(_ text: String) -> String {
@@ -87,18 +91,26 @@ public enum GuestSignal: Sendable, Equatable {
             wire.t = "join"
             wire.name = name
         case .leave: wire.t = "leave"
-        case .offer(let to, let link, let sdp), .answer(let to, let link, let sdp):
-            if case .offer = self { wire.t = "offer" } else { wire.t = "answer" }
+        case .offer(let to, let link, let sdp, let name):
+            wire.t = "offer"
             wire.to = to
             wire.link = link
             wire.sdp = sdp
+            wire.name = name
+        case .answer(let to, let link, let sdp, let name):
+            wire.t = "answer"
+            wire.to = to
+            wire.link = link
+            wire.sdp = sdp
+            wire.name = name
         case .remove(let device):
             wire.t = "remove"
             wire.device = device
-        case .mute(let device, let on):
+        case .mute(let device, let on, let at):
             wire.t = "mute"
             wire.device = device
             wire.on = on
+            wire.at = at
         case .end: wire.t = "end"
         }
         let encoder = JSONEncoder()
@@ -131,13 +143,17 @@ public enum GuestSignal: Sendable, Equatable {
             guard let to = wire.to, isKey(to), let link = wire.link, CallSignal.isID(link), let sdp = wire.sdp,
                 !sdp.isEmpty, sdp.utf8.count <= CallSignal.maxDescriptionBytes
             else { return nil }
-            return wire.t == "offer" ? .offer(to: to, link: link, sdp: sdp) : .answer(to: to, link: link, sdp: sdp)
+            if let name = wire.name, name.unicodeScalars.count > maxNameLength { return nil }
+            if wire.t == "answer" { return .answer(to: to, link: link, sdp: sdp, name: wire.name) }
+            return .offer(to: to, link: link, sdp: sdp, name: wire.name)
         case "remove":
             guard let device = wire.device, isKey(device) else { return nil }
             return .remove(device: device)
         case "mute":
-            guard let device = wire.device, isKey(device), let on = wire.on else { return nil }
-            return .mute(device: device, on: on)
+            guard let device = wire.device, isKey(device), let on = wire.on, let at = wire.at,
+                (0...maxAt).contains(at)
+            else { return nil }
+            return .mute(device: device, on: on, at: at)
         case "end": return .end
         default: return nil
         }
@@ -156,6 +172,7 @@ public enum GuestSignal: Sendable, Equatable {
         var link: String?
         var sdp: String?
         var on: Bool?
+        var at: Int?
         var host: GuestHostProof?
     }
 }

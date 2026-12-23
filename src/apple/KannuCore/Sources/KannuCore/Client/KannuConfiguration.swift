@@ -35,8 +35,13 @@ public struct KannuConfiguration: Sendable, Equatable {
     public static let defaultStunServers = ["stun:stun.cloudflare.com:3478"]
     /// The relays that carry a guest room's events, the same list in every app and on the
     /// page: a code short enough to type names no relay. src/docs/design.md has the test that
-    /// picked them.
-    public static let defaultGuestRelays = ["wss://relay.primal.net", "wss://nos.lol", "wss://nostr.mom"]
+    /// picked the first three, and the Pi relay, which is the fourth.
+    public static let defaultGuestRelays = [
+        "wss://relay.primal.net",
+        "wss://nos.lol",
+        "wss://nostr.mom",
+        "wss://raspi5.tailfe8ffc.ts.net",
+    ]
     /// The page guests join from. A room's link is this, `/#` and the room's code.
     public static let guestPage = "kaikille.github.io/kannu"
 

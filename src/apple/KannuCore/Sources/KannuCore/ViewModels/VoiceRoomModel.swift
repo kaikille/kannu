@@ -195,7 +195,7 @@ public final class VoiceRoomModel {
             let peer = CallPeer(accountID: message.senderID, sessionID: sessionID)
             // MarmotKit may hand a device its own events back.
             if peer.accountID == account.id, ownSessions.contains(sessionID) { return }
-            let age = Int(now().timeIntervalSince(message.sentAt))
+            let age = now().timeIntervalSince(message.sentAt).rounded()
             CallLog.note("got \(signal.kind) from \(peer.accountID.prefix(8))/\(sessionID), \(age) s old")
             guard await isMember(peer.accountID, of: groupID) else {
                 CallLog.note("dropped: \(peer.accountID.prefix(8)) is not a member")
@@ -314,7 +314,10 @@ public final class VoiceRoomModel {
     private func apply(_ update: CallScreenUpdate) {
         switch update {
         case .screen(let link, let isOn):
-            guard let peer = links.first(where: { $0.value.engineID == link })?.key else { return }
+            // Links and screens are told of in two streams: a screen's news may come after the failure.
+            guard let (peer, current) = links.first(where: { $0.value.engineID == link }),
+                !isOn || current.state != .failed
+            else { return }
             links[peer]?.screenIsOn = isOn
             CallLog.note("screen of \(peer.accountID.prefix(8)) is \(isOn ? "on" : "off")")
             publish()

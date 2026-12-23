@@ -51,6 +51,7 @@ extension RelayIntegrationTests {
         #expect(await host.participants.map(\.name) == ["Guest"])
         #expect(await host.participants.map(\.isHost) == [false])
         #expect(await guest.participants.map(\.isHost) == [true])
+        #expect(await guest.participants.map(\.name) == ["Host"])
 
         let hostLink = try #require(await hostEngine.openLinks.first)
         let guestLink = try #require(await guestEngine.openLinks.first)
@@ -61,11 +62,16 @@ extension RelayIntegrationTests {
         }
         log.stage("audio packets arrive at both devices")
         try await waitUntil("the listener heard the join, the offer and the answer") {
-            await Set(heard.sizes.keys).isSuperset(of: ["join", "offer", "answer"])
+            let names = await heard.names.count
+            return await Set(heard.sizes.keys).isSuperset(of: ["join", "offer", "answer"]) && names == 2
         }
         log.stage("events as sent, in bytes of the message to the relay: \(await heard.summary)")
 
+        let hostKey = try #require(await host.deviceKey)
         let guestKey = try #require(await guest.deviceKey)
+        // A relay that keeps events may hand the guest the host's join too, which proves no name
+        // in an offer or an answer.
+        #expect(await heard.names == [hostKey: ["Host"], guestKey: ["Guest"]])
         await host.setSilenced(true, device: guestKey)
         try await waitUntil("the guest hears that it is silenced") { await guest.isSilenced }
         #expect(await hostEngine.isPlaying(link: hostLink) == false)
@@ -162,7 +168,10 @@ extension RelayIntegrationTests {
         await aliceRooms.make(inGroup: groupID)
         #expect(await aliceRooms.error == nil)
         #expect(await aliceRooms.joinedGroupID == groupID)
-        let code = try #require(await aliceRooms.room.room?.code)
+        let room = try #require(await aliceRooms.room.room)
+        let code = room.code
+        let listener = RelayGuestRoomTransport(relays: Self.guestRelays)
+        let heard = Heard(await listener.open(roomID: room.id), room: room)
         log.stage("Alice made a guest room and MarmotKit took kind 4820")
         try await waitUntil("Bob's app shows the group's guest room as open") {
             await bobRooms.open[groupID]?.code == code
@@ -179,6 +188,11 @@ extension RelayIntegrationTests {
         #expect(await aliceRooms.room.participants.map(\.isHost) == [true])
         #expect(await bobRooms.room.participants.map(\.isHost) == [true])
         #expect(await aliceRooms.room.participants.first?.name == bobAccount.displayName)
+        #expect(await bobRooms.room.participants.first?.name == aliceAccount.displayName)
+        let aliceKey = try #require(await aliceRooms.room.deviceKey)
+        let bobKey = try #require(await bobRooms.room.deviceKey)
+        try await waitUntil("the listener heard an offer or an answer of both") { await heard.names.count == 2 }
+        #expect(await heard.names == [aliceKey: [aliceAccount.displayName], bobKey: [bobAccount.displayName]])
         log.stage("Bob joined as a host and the two devices linked")
 
         await bobRooms.end()
@@ -192,6 +206,7 @@ extension RelayIntegrationTests {
         #expect(await bobView.value?.messages.contains {
             if case .text(let text) = $0.content { text.contains("\"code\"") } else { false }
         } != true)
+        await listener.close()
     }
 }
 
@@ -199,6 +214,8 @@ extension RelayIntegrationTests {
 /// message that hands it to a relay.
 private actor Heard {
     private(set) var sizes: [String: [Int]] = [:]
+    /// By device, the names its offers and answers carried, nil for one without.
+    private(set) var names: [String: Set<String?>] = [:]
 
     init(_ events: AsyncStream<GuestRoomEvent>, room: GuestRoom) {
         Task { await self.read(events, room: room) }
@@ -209,6 +226,11 @@ private actor Heard {
             for await event in events {
                 guard let signal = GuestSignal.open(event, in: room)?.signal else { continue }
                 self.note(Self.type(of: signal), event.frame.utf8.count)
+                switch signal {
+                case .offer(_, _, _, let name), .answer(_, _, _, let name):
+                    self.names[event.pubkey, default: []].insert(name)
+                default: break
+                }
             }
         }
     }

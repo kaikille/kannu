@@ -122,6 +122,16 @@ import Testing
         #expect(await eventually { alice.model.open[Self.group] == nil })
     }
 
+    /// MarmotKit gives an event's time as a UInt64 of seconds.
+    @Test func aRoomAnnouncedWithAnyTimeIsReadWithoutACrash() async throws {
+        let alice = try await Member("alice", relay: FakeGuestRelay())
+        let room = Announced()
+        await alice.receive(room.open, from: "bob", sentAt: Date(timeIntervalSince1970: Double(UInt64.max)))
+        #expect(await eventually { alice.model.open[Self.group]?.code == room.code })
+        await alice.settle()
+        #expect(alice.model.open[Self.group]?.code == room.code)
+    }
+
     @Test func aDeviceIsInOneRoomAtATime() async throws {
         let alice = try await Member("alice", relay: FakeGuestRelay())
         await alice.voice.join(groupID: Self.group)

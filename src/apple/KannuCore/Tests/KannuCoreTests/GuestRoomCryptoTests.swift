@@ -136,8 +136,11 @@ import Testing
         let other = Self.roomKey.publicKey
         let signals: [GuestSignal] = [
             .join(name: "Alice"), .leave, .offer(to: other, link: "00000000000000f1", sdp: "v=0\r\na=x\r\n"),
-            .answer(to: other, link: "00000000000000f2", sdp: "v=0\r\n"), .remove(device: other),
-            .mute(device: other, on: true), .mute(device: other, on: false), .end,
+            .offer(to: other, link: "00000000000000f3", sdp: "v=0\r\n", name: "Bob"),
+            .answer(to: other, link: "00000000000000f2", sdp: "v=0\r\n"),
+            .answer(to: other, link: "00000000000000f4", sdp: "v=0\r\n", name: "Bob"), .remove(device: other),
+            .mute(device: other, on: true, at: 1_800_000_000_123), .mute(device: other, on: false, at: 0),
+            .mute(device: other, on: true, at: 9_007_199_254_740_991), .end,
         ]
         for signal in signals {
             for host in [proof, nil] {
@@ -165,12 +168,25 @@ import Testing
         #expect(sealed.count == 12 + plaintext.count + 16)
 
         let proof = try #require(Self.hosted.hostProof(for: Self.device.publicKey))
-        let mute = try #require(GuestSignal.mute(device: Self.roomKey.publicKey, on: true).sealed(in: Self.hosted, by: Self.device, host: proof, at: Self.now))
+        let mute = try #require(GuestSignal.mute(device: Self.roomKey.publicKey, on: true, at: 1_800_000_000_123).sealed(in: Self.hosted, by: Self.device, host: proof, at: Self.now))
         let muted = try #require(Data(base64Encoded: mute.content))
         let written = try #require(GuestRoomCrypto.open(muted, key: Self.hosted.contentKey, associatedData: device))
         #expect(
             String(decoding: written, as: UTF8.self)
-                == #"{"device":"\#(Self.roomKey.publicKey)","host":{"key":"\#(proof.key)","sig":"\#(proof.sig)"},"on":true,"t":"mute","v":1}"#)
+                == #"{"at":1800000000123,"device":"\#(Self.roomKey.publicKey)","host":{"key":"\#(proof.key)","sig":"\#(proof.sig)"},"on":true,"t":"mute","v":1}"#)
+
+        let other = Self.roomKey.publicKey
+        for (signal, type) in [
+            (GuestSignal.offer(to: other, link: "00000000000000f1", sdp: "v=0", name: "Bob"), "offer"),
+            (.answer(to: other, link: "00000000000000f1", sdp: "v=0", name: "Bob"), "answer"),
+        ] {
+            let event = try #require(signal.sealed(in: Self.hosted, by: Self.device, host: nil, at: Self.now))
+            let sealed = try #require(Data(base64Encoded: event.content))
+            let described = try #require(GuestRoomCrypto.open(sealed, key: Self.hosted.contentKey, associatedData: device))
+            #expect(
+                String(decoding: described, as: UTF8.self)
+                    == #"{"link":"00000000000000f1","name":"Bob","sdp":"v=0","t":"\#(type)","to":"\#(other)","v":1}"#)
+        }
 
         // Python: hashlib.sha256(json.dumps([0, pubkey, 1800000000, 24810, [["h", id]], "a2FubnUgZ3Vlc3Q/"],
         //   separators=(",", ":")).encode()).hexdigest()
@@ -269,8 +285,33 @@ import Testing
         #expect(try opened(#"{"device":"\#(key)","t":"remove","v":1}"#) == .remove(device: key))
         #expect(try opened(#"{"device":"\#(key.uppercased())","t":"remove","v":1}"#) == nil)
         #expect(try opened(#"{"device":"\#(key.dropLast(2))","t":"remove","v":1}"#) == nil)
-        #expect(try opened(#"{"device":"\#(key)","t":"mute","v":1}"#) == nil)
-        #expect(try opened(#"{"link":"00000000000000f1","sdp":"v=0","t":"offer","to":"\#(key)","v":1}"#) != nil)
+        #expect(try opened(#"{"at":5,"device":"\#(key)","t":"mute","v":1}"#) == nil)
+        #expect(try opened(#"{"device":"\#(key)","on":true,"t":"mute","v":1}"#) == nil)
+        // A whole number is one however it is written.
+        for (at, value) in [
+            ("5", 5), ("0", 0), ("5.0", 5), ("1.8e12", 1_800_000_000_000), ("9007199254740991", 9_007_199_254_740_991),
+        ] {
+            let json = #"{"at":\#(at),"device":"\#(key)","on":true,"t":"mute","v":1}"#
+            #expect(try opened(json) == .mute(device: key, on: true, at: value), "\(at)")
+        }
+        for at in [
+            "-1", "1.5", "true", "false", #""5""#, "null", "[5]", "{}", "9007199254740992", "9223372036854775807",
+            "9223372036854775808", "-9223372036854775809", "1e19", "1e400", "NaN",
+        ] {
+            #expect(try opened(#"{"at":\#(at),"device":"\#(key)","on":true,"t":"mute","v":1}"#) == nil, "\(at)")
+        }
+        // An app built before names in offers and answers sends none. A longer one is malformed.
+        for (type, signal) in [
+            ("offer", GuestSignal.offer(to: key, link: "00000000000000f1", sdp: "v=0")),
+            ("answer", .answer(to: key, link: "00000000000000f1", sdp: "v=0")),
+        ] {
+            #expect(try opened(#"{"link":"00000000000000f1","sdp":"v=0","t":"\#(type)","to":"\#(key)","v":1}"#) == signal)
+            for (length, parses) in [(32, true), (33, false)] {
+                let name = String(repeating: "\u{e4}", count: length)
+                let json = #"{"link":"00000000000000f1","name":"\#(name)","sdp":"v=0","t":"\#(type)","to":"\#(key)","v":1}"#
+                #expect(try (opened(json) != nil) == parses, "\(type) \(length)")
+            }
+        }
         #expect(try opened(#"{"link":"f1","sdp":"v=0","t":"offer","to":"\#(key)","v":1}"#) == nil)
         #expect(try opened(#"{"link":"00000000000000f1","sdp":"","t":"offer","to":"\#(key)","v":1}"#) == nil)
         #expect(try opened(#"{"link":"00000000000000f1","sdp":"v=0","t":"answer","v":1}"#) == nil)

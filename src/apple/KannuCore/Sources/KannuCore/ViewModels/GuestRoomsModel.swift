@@ -181,7 +181,8 @@ public final class GuestRoomsModel {
         let remaining = lifetime - now().timeIntervalSince(opened.openedAt)
         guard remaining > 0 else { return }
         Task { [weak self] in
-            try? await Task.sleep(for: .seconds(remaining))
+            // The time is the event's own, and a sleep of more seconds than an Int64 holds crashes.
+            try? await Task.sleep(for: .seconds(min(remaining, Double(Int32.max))))
             self?.publish()
         }
     }

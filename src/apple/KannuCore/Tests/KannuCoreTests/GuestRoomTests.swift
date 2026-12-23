@@ -14,6 +14,8 @@ import Testing
     nonisolated static let hosted = GuestRoomCryptoTests.hosted
     nonisolated static let visited = GuestRoomCryptoTests.visited
     nonisolated static let now = GuestRoomCryptoTests.now
+    /// `now` as a mute has it, in milliseconds.
+    nonisolated static let nowMs = 1_800_000_000_000
 
     nonisolated static func key(_ number: UInt8) -> GuestKey {
         GuestKey(secretHex: String(repeating: "0", count: 62) + String(format: "%02x", number))!
@@ -37,8 +39,10 @@ import Testing
         let guest = Other(3, at: device.relay)
         await guest.say(.join(name: "Random"))
         let offer = try #require(await device.sent("offer").first)
-        guard case .offer(let to, let link, let sdp) = offer else { throw Unexpected() }
+        guard case .offer(let to, let link, let sdp, let name) = offer else { throw Unexpected() }
         #expect(to == guest.id)
+        // For a device that joins after this one and so never gets its join.
+        #expect(name == "Device")
         let engineLink = try #require(await device.engine.offered.first)
         #expect(sdp == "offer:\(engineLink)")
         #expect(device.model.participants.map(\.link) == [.connecting])
@@ -64,7 +68,8 @@ import Testing
         await host.say(.offer(to: device.id, link: "00000000000000f1", sdp: "the host's offer"))
         let answer = try #require(await device.sent("answer").first)
         let engineLink = try #require(await device.engine.answered.first?.link)
-        #expect(answer == .answer(to: host.id, link: "00000000000000f1", sdp: "answer:\(engineLink)"))
+        #expect(
+            answer == .answer(to: host.id, link: "00000000000000f1", sdp: "answer:\(engineLink)", name: "Device"))
         #expect(await device.engine.answered.first?.offer == "the host's offer")
         #expect(await device.engine.offered.isEmpty)
         #expect(device.model.participants.map(\.isHost) == [true])
@@ -84,7 +89,7 @@ import Testing
         let device = try await Device()
         let higher = Other(3, at: device.relay)
         await higher.say(.join(name: "Higher"))
-        guard case .offer(_, let link, _) = try #require(await device.sent("offer").first) else { throw Unexpected() }
+        guard case .offer(_, let link, _, _) = try #require(await device.sent("offer").first) else { throw Unexpected() }
         await higher.say(.offer(to: device.id, link: "00000000000000f1", sdp: "crossing"))
         await device.settle()
         #expect(await device.engine.answered.isEmpty)
@@ -96,11 +101,11 @@ import Testing
         let second = try await Device()
         let lower = Other(1, at: second.relay)
         await lower.say(.join(name: "Lower"))
-        guard case .offer(_, let stale, _) = try #require(await second.sent("offer").first) else { throw Unexpected() }
+        guard case .offer(_, let stale, _, _) = try #require(await second.sent("offer").first) else { throw Unexpected() }
         let dropped = try #require(await second.engine.offered.first)
         await lower.say(.offer(to: second.id, link: "00000000000000f2", sdp: "crossing"))
         let answer = try #require(await second.sent("answer").first)
-        guard case .answer(let to, let answered, _) = answer else { throw Unexpected() }
+        guard case .answer(let to, let answered, _, _) = answer else { throw Unexpected() }
         #expect(to == lower.id)
         #expect(answered == "00000000000000f2")
         #expect(await second.engine.closed == [dropped])
@@ -130,7 +135,7 @@ import Testing
         ]
         for forged in forgeries {
             await stranger.say(.join(name: "Alice"), host: forged)
-            await stranger.say(.mute(device: device.id, on: true), host: forged)
+            await stranger.say(.mute(device: device.id, on: true, at: Self.nowMs), host: forged)
             await stranger.say(.remove(device: device.id), host: forged)
             await stranger.say(.end, host: forged)
         }
@@ -216,27 +221,27 @@ import Testing
         let toGuest = try #require(await device.engineLink(to: guest.id))
         let toHost = try #require(await device.engineLink(to: host.id))
 
-        await stranger.say(.mute(device: guest.id, on: true))
-        await host.say(.mute(device: device.id, on: true))
-        await stranger.say(.mute(device: host.id, on: true))
-        await guest.say(.mute(device: host.id, on: true), host: Self.hosted.hostProof(for: host.id))
+        await stranger.say(.mute(device: guest.id, on: true, at: Self.nowMs))
+        await host.say(.mute(device: device.id, on: true, at: Self.nowMs))
+        await stranger.say(.mute(device: host.id, on: true, at: Self.nowMs))
+        await guest.say(.mute(device: host.id, on: true, at: Self.nowMs), host: Self.hosted.hostProof(for: host.id))
         await device.settle()
         #expect(await device.engine.playing.isEmpty)
         #expect(device.model.isSilenced == false)
         #expect(device.model.participants.allSatisfy { !$0.isSilenced })
 
-        await host.say(.mute(device: guest.id, on: true))
+        await host.say(.mute(device: guest.id, on: true, at: Self.nowMs - 2))
         #expect(await eventually { await device.engine.playing == [toGuest: false] })
         #expect(device.model.participants.first { $0.id == guest.id }?.isSilenced == true)
         // The link stays.
         #expect(await device.engine.closed.isEmpty)
-        await host.say(.mute(device: guest.id, on: false))
+        await host.say(.mute(device: guest.id, on: false, at: Self.nowMs - 1))
         #expect(await eventually { await device.engine.playing == [toGuest: true] })
         #expect(device.model.participants.first { $0.id == guest.id }?.isSilenced == false)
 
         // The device, a host, does it itself, and never to a host.
         await device.model.setSilenced(true, device: guest.id)
-        #expect(await device.sent("mute") == [.mute(device: guest.id, on: true)])
+        #expect(await device.sent("mute") == [.mute(device: guest.id, on: true, at: Self.nowMs)])
         #expect(await eventually { await device.engine.playing == [toGuest: false] })
         await device.model.setSilenced(true, device: host.id)
         await device.settle()
@@ -244,7 +249,7 @@ import Testing
         #expect(await device.engine.playing[toHost] == nil)
 
         // A link to a silenced device that is opened anew plays nothing either.
-        guard case .offer(_, let link, _) = try #require(await device.sent("offer").first { $0.isOffer(to: guest.id) })
+        guard case .offer(_, let link, _, _) = try #require(await device.sent("offer").first { $0.isOffer(to: guest.id) })
         else { throw Unexpected() }
         await guest.say(.answer(to: device.id, link: link, sdp: "the answer"))
         #expect(await eventually { await device.engine.accepted.count == 1 })
@@ -257,9 +262,9 @@ import Testing
     @Test func aSilencedGuestIsToldSo() async throws {
         let device = try await Device(role: .guest)
         let host = Other(1, at: device.relay, host: true)
-        await host.say(.mute(device: device.id, on: true))
+        await host.say(.mute(device: device.id, on: true, at: Self.nowMs))
         #expect(await eventually { device.model.isSilenced })
-        await host.say(.mute(device: device.id, on: false))
+        await host.say(.mute(device: device.id, on: false, at: Self.nowMs + 1))
         #expect(await eventually { !device.model.isSilenced })
         // A guest silences and removes nobody.
         await device.model.setSilenced(true, device: Self.key(3).publicKey)
@@ -393,7 +398,9 @@ import Testing
         await host.say(.join(name: "Host"), at: Self.now.addingTimeInterval(-61))
         await guest.say(.join(name: "Guest"), at: Self.now.addingTimeInterval(61))
         await host.say(.offer(to: device.id, link: "00000000000000f1", sdp: "old"), at: Self.now.addingTimeInterval(-61))
-        await host.say(.mute(device: device.id, on: true), at: Self.now.addingTimeInterval(-61))
+        // However new its decision is.
+        await host.say(
+            .mute(device: device.id, on: true, at: Self.nowMs + 3_600_000), at: Self.now.addingTimeInterval(-61))
         await host.say(.remove(device: device.id), at: Self.now.addingTimeInterval(61))
         await host.say(.end, at: Self.now.addingTimeInterval(-61))
         await device.settle()
@@ -405,7 +412,10 @@ import Testing
 
         await host.say(.join(name: "Host"), at: Self.now.addingTimeInterval(-59))
         #expect(await eventually { await device.engine.offered.count == 1 })
-        await host.say(.mute(device: device.id, on: true), at: Self.now.addingTimeInterval(59))
+        // The 60 seconds count from the event's time, never from its decision's, and the decision
+        // of the old event is not held against this one.
+        await host.say(
+            .mute(device: device.id, on: true, at: Self.nowMs - 3_600_000), at: Self.now.addingTimeInterval(59))
         #expect(await eventually { device.model.isSilenced })
     }
 
@@ -433,11 +443,23 @@ import Testing
         let device = try await Device()
         let guest = Other(3, at: device.relay)
         await guest.say(.answer(to: Self.key(1).publicKey, link: "00000000000000f1", sdp: "for another"))
-        guard case .offer(let to, _, _) = try #require(await device.sent("offer").first) else { throw Unexpected() }
+        guard case .offer(let to, _, _, _) = try #require(await device.sent("offer").first) else { throw Unexpected() }
         #expect(to == guest.id)
         #expect(await device.engine.accepted.isEmpty)
         // No join, no name.
         #expect(device.model.participants.first?.name == nil)
+    }
+
+    /// An event's time is whatever its sender wrote.
+    @Test func anEventOfAnyTimeIsReadWithoutACrash() async throws {
+        let device = try await Device()
+        let guest = Other(3, at: device.relay)
+        for time in [Int.min, Int.max] { await guest.say(.join(name: "Guest"), createdAt: time) }
+        await device.settle()
+        #expect(await device.relay.events.count == 3)
+        #expect(await device.engine.offered.isEmpty)
+        await guest.say(.join(name: "Guest"))
+        #expect(await eventually { await device.engine.offered.count == 1 })
     }
 
     @Test func whatDoesNotDecryptOrParseIsIgnored() async throws {
@@ -529,6 +551,8 @@ import Testing
         #expect(host.model.participants.map(\.name) == ["Device"])
         #expect(host.model.participants.map(\.isHost) == [false])
         #expect(guest.model.participants.map(\.isHost) == [true])
+        // The host's join was sent before the guest listened: its name came with its offer.
+        #expect(guest.model.participants.map(\.name) == ["Device"])
 
         await host.model.setSilenced(true, device: guest.id)
         #expect(await eventually { guest.model.isSilenced })
@@ -536,6 +560,319 @@ import Testing
         #expect(await eventually { guest.model.room == nil })
         #expect(guest.model.ending == .ended)
         #expect(host.model.room == nil)
+    }
+
+    @Test func aDeviceTakesANameFromAnOfferAsFromAJoin() async throws {
+        let device = try await Device(role: .guest)
+        let host = Other(1, at: device.relay, host: true)
+        await host.say(.offer(to: device.id, link: "00000000000000f1", sdp: "the host's offer", name: "Alice"))
+        #expect(await eventually { device.model.participants.map(\.name) == ["Alice"] })
+
+        // An app built before names in offers sends none, which takes no name away.
+        await host.say(.offer(to: device.id, link: "00000000000000f2", sdp: "anew"))
+        #expect(await eventually { await device.engine.answered.count == 2 })
+        #expect(device.model.participants.map(\.name) == ["Alice"])
+        await host.say(.offer(to: Self.key(3).publicKey, link: "00000000000000f4", sdp: "for another", name: ""))
+        await device.settle()
+        #expect(device.model.participants.map(\.name) == ["Alice"])
+        // The latest join or offer gives the name, an offer to another device too.
+        await host.say(.offer(to: Self.key(3).publicKey, link: "00000000000000f3", sdp: "for another", name: "Alicia"))
+        #expect(await eventually { device.model.participants.map(\.name) == ["Alicia"] })
+        await host.say(.join(name: "Alice"))
+        #expect(await eventually { device.model.participants.map(\.name) == ["Alice"] })
+        #expect(await device.engine.answered.count == 2)
+    }
+
+    @Test func aDeviceTakesANameFromAnAnswerAsFromAnOffer() async throws {
+        let device = try await Device(role: .guest)
+        let host = Other(1, at: device.relay, host: true)
+        // An answer to another device too.
+        await host.say(.answer(to: Self.key(4).publicKey, link: "00000000000000f1", sdp: "for another", name: "Alice"))
+        #expect(await eventually { device.model.participants.map(\.name) == ["Alice"] })
+
+        // One without a name takes none away.
+        guard case .offer(_, let link, _, _)? = await device.sent("offer").first else { throw Unexpected() }
+        await host.say(.answer(to: device.id, link: link, sdp: "the answer"))
+        #expect(await eventually { await device.engine.accepted.count == 1 })
+        #expect(device.model.participants.map(\.name) == ["Alice"])
+        await host.say(.offer(to: Self.key(4).publicKey, link: "00000000000000f2", sdp: "for another", name: "Alicia"))
+        #expect(await eventually { device.model.participants.map(\.name) == ["Alicia"] })
+    }
+
+    /// The host still gathers its offer when the newcomer, whose key is the lower one, hears the
+    /// host repeat a mute and offers itself. The host answers and sends no offer.
+    @Test func aNewcomerThatOffersFirstLearnsTheHostsNameFromItsAnswer() async throws {
+        let relay = FakeGuestRelay()
+        let host = try await Device(2, relay: relay)
+        let guest = try await Device(3, role: .guest, relay: relay)
+        #expect(await eventually { await host.engine.accepted.count == 1 })
+        await host.model.setSilenced(true, device: guest.id)
+
+        await host.engine.set(holdsOffers: true)
+        let late = try await Device(1, role: .guest, relay: relay)
+        #expect(await eventually { late.model.participants.first { $0.id == host.id }?.name == "Device" })
+        #expect(await host.count("answer") == 1)
+        await host.engine.set(holdsOffers: false)
+        await host.settle()
+        #expect(await host.sent("offer").contains { $0.isOffer(to: late.id) } == false)
+    }
+
+    @Test func theNewestDecisionStandsInWhateverOrderItArrives() async throws {
+        let device = try await Device()
+        let guest = Other(3, at: device.relay)
+        let host = Other(1, at: device.relay, host: true)
+        let second = Other(4, at: device.relay, host: true)
+        await guest.say(.join(name: "Guest"))
+        let toGuest = try #require(await device.engineLink(to: guest.id))
+        let isSilenced = { device.model.participants.first { $0.id == guest.id }?.isSilenced }
+
+        // The lift arrives before the older mute, which another host decided.
+        await second.say(.mute(device: guest.id, on: false, at: Self.nowMs + 1))
+        await host.say(.mute(device: guest.id, on: true, at: Self.nowMs))
+        await device.settle()
+        #expect(isSilenced() == false)
+        #expect(await device.engine.playing[toGuest] != false)
+
+        // Of two at the same moment silenced stands, whichever comes first.
+        await host.say(.mute(device: guest.id, on: true, at: Self.nowMs + 1))
+        #expect(await eventually { await device.engine.playing[toGuest] == false })
+        #expect(isSilenced() == true)
+        await second.say(.mute(device: guest.id, on: false, at: Self.nowMs + 1))
+        await device.settle()
+        #expect(isSilenced() == true)
+        #expect(await device.engine.playing[toGuest] == false)
+
+        await second.say(.mute(device: guest.id, on: false, at: Self.nowMs + 2))
+        #expect(await eventually { await device.engine.playing[toGuest] == true })
+        #expect(isSilenced() == false)
+    }
+
+    @Test func aGuestShowsTheNewestDecisionAboutItself() async throws {
+        let device = try await Device(role: .guest)
+        let host = Other(1, at: device.relay, host: true)
+        let second = Other(4, at: device.relay, host: true)
+        await second.say(.mute(device: device.id, on: false, at: Self.nowMs + 1))
+        await host.say(.mute(device: device.id, on: true, at: Self.nowMs))
+        await device.settle()
+        #expect(device.model.isSilenced == false)
+        await host.say(.mute(device: device.id, on: true, at: Self.nowMs + 1))
+        #expect(await eventually { device.model.isSilenced })
+        await second.say(.mute(device: device.id, on: false, at: Self.nowMs + 1))
+        await device.settle()
+        #expect(device.model.isSilenced)
+    }
+
+    /// Three devices, each with the model, on one relay.
+    @Test func aDeviceThatJoinsAfterAMuteLearnsOfIt() async throws {
+        let relay = FakeGuestRelay()
+        let host = try await Device(1, relay: relay)
+        let guest = try await Device(3, role: .guest, relay: relay)
+        #expect(await eventually { await host.engine.accepted.count == 1 })
+        await host.model.setSilenced(true, device: guest.id)
+        #expect(await eventually { guest.model.isSilenced })
+
+        let late = try await Device(2, role: .guest, relay: relay)
+        #expect(await eventually { late.model.participants.first { $0.id == guest.id }?.isSilenced == true })
+        #expect(late.model.participants.first { $0.id == host.id }?.isSilenced == false)
+        let answered = { () async -> String? in
+            for case .answer(guest.id, _, let sdp, _) in await late.sent("answer") {
+                return String(sdp.dropFirst("answer:".count))
+            }
+            return nil
+        }
+        #expect(await eventually { await answered() != nil })
+        let toGuest = try #require(await answered())
+        #expect(await late.engine.playing == [toGuest: false])
+        #expect(guest.model.isSilenced)
+    }
+
+    @Test func aHostSaysItsDecisionsAgainToADeviceThatJoins() async throws {
+        let device = try await Device()
+        let host = Other(1, at: device.relay, host: true)
+        let silenced = Other(3, at: device.relay)
+        let heard = Other(4, at: device.relay)
+        let removed = Other(5, at: device.relay)
+        let left = Other(6, at: device.relay)
+        let late = Other(7, at: device.relay)
+        let never = Other(8, at: device.relay)
+        await host.say(.join(name: "Host"))
+        for guest in [silenced, heard, removed, left] { await guest.say(.join(name: "Guest")) }
+        #expect(await eventually { device.model.participants.count == 5 })
+
+        // Another host's decisions of an hour ago, which this one holds as its own.
+        let decisions: [GuestSignal] = [
+            .mute(device: silenced.id, on: true, at: Self.nowMs - 3_600_000),
+            .mute(device: heard.id, on: false, at: Self.nowMs - 3_599_000),
+            .mute(device: late.id, on: true, at: Self.nowMs - 3_598_000),
+        ]
+        for decision in decisions { await host.say(decision) }
+        for guest in [removed, left, never] { await host.say(.mute(device: guest.id, on: true, at: Self.nowMs)) }
+        await host.say(.remove(device: removed.id))
+        await left.say(.leave)
+        #expect(await eventually { device.model.participants.count == 3 })
+        #expect(await device.count("mute") == 0)
+
+        // Of the devices in the room, the one that joins included, each with the moment it was
+        // decided: with a later one it would pass for a newer decision.
+        await late.say(.join(name: "Late"))
+        #expect(await eventually { await device.count("mute") == 3 })
+        await device.settle()
+        let said = await device.sent("mute")
+        #expect(said.count == 3)
+        for decision in decisions { #expect(said.contains(decision)) }
+        // Each is an event of now: one of an hour ago would be dropped as too old.
+        for event in await device.relay.events where event.pubkey == device.id {
+            #expect(event.createdAt == 1_800_000_000)
+        }
+        // Once for each device, however often it says that it joins.
+        await late.say(.join(name: "Late"))
+        await device.settle()
+        #expect(await device.count("mute") == 3)
+        let toLate = try #require(await device.engineLink(to: late.id))
+        #expect(await device.engine.playing[toLate] == false)
+
+        // A guest says nobody's decisions.
+        let visitor = try await Device(role: .guest)
+        let other = Other(3, at: visitor.relay)
+        await Other(1, at: visitor.relay, host: true).say(.mute(device: other.id, on: true, at: Self.nowMs))
+        await other.say(.join(name: "Guest"))
+        #expect(await eventually { visitor.model.participants.first { $0.id == other.id }?.isSilenced == true })
+        await visitor.settle()
+        #expect(await visitor.count("mute") == 0)
+    }
+
+    /// The host's clock is 20 seconds behind, so that another host's lift, whose clock is 50
+    /// ahead, is too far off for it alone.
+    @Test func aHostThatMissedALiftSilencesNobodyAgain() async throws {
+        let relay = FakeGuestRelay()
+        let host = try await Device(1, relay: relay, now: Self.now.addingTimeInterval(-20))
+        let guest = try await Device(3, role: .guest, relay: relay)
+        let second = Other(4, at: relay, host: true)
+        #expect(await eventually { await host.engine.accepted.count == 1 })
+        await host.model.setSilenced(true, device: guest.id)
+        #expect(await eventually { guest.model.isSilenced })
+        let lift = GuestSignal.mute(device: guest.id, on: false, at: Self.nowMs)
+        await second.say(lift, at: Self.now.addingTimeInterval(50))
+        #expect(await eventually { !guest.model.isSilenced })
+        #expect(host.model.participants.first { $0.id == guest.id }?.isSilenced == true)
+
+        // Both hosts say what they hold to a device that joins, the one that missed the lift first.
+        let late = try await Device(2, role: .guest, relay: relay)
+        let atLate = { late.model.participants.first { $0.id == guest.id }?.isSilenced }
+        #expect(await eventually { atLate() == true })
+        #expect(await host.count("mute") == 2)
+        await guest.settle()
+        #expect(guest.model.isSilenced == false)
+        await second.say(lift)
+        #expect(await eventually { atLate() == false })
+        #expect(await eventually { host.model.participants.first { $0.id == guest.id }?.isSilenced == false })
+    }
+
+    @Test func aHostsOwnDecisionReplacesTheOneItHolds() async throws {
+        let device = try await Device()
+        let guest = Other(3, at: device.relay)
+        let host = Other(1, at: device.relay, host: true)
+        await guest.say(.join(name: "Guest"))
+        #expect(await eventually { device.model.participants.count == 1 })
+        let isSilenced = { device.model.participants.first { $0.id == guest.id }?.isSilenced }
+
+        // Later than the one it holds by this device's clock.
+        await host.say(.mute(device: guest.id, on: false, at: Self.nowMs - 5000))
+        await device.settle()
+        await device.model.setSilenced(true, device: guest.id)
+        #expect(await device.sent("mute") == [.mute(device: guest.id, on: true, at: Self.nowMs)])
+        // In the same millisecond.
+        await device.model.setSilenced(false, device: guest.id)
+        #expect(await device.sent("mute").last == .mute(device: guest.id, on: false, at: Self.nowMs + 1))
+        #expect(isSilenced() == false)
+
+        // Another host's clock is a minute ahead.
+        await host.say(.mute(device: guest.id, on: true, at: Self.nowMs + 60_000))
+        #expect(await eventually { isSilenced() == true })
+        await device.model.setSilenced(false, device: guest.id)
+        #expect(await device.sent("mute").last == .mute(device: guest.id, on: false, at: Self.nowMs + 60_001))
+        #expect(isSilenced() == false)
+
+        // Nothing comes after the last moment a mute can carry, so there silenced stands for everyone.
+        let last = 9_007_199_254_740_991
+        await host.say(.mute(device: guest.id, on: false, at: last))
+        await device.settle()
+        await device.model.setSilenced(true, device: guest.id)
+        #expect(await device.sent("mute").last == .mute(device: guest.id, on: true, at: last))
+        await device.model.setSilenced(false, device: guest.id)
+        #expect(await device.count("mute") == 4)
+        #expect(isSilenced() == true)
+    }
+
+    @Test func ofTwoQuickDecisionsTheOlderIsNeverPlayed() async throws {
+        let device = try await Device()
+        let guest = Other(3, at: device.relay)
+        await guest.say(.join(name: "Guest"))
+        _ = try #require(await device.engineLink(to: guest.id))
+        // Both are taken before the engine hears of the first.
+        let model = device.model
+        let decisions = [true, false].map { on in Task { await model.setSilenced(on, device: guest.id) } }
+        for decision in decisions { await decision.value }
+        #expect(await eventually { await device.engine.toldToPlay.count == 2 })
+        #expect(await device.engine.toldToPlay == [true, true])
+        #expect(device.model.participants.map(\.isSilenced) == [false])
+    }
+
+    @Test func aDecisionEndsWhenItsDeviceProvesToBeAHost() async throws {
+        let device = try await Device()
+        let host = Other(1, at: device.relay, host: true)
+        let second = Other(3, at: device.relay, host: true)
+        await second.say(.join(name: "Second"), host: nil)
+        let toSecond = try #require(await device.engineLink(to: second.id))
+        await host.say(.mute(device: second.id, on: true, at: Self.nowMs))
+        #expect(await eventually { await device.engine.playing[toSecond] == false })
+        let shown = { device.model.participants.first { $0.id == second.id } }
+        #expect(shown()?.isSilenced == true)
+        #expect(shown()?.isHost == false)
+
+        await second.say(.answer(to: host.id, link: "00000000000000f1", sdp: "for another"))
+        #expect(await eventually { await device.engine.playing[toSecond] == true })
+        #expect(shown()?.isSilenced == false)
+        #expect(shown()?.isHost == true)
+        // No device that joins later hears of it.
+        await Other(4, at: device.relay).say(.join(name: "Guest"))
+        #expect(await eventually { device.model.participants.count == 3 })
+        await device.settle()
+        #expect(await device.count("mute") == 0)
+    }
+
+    @Test func aRoomsDecisionsAndNamesEndWithTheStay() async throws {
+        let device = try await Device()
+        let guest = Other(3, at: device.relay)
+        await guest.say(.join(name: "Guest"))
+        #expect(await eventually { device.model.participants.count == 1 })
+        await device.model.setSilenced(true, device: guest.id)
+        #expect(device.model.participants.map(\.isSilenced) == [true])
+        let second = Other(4, at: device.relay)
+        await second.say(.join(name: "Second"))
+        #expect(await eventually { device.model.participants.count == 2 })
+        await device.model.leave()
+
+        await device.model.join(Self.hosted, as: .host, name: String(repeating: "x", count: 40))
+        let stay = try #require(device.model.deviceKey)
+        await guest.say(.join(name: "Guest"))
+        #expect(await eventually { device.model.participants.map(\.isSilenced) == [false] })
+        let said = { () async -> [GuestSignal] in
+            await device.relay.events.filter { $0.pubkey == stay }
+                .compactMap { GuestSignal.open($0, in: Self.visited)?.signal }
+        }
+        #expect(await eventually { await said().contains { $0.isOffer(to: guest.id) } })
+        await device.settle()
+        let signals = await said()
+        #expect(signals.count == 2)
+        guard case .offer(_, _, _, let name) = try #require(signals.last) else { throw Unexpected() }
+        #expect(name == String(repeating: "x", count: 32))
+
+        // A device that heard the decisions of the earlier stay hears those of this one.
+        await device.model.setSilenced(true, device: guest.id)
+        await second.say(.join(name: "Second"))
+        let mute = GuestSignal.mute(device: guest.id, on: true, at: Self.nowMs)
+        #expect(await eventually { await said().count { $0 == mute } == 2 })
     }
 }
 
@@ -553,7 +890,8 @@ private struct Device {
 
     init(
         _ number: UInt8 = 2, role: GuestRoomModel.Role? = .host, relay: FakeGuestRelay = FakeGuestRelay(),
-        connectTimeout: Duration = .seconds(30), hostlessTimeout: Duration = .seconds(30)
+        now: Date = GuestRoomTests.now, connectTimeout: Duration = .seconds(30),
+        hostlessTimeout: Duration = .seconds(30)
     ) async throws {
         self.relay = relay
         let keys = Keys(first: number)
@@ -563,7 +901,7 @@ private struct Device {
             engine: engine, makeTransport: { FakeGuestRoomTransport(relay: relay) },
             timing: GuestRoomModel.Timing(
                 maxEventAge: 60, connectTimeout: connectTimeout, hostlessTimeout: hostlessTimeout),
-            now: { GuestRoomTests.now }, makeID: { ids.next() }, makeKey: { keys.next() })
+            now: { now }, makeID: { ids.next() }, makeKey: { keys.next() })
         let model = self.model
         observing = Task { await model.observe() }
         let engine = self.engine
@@ -596,7 +934,7 @@ private struct Device {
     func engineLink(to peer: String) async -> String? {
         let prefix = "offer:"
         let find: () async -> String? = {
-            for case .offer(let to, _, let sdp) in await sent() where to == peer && sdp.hasPrefix(prefix) {
+            for case .offer(let to, _, let sdp, _) in await sent() where to == peer && sdp.hasPrefix(prefix) {
                 return String(sdp.dropFirst(prefix.count))
             }
             return nil
@@ -648,11 +986,23 @@ private struct Other {
         guard let event = sealed else { return }
         try? await relay.carry(event)
     }
+
+    /// With a time that no Date gives exactly.
+    func say(_ signal: GuestSignal, createdAt: Int) async {
+        guard var event = signal.sealed(in: GuestRoomTests.visited, by: key, host: proof, at: GuestRoomTests.now)
+        else { return }
+        let hash = GuestRoomCrypto.sha256(
+            Data(#"[0,"\#(event.pubkey)",\#(createdAt),24810,[["h","\#(GuestRoomTests.visited.id)"]],"\#(event.content)"]"#.utf8))
+        event.createdAt = createdAt
+        event.id = hash.hex
+        event.sig = key.signature(over: hash)?.hex ?? ""
+        try? await relay.carry(event)
+    }
 }
 
 extension GuestSignal {
     fileprivate func isOffer(to device: String) -> Bool {
-        if case .offer(let to, _, _) = self { to == device } else { false }
+        if case .offer(let to, _, _, _) = self { to == device } else { false }
     }
 }
 

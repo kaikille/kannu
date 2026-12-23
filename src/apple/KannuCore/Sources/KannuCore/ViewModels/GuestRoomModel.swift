@@ -17,7 +17,7 @@ public final class GuestRoomModel {
     public struct Participant: Sendable, Identifiable, Equatable {
         /// The device's key.
         public let id: String
-        /// The device's own claim. Nil while its join has not arrived.
+        /// The device's own claim. Nil while no join, offer or answer of its with a name has arrived.
         public var name: String?
         /// Whether the device showed that it holds the room's key, as only members do.
         public var isHost: Bool
@@ -84,6 +84,13 @@ public final class GuestRoomModel {
         var hasConnected = false
     }
 
+    /// What a host decided about a device: silenced or heard, and when, in milliseconds since
+    /// 1970.
+    private struct Decision {
+        let on: Bool
+        let at: Int
+    }
+
     @ObservationIgnored private let engine: any CallEngine
     @ObservationIgnored private let makeTransport: @Sendable () -> any GuestRoomTransport
     @ObservationIgnored private let timing: Timing
@@ -94,6 +101,7 @@ public final class GuestRoomModel {
     @ObservationIgnored private var key: GuestKey?
     @ObservationIgnored private var proof: GuestHostProof?
     @ObservationIgnored private var ownKeys: Set<String> = []
+    @ObservationIgnored private var ownName = ""
     @ObservationIgnored private var links: [String: Link] = [:]
     @ObservationIgnored private var names: [String: String] = [:]
     @ObservationIgnored private var hosts: Set<String> = []
@@ -101,7 +109,11 @@ public final class GuestRoomModel {
     @ObservationIgnored private var gone: Set<String> = []
     /// Devices a host put out. Nothing of theirs is acted on.
     @ObservationIgnored private var removed: Set<String> = []
-    @ObservationIgnored private var silenced: Set<String> = []
+    /// The newest decision taken for each device, this one among them.
+    @ObservationIgnored private var decisions: [String: Decision] = [:]
+    /// Devices this host said its decisions to when they joined. One may send its join again and
+    /// again.
+    @ObservationIgnored private var told: Set<String> = []
     @ObservationIgnored private var hostWatch: Task<Void, Never>?
 
     public init(
@@ -149,6 +161,7 @@ public final class GuestRoomModel {
         let proof = role == .host ? await Self.away { room.hostProof(for: key.publicKey) } : nil
         let transport = makeTransport()
         ownKeys.insert(key.publicKey)
+        ownName = GuestSignal.name(name)
         self.key = key
         self.room = room
         self.role = role
@@ -160,7 +173,7 @@ public final class GuestRoomModel {
             for await event in events { await self?.receive(event, as: key) }
         }
         do {
-            try await send(.join(name: GuestSignal.name(name)))
+            try await send(.join(name: ownName))
         } catch {
             await depart(saying: nil, ending: nil)
             self.error = SessionModel.kannuError(error)
@@ -201,8 +214,12 @@ public final class GuestRoomModel {
     /// can, and never against a host.
     public func setSilenced(_ isSilenced: Bool, device: String) async {
         guard role == .host, device != key?.publicKey, !hosts.contains(device) else { return }
-        silence(device, isSilenced)
-        await command(.mute(device: device, on: isSilenced))
+        var at = Int((now().timeIntervalSince1970 * 1000).rounded())
+        // It replaces the decision held, also when another host's clock is ahead of this one.
+        if let held = decisions[device] { at = min(max(at, held.at + 1), GuestSignal.maxAt) }
+        guard take(Decision(on: isSilenced, at: at), for: device) else { return }
+        syncPlaying(device)
+        await command(.mute(device: device, on: isSilenced, at: at))
     }
 
     private func command(_ signal: GuestSignal) async {
@@ -228,10 +245,14 @@ public final class GuestRoomModel {
         }
         // The device may have left, or put the sender out, while the event was read.
         guard let (signal, proves) = opened, self.key == key, !removed.contains(sender) else { return }
-        if proves { hosts.insert(sender) }
+        if proves {
+            hosts.insert(sender)
+            // Taken before this device knew that no decision stands against the sender.
+            if decisions.removeValue(forKey: sender) != nil { syncPlaying(sender) }
+        }
         let isHost = hosts.contains(sender)
         let age = now().timeIntervalSince1970 - Double(event.createdAt)
-        CallLog.note("guest room: got \(signal.name) from \(sender.prefix(8)), \(Int(age)) s old, host: \(isHost)")
+        CallLog.note("guest room: got \(signal.name) from \(sender.prefix(8)), \(age.rounded()) s old, host: \(isHost)")
 
         if signal == .leave {
             gone.insert(sender)
@@ -256,22 +277,29 @@ public final class GuestRoomModel {
                 return
             }
             drop(device)
-        case .mute(let device, let on):
+        case .mute(let device, let on, let at):
             guard isHost, !names(device, aHostAs: key) else { return }
+            guard take(Decision(on: on, at: at), for: device) else {
+                CallLog.note("guest room: dropped, an older decision")
+                return
+            }
             if device == key.publicKey {
                 isSilenced = on
             } else {
-                silence(device, on)
+                syncPlaying(device)
             }
         case .join(let name):
             guard !gone.contains(sender), hasRoom(for: sender) else { return }
             names[sender] = name
             publish()
-        case .offer(let to, let link, let sdp):
+            if role == .host, told.insert(sender).inserted { sayDecisions(to: sender, as: key) }
+        case .offer(let to, let link, let sdp, let name):
             guard !gone.contains(sender) else { return }
+            learn(name, of: sender)
             if to == key.publicKey { receiveOffer(sdp, link: link, from: sender, me: key.publicKey) }
-        case .answer(let to, let link, let sdp):
+        case .answer(let to, let link, let sdp, let name):
             guard !gone.contains(sender) else { return }
+            learn(name, of: sender)
             if to == key.publicKey { receiveAnswer(sdp, link: link, from: sender) }
         case .leave:
             return
@@ -290,18 +318,49 @@ public final class GuestRoomModel {
         links[peer] != nil || links.values.count(where: { $0.state != .failed }) < Self.maxLinks
     }
 
+    /// Takes the name an offer or an answer carried, for a device whose join never arrived. An empty
+    /// one counts as none.
+    private func learn(_ name: String?, of sender: String) {
+        guard let name, !name.isEmpty, hasRoom(for: sender) else { return }
+        names[sender] = name
+        publish()
+    }
+
     private func drop(_ device: String) {
         removed.insert(device)
         names[device] = nil
-        silenced.remove(device)
+        decisions[device] = nil
         closeLink(to: device)
         publish()
     }
 
-    private func silence(_ device: String, _ on: Bool) {
-        if on { silenced.insert(device) } else { silenced.remove(device) }
-        if let link = links[device] {
-            Task { await engine.setPlaying(!on, link: link.engineID) }
+    /// Holds a decision, unless the one held for the device is newer. Of two made at the same
+    /// moment, silenced stands.
+    private func take(_ decision: Decision, for device: String) -> Bool {
+        if let held = decisions[device] {
+            guard decision.at > held.at || (decision.at == held.at && (decision.on || !held.on)) else { return false }
+        }
+        decisions[device] = decision
+        return true
+    }
+
+    /// Says the decisions held for the device that joined and for those this one has a link to
+    /// again, each with the moment it was made.
+    private func sayDecisions(to joiner: String, as key: GuestKey) {
+        for (device, decision) in decisions where device == joiner || links[device] != nil {
+            Task {
+                guard self.key == key else { return }
+                try? await send(.mute(device: device, on: decision.on, at: decision.at))
+            }
+        }
+    }
+
+    /// Has the engine play the device's sound as the decision held when the task runs says, so
+    /// the newest of several stands.
+    private func syncPlaying(_ device: String) {
+        Task {
+            guard let link = links[device] else { return }
+            await engine.setPlaying(decisions[device]?.on != true, link: link.engineID)
         }
         publish()
     }
@@ -309,10 +368,11 @@ public final class GuestRoomModel {
     private func startOffer(to peer: String) {
         guard hasRoom(for: peer) else { return }
         let link = Link(id: makeID(), phase: .offering)
+        let name = ownName
         open(link, to: peer)
         negotiate(link, with: peer) { engine in
             let sdp = try await engine.offer(link: link.engineID)
-            return .offer(to: peer, link: link.id, sdp: sdp)
+            return .offer(to: peer, link: link.id, sdp: sdp, name: name)
         }
     }
 
@@ -327,10 +387,11 @@ public final class GuestRoomModel {
         }
         guard hasRoom(for: peer) else { return }
         let link = Link(id: id, phase: .answering)
+        let name = ownName
         open(link, to: peer)
         negotiate(link, with: peer) { engine in
             let answer = try await engine.answer(link: link.engineID, offer: sdp)
-            return .answer(to: peer, link: id, sdp: answer)
+            return .answer(to: peer, link: id, sdp: answer, name: name)
         }
     }
 
@@ -364,7 +425,7 @@ public final class GuestRoomModel {
             do {
                 let signal = try await describe(engine)
                 guard links[peer]?.engineID == link.engineID else { return }
-                if silenced.contains(peer) { await engine.setPlaying(false, link: link.engineID) }
+                if decisions[peer]?.on == true { await engine.setPlaying(false, link: link.engineID) }
                 try await send(signal)
                 if links[peer]?.engineID == link.engineID, link.phase == .answering {
                     links[peer]?.phase = .established
@@ -407,6 +468,7 @@ public final class GuestRoomModel {
         self.room = nil
         role = nil
         key = nil
+        ownName = ""
         proof = nil
         self.transport = nil
         links = [:]
@@ -414,7 +476,8 @@ public final class GuestRoomModel {
         hosts = []
         gone = []
         removed = []
-        silenced = []
+        decisions = [:]
+        told = []
         isMuted = false
         isSilenced = false
         hostWatch?.cancel()
@@ -464,7 +527,7 @@ public final class GuestRoomModel {
         participants = links.map { peer, link in
             Participant(
                 id: peer, name: names[peer], isHost: hosts.contains(peer), link: link.state,
-                isSilenced: silenced.contains(peer))
+                isSilenced: decisions[peer]?.on == true)
         }.sorted { ($0.name ?? "", $0.id) < ($1.name ?? "", $1.id) }
         watchHosts()
     }

@@ -106,6 +106,18 @@ import Testing
         #expect(await eventually { await room.engine.offered.count == 1 })
     }
 
+    /// MarmotKit gives an event's time as a UInt64 of seconds.
+    @Test func anEventOfAnyTimeIsReadWithoutACrash() async throws {
+        let room = try await Room(joined: true)
+        for seconds in [Double(Int.min), Double(Int.max), Double(UInt64.max)] {
+            await room.receive(.join, from: Self.bob, sentAt: Date(timeIntervalSince1970: seconds))
+        }
+        await room.settle()
+        #expect(await room.engine.offered.isEmpty)
+        await room.receive(.join, from: Self.bob)
+        #expect(await eventually { await room.engine.offered.count == 1 })
+    }
+
     @Test func aDeviceThatLeavesIsDroppedAndItsLateJoinIgnored() async throws {
         let room = try await Room(joined: true)
         await room.receive(.join, from: Self.bob)
@@ -375,12 +387,22 @@ import Testing
     }
 
     @Test func aLinkThatFailsShowsNoScreen() async throws {
-        let room = try await Room(joined: true, connectTimeout: .milliseconds(30))
+        let room = try await Room(joined: true)
         await room.receive(.join, from: Self.bob)
         let toBob = try #require(await room.engineLink(to: Self.bob))
         await room.engine.emit(.screen(link: toBob, isOn: true))
         #expect(await eventually { room.model.shownScreen == Self.bob })
+
+        guard case .offer(_, let link, _)? = await room.sent(CallSignal.offerKind)?.signal else { throw Unexpected() }
+        await room.engine.set(acceptFailure: .other("no such answer"))
+        await room.receive(.answer(to: room.me, link: link, sdp: "bob's answer"), from: Self.bob)
         #expect(await eventually { room.model.participants.map(\.link) == [.failed] })
+        #expect(room.model.shownScreen == nil)
+        #expect(room.model.participants.map(\.isSharingScreen) == [false])
+
+        // The news of its screen may come after the failure.
+        await room.engine.emit(.screen(link: toBob, isOn: true))
+        await room.settle()
         #expect(room.model.shownScreen == nil)
         #expect(room.model.participants.map(\.isSharingScreen) == [false])
     }

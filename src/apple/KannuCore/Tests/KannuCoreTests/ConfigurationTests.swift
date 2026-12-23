@@ -30,6 +30,16 @@ import Testing
         #expect(test.allowsLoopbackRelays)
     }
 
+    /// The Linux app and the guests' page have the same list, in Configuration::defaultGuestRelays
+    /// and relays.js. A code names no relay, so devices meet only on the ones they share.
+    @Test func guestRoomsUseTheRelaysOfTheOtherPlatforms() {
+        #expect(
+            KannuConfiguration.guestRelays() == [
+                "wss://relay.primal.net", "wss://nos.lol", "wss://nostr.mom", "wss://raspi5.tailfe8ffc.ts.net",
+            ])
+        #expect(KannuConfiguration.guestRelays(testRelay: "ws://127.0.0.1:7777") == ["ws://127.0.0.1:7777"])
+    }
+
     @Test func onlyTheDeviceItselfCountsAsThisDevice() {
         #expect(KannuConfiguration.isOnThisDevice("ws://127.0.0.1:7777"))
         #expect(KannuConfiguration.isOnThisDevice("ws://localhost:7777"))
