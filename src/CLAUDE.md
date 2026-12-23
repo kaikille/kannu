@@ -277,6 +277,14 @@ docker start kannu-test-relay && sleep 4 && \
   --filter RelayIntegrationTests
 ```
 
+`ChatRelayTests` test the chat against such a relay and send hundreds of events, so they are skipped
+unless `KANNU_TEST_RELAYS` names relays on this device alone:
+
+```bash
+KANNU_RELAY_TESTS=1 KANNU_TEST_RELAYS=ws://127.0.0.1:7777 \
+  swift test --package-path src/apple/KannuCore --filter ChatRelayTests
+```
+
 A debug build of either app uses that relay alone when it is started with `-KannuTestRelay`,
 and keeps the accounts it makes there apart from the app's normal ones. In a booted simulator:
 
@@ -345,11 +353,13 @@ docker stop kannu-test-relay
 - The first resolve after a clone, and again the first Xcode build, downloads the WebRTC
   framework: 687 MB each, 2.1 GB unpacked, into `src/apple/KannuCore/.build` and
   `src/apple/build`.
-- After a change to a text in a view, build the Mac app, then bring the string catalog up to date:
+- After a change to a text in a view, build the Mac app and the iPhone app for the simulator, then
+  bring the string catalog up to date from both, since it loses the texts of a build left out:
 
   ```bash
   xcrun xcstringstool sync src/apple/Kannu/Localizable.xcstrings --stringsdata \
-    src/apple/build/Build/Intermediates.noindex/Kannu.build/Debug/Kannu-macOS.build/Objects-normal/arm64/*.stringsdata
+    src/apple/build/Build/Intermediates.noindex/Kannu.build/Debug/Kannu-macOS.build/Objects-normal/arm64/*.stringsdata \
+    src/apple/build/Build/Intermediates.noindex/Kannu.build/Debug-iphonesimulator/Kannu-iOS.build/Objects-normal/arm64/*.stringsdata
   ```
 
 - Text a person reads is written in the views, as a `Text`, a `LocalizedStringKey` or a label, so

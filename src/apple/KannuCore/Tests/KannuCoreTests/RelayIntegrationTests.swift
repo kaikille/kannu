@@ -285,11 +285,15 @@ struct TestRoots {
         return list.split(separator: ",").map(String.init)
     }
 
+    static var relaysAreOnThisDevice: Bool {
+        !relays.isEmpty && relays.allSatisfy(KannuConfiguration.isOnThisDevice)
+    }
+
     func configuration(_ name: String) -> KannuConfiguration {
         KannuConfiguration(
             rootPath: root.appendingPathComponent(name, isDirectory: true).path, relays: Self.relays,
             inboxRelays: Self.relays, discoveryRelays: Self.relays,
-            allowsLoopbackRelays: Self.relays.allSatisfy(KannuConfiguration.isOnThisDevice))
+            allowsLoopbackRelays: Self.relaysAreOnThisDevice)
     }
 
     func remove() {

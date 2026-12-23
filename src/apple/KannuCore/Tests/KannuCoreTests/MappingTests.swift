@@ -9,13 +9,13 @@ private let noMarkdown = MarkdownDocumentFfi(blocks: [], truncated: false, blank
 private func record(
     id: String = "m1", kind: UInt64 = 9, direction: String = "received", text: String = "hi",
     source: String? = nil, system: GroupSystemEventFfi? = nil, deleted: Bool = false,
-    invalidation: String? = nil, confirmed: Bool = false
+    invalidation: String? = nil, confirmed: Bool = false, replyTo: String? = nil
 ) -> TimelineMessageRecordFfi {
     TimelineMessageRecordFfi(
         clientToken: nil, hasReports: false, poll: nil, messageIdHex: id, sourceMessageIdHex: source,
         sourceEpoch: nil, retentionSeconds: nil, retentionExpiresAt: nil, direction: direction,
         groupIdHex: "g1", sender: "alice", plaintext: text, contentTokens: noMarkdown, kind: kind, tags: [],
-        sticker: nil, timelineAt: 1_800_000_000, receivedAt: 1_800_000_001, replyToMessageIdHex: nil,
+        sticker: nil, timelineAt: 1_800_000_000, receivedAt: 1_800_000_001, replyToMessageIdHex: replyTo,
         replyPreview: nil, thread: nil, mediaJson: nil, media: [], groupSystem: system, agentItem: nil,
         agentItemFirstEventMissing: false, reactions: TimelineReactionSummaryFfi(byEmoji: [], userReactions: []),
         edit: nil, deleted: deleted, deletionSource: .unknown, deletedByMessageIdHex: nil,
@@ -23,11 +23,44 @@ private func record(
         historyImportProvenance: nil)
 }
 
-private func system(_ type: String) -> GroupSystemEventFfi {
+private func system(
+    _ type: String, provenance: GroupSystemEventProvenanceFfi = .authenticatedGroupState
+) -> GroupSystemEventFfi {
     GroupSystemEventFfi(
-        provenance: .authenticatedGroupState, actorDisplayName: "Alice", subjectDisplayName: "Bob",
+        provenance: provenance, actorDisplayName: "Alice", subjectDisplayName: "Bob",
         systemType: type, text: "ignored", actorAccountIdHex: nil, subjectAccountIdHex: nil, name: "Sauna",
         oldName: nil, oldRetentionSeconds: nil, newRetentionSeconds: nil)
+}
+
+private func row(
+    _ preview: SelectedChatPreviewFfi, last: String?, system: GroupSystemEventFfi? = nil
+) -> PresentedChatRowFfi {
+    PresentedChatRowFfi(
+        draftVersion: nil, preview: preview,
+        actions: ChatListRowActionsFfi(
+            canMarkRead: false, canMarkUnread: false, canPin: false, canUnpin: false, canMute: false,
+            canUnmute: false, canArchive: false, canRestore: false, canStartLeave: false, canDeleteLocal: false),
+        row: ChatListRowFfi(
+            groupIdHex: "g1", pinned: false, pinnedPosition: nil, archived: false, pendingConfirmation: false,
+            lifecycleState: .stable, disbanding: false, disbandRequest: nil, title: "", groupName: "",
+            avatarUrl: nil, avatar: nil,
+            lastMessage: last.map {
+                ChatListMessagePreviewFfi(
+                    groupSystem: system, messageIdHex: "m1", sender: "alice", senderDisplayName: "Alice",
+                    plaintext: $0, contentTokens: noMarkdown, kind: system == nil ? 9 : 1210, sticker: nil,
+                    timelineAt: 1_800_000_000,
+                    retentionSeconds: nil, retentionExpiresAt: nil, deleted: false, deletionSource: .unknown,
+                    attachmentKind: nil, attachmentCount: 0, deliveryState: .notApplicable)
+            },
+            unreadCount: 2, hasUnread: true, manuallyMarkedUnread: false, unreadMentionCount: 0,
+            unreadMention: false, firstUnreadMessageIdHex: nil, lastReadMessageIdHex: nil, lastReadTimelineAt: nil,
+            conversationCreatedAt: 1, activitySortAt: 1_800_000_000, updatedAt: 1, selfMembership: .member,
+            conversationKind: .group, muted: false, mutedUntilMs: nil, leaveRequestPending: false,
+            leaveRequestedAtMs: nil, leaveBlocked: false),
+        presentation: ConversationPresentationFfi(
+            title: .literal(text: "Sauna"), avatar: .placeholder(stableSeed: "", source: .group), titleSource: .group,
+            avatarSource: .group, peerId: nil, resolution: .cached),
+        avatarAsset: nil)
 }
 
 private func step(
@@ -67,8 +100,48 @@ private func step(
         #expect(Mapping.delivery(record(invalidation: "local_publish_failed", confirmed: true)) == .sent)
     }
 
+    @Test func aMessageTheGroupWentOnWithoutIsLostThoughARelayTookIt() {
+        for status in ["LosingBranch", "BeyondAnchor", "SupersededByBranchSelection"] {
+            #expect(Mapping.delivery(record(source: "e1", invalidation: status)) == .lost)
+            #expect(Mapping.delivery(record(invalidation: status)) == .lost)
+            #expect(Mapping.delivery(record(source: "e1", invalidation: status, confirmed: true)) == .sent)
+        }
+        // MarmotKit discards a failed message only while no relay is known to hold it.
+        #expect(Mapping.delivery(record(source: "e1", invalidation: "local_publish_failed")) == .lost)
+    }
+
+    @Test func aDraftKeepsTheLastMessageOfItsChat() {
+        let draft = SelectedChatPreviewFfi.draft(
+            draft: ChatListDraftPreviewFfi(text: "half a", textTruncated: false, attachmentCount: 0, attachmentKind: nil))
+        let written = Mapping.chat(row(draft, last: "hi"), ownID: "me")
+        #expect(written.draft == "half a")
+        #expect(written.preview?.content == .text("hi"))
+        #expect(written.preview?.sentAt == Date(timeIntervalSince1970: 1_800_000_000))
+        let first = Mapping.chat(row(draft, last: nil), ownID: "me")
+        #expect(first.draft == "half a")
+        #expect(first.preview == nil)
+        let sent = Mapping.chat(row(.message, last: "hi"), ownID: "me")
+        #expect(sent.draft == nil)
+        #expect(sent.preview?.content == .text("hi"))
+    }
+
     @Test func anAppDefinedEventIsNotAChatRow() {
         #expect(Mapping.message(record(kind: 30_555, text: "call key"), names: [:]) == nil)
+    }
+
+    /// MarmotKit takes no marker on a new name, a call's event or a comment on no message.
+    @Test func theRowsMarmotKitCountsAreMarkedFromTheNewestTextOn() {
+        let records = [
+            record(id: "first"), record(id: "text"), record(id: "own", direction: "sent"),
+            record(id: "added", kind: 1210, direction: "system", system: system("member_added")),
+            record(id: "renamed", kind: 1210, direction: "system", system: system("group_renamed")),
+            record(id: "poll", kind: 1068), record(id: "answer", kind: 1111, replyTo: "text"),
+            record(id: "comment", kind: 1111), record(id: "call", kind: 30_555),
+            record(id: "admin", kind: 1210, direction: "system", system: system("admin_removed")),
+        ].map { Mapping.row($0, names: [:]) }
+        #expect(Mapping.counted(records) == ["text", "added", "poll", "answer", "admin"])
+        #expect(Mapping.counted(Array(records[2...])) == ["added", "poll", "answer", "admin"])
+        #expect(Mapping.counted([]).isEmpty)
     }
 
     @Test func aDeletedMessageShowsNoText() throws {
@@ -82,6 +155,26 @@ private func step(
             added.content
                 == .system(.init(kind: .memberAdded, actorName: "Alice", subjectName: "Bob", groupName: "Sauna")))
         #expect(Mapping.systemEvent(system("something_new")).kind == .other)
+    }
+
+    @Test func whatAMemberClaimsAboutTheGroupIsNotShownAsTheGroupsOwn() {
+        let claim = system("group_renamed", provenance: .memberAuthored)
+        #expect(Mapping.message(record(kind: 1210, text: "renamed", system: claim), names: [:]) == nil)
+        #expect(Mapping.chat(row(.message, last: "renamed", system: claim), ownID: "me").preview?.content == nil)
+        let real = Mapping.chat(row(.message, last: "renamed", system: system("group_renamed")), ownID: "me")
+        #expect(
+            real.preview?.content
+                == .system(.init(kind: .groupRenamed, actorName: "Alice", subjectName: "Bob", groupName: "Sauna")))
+    }
+
+    @Test(arguments: ["LosingBranch", "SupersededByBranchSelection", "BeyondAnchor"])
+    func theLineOfAChangeTheGroupDidNotSettleOnIsNotShown(status: String) {
+        func line(_ status: String?) -> ChatMessage? {
+            Mapping.message(
+                record(kind: 1210, direction: "system", system: system("member_added"), invalidation: status), names: [:])
+        }
+        #expect(line(status) == nil)
+        #expect(line(nil) != nil)
     }
 
     @Test func memberOutcomesFoldMarmotKitsReasons() {
@@ -162,7 +255,12 @@ private func step(
 
     @Test func marmotKitErrorsBecomeErrorsTheAppHasWordsFor() {
         #expect(Mapping.error(MarmotKitError.RuntimeBusy) as? KannuError == .storageBusy)
-        #expect(Mapping.error(MarmotKitError.ChatPresentationNotReady) as? KannuError == .notReady)
+        for error in [
+            MarmotKitError.ChatPresentationNotReady, .ConversationWindowNotReady, .ChatWindowClosed,
+            .ConversationWindowClosed,
+        ] {
+            #expect(Mapping.error(error) as? KannuError == .notReady)
+        }
         #expect(Mapping.error(MarmotKitError.DuplicateIdentity(account: "a")) as? KannuError == .accountAlreadyOnDevice)
         #expect(Mapping.error(KannuError.invalidSecretKey) as? KannuError == .invalidSecretKey)
     }

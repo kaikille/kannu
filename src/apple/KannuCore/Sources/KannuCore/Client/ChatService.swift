@@ -3,10 +3,15 @@ import Foundation
 /// Everything the view models ask of the chat backend. `KannuClient` is the one that talks to
 /// MarmotKit; tests use a fake.
 public protocol ChatService: Sendable {
+    /// What is written in each chat, for as long as the app runs.
+    nonisolated var drafts: ChatDrafts { get }
+
     func start() async throws
     func close() async throws
     /// Tells MarmotKit the network is usable again, so sends waiting on a retry go out now.
     func connectivityRestored() async
+    /// Whether any relay is connected now.
+    func isConnected() async -> Bool
 
     func accounts() async throws -> [Account]
     func createAccount() async throws -> Account
@@ -31,8 +36,21 @@ public protocol ChatService: Sendable {
     func members(ofGroup groupID: String, account: Account) async throws -> [GroupMember]
 
     func chats(of account: Account) async throws -> AsyncThrowingStream<[Chat], Error>
+    /// When the stream ends by itself, the next one of the same chat still has the older messages read for it.
     func conversation(inGroup groupID: String, account: Account) async throws -> AsyncThrowingStream<Conversation, Error>
+    /// Call when the chat is no longer read, so nothing is kept for a next stream.
+    func leaveConversation(inGroup groupID: String, account: Account) async
+    /// Reads one page of rows from before those of the open chat, whose stream then carries them
+    /// too. Answers how many of them are messages, which can be none, or nil when no row is older.
+    func loadOlder(inGroup groupID: String, account: Account) async throws -> Int?
     func sendText(_ text: String, toGroup groupID: String, account: Account) async throws
+    /// Takes a message that failed out of the chat, on this device alone. False when the message
+    /// did not fail after all or is gone, and `KannuError.notReady` while it might still go out.
+    func discardFailedSend(messageID: String, inGroup groupID: String, account: Account) async throws -> Bool
+    /// What was written in the chat and not sent, or an empty text.
+    func draft(inGroup groupID: String, account: Account) async throws -> String
+    /// A text of spaces alone clears the draft.
+    func saveDraft(_ text: String, inGroup groupID: String, account: Account) async throws
     func markRead(messageID: String, inGroup groupID: String, account: Account) async throws
 
     /// Sends an app-defined event to the group, encrypted like any message. The voice room's

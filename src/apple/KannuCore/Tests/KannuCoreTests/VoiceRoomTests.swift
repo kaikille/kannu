@@ -176,6 +176,14 @@ import Testing
         #expect(await room.service.sentEvents.contains { $0.kind == CallSignal.leaveKind } == false)
     }
 
+    @Test func aDeviceWhoseWindowClosesSaysThatItLeaves() async throws {
+        let room = try await Room(joined: true)
+        await room.stopObserving()
+        #expect(await room.service.sentEvents.map(\.kind) == [CallSignal.joinKind, CallSignal.leaveKind])
+        #expect(room.model.joinedGroupID == nil)
+        #expect(await room.engine.isOn == false)
+    }
+
     @Test func twoDevicesOfOneAccountLinkLikeAnyTwoDevices() async throws {
         let room = try await Room(joined: true)
         // MarmotKit handing the device its own join back starts nothing.
@@ -660,6 +668,12 @@ private struct Room {
             content: signal.content(session: peer.sessionID), tags: [], sentAt: sentAt ?? now)
         await service.push(
             event: GroupEvent(accountID: me.accountID, groupID: VoiceRoomTests.group, payload: .message(message)))
+    }
+
+    /// What closing the app's window does.
+    func stopObserving() async {
+        observing.cancel()
+        await observing.value
     }
 
     /// The first event of a kind this device sent, once it has sent one.

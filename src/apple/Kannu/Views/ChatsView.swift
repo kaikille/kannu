@@ -8,6 +8,7 @@ struct ChatsView: View {
     @State private var list: ChatListModel
     @State private var voice: VoiceRoomModel
     @State private var guests: GuestRoomsModel
+    @State private var connection: ConnectionModel
     @State private var selection: Chat.ID?
     @State private var showsNewGroup = false
     @State private var showsProfile = false
@@ -17,6 +18,7 @@ struct ChatsView: View {
         self.service = service
         self.session = session
         _list = State(initialValue: ChatListModel(account: account, service: service))
+        _connection = State(initialValue: ConnectionModel(service: service))
         let voice = VoiceRoomModel(account: account, service: service)
         _voice = State(initialValue: voice)
         _guests = State(
@@ -31,6 +33,7 @@ struct ChatsView: View {
         @Bindable var guestRoom = guests.room
         NavigationSplitView {
             List(selection: $selection) {
+                if connection.isLost { ConnectionLine().selectionDisabled() }
                 if let setup = session.pendingSetup {
                     Label(setup.text, systemImage: "arrow.triangle.2.circlepath")
                         .font(.footnote)
@@ -114,15 +117,17 @@ struct ChatsView: View {
         } detail: {
             if let selection {
                 ConversationView(
-                    account: account, groupID: selection, service: service, voice: voice, guests: guests)
+                    account: account, groupID: selection, service: service, voice: voice, guests: guests,
+                    connection: connection, closing: session.closing)
                     .id(selection)
             } else {
                 ContentUnavailableView("Pick a chat", systemImage: "bubble.left")
             }
         }
         .task { await list.observe() }
-        .task { await voice.observe() }
-        .task { await guests.observe() }
+        .task { await connection.observe() }
+        .task { await session.closing.run { await voice.observe() } }
+        .task { await session.closing.run { await guests.observe() } }
         .sheet(isPresented: $showsNewGroup) {
             NewGroupView(account: account, service: service) { selection = $0 }
         }
@@ -133,6 +138,24 @@ struct ChatsView: View {
         .errorAlert($voice.error)
         .errorAlert($guests.error)
         .errorAlert($guestRoom.error)
+        #if os(macOS)
+        .dismissalConfirmationDialog("End the guest room?", shouldPresent: guests.leavingEndsRoom) {
+            Button("End the room", role: .destructive) {}
+        } message: {
+            Text(
+                "Kannu sees no other member of the group in the guest room you are in. Leaving ends it: its guests are put out and its link stops working."
+            )
+        }
+        #endif
+    }
+}
+
+/// Said in the chat list and in the open chat while no relay can be reached.
+struct ConnectionLine: View {
+    var body: some View {
+        Label("No connection to a relay. Messages do not go out or come in.", systemImage: "wifi.slash")
+            .font(.footnote)
+            .foregroundStyle(.secondary)
     }
 }
 
@@ -145,8 +168,8 @@ private struct ChatRow: View {
                 chat.title.text
                     .font(.headline)
                     .lineLimit(1)
-                if let preview = chat.preview {
-                    previewText(preview)
+                if let line {
+                    line
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                         .lineLimit(2)
@@ -166,9 +189,15 @@ private struct ChatRow: View {
                         .padding(.vertical, 2)
                         .background(.tint, in: .capsule)
                         .foregroundStyle(.white)
+                        .accessibilityLabel("\(chat.unreadCount) unread messages")
                 }
             }
         }
+    }
+
+    private var line: Text? {
+        if let draft = chat.draft { return Text("Draft: \(draft)") }
+        return chat.preview.map(previewText)
     }
 
     private func previewText(_ preview: Chat.Preview) -> Text {

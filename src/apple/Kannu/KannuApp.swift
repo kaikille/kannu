@@ -9,18 +9,28 @@ struct KannuApp: App {
         try KannuClient(configuration: .standard(testRelay: KannuApp.testRelay))
     }
     @Environment(\.scenePhase) private var scenePhase
+    #if os(macOS)
+    @NSApplicationDelegateAdaptor private var quitting: Quitting
+    #endif
 
     var body: some Scene {
-        WindowGroup {
-            RootView(session: session)
-                .onChange(of: scenePhase) { _, phase in
-                    guard phase == .active else { return }
-                    Task { await session.becameActive() }
-                }
-        }
         #if os(macOS)
+        // One window: a second one would have rooms and a microphone of its own.
+        Window("Kannu", id: "main") {
+            root.onAppear { quitting.closing = session.closing }
+        }
         .defaultSize(width: 900, height: 600)
+        #else
+        WindowGroup { root }
         #endif
+    }
+
+    private var root: some View {
+        RootView(session: session)
+            .onChange(of: scenePhase) { _, phase in
+                guard phase == .active else { return }
+                Task { await session.becameActive() }
+            }
     }
 
     /// Read from the launch arguments alone, so no stored setting leaves the app on a test relay.
@@ -33,3 +43,36 @@ struct KannuApp: App {
         #endif
     }
 }
+
+#if os(macOS)
+/// Holds the quit back until a room is left and a draft stored. A close of the app's only window
+/// quits it too.
+private final class Quitting: NSObject, NSApplicationDelegate {
+    var closing: ClosingWork?
+    private var isFinished = false
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard let closing, !closing.isIdle, !isFinished else { return .terminateNow }
+        var isWorking = false
+        var isHeld = true
+        Task {
+            isWorking = true
+            await closing.finish(within: .seconds(5))
+            isFinished = true
+            guard isHeld else { return RunLoop.main.perform { MainActor.assumeIsolated { sender.terminate(nil) } } }
+            sender.reply(toApplicationShouldTerminate: true)
+        }
+        // A quit asked for from the main queue holds that queue while it waits, and the work runs
+        // on it: the quit is taken back then, and asked for again once the work is done.
+        let look = Timer(timeInterval: 0.5, repeats: false) { _ in
+            MainActor.assumeIsolated {
+                guard !isWorking else { return }
+                isHeld = false
+                sender.reply(toApplicationShouldTerminate: false)
+            }
+        }
+        RunLoop.main.add(look, forMode: .modalPanel)
+        return .terminateLater
+    }
+}
+#endif

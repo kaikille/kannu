@@ -23,21 +23,14 @@ public final class ChatListModel {
 
     /// Follows the account's chat list until the view goes away.
     public func observe() async {
-        while !Task.isCancelled {
-            do {
-                for try await rows in try await service.chats(of: account) {
-                    invitations = rows.filter(\.isInvitation)
-                    chats = rows.filter { !$0.isInvitation }
-                    isLoaded = true
-                }
-                return
-            } catch KannuError.notReady {
-                // MarmotKit is still preparing the list after a first start.
-                try? await Task.sleep(for: retryInterval)
-            } catch {
-                self.error = SessionModel.kannuError(error)
-                return
-            }
+        await Feed.follow(pause: retryInterval) {
+            try await self.service.chats(of: self.account)
+        } failed: {
+            self.error = $0
+        } update: { rows in
+            self.invitations = rows.filter(\.isInvitation)
+            self.chats = rows.filter { !$0.isInvitation }
+            self.isLoaded = true
         }
     }
 

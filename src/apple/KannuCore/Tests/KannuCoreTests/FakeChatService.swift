@@ -3,6 +3,7 @@ import Foundation
 
 /// A chat backend that answers from memory and records what it was asked.
 actor FakeChatService: ChatService {
+    nonisolated let drafts = ChatDrafts()
     var storedAccounts: [Account] = []
     var setupStates: [AccountSetupState] = [.networkReady]
     var pending: SignInProgress?
@@ -28,6 +29,27 @@ actor FakeChatService: ChatService {
     private var eventFeeds: [AsyncStream<GroupEvent>.Continuation] = []
     private(set) var sentEvents: [SentEvent] = []
     var groupMembers: [String: [GroupMember]] = [:]
+    /// What each reading of older rows answers. Nil once they are used up.
+    private var olderPages: [Int] = []
+    private var olderFailure: KannuError?
+    private(set) var olderReads = 0
+    /// The chats nobody reads any longer.
+    private(set) var left: [String] = []
+    /// What each look for a relay finds. A look waits until there is an answer for it.
+    private var connections: [Bool] = []
+    private(set) var connectionLooks = 0
+    private(set) var storedDrafts: [String: String] = [:]
+    private(set) var discarded: [String] = []
+    /// What discarding a failed message answers.
+    private var discards = true
+    private var discardFailure: KannuError?
+    private var sendFailure: KannuError?
+    private var draftFailure: KannuError?
+    /// The stored draft at each send and each discard.
+    private(set) var draftsAtSend: [String] = []
+    private(set) var draftsAtDiscard: [String] = []
+    /// Makes a send take until it is false again.
+    private var holdsSends = false
     /// Makes a member list, or an event for a group, take until it is false again.
     private var holdsMembers = false
     private var holdsEvents = false
@@ -55,10 +77,25 @@ actor FakeChatService: ChatService {
     func set(hub: FakeGroupHub) { self.hub = hub }
     func set(holdsMembers: Bool) { self.holdsMembers = holdsMembers }
     func set(holdsEvents: Bool) { self.holdsEvents = holdsEvents }
+    func set(olderPages: [Int]) { self.olderPages = olderPages }
+    func set(olderFailure: KannuError?) { self.olderFailure = olderFailure }
+    func add(connections: [Bool]) { self.connections += connections }
+    func set(draft: String, inGroup groupID: String) { storedDrafts[groupID] = draft }
+    func set(discards: Bool) { self.discards = discards }
+    func set(discardFailure: KannuError?) { self.discardFailure = discardFailure }
+    func set(sendFailure: KannuError?) { self.sendFailure = sendFailure }
+    func set(draftFailure: KannuError?) { self.draftFailure = draftFailure }
+    func set(holdsSends: Bool) { self.holdsSends = holdsSends }
 
     func push(chats: [Chat]) { chatFeeds.forEach { $0.yield(chats) } }
     func push(conversation: Conversation) { conversationFeeds.forEach { $0.yield(conversation) } }
     func push(signIn: SignInProgress) { signInFeeds.forEach { $0.yield(signIn) } }
+    /// Ends every open chat list and conversation, as MarmotKit does when it restarts an account,
+    /// with an error or without.
+    func endFeeds(throwing error: KannuError? = nil) {
+        for feed in chatFeeds { feed.finish(throwing: error) }
+        for feed in conversationFeeds { feed.finish(throwing: error) }
+    }
     var openChatFeeds: Int { chatFeeds.count }
     var openConversationFeeds: Int { conversationFeeds.count }
     func push(event: GroupEvent) { eventFeeds.forEach { $0.yield(event) } }
@@ -71,6 +108,14 @@ actor FakeChatService: ChatService {
     func start() async throws { try failIfAsked() }
     func close() async throws {}
     func connectivityRestored() async { restoredConnectivity += 1 }
+
+    func isConnected() async -> Bool {
+        connectionLooks += 1
+        while connections.isEmpty {
+            guard (try? await Task.sleep(for: .milliseconds(5))) != nil else { return true }
+        }
+        return connections.removeFirst()
+    }
 
     func accounts() async throws -> [Account] { storedAccounts }
 
@@ -168,9 +213,38 @@ actor FakeChatService: ChatService {
         return AsyncThrowingStream { conversationFeeds.append($0) }
     }
 
-    func sendText(_ text: String, toGroup groupID: String, account: Account) async throws {
+    func leaveConversation(inGroup groupID: String, account: Account) async { left.append(groupID) }
+
+    func loadOlder(inGroup groupID: String, account: Account) async throws -> Int? {
         try failIfAsked()
+        olderReads += 1
+        if let olderFailure { throw olderFailure }
+        return olderPages.isEmpty ? nil : olderPages.removeFirst()
+    }
+
+    func sendText(_ text: String, toGroup groupID: String, account: Account) async throws {
+        while holdsSends { try await Task.sleep(for: .milliseconds(5)) }
+        draftsAtSend.append(storedDrafts[groupID] ?? "")
+        try failIfAsked()
+        if let sendFailure { throw sendFailure }
         sentTexts.append(text)
+    }
+
+    func discardFailedSend(messageID: String, inGroup groupID: String, account: Account) async throws -> Bool {
+        draftsAtDiscard.append(storedDrafts[groupID] ?? "")
+        if let discardFailure { throw discardFailure }
+        if discards { discarded.append(messageID) }
+        return discards
+    }
+
+    func draft(inGroup groupID: String, account: Account) async throws -> String {
+        if let draftFailure { throw draftFailure }
+        return storedDrafts[groupID] ?? ""
+    }
+
+    func saveDraft(_ text: String, inGroup groupID: String, account: Account) async throws {
+        if let draftFailure { throw draftFailure }
+        storedDrafts[groupID] = text.allSatisfy(\.isWhitespace) ? nil : text
     }
 
     func markRead(messageID: String, inGroup groupID: String, account: Account) async throws {
@@ -241,10 +315,12 @@ extension ChatMessage {
 }
 
 extension Conversation {
-    static func test(messages: [ChatMessage] = [], canSend: Bool = true) -> Conversation {
+    static func test(
+        messages: [ChatMessage] = [], counted: [ChatMessage.ID] = [], failure: KannuError? = nil, canSend: Bool = true
+    ) -> Conversation {
         Conversation(
-            title: .named("Group"), memberCount: 2, messages: messages, isInvitation: false, canSend: canSend,
-            canInvite: true)
+            title: .named("Group"), memberCount: 2, messages: messages, counted: counted, failure: failure,
+            isInvitation: false, canSend: canSend, canInvite: true)
     }
 }
 

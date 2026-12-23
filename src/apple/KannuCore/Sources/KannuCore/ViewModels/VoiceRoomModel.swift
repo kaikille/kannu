@@ -121,7 +121,8 @@ public final class VoiceRoomModel {
                 for await update in await self.engine.screenUpdates() { await self.apply(update) }
             }
         }
-        await leave()
+        // In a task of its own: MarmotKit sends nothing from a cancelled one.
+        await Task { await leave() }.value
     }
 
     public func join(groupID: String) async {

@@ -314,9 +314,256 @@ Decided while building chat, the first slice. All rows: Claude, 2026-12-05.
 | What others can see | No client name on the published KeyPackage, and no fetching of profile pictures or attachments | A client name tells every relay which app a key uses; a fetch tells a server who looks at whom |
 | New account | A new key gets MarmotKit's generated name. Until its relay lists and KeyPackage are published, the chat list and the key sheet say that it cannot be invited yet | Before that nobody can invite it [2] |
 | Signing in with a key | MarmotKit's step by step sign-in. The key's published relay lists change only through a repair the person approves, the person is told when the key may be in use on another device, and a cancelled sign-in leaves no account and no key behind | An existing key may already have relay lists and other devices that a blind publish would overwrite [2] |
-| Chat list and chat view | MarmotKit's live windows: 100 chats, and the latest 200 messages of a chat | No paging is built yet |
+| Chat list and chat view | MarmotKit's live windows: 100 chats, and the latest 200 rows of a chat. Since 2026-12-23 the older rows of a chat come from MarmotKit's store, see [The chat](#the-chat). The chat list has no paging | The window holds 200 rows at most, and a voice room's events are rows too, so an evening of calls fills it |
+| Drafts | Since 2026-12-23 in MarmotKit's own store, one for each chat | The app keeps no store of its own |
+| Mac window | Since 2026-12-23 one, a `Window` scene. Closing it quits the app | Two windows had models of their own, so they could be in two rooms with two microphones on |
 | Sending | MarmotKit's durable local send: the message shows at once and is marked sent or failed afterwards | A message typed offline is not lost [2] |
 | Texts | English, in a string catalog, with the sentences written in the views | Finnish is added as a second language of the same catalog |
+
+### The chat
+
+The rules on messages, drafts and the chat list, built in the Mac and iPhone app on 2026-12-23 after
+a review of its chat found them missing. Claude's, 2026-12-23. What the other apps lack of them is
+[below](#what-the-other-apps-lack-in-the-chat).
+
+- An open chat shows more than MarmotKit's window. While the window and what was read before it hold
+  fewer than 40 messages a view draws, and there are older rows, the app reads on, page by page.
+  Scrolling up to the first message reads at least 40 more. Older rows come from
+  `timelineMessages`, 200 at a time from the first row held, since paging the window back takes its
+  newest rows away.
+- When new messages push rows out of the window, the app reads them into the older ones, so none is
+  missing between the two, also when the window held the whole chat until then and when more rows
+  than a page came at once. A read that fails drops nothing: the rows held stay, the person is told
+  once, and the next change of the window reads again. MarmotKit has no error of its own for a
+  position whose row is gone, so the app takes it for gone only when the chat's last row, which
+  takes no position, can be read. A first row that is gone goes alone, and the older rows go only
+  when none of them is left.
+- The older rows follow the store. MarmotKit stores a row and then names it in `projectionUpdated`,
+  whether it is new, has changed or is gone. While older rows are held the app asks which row stands
+  before the named one. When that is an older row, or the named one is and has moved, it reads them
+  all again from the first one held: a message that comes late, and an own one that waited, stand
+  where the group's epoch and the time in the message put them, and the event does not say where. A
+  new message at the end costs that one question, a read of one row. The first one that pushes a row
+  out while no older ones are held costs a page as well.
+- A line about the group is drawn only from a row whose `provenance` is `authenticatedGroupState`,
+  in the chat and in the chat list. A member can write a row that claims such a change, and
+  `timelineMessages` hands it out like any other. That one shows nothing. Neither does a line in the
+  chat whose row has an `invalidation_status`, since the group did not settle on that change. It
+  comes back once MarmotKit sends the row without one.
+- A new message shows at the bottom when the chat was at its end, 8 points from it at most.
+  Otherwise nothing on the screen moves, neither for a new message nor for older ones, also when the
+  reader is further up inside a last message taller than the screen. A chat at its end stays there
+  when the message field grows or the keyboard opens. Older ones are shown once the scrolling rests,
+  since SwiftUI holds no place while a finger or its momentum moves the view.
+- A message is one of four things to its sender. `recipient_confirmed` makes it sent. Then comes
+  `invalidation_status`: `local_publish_failed` on a row with no source id is a message that failed,
+  which no relay is known to have taken, and any other status, or that one beside a source id, is a
+  message that is lost: the group went on without it, so the others cannot read it. With no status
+  a row with a source id, which it gets once a relay took it, is sent, and one without waits. So a
+  source id makes a message sent only while no status stands beside it.
+- A failed and a lost message both read "Not sent" and have a menu there. Send again sends the text
+  as a new message, Copy copies it, and Delete, which only a failed one has, takes it away with
+  `discardFailedSend`. MarmotKit takes no lost one away, so that row stays, and it can be sent again
+  once for each time the chat is opened.
+- Send again of a failed message first stores its text in front of the chat's draft, then takes the
+  row away, then sends, then stores the draft without it. If it cannot be stored, or MarmotKit may
+  still publish the row, nothing is sent and the row stays. If the send fails, the text is in the
+  message field. So it is when taking the row away ends in any other error, since MarmotKit may have
+  done it and answered too late.
+- A text whose send fails goes back into the message field, in front of what was written since.
+  Texts that fail come back in the order they were written, so one waits for the sends that began
+  after it to end, and the stored draft has them in that order meanwhile.
+- What went wrong in a chat is shown one error after the other, in the order they came: closing one
+  shows the next, so the reason a send failed is not lost behind an error of the chat. The same
+  error is there once until it is closed.
+- What is written in a chat and which texts of it are on their way out is kept once for each account
+  and chat for as long as the app runs, not by the view. The stored draft holds every text on its
+  way in front of the rest until its send has ended, apart from a lost message's, whose row stays.
+  A chat left and opened again meanwhile does not show such a text as a draft, and if the send fails
+  the text and the reason are there.
+- With no relay connected for four looks in a row, 5 seconds apart, the chat list and the open chat
+  say so in one line. It goes at the first look that finds one. A device that slept starts the count
+  again, but a line that shows stays until then. MarmotKit announces changes too, in
+  `subscribeRelayLiveness`, for one account at a time and for the relays in its own lists. What is
+  shown is how long there was none, which takes a clock either way, so the app asks `relayHealth`.
+- What is written and not sent is stored half a second after the last key, when the chat is left and
+  when the app leaves the screen, and is there when the chat opens again. Sending clears it. The
+  chat list shows "Draft:" and the text in place of the last message.
+- A row is marked as read once a person can have seen it, and only while they look at the end of the
+  chat. All of this holds then: the end itself is on the screen, within a point, so nothing is
+  marked for a reader a few points further up or at the top of a tall last message; the app is in
+  front; and the window can be seen. Each of them is looked at again when it changes: a message that
+  came while one did not hold is marked once all do.
+- The rows to mark are those of other members that MarmotKit counts: a text, a poll (kind 1068), an
+  answer in a thread (kind 1111 with a message it answers), and a line that says who was added,
+  removed or left, or who became an admin or is one no longer. The app takes the newest text, poll
+  or answer among them and every such row after it, and marks them one by one, oldest first, each
+  once. So rows that count do not stay unread because a row MarmotKit takes no marker on, such as a
+  new name, stands after them. The marker only moves forward, and takes what is before it along.
+- Of those rows one the chat draws is marked only once it has been on the screen, at any time since
+  the chat was opened, also a late text that lands above the last row. One it does not draw, such as
+  a poll today, is marked with the nearest drawn one before it or with any after it, and at the end
+  of the chat at once when no drawn one stands before it.
+- Own rows are passed over: one that did not go out stands below every other, and with the marker on
+  it nothing counts as unread any more. MarmotKit moves the marker itself when an own message goes
+  out. It takes no marker on a line about members in a group of two with no name, so the text before
+  it is marked too.
+- In front is an active scene, and on the Mac also the focused window: a Mac window's scene can be
+  active without the focus, as Apple's page on `ScenePhase` says, so the app reads `appearsActive`
+  too, which is always true on the iPhone. Whether the Mac's window can be seen is `occlusionState`
+  of `NSApplication`, whose `visible` means that some part of a window of the app can be. Kannu has
+  one window.
+- Unread messages are counted from the moment a group is made or its invitation is accepted, which
+  the app tells MarmotKit then with `initializeChatReadState`, as the Android app does.
+- The chat list and an open chat are opened again a second after their window ends or fails, for as
+  long as they are on the screen. MarmotKit closes a window for good when it restarts an account,
+  which is not said. Of several failures in a row one is said, and the row ends once a window was
+  open for 10 seconds, since MarmotKit updates one it has just opened by itself. The older rows
+  stay when the window ends by itself, and go when the chat is left.
+- An `http` or `https` address written out in a message is a link, and nothing else is: no Markdown,
+  no address without its scheme, none with a user name in it, and none that would open another
+  address than the one shown. The text itself is never changed.
+- So a text with a mark that embeds, overrides or isolates the direction of what follows, U+202A to
+  U+202E and U+2066 to U+2069, has no link. U+200E, U+200F and U+061C may stand before an address,
+  which reads the same after them. An address has no link when it holds a letter written from right
+  to left or a character that shows nothing, U+2800 and U+FFFC among them, apart from U+FE0F right
+  after an emoji. One with an escape that is no UTF-8 is a link only when it opens exactly as
+  written, and one with a letter outside ASCII in its host is none.
+- An address begins at its scheme, unless a Latin letter or a digit stands right before that: an
+  underscore may, and so may a letter of a script written without spaces. It ends before white
+  space, `<`, `>`, `"`, U+3001, U+3002, U+300C and U+300D, and before the first closing bracket that
+  was not opened in it. The punctuation at its end is left out, and of an address right after an
+  underscore the underscores at its end too.
+- The app finds where an address begins with a pattern and walks over its characters to its end,
+  since `NSDataDetector` took 5.8 seconds for a text of 14000 bytes in the review. Only the first
+  100 of a message are links, since SwiftUI's layout took 6 seconds for 8333.
+- A line with the date stands above the first message of a day that is later than every day above
+  it, in the reader's own calendar, time zone and language. A message that failed on an earlier day
+  stands below the newer ones with no line of its own, also when it is the only one of its day. The
+  group's own events begin no day, since their time is when the device saw them.
+- Closing the Mac's window ends the room the device is in, as before, and so does quitting: the app
+  waits for the `leave`, the draft and the messages on their way for 5 seconds at most before it
+  goes. A message that takes longer is still in the draft, also if it goes out later. When the close
+  would end a guest room for its guests, the app asks first, in the words of the Leave dialog.
+  Quitting asks nothing.
+
+Not built in the chat:
+
+- A chat accepted before the app told MarmotKit where to begin counting shows no unread number until
+  it has been open once.
+- What MarmotKit names in no event stays as it was in the older rows until the chat is opened again:
+  a message erased because its time is up, a sender's new name, and whatever was dropped because
+  more than 1024 events waited to be read.
+- A search, and paging in the chat list.
+
+#### What the chat tests showed
+
+On 2026-12-23, on the M5 Mac:
+
+- The unit tests all passed in 3 runs of 3, with the relay tests among them skipped. Each of 55
+  checks in the new code was then taken out, one at a time in a copy: 54 times a test failed, and
+  once, for the loop that has to end with its view, the test run never ended.
+- The Mac app and the iPhone app for the simulator were built, unsigned. Neither was started.
+- Against MarmotKit 0.21.0 and nostr-rs-relay 0.10.0 in a container on the Mac, with throwaway
+  accounts: texts from before 230 group events, and later from before 460, were read back, and each
+  stood once; a draft was stored, shown in the list and cleared; and a new member as the last row
+  cleared the unread number. These are in `ChatRelayTests`, which send hundreds of events, so they
+  run only when `KANNU_TEST_RELAYS` names relays on this device.
+- After a second review the same day, against the same relay and MarmotKit, 4 runs of 4: a text
+  deleted while it was one of the older rows showed as deleted; 230 texts stayed through 3 restarts
+  of the account; a chat left while its window was closed opened with the newest 200 again; and a
+  member who had made the group and done nothing else in it saw the unread number. So did one who
+  had only accepted the invitation, in 2 runs of 2.
+- Then the unit tests: 242, all passing in 3 runs of 3, with 8 relay tests among them skipped. Each
+  of 49 checks in the code of that review was taken out, one at a time, 5 of them against the relay,
+  and each time a test failed.
+  One of the tests changes a small chat in random ways and tells the app of it late. Of 100,000 such
+  runs 4 ended with rows before the first one held that could not be scrolled to; the test that
+  stays does 2,000.
+- After a third round the same day, which fixed what a review of the second one found, the unit
+  tests: 263, all passing in 4 runs of 4, with 8 relay tests among them skipped. Each of 48 checks
+  in the code of that round was taken out, one at a time: 47 times a test failed, and once, for the
+  loop that reads until the window begins, the test run never ended.
+- With that code, against the same relay image and MarmotKit, `ChatRelayTests` passed in 2 runs of
+  2. A new member with a new name after them cleared the unread number, and so did a text with a
+  poll after it, which no view draws.
+- In those unit tests, at the end of a chat with a window and pages of 200, each of 500 new messages
+  cost one read of one row at most, apart from the first, which cost 2 reads and 201 rows.
+- With that relay stopped, `relayHealth` showed no connection at the next look. A text sent then
+  waited, also after 40 seconds, and could not be discarded. The relay was connected 1 second after
+  it was started again, and the text was sent after 2. So a relay that is gone makes no message
+  fail.
+- With the relay set to refuse the group messages (kind 445) a text failed at once. Sent again it
+  failed again as one row, and with a relay that took it, it was sent, as one row.
+- MarmotKit gives a text sent twice within one second the same id, so a message sent again that
+  quickly keeps its id. The first version of Send again then refused a third try.
+- The chat view, off screen on the Mac at 390 by 700 points, scrolled by code and with wheel events,
+  in 207 checks on chats of equal and mixed heights, with a tall last message, of one message and
+  empty, and on an invitation: it opened at the end, a new message showed at the end, the end stayed
+  when the space below grew by 120 and by 300 points, a new message moved nothing for a reader 40 to
+  900 points further up, and 60 older messages at the top moved the view by less than a point. All
+  passed at the normal text size and with text of 53 points, the iPhone's largest. The version
+  before the review failed 25 of them: it moved a reader inside the last message, and lost the end
+  in some chats when that message, the width or the space below changed.
+- The same view after the third round passed the same 207 checks at the normal text size. The
+  largest was not run again. A newest message of 40, 60, 80 and 100 words at 360 points of width, an
+  own one and another's, showed whole as the chat opened and as it came to a chat at its end, and
+  the chat went on following: a short one, another as long and five as long.
+- The read marker in that view: nothing was marked for a reader 9 to 200 points further up, or at
+  the top of a tall last message, until they came to the end. At 3 and 5 points up the chat still
+  follows, and a new message was marked. While `appearsActive` was false or the app's occlusion
+  state said that nothing of it can be seen, both set by the test, nothing was marked, and what had
+  come was marked once that ended with the end in view. With the state macOS gives an app whose
+  window is not on the screen, nothing was marked.
+- Two errors in a row in that view: closing the alert of the first asked for the alert of the
+  second, on the Mac and with no window shown.
+- 46 kinds of text of 750000 bytes made to be slow, about the longest the default relay lets
+  through, each also after an address, took the search for addresses 0.28 seconds of processor time
+  at most, and 0.31 seconds on the clock with other work on the Mac. The code before took 0.24 and
+  0.26 in the same run.
+- An earlier version of the view, not run again on iOS since the review, in a test with no app on a
+  simulator of iOS 27, at 390 by 844 points, with a drag played to the scroll view by code: the
+  same, and the older messages moved it by 9 points at most. Before older messages waited for the
+  view to rest, those that arrived during a drag left the reader at the oldest of them, some 5200
+  points from the message they were at.
+- The quit, in a small program with the app's own class and no window: a leave that took a second
+  went out before the program ended, and one that hung held it for 5 seconds. Asked for from a task
+  on the main thread, macOS holds that thread and the first version hung for good. The app now takes
+  such a quit back, finishes the work and quits.
+- Not shown: the Mac app itself being closed or quit, with the question before it; a tap on a link
+  or on the menu of a message; scrolling on an iPhone with a finger, by a tap on the status bar or
+  with VoiceOver; the iPhone's keyboard opening over a chat; the read marker with another app in
+  front, or with the Mac's window minimised, on another desktop, covered whole or behind a locked
+  screen, where the app rests on what Apple's header says of `occlusionState`; a second alert after
+  the first on the iPhone; what VoiceOver says; and a real race that loses a message.
+
+#### What the other apps lack in the chat
+
+Read on 2026-12-23 in `src/linux/core`, `src/linux/models`, `src/windows/models`, the views beside
+them and `src/android`, and not run. The rows on the read marker and on a new message were read at
+bfb3cd4, after Linux and Windows had changed both, and brought up to 4e993e6 from its changes:
+
+| Rule | Linux and Windows | Android |
+| --- | --- | --- |
+| Older messages | Missing: the window's 200 rows are all | Missing |
+| Lost message | Missing: `mapping::delivery` calls a row with a source id sent, whatever its `invalidation_status` | Missing, in `Mapping.delivery` |
+| Send again, Copy and Delete | Missing: "Not sent" is a text | Missing |
+| A failed text goes back in front of what was written since | Missing: with a new text in the field the failed one is dropped | Built |
+| No relay connected | Not said | Not said |
+| Drafts | In the open chat's model only, and gone with it | Kept by the app for each chat, in Android's saved state, not in MarmotKit's store |
+| Whose group lines are drawn | Every row that holds a group event, whatever its `provenance` and `invalidation_status`, so a member can write one that claims a change | As there, in `Mapping.content`, but one Marmot took back is hidden since that evening |
+| Reading a last row that is no text | Missing: the model marks a text only, so the number stays | Missing, as there |
+| The read marker passes own rows over | Missing: the newest text is marked, an own one too | Missing, as there |
+| The read marker waits for the end of the chat | Built | It waits until the newest message is the lowest one on the screen, also when that message goes on below it |
+| The read marker waits for the app to be in front | Linux waits for a frame that shows the chat, with the focus or without. Windows waits while the window is minimised, the screen off or Windows locked, and takes a window behind another one for one that is seen | Missing: the view does not ask |
+| A new message moves nothing for a reader further up | Built | One whose lowest message is the newest or the one before it is taken to the end, also from inside a tall one |
+| Unread from the start | Missing | Built |
+| The number read aloud | Windows says "3 unread messages". Linux has the number alone | Built |
+| Opening again | Missing: a list or chat that Marmot closes stays as it is, and one that fails says so and stays | The list opens again after a failure, and a chat once the error is read. Neither does after a close |
+| Links and days | Missing | Missing |
+
+The chat list of all three would show no last message for a chat that has a draft in MarmotKit's
+store. None of them writes one there today.
 
 ### Relays
 
@@ -833,12 +1080,8 @@ which network each device was on in the test of 2026-12-07, and which addresses 
 
 - A second try for a failed link other than after a pause, and a new path when a device changes
   network. The person leaves and joins again.
-- One room for the whole app on the Mac. Each window has models of its own, so by the code two
-  windows could be in two rooms at once. Found on 2026-12-23 by reading, not run.
-- A leave when the app quits or loses its network: the others see the link fail. The same goes for
-  a voice room whose window closes: the 4811 is sent from a cancelled task, which MarmotKit gives
-  up, see [the guest rooms' table](#the-mac-and-iphone-build-2). Found on 2026-12-23 by reading, not
-  run.
+- A leave when the iPhone app is ended or a device loses its network: the others see the link fail.
+  The Mac app sends one when it quits, since 2026-12-23, see [The chat](#the-chat).
 - Ringing, notifications and CallKit.
 - Who is speaking, who is muted, and a choice of microphone and speaker.
 - The relay for pairs of networks that cannot connect directly.
@@ -2096,13 +2339,14 @@ taken, the 60 seconds of a timestamp and the 30 seconds of a link. Beside them:
   room by hand is unchanged.
 - Since 2026-12-23, Claude's reading in the Mac build: when Leave, or joining a voice room or
   another guest room, would be such a leave, the app asks its user first and says that the guests
-  are put out. It asks nothing when it knows another host there, nor when the view goes away, as
-  when its window closes. The Linux app does not ask yet. Claude's, that day: one value,
-  `leavingEndsRoom`, holds what a leave would be, and the leave reads it again when it runs, so the
-  two differ only when another host comes or goes, or the 30 seconds end, in between. It turns by
-  itself when the 30 seconds end, for which the time the device sleeps counts. The question goes
-  away when the value turns while it is up. A host whose join no relay has taken yet sends a `leave`
-  and never an `end`, since it has not heard who is there.
+  are put out. It asks nothing when it knows another host there, nor at a quit, nor when the iPhone
+  app's view goes away. Before the Mac's window closes it asks too, see [The chat](#the-chat). The
+  Linux app does not ask yet. Claude's, that day: one value, `leavingEndsRoom`, holds what a leave
+  would be, and the leave reads it again when it runs, so the two differ only when another host
+  comes or goes, or the 30 seconds end, in between. It turns by itself when the 30 seconds end, for
+  which the time the device sleeps counts. The question goes away when the value turns while it is
+  up. A host whose join no relay has taken yet sends a `leave` and never an `end`, since it has not
+  heard who is there.
 - Claude's, 2026-12-23: a device that is in its group no more leaves the group's guest room at once,
   if it is in it as a host, with a `leave`, never an `end`, and without a 4821, since the group can
   no longer be told. It asks nothing first, stops its engine and forgets the group's open room and
@@ -2234,7 +2478,7 @@ role exists in `KannuCore` too, where the tests use it.
 | A host's name | The account's name as the chat shows it, cut to 32 code points | The spec's `name` |
 | The link | `GuestRoom.link`, from `KannuConfiguration.guestPage`, shown with a copy button in the group's chat while the room is open | The page's address changes in one place |
 | Views | In a group's chat, under the voice room's bar: make a guest room, its link, join, and in the room the devices with their names, a mark on members, mute and remove on guests, the microphone, leave and end. No share button | Sound alone, as the spec has it |
-| The question | Since 2026-12-23 a dialog, "End the guest room?", at Leave and at joining or making another room, when `GuestRoomsModel.leavingEndsRoom` is true. Its button says what follows, such as "End the room and join". It closes when leaving would no longer end the room, as when another host joins while it is up. End asks nothing, as before | The rule on a host that leaves. End already says what it does |
+| The question | Since 2026-12-23 a dialog, "End the guest room?", at Leave and at joining or making another room, and before the Mac's window closes, when `GuestRoomsModel.leavingEndsRoom` is true. Its button says what follows, such as "End the room and join". At Leave, joining and making it closes when leaving would no longer end the room, as when another host joins while it is up. End asks nothing, as before | The rule on a host that leaves. End already says what it does |
 | Test relay | Started with `-KannuTestRelay`, a debug build sends a guest room's events to that relay alone | No test event reaches a public relay. Not run in the app |
 
 Not built: a notice to the user when a room's `end` arrives, which closes the room without a
@@ -2935,8 +3179,9 @@ cannot connect directly, store releases, and what [The voice room](#the-voice-ro
     model appended, changed or, past the newest 200 messages, dropped. Every text a person reads is
     in the views and in `texts.cpp`, which turns the models' typed values into words, with the
     wording of the Linux app's `Texts.qml`.
-  - When a message counts as read, Claude's choice of 2026-12-23 and the rule for every app: once
-    the end of the chat was on screen. The view gives `ConversationModel::see` two facts, the chat's
+  - When a message counts as read, Claude's choice of 2026-12-23: once the end of the chat was on
+    screen. [The chat](#the-chat) has the rule for every app, which goes further than Windows does
+    so far: it marks more rows than the newest, and asks that the app is in front. The view gives `ConversationModel::see` two facts, the chat's
     last row when its end is on screen and whether the window is shown, and the model marks the
     newest message. The window is not shown while it is minimised, the screen is off or Windows is
     locked. One that lies behind another program's window counts as shown. The list stays at its end

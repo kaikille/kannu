@@ -44,7 +44,17 @@ enum Mapping {
     static func chat(_ presented: PresentedChatRowFfi, ownID: String) -> Chat {
         let row = presented.row
         var preview: Chat.Preview?
-        if case .message = presented.preview, let last = row.lastMessage,
+        var draft: String?
+        var hasMessage = false
+        switch presented.preview {
+        case .message: hasMessage = true
+        case .draft(let written):
+            // MarmotKit shows a draft in place of the last message, which it still hands over.
+            draft = written.text
+            hasMessage = true
+        case .invitation, .empty: break
+        }
+        if hasMessage, let last = row.lastMessage,
             let content = content(
                 kind: last.kind, plaintext: last.plaintext, deleted: last.deleted, system: last.groupSystem)
         {
@@ -54,24 +64,33 @@ enum Mapping {
         }
         return Chat(
             id: row.groupIdHex, title: title(presented.presentation.title),
-            isInvitation: row.pendingConfirmation, preview: preview, unreadCount: Int(row.unreadCount),
+            isInvitation: row.pendingConfirmation, preview: preview, draft: draft, unreadCount: Int(row.unreadCount),
             lastActivity: date(row.activitySortAt))
     }
 
-    static func conversation(_ snapshot: ConversationWindowSnapshotFfi) -> Conversation {
-        let names = Dictionary(
-            snapshot.identities.map { ($0.accountIdHex, $0.displayName) }, uniquingKeysWith: { first, _ in first })
+    static func conversation(_ snapshot: ConversationWindowSnapshotFfi, history: MessageHistory) -> Conversation {
         let capabilities = snapshot.header.capabilities
+        let rows = history.all
         return Conversation(
             title: title(snapshot.header.selected.title),
             memberCount: snapshot.header.memberCount.map(Int.init),
-            messages: snapshot.messages.compactMap { message($0.timeline, names: names) },
+            messages: rows.compactMap(\.message),
+            counted: counted(rows),
+            hasOlder: history.hasOlder,
+            failure: history.failure.map { error($0) as? KannuError ?? .other(String(describing: $0)) },
             isInvitation: snapshot.pendingConfirmation,
             canSend: capabilities.canSend, canInvite: capabilities.canInvite)
     }
 
+    static func names(_ snapshot: ConversationWindowSnapshotFfi) -> [String: String] {
+        Dictionary(
+            snapshot.identities.map { ($0.accountIdHex, $0.displayName) }, uniquingKeysWith: { first, _ in first })
+    }
+
     /// Nil for a row the chat view does not draw: an app-defined event such as a voice room's join.
     static func message(_ record: TimelineMessageRecordFfi, names: [String: String]) -> ChatMessage? {
+        // MarmotKit keeps the line of a change the group did not settle on, and marks it.
+        if record.groupSystem != nil, record.invalidationStatus != nil { return nil }
         guard
             let content = content(
                 kind: record.kind, plaintext: record.plaintext, deleted: record.deleted, system: record.groupSystem)
@@ -83,16 +102,47 @@ enum Mapping {
             delivery: isOwn ? delivery(record) : nil)
     }
 
+    static func row(_ record: TimelineMessageRecordFfi, names: [String: String]) -> MessageHistory.Row {
+        MessageHistory.Row(
+            position: .init(id: record.messageIdHex, timelineAt: record.timelineAt),
+            message: message(record, names: names), isCounted: isCounted(record))
+    }
+
+    /// The rows that can hold MarmotKit's read marker, from the newest text on.
+    static func counted(_ rows: [MessageHistory.Row]) -> [ChatMessage.ID] {
+        let newestText = rows.lastIndex { $0.isCounted && $0.message?.isSystem == false }
+        return rows[(newestText ?? 0)...].filter(\.isCounted).map(\.position.id)
+    }
+
+    /// Whether MarmotKit's read marker can stand on another member's row. Asked for one on a line of
+    /// an unnamed group of two, it leaves the marker where it is.
+    private static func isCounted(_ record: TimelineMessageRecordFfi) -> Bool {
+        guard record.direction != "sent" else { return false }
+        if let system = record.groupSystem {
+            return ["member_added", "member_removed", "member_left", "admin_added", "admin_removed"]
+                .contains(system.systemType)
+        }
+        return switch record.kind {
+        case GroupMessage.chatKind, 1068: true
+        // An answer in a thread. MarmotKit counts no other event of the kind.
+        case 1111: record.replyToMessageIdHex != nil
+        default: false
+        }
+    }
+
     static func delivery(_ record: TimelineMessageRecordFfi) -> ChatMessage.Delivery {
-        if record.sourceMessageIdHex != nil || record.recipientConfirmed { return .sent }
-        if record.invalidationStatus == "local_publish_failed" { return .failed }
-        return .pending
+        if record.recipientConfirmed { return .sent }
+        let reachedARelay = record.sourceMessageIdHex != nil
+        guard let status = record.invalidationStatus else { return reachedARelay ? .sent : .pending }
+        // The one kind of lost message MarmotKit's discardFailedSend takes away.
+        return status == "local_publish_failed" && !reachedARelay ? .failed : .lost
     }
 
     static func content(
         kind: UInt64, plaintext: String, deleted: Bool, system: GroupSystemEventFfi?
     ) -> ChatMessage.Content? {
-        if let system { return .system(systemEvent(system)) }
+        // A member can write such an event too, with a claim about the group in it.
+        if let system { return system.provenance == .authenticatedGroupState ? .system(systemEvent(system)) : nil }
         guard kind == GroupMessage.chatKind else { return nil }
         return deleted ? .deleted : .text(plaintext)
     }
@@ -240,7 +290,9 @@ enum Mapping {
         case .RuntimeBusy: return KannuError.storageBusy
         case .InvalidIdentity, .InvalidHex: return KannuError.invalidMemberReference
         case .DuplicateIdentity: return KannuError.accountAlreadyOnDevice
-        case .ChatPresentationNotReady, .ConversationWindowNotReady: return KannuError.notReady
+        // A window MarmotKit closed, as when it restarts an account, is opened again like one it still prepares.
+        case .ChatPresentationNotReady, .ConversationWindowNotReady, .ChatWindowClosed, .ConversationWindowClosed:
+            return KannuError.notReady
         default: return KannuError.other(String(describing: error))
         }
     }

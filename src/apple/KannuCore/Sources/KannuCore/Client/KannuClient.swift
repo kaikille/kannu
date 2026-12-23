@@ -5,10 +5,31 @@ import MarmotKit
 /// incoming group events. An actor, so MarmotKit's synchronous database reads never run on
 /// the main thread.
 public actor KannuClient: ChatService {
-    private let marmot: Marmot
+    public nonisolated let drafts = ChatDrafts()
+    let marmot: Marmot
     private let configuration: KannuConfiguration
     private var eventLoop: Task<Void, Never>?
     private var eventListeners: [UUID: AsyncStream<GroupEvent>.Continuation] = [:]
+    private var openChats: [UUID: OpenChat] = [:]
+
+    /// An open chat: MarmotKit's window on its newest rows, and the older ones read since.
+    private struct OpenChat {
+        let account: Account
+        let groupID: String
+        let continuation: AsyncThrowingStream<Conversation, Error>.Continuation
+        var window: ConversationWindowSnapshotFfi?
+        var history = MessageHistory()
+        /// The window ended by itself. The next one of the same chat takes the older rows over.
+        var hasEnded = false
+
+        func shows(_ groupID: String, of accountID: String) -> Bool {
+            self.groupID == groupID && account.id == accountID
+        }
+
+        func show() {
+            if let window { continuation.yield(Mapping.conversation(window, history: history)) }
+        }
+    }
 
     /// `secretStore` replaces the platform keychain. Only tests pass one.
     public init(configuration: KannuConfiguration, secretStore: SecretStore? = nil) throws {
@@ -36,6 +57,7 @@ public actor KannuClient: ChatService {
         eventLoop = Task { [weak self] in
             while let event = try? await subscription.nextCancellable() {
                 if let line = Mapping.logLine(event) { CallLog.note(line) }
+                if case .projectionUpdated(let update) = event { await self?.follow(update) }
                 guard let groupEvent = Mapping.groupEvent(event) else { continue }
                 await self?.deliver(groupEvent)
             }
@@ -53,6 +75,11 @@ public actor KannuClient: ChatService {
 
     public func connectivityRestored() async {
         try? await marmot.notifyConnectivityRestored()
+    }
+
+    public func isConnected() async -> Bool {
+        let health = await marmot.relayHealth()
+        return health.connected > 0
     }
 
     // MARK: Accounts
@@ -182,6 +209,7 @@ public actor KannuClient: ChatService {
             try await marmot.createGroup(
                 accountRef: account.reference, name: name, memberRefs: members.map(\.id), description: nil)
         }
+        if let groupID = result.groupIdHex { countUnread(inGroup: groupID, account: account) }
         return GroupCreation(groupID: result.groupIdHex, outcomes: result.memberOutcomes.map(Mapping.outcome))
     }
 
@@ -197,6 +225,16 @@ public actor KannuClient: ChatService {
         _ = try await mapped {
             try await marmot.acceptGroupInvite(accountRef: account.reference, groupIdHex: groupID)
         }
+        countUnread(inGroup: groupID, account: account)
+    }
+
+    /// MarmotKit counts nothing as unread in a chat before it knows where to begin.
+    private func countUnread(inGroup groupID: String, account: Account) {
+        do {
+            _ = try marmot.initializeChatReadState(accountRef: account.reference, groupIdHex: groupID)
+        } catch {
+            CallLog.note("group \(groupID.prefix(8)): no unread count, \(error)")
+        }
     }
 
     public func declineInvitation(toGroup groupID: String, account: Account) async throws {
@@ -210,10 +248,7 @@ public actor KannuClient: ChatService {
             try await marmot.groupMembers(accountRef: account.reference, groupIdHex: groupID)
         }
         return records.map {
-            GroupMember(
-                id: $0.memberIdHex,
-                displayName: marmot.displayName(accountIdHex: $0.memberIdHex)
-                    ?? marmot.defaultProfilePseudonym(accountIdHex: $0.memberIdHex))
+            GroupMember(id: $0.memberIdHex, displayName: displayName(of: $0.memberIdHex))
         }
     }
 
@@ -253,24 +288,108 @@ public actor KannuClient: ChatService {
                 initialRows: Self.conversationRows, timeoutMs: 0)
         }
         return AsyncThrowingStream { continuation in
+            let id = UUID()
+            var chat = OpenChat(account: account, groupID: groupID, continuation: continuation)
+            if let ended = openChats.first(where: { $0.value.hasEnded && $0.value.shows(groupID, of: account.id) }) {
+                chat.history = ended.value.history
+                openChats[ended.key] = nil
+            }
+            openChats[id] = chat
             let task = Task {
+                var failure: Error?
                 do {
-                    if let first = window.snapshot() {
-                        continuation.yield(Mapping.conversation(first))
-                    }
-                    while let next = try await window.nextCancellable() {
-                        continuation.yield(Mapping.conversation(next))
-                    }
-                    continuation.finish()
+                    if let first = window.snapshot() { show(first, in: id) }
+                    while let next = try await window.nextCancellable() { show(next, in: id) }
                 } catch is CancellationError {
-                    continuation.finish()
                 } catch {
-                    continuation.finish(throwing: Mapping.error(error))
+                    failure = Mapping.error(error)
                 }
+                // Before the stream ends, since its end cancels this task and lets the reader open the next one.
+                if Task.isCancelled { openChats[id] = nil } else { openChats[id]?.hasEnded = true }
+                continuation.finish(throwing: failure)
                 await window.cancel()
             }
             continuation.onTermination = { _ in task.cancel() }
         }
+    }
+
+    private func show(_ window: ConversationWindowSnapshotFfi, in id: UUID) {
+        guard var chat = openChats[id] else { return }
+        let (groupID, account) = (chat.groupID, chat.account)
+        chat.window = window
+        let names = Mapping.names(window)
+        chat.history.windowMoved(
+            to: window.messages.map { Mapping.row($0.timeline, names: names) }, hasOlder: window.hasMoreBefore
+        ) { try rows($0, inGroup: groupID, account: account) }
+        openChats[id] = chat
+        chat.show()
+    }
+
+    public func leaveConversation(inGroup groupID: String, account: Account) {
+        openChats = openChats.filter { !$0.value.hasEnded || !$0.value.shows(groupID, of: account.id) }
+    }
+
+    /// Brings the older rows of the open chats up to date. MarmotKit has stored the change by now.
+    private func follow(_ projection: RuntimeProjectionUpdateFfi) {
+        let (groupID, accountID) = (projection.update.groupIdHex, projection.accountIdHex)
+        for (id, var chat) in openChats where chat.shows(groupID, of: accountID) {
+            let account = chat.account
+            var hasChanged = false
+            defer { openChats[id] = chat }
+            for change in projection.update.changes {
+                switch change {
+                case .upsert(_, let record):
+                    let names = [record.sender: displayName(of: record.sender)]
+                    let isOlder = chat.history.update(Mapping.row(record, names: names)) {
+                        try rows($0, inGroup: groupID, account: account)
+                    }
+                    hasChanged = isOlder || hasChanged
+                case .remove(let messageID, _):
+                    hasChanged = chat.history.remove(messageID) || hasChanged
+                }
+            }
+            if hasChanged { chat.show() }
+        }
+    }
+
+    public func loadOlder(inGroup groupID: String, account: Account) throws -> Int? {
+        var found: Int?
+        for (id, var chat) in openChats where chat.shows(groupID, of: account.id) {
+            found = try mapped {
+                try chat.history.loadOlder { try rows($0, inGroup: groupID, account: account) }
+            }
+            openChats[id] = chat
+            chat.show()
+        }
+        return found
+    }
+
+    /// A page of the chat's stored rows. MarmotKit's window cannot give them: it holds 200 rows at
+    /// most, so paging it back takes the newest ones away.
+    private func rows(
+        _ span: MessageHistory.Span, inGroup groupID: String, account: Account
+    ) throws -> MessageHistory.Page {
+        var query = TimelineMessageQueryFfi(
+            groupIdHex: groupID, search: nil, sender: nil, since: nil, until: nil, attachmentType: 0,
+            searchWallClock: false, cursorGroupId: nil, before: nil, beforeMessageId: nil, after: nil,
+            afterMessageId: nil, limit: Self.conversationRows)
+        switch span {
+        case .before(let position, let nearest):
+            query.before = position.timelineAt
+            query.beforeMessageId = position.id
+            if nearest { query.limit = 1 }
+        case .after(let position, let nearest):
+            query.after = position.timelineAt
+            query.afterMessageId = position.id
+            if nearest { query.limit = 1 }
+        case .last:
+            query.limit = 1
+        }
+        let page = try marmot.timelineMessages(accountRef: account.reference, query: query)
+        var names: [String: String] = [:]
+        for sender in Set(page.messages.map(\.sender)) { names[sender] = displayName(of: sender) }
+        return MessageHistory.Page(
+            rows: page.messages.map { Mapping.row($0, names: names) }, hasOlder: page.hasMoreBefore)
     }
 
     public func sendText(_ text: String, toGroup groupID: String, account: Account) async throws {
@@ -279,6 +398,38 @@ public actor KannuClient: ChatService {
         _ = try await mapped {
             try await marmot.sendTextWithClientToken(
                 accountRef: account.reference, groupIdHex: groupID, text: text, clientToken: UUID().uuidString)
+        }
+    }
+
+    public func discardFailedSend(messageID: String, inGroup groupID: String, account: Account) async throws -> Bool {
+        let result = try await mapped {
+            try await marmot.discardFailedSend(
+                accountRef: account.reference, groupIdHex: groupID, messageIdHex: messageID)
+        }
+        switch result.outcome {
+        case .stillSending: throw KannuError.notReady
+        case .notFailedSend: return false
+        case .discarded: return true
+        }
+    }
+
+    public func draft(inGroup groupID: String, account: Account) throws -> String {
+        try mapped {
+            try marmot.selectedMessageDraft(accountRef: account.reference, groupIdHex: groupID).draft?.content ?? ""
+        }
+    }
+
+    public func saveDraft(_ text: String, inGroup groupID: String, account: Account) throws {
+        try mapped {
+            let stored = try marmot.selectedMessageDraft(accountRef: account.reference, groupIdHex: groupID)
+            if text.allSatisfy(\.isWhitespace) {
+                guard stored.draft != nil else { return }
+                _ = try marmot.clearMessageDraftIfRevision(accountRef: account.reference, revision: stored.revision)
+            } else if stored.draft?.content != text {
+                _ = try marmot.saveMessageDraftIfRevision(
+                    accountRef: account.reference, revision: stored.revision, content: text,
+                    replyToMessageIdHex: nil, mediaAttachments: [])
+            }
         }
     }
 
@@ -330,7 +481,11 @@ public actor KannuClient: ChatService {
         let id = summary.accountIdHex
         return Account(
             id: id, reference: summary.label, npub: marmot.npub(accountIdHex: id) ?? id,
-            displayName: marmot.displayName(accountIdHex: id) ?? marmot.defaultProfilePseudonym(accountIdHex: id))
+            displayName: displayName(of: id))
+    }
+
+    private func displayName(of accountID: String) -> String {
+        marmot.displayName(accountIdHex: accountID) ?? marmot.defaultProfilePseudonym(accountIdHex: accountID)
     }
 
     private func mapped<T>(_ body: () throws -> T) throws -> T {

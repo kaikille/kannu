@@ -23,6 +23,8 @@ public final class SessionModel {
     public private(set) var service: (any ChatService)?
     /// The relays guest rooms signal through.
     public let guestRelays: [String]
+    /// What the app sees to its end before it quits.
+    public let closing = ClosingWork()
 
     @ObservationIgnored private let makeService: @Sendable () async throws -> any ChatService
     @ObservationIgnored private var setupWatch: Task<Void, Never>?

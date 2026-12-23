@@ -40,6 +40,28 @@
         }
       }
     },
+    "%lld unread messages" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld unread message"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld unread messages"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "A guest" : {
 
     },
@@ -127,10 +149,16 @@
     "Decline" : {
 
     },
+    "Delete" : {
+
+    },
     "Discard" : {
 
     },
     "Done" : {
+
+    },
+    "Draft: %@" : {
 
     },
     "End" : {
@@ -256,6 +284,9 @@
     "No chats yet" : {
 
     },
+    "No connection to a relay. Messages do not go out or come in." : {
+
+    },
     "No other sign-in records were found on the relays that answered." : {
 
     },
@@ -332,6 +363,9 @@
 
     },
     "Send" : {
+
+    },
+    "Send again" : {
 
     },
     "Sending" : {
