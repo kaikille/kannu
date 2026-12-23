@@ -27,6 +27,7 @@
 #include "fake_chat_service.h"
 #include "fake_guest_room_transport.h"
 #include "guest_test_rooms.h"
+#include "held_pool.h"
 #include "kannu/guest_room_call.h"
 #include "kannu/configuration.h"
 #include "kannu/guest_rooms.h"
@@ -426,9 +427,9 @@ TEST(GuestRoomsModel, aMadeRoomShowsItsLinkToEveryMemberAndAnotherJoinsAsAHost) 
     members.bob.model->join(group);
     ASSERT_TRUE(eventually([&] {
         return members.alice.model->participants()->count() == 1 &&
-               members.bob.model->participants()->count() == 1;
+               members.bob.model->participants()->count() == 1 &&
+               members.bob.model->joinedGroupId() == group;
     }));
-    EXPECT_EQ(members.bob.model->joinedGroupId(), group);
     EXPECT_EQ(members.alice.row().data(GuestParticipantRows::Name).toString().toStdString(),
               members.bob.account.displayName);
     EXPECT_TRUE(members.alice.row().data(GuestParticipantRows::IsHost).toBool());
@@ -476,6 +477,26 @@ TEST(GuestRoomsModel, aHostSilencesAndRemovesAGuestFromItsRow) {
                !guest.state().isSilenced;
     }));
 
+    {
+        // Before the thread pool has run any of it.
+        test::HeldPool pool;
+        const auto isSilenced = [&] {
+            return members.alice.row().data(GuestParticipantRows::IsSilenced).toBool();
+        };
+        members.alice.model->setSilenced(device, true);
+        EXPECT_TRUE(eventually(isSilenced));
+        members.alice.model->setSilenced(device, false);
+        EXPECT_TRUE(eventually([&] { return !isSilenced(); }));
+        members.alice.model->setSilenced(device, true);
+        members.alice.model->setMuted(true);
+        EXPECT_TRUE(eventually([&] { return members.alice.model->isMuted(); }));
+        members.alice.model->setMuted(false);
+        EXPECT_TRUE(eventually([&] { return !members.alice.model->isMuted(); }));
+    }
+    EXPECT_TRUE(eventually([&] { return guest.state().isSilenced; }));
+    QThreadPool::globalInstance()->waitForDone();
+    EXPECT_FALSE(members.alice.engine->isMuted());
+
     members.alice.model->remove(device);
     ASSERT_TRUE(eventually([&] { return members.alice.model->participants()->count() == 0; }));
     EXPECT_TRUE(eventually([&] {
@@ -494,6 +515,36 @@ TEST(GuestRoomsModel, aRoomNoRelayTakesSaysSoAndIsNotMade) {
     EXPECT_EQ(members.alice.model->joinedGroupId(), "");
     EXPECT_TRUE(members.alice.model->links().isEmpty());
     EXPECT_TRUE(members.alice.service->sentEvents().empty());
+}
+
+TEST(GuestRoomsModel, aRoomLeftBeforeItWasMadeIsNotMade) {
+    Group members;
+    {
+        test::HeldPool pool;
+        members.alice.model->make(group);
+        EXPECT_TRUE(eventually([&] { return members.alice.model->isWorking(); }));
+        members.alice.model->leave();
+        EXPECT_TRUE(eventually([&] { return !members.alice.model->isWorking(); }));
+    }
+    QThreadPool::globalInstance()->waitForDone();
+    EXPECT_EQ(members.alice.engine->startCount(), 0);
+    EXPECT_TRUE(members.alice.service->sentEvents().empty());
+    EXPECT_EQ(members.alice.model->error(), KannuEnums::ErrorCode::None);
+}
+
+TEST(GuestRoomsModel, aRoomOnItsWayIsGivenUpWhenTheModelGoes) {
+    Group members;
+    members.relay->setHolds(true);
+    members.alice.model->make(group);
+    EXPECT_TRUE(eventually([&] { return members.relay->waitingCount() == 1; }));
+    members.alice.model.reset();
+    // The leave waits beside the join, so no relay has taken the room yet.
+    EXPECT_TRUE(eventually([&] { return members.relay->waitingCount() == 2; }));
+    members.relay->setHolds(false);
+    QThreadPool::globalInstance()->waitForDone();
+    EXPECT_TRUE(members.alice.service->sentEvents().empty());
+    EXPECT_EQ(members.alice.engine->startCount(), 1);
+    EXPECT_EQ(members.alice.engine->stopCount(), 1);
 }
 
 TEST(SessionModel, makesGuestRoomsOnlyWithTheirFactoryAndAnEngine) {

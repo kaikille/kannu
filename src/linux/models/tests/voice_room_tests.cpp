@@ -5,6 +5,8 @@
 #include "eventually.h"
 #include "fake_call_engine.h"
 #include "fake_chat_service.h"
+#include "gate.h"
+#include "held_pool.h"
 #include "kannu/models/session_model.h"
 #include "kannu/models/voice_room_model.h"
 
@@ -70,6 +72,36 @@ TEST(VoiceRoomModel, joiningShowsWhoIsHereAndEachLink) {
     const QVariantList seen = room.model.seen().value(group).toList();
     ASSERT_EQ(seen.size(), 1);
     EXPECT_EQ(seen.front().toMap().value("name").toString(), "Mia");
+}
+
+TEST(VoiceRoomModel, eachClickCountsInItsOrder) {
+    Room room;
+    {
+        // Before the thread pool has run any of it.
+        test::HeldPool pool;
+        room.model.join(group);
+        EXPECT_TRUE(eventually([&] { return room.model.isJoining(); }));
+        EXPECT_TRUE(room.model.isOpeningRoom());
+        room.model.leave();
+        EXPECT_TRUE(eventually([&] { return !room.model.isJoining(); }));
+        EXPECT_FALSE(room.model.isOpeningRoom());
+    }
+    QThreadPool::globalInstance()->waitForDone();
+    EXPECT_EQ(room.engine->startCount(), room.engine->stopCount());
+    EXPECT_TRUE(room.model.joinedGroupId().isEmpty());
+
+    room.model.join(group);
+    ASSERT_TRUE(eventually([&] { return room.model.joinedGroupId() == group; }));
+    {
+        test::HeldPool pool;
+        room.model.setMuted(true);
+        EXPECT_TRUE(eventually([&] { return room.model.isMuted(); }));
+        room.model.setMuted(false);
+        EXPECT_TRUE(eventually([&] { return !room.model.isMuted(); }));
+        room.model.setMuted(true);
+    }
+    EXPECT_TRUE(eventually([&] { return room.model.isMuted() && room.engine->isMuted(); }));
+    EXPECT_EQ(room.model.error(), KannuEnums::ErrorCode::None);
 }
 
 TEST(VoiceRoomModel, outsideTheRoomItListsWhoWasSeen) {
@@ -263,6 +295,24 @@ TEST(VoiceRoomModel, theRoomLeavesWhenTheModelGoes) {
     }
     EXPECT_TRUE(eventually([&] { return engine->stopCount() == 1; }));
     EXPECT_TRUE(eventually([&] { return service->openEventFeeds() == 0; }));
+}
+
+TEST(VoiceRoomModel, aJoinOnItsWayIsGivenUpWhenTheModelGoes) {
+    auto service = std::make_shared<FakeChatService>();
+    service->setMembers({"alice", "mia"}, group);
+    auto engine = std::make_shared<FakeCallEngine>();
+    test::Gate opening;
+    opening.shut();
+    engine->onStart([&] { opening.pass(); });
+    {
+        VoiceRoomModel model(test::testAccount("alice"), service, engine);
+        model.join(group);
+        EXPECT_TRUE(eventually([&] { return opening.holdsOne(); }));
+    }
+    opening.open();
+    QThreadPool::globalInstance()->waitForDone();
+    EXPECT_TRUE(service->sentEvents().empty());
+    EXPECT_EQ(engine->stopCount(), 1);
 }
 
 TEST(VoiceRoomModel, theSessionMakesOneOnlyWithAnEngine) {

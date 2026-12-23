@@ -7,6 +7,7 @@
 #include "kannu/call_signal.h"
 #include "kannu/listeners.h"
 #include "kannu/models.h"
+#include "one_room.h"
 #include "tasks.h"
 
 namespace kannu {
@@ -74,6 +75,7 @@ GuestRoomCall::GuestRoomCall(std::shared_ptr<CallEngine> engine,
       makeId_(makeId ? std::move(makeId) : MakeId(CallSignal::randomId)),
       makeKey_(makeKey ? std::move(makeKey) : MakeKey(GuestKey::make)),
       listeners_(std::make_shared<Listeners<State>>()),
+      ownRoom_(std::make_shared<OneRoom>()),
       tasks_(std::make_unique<Tasks>()) {
     engineUpdates_ = engine_->updates([this](const CallLinkUpdate& update) { apply(update); });
 }
@@ -83,10 +85,6 @@ GuestRoomCall::~GuestRoomCall() {
     try {
         leave();
     } catch (...) {
-    }
-    {
-        std::unique_lock lock(mutex_);
-        departed_.wait(lock, [this] { return pendingDepartures_ == 0; });
     }
     tasks_->stop();
 }
@@ -111,28 +109,34 @@ std::unique_ptr<Subscription> GuestRoomCall::changes(
     return listeners_->add(std::move(onChange));
 }
 
-void GuestRoomCall::join(const GuestRoom& room, Role role, const std::string& name) {
+void GuestRoomCall::join(const GuestRoom& room, Role role, const std::string& name,
+                         std::shared_ptr<RoomTurn> turn, bool isMaker) {
+    const bool isOwnTurn = !turn;
     {
         std::lock_guard lock(mutex_);
-        if (state_.isJoining || (state_.room && state_.room->id == room.id) ||
+        if ((isOwnTurn && state_.room && state_.room->id == room.id) ||
             (role == Role::host && !room.isHosted()))
             return;
+        if (isOwnTurn) turn = ownRoom_->ask();
+        asked_ = turn;
         state_.isJoining = true;
         publish();
     }
     struct Joined {
         GuestRoomCall* call;
+        const std::shared_ptr<RoomTurn>& turn;
         ~Joined() {
             std::lock_guard lock(call->mutex_);
+            if (call->asked_ != turn) return;
             call->state_.isJoining = false;
             call->publish();
         }
-    } joined{this};
+    } joined{this, turn};
 
-    leave();
+    if (isOwnTurn) leaveRoom(nullptr, {});
+    if (!turn->takeMicrophone()) return;
     {
-        std::unique_lock lock(mutex_);
-        departed_.wait(lock, [this] { return pendingDepartures_ == 0; });
+        std::lock_guard lock(mutex_);
         state_.ending.reset();
         publish();
     }
@@ -140,6 +144,9 @@ void GuestRoomCall::join(const GuestRoom& room, Role role, const std::string& na
         engine_->start();
     } catch (const std::exception& error) {
         note(std::string("join failed before sending: ") + error.what());
+        turn->giveBackMicrophone();
+        if (!turn->stands()) return;
+        turn->withdraw();
         throw;
     }
     const GuestKey key = makeKey_();
@@ -149,68 +156,100 @@ void GuestRoomCall::join(const GuestRoom& room, Role role, const std::string& na
     std::uint64_t stay = 0;
     {
         std::lock_guard lock(mutex_);
-        ownKeys_.insert(key.publicKey());
-        name_ = GuestSignal::cutName(name);
-        key_ = key;
-        proof_ = proof;
-        transport_ = transport;
-        stay = ++stays_;
-        stay_ = stay;
-        state_.room = room;
-        state_.role = role;
-        state_.deviceKey = key.publicKey();
-        publish();
+        if (turn->stands()) {
+            ownKeys_.insert(key.publicKey());
+            name_ = GuestSignal::cutName(name);
+            key_ = key;
+            proof_ = proof;
+            transport_ = transport;
+            stay = ++stays_;
+            stay_ = stay;
+            turn_ = turn;
+            isMaker_ = isMaker;
+            state_.room = room;
+            state_.role = role;
+            state_.deviceKey = key.publicKey();
+            publish();
+        }
+    }
+    if (stay == 0) {
+        stopEngine(*turn);
+        return;
     }
     transport->open(room.id, [this, stay](const GuestRoomEvent& event) { receive(event, stay); });
     try {
         send(GuestSignal::join(GuestSignal::cutName(name)), stay);
     } catch (...) {
         std::optional<Departure> departure;
+        bool isWanted = false;
         {
             std::lock_guard lock(mutex_);
+            isWanted = turn->stands();
             if (stay_ == stay) departure = depart(std::nullopt, std::nullopt);
         }
         if (departure) finish(std::move(*departure));
-        throw;
+        if (isWanted) throw;
+        return;
     }
+    std::lock_guard lock(mutex_);
+    if (stay_ == stay) joinedAt_ = std::chrono::steady_clock::now();
 }
 
 bool GuestRoomCall::leave() {
+    {
+        std::lock_guard lock(mutex_);
+        if (asked_) asked_->withdraw();
+    }
+    return leaveRoom(nullptr, {});
+}
+
+void GuestRoomCall::end() { endRoom(nullptr, {}); }
+
+bool GuestRoomCall::leave(const RoomTurn& turn, const std::function<void()>& whenEnds) {
+    return leaveRoom(&turn, whenEnds);
+}
+
+void GuestRoomCall::end(const RoomTurn& turn, const std::function<void()>& whenEnds) {
+    endRoom(&turn, whenEnds);
+}
+
+bool GuestRoomCall::leaveRoom(const RoomTurn* turn, const std::function<void()>& whenEnds) {
     std::optional<Departure> departure;
     bool ends = false;
     {
         std::lock_guard lock(mutex_);
-        if (!state_.room) return false;
-        ends = state_.role == Role::host &&
-               std::none_of(links_.begin(), links_.end(), [this](const auto& entry) {
-                   return hosts_.contains(entry.first) &&
-                          entry.second.state != CallLinkState::failed;
-               });
+        if (!state_.room || (turn && turn != turn_.get())) return false;
+        ends = state_.role == Role::host && joinedAt_ && hostsHere_.empty() &&
+               (isMaker_ ||
+                std::chrono::steady_clock::now() - *joinedAt_ >= timing_.connectTimeout);
         departure = depart(ends ? GuestSignal::end() : GuestSignal::leave(), std::nullopt);
     }
-    if (departure) finish(std::move(*departure));
+    if (departure) finish(std::move(*departure), ends ? whenEnds : std::function<void()>());
     return ends;
 }
 
-void GuestRoomCall::end() {
+void GuestRoomCall::endRoom(const RoomTurn* turn, const std::function<void()>& whenEnds) {
     std::optional<Departure> departure;
+    bool ends = false;
     {
         std::lock_guard lock(mutex_);
-        if (state_.role != Role::host) return;
-        departure = depart(GuestSignal::end(), std::nullopt);
+        if (state_.role != Role::host || (turn && turn != turn_.get())) return;
+        // Nobody was told of a room whose maker's join no relay took yet.
+        ends = !isMaker_ || joinedAt_;
+        departure = depart(ends ? GuestSignal::end() : GuestSignal::leave(), std::nullopt);
     }
-    if (departure) finish(std::move(*departure));
+    if (departure) finish(std::move(*departure), ends ? whenEnds : std::function<void()>());
 }
 
-void GuestRoomCall::setMuted(bool muted) {
-    {
-        std::lock_guard lock(mutex_);
-        if (!state_.room) return;
-        state_.isMuted = muted;
-        publish();
-    }
-    std::lock_guard muting(mutingMutex_);
-    engine_->setMuted(state().isMuted);
+std::function<void()> GuestRoomCall::muting(bool muted) {
+    std::lock_guard lock(mutex_);
+    if (!state_.room) return [] {};
+    state_.isMuted = muted;
+    publish();
+    return [this] {
+        std::lock_guard lock(mutingMutex_);
+        engine_->setMuted(state().isMuted);
+    };
 }
 
 void GuestRoomCall::remove(const std::string& device) {
@@ -226,25 +265,20 @@ void GuestRoomCall::remove(const std::string& device) {
     send(GuestSignal::remove(device), stay);
 }
 
-void GuestRoomCall::setSilenced(bool isSilenced, const std::string& device) {
-    std::uint64_t stay = 0;
-    GuestSignal mute;
-    {
-        std::lock_guard lock(mutex_);
-        if (state_.role != Role::host || !key_ || device == key_->publicKey() ||
-            hosts_.contains(device))
-            return;
-        std::int64_t at = now_();
-        // A decision replaces the one before it on every device, whatever this clock says.
-        if (auto found = decisions_.find(device); found != decisions_.end())
-            at = std::max(at, found->second.at + 1);
-        mute = GuestSignal::mute(device, isSilenced, std::min(at, GuestSignal::maxAt));
-        // Nothing comes after the last moment, so there silenced stands.
-        if (!takes(mute)) return;
-        silence(device);
-        stay = stay_;
-    }
-    send(mute, stay);
+std::function<void()> GuestRoomCall::silencing(bool isSilenced, const std::string& device) {
+    std::lock_guard lock(mutex_);
+    if (state_.role != Role::host || !key_ || device == key_->publicKey() ||
+        hosts_.contains(device))
+        return [] {};
+    std::int64_t at = now_();
+    // A decision replaces the one before it on every device, whatever this clock says.
+    if (auto found = decisions_.find(device); found != decisions_.end())
+        at = std::max(at, found->second.at + 1);
+    const auto mute = GuestSignal::mute(device, isSilenced, std::min(at, GuestSignal::maxAt));
+    // Nothing comes after the last moment, so there silenced stands.
+    if (!takes(mute)) return [] {};
+    silence(device);
+    return [this, mute, stay = stay_] { send(mute, stay); };
 }
 
 // Events from the room
@@ -259,7 +293,9 @@ void GuestRoomCall::receive(const GuestRoomEvent& event, std::uint64_t stay) {
         if (stay != stay_ || !state_.room) return;
         const std::vector<std::vector<std::string>> tags = {{"h", state_.room->id}};
         // A relay hands a device its own events back.
-        if (event.tags != tags || ownKeys_.contains(sender) || removed_.contains(sender)) return;
+        if (event.tags != tags || ownKeys_.contains(sender) ||
+            (state_.role != Role::host && removed_.contains(sender)))
+            return;
         room = state_.room;
         isKnownHost = hosts_.contains(sender);
     }
@@ -273,12 +309,14 @@ void GuestRoomCall::receive(const GuestRoomEvent& event, std::uint64_t stay) {
     {
         std::lock_guard lock(mutex_);
         // The device may have left, or put the sender out, while the event was read.
-        if (stay != stay_ || removed_.contains(sender)) return;
+        if (stay != stay_) return;
         if (proves) {
             hosts_.insert(sender);
             // Taken before this device knew that no decision stands against the sender.
             if (decisions_.erase(sender) != 0) silence(sender);
         }
+        if (removed_.contains(sender) && (state_.role != Role::host || hosts_.contains(sender)))
+            return;
         departure = take(opened->signal, sender, event.createdAt);
     }
     // The transport waits for this handler to return before it closes.
@@ -300,14 +338,34 @@ std::optional<GuestRoomCall::Departure> GuestRoomCall::take(const GuestSignal& s
 
     if (signal.type == GuestSignal::Type::leave) {
         gone_.insert(sender);
+        hostsHere_.erase(sender);
         names_.erase(sender);
         closeLink(sender);
         publish();
         return std::nullopt;
     }
-    if (std::abs(age) > static_cast<double>(timing_.maxEventAge.count())) {
+    const bool opensLink = signal.type == GuestSignal::Type::join ||
+                           signal.type == GuestSignal::Type::offer ||
+                           signal.type == GuestSignal::Type::answer;
+    const auto maxAge = state_.role == Role::host && opensLink
+                            ? timing_.maxEventAge * GuestRoomEvent::hostAgeFactor
+                            : timing_.maxEventAge;
+    if (std::abs(age) > static_cast<double>(maxAge.count())) {
         note("dropped, too old");
         return std::nullopt;
+    }
+    // A device makes a new key for each stay, so a guest that goes on after its leave, or after it
+    // was put out, hides from the hosts, who no longer list it.
+    if (state_.role == Role::host && !isHost &&
+        (gone_.contains(sender) || removed_.contains(sender))) {
+        if (!removed_.contains(sender)) drop(sender);
+        tell(sender);
+        return std::nullopt;
+    }
+    if (!gone_.contains(sender)) {
+        if (isHost) hostsHere_.insert(sender);
+        if (state_.role == Role::host && told_.insert(sender).second)
+            for (const auto& [device, decision] : decisions_) tell(device);
     }
     switch (signal.type) {
     case GuestSignal::Type::end:
@@ -333,9 +391,7 @@ std::optional<GuestRoomCall::Departure> GuestRoomCall::take(const GuestSignal& s
         break;
     case GuestSignal::Type::join:
         if (gone_.contains(sender) || !hasRoom(sender)) return std::nullopt;
-        names_[sender] = signal.name;
-        publish();
-        if (state_.role == Role::host && told_.insert(sender).second) sayDecisions(sender);
+        learn(signal.name, sender);
         break;
     case GuestSignal::Type::offer:
         if (gone_.contains(sender)) return std::nullopt;
@@ -399,28 +455,48 @@ void GuestRoomCall::silence(const std::string& device) {
     publish();
 }
 
-// Takes the name an offer or an answer carried, for a device whose join never arrived. An empty
-// one counts as none.
+// Takes the name a join, an offer or an answer carried. One that shows nothing counts as none.
 void GuestRoomCall::learn(const std::string& name, const std::string& device) {
-    if (name.empty() || !hasRoom(device)) return;
-    names_[device] = name;
+    std::string shown = GuestSignal::shownName(name);
+    if (shown.empty() || !hasRoom(device)) return;
+    names_[device] = std::move(shown);
     publish();
 }
 
-// A host that takes a device's first join says again its newest decision for every device in the
-// room, so the new device learns of them.
-void GuestRoomCall::sayDecisions(const std::string& joiner) {
-    for (const auto& [device, decision] : decisions_) {
-        if (device != joiner && !links_.contains(device)) continue;
-        tasks_->spawn([this, signal = GuestSignal::mute(device, decision.on, decision.at),
-                       stay = stay_] {
+// Says to the room what stands about a device: that it was put out, or the newest decision. One
+// thread does it for all of them, however fast guests send, so a remove that still waits for the
+// relays answers every event before it.
+void GuestRoomCall::tell(const std::string& device) {
+    toTell_.insert(device);
+    if (isTelling_) return;
+    isTelling_ = true;
+    tasks_->spawn([this, stay = stay_] {
+        std::string last;
+        while (const auto signal = nextToTell(stay, last)) {
             try {
-                send(signal, stay);
+                send(*signal, stay);
             } catch (const std::exception& error) {
-                note(std::string("saying a decision again failed: ") + error.what());
+                note(std::string("telling the room failed: ") + error.what());
             }
-        });
+        }
+    });
+}
+
+// Goes round the devices from the last one on, so that none waits for another that never stops.
+std::optional<GuestSignal> GuestRoomCall::nextToTell(std::uint64_t stay, std::string& last) {
+    std::lock_guard lock(mutex_);
+    if (stay != stay_) return std::nullopt;
+    while (!toTell_.empty()) {
+        auto next = toTell_.upper_bound(last);
+        if (next == toTell_.end()) next = toTell_.begin();
+        last = *next;
+        toTell_.erase(next);
+        if (removed_.contains(last)) return GuestSignal::remove(last);
+        if (const auto found = decisions_.find(last); found != decisions_.end())
+            return GuestSignal::mute(last, found->second.on, found->second.at);
     }
+    isTelling_ = false;
+    return std::nullopt;
 }
 
 void GuestRoomCall::syncPlaying(const std::string& peer) {
@@ -437,8 +513,16 @@ void GuestRoomCall::syncPlaying(const std::string& peer) {
     engine_->setPlaying(!silenced, engineId);
 }
 
+// Whether this device may open one more link to a device, whatever became of the latest ones.
+bool GuestRoomCall::mayOpen(const std::string& peer) {
+    const auto opened = opened_.find(peer);
+    if (opened == opened_.end() || opened->second < maxNewLinks) return true;
+    note("dropped, too many links to " + shortKey(peer));
+    return false;
+}
+
 void GuestRoomCall::startOffer(const std::string& peer) {
-    if (!hasRoom(peer)) return;
+    if (!hasRoom(peer) || !mayOpen(peer)) return;
     Link link{makeId_(), "link-" + std::to_string(++nextEngineLink_), Link::Phase::offering};
     open(link, peer);
     negotiate(link, peer, [engine = engine_, link, peer, name = name_] {
@@ -454,8 +538,9 @@ void GuestRoomCall::receiveOffer(const std::string& sdp, const std::string& link
         if (existing->second.phase == Link::Phase::offering &&
             existing->second.state != CallLinkState::failed && me < peer)
             return;
-        closeLink(peer);
     }
+    if (!mayOpen(peer)) return;
+    closeLink(peer);
     if (!hasRoom(peer)) return;
     Link link{linkId, "link-" + std::to_string(++nextEngineLink_), Link::Phase::answering};
     open(link, peer);
@@ -484,9 +569,12 @@ void GuestRoomCall::receiveAnswer(const std::string& sdp, const std::string& lin
 
 void GuestRoomCall::open(const Link& link, const std::string& peer) {
     links_[peer] = link;
+    ++opened_[peer];
     publish();
-    tasks_->after(timing_.connectTimeout, [this, peer, engineId = link.engineId] {
+    tasks_->after(timing_.connectTimeout, [this, peer, engineId = link.engineId, stay = stay_] {
         std::lock_guard lock(mutex_);
+        if (stay != stay_) return;
+        if (--opened_[peer] == 0) opened_.erase(peer);
         auto found = links_.find(peer);
         if (found != links_.end() && found->second.engineId == engineId &&
             !found->second.hasConnected)
@@ -534,6 +622,12 @@ void GuestRoomCall::apply(const CallLinkUpdate& update) {
         return entry.second.engineId == update.link;
     });
     if (found == links_.end()) return;
+    if (update.state == CallLinkState::failed) {
+        fail(update.link);
+        return;
+    }
+    // What the engine still says of a link that failed comes from before its close.
+    if (found->second.state == CallLinkState::failed) return;
     found->second.state = update.state;
     if (update.state == CallLinkState::connected) found->second.hasConnected = true;
     note("link to " + shortKey(found->first) + " is " + stateName(update.state));
@@ -544,11 +638,17 @@ void GuestRoomCall::fail(const std::string& engineId) {
     auto found = std::find_if(links_.begin(), links_.end(), [&](const auto& entry) {
         return entry.second.engineId == engineId;
     });
-    if (found == links_.end()) return;
+    if (found == links_.end() || found->second.state == CallLinkState::failed) return;
     found->second.state = CallLinkState::failed;
+    lose(found->first, found->second);
     note("link to " + shortKey(found->first) + " failed");
     publish();
     tasks_->spawn([this, engineId] { engine_->close(engineId); });
+}
+
+// A host whose link never connected may be in the room all the same, out of this device's reach.
+void GuestRoomCall::lose(const std::string& peer, const Link& link) {
+    if (link.hasConnected) hostsHere_.erase(peer);
 }
 
 void GuestRoomCall::closeLink(const std::string& peer) {
@@ -565,17 +665,23 @@ std::optional<GuestRoomCall::Departure> GuestRoomCall::depart(std::optional<Gues
                                                               std::optional<Ending> ending) {
     if (!state_.room || !key_) return std::nullopt;
     Departure departure{*state_.room, std::move(signal), *key_, proof_, now_(),
-                        std::move(transport_), ending};
+                        std::move(transport_), std::move(turn_), ending};
+    departure.turn->withdraw();
     stay_ = 0;
     key_.reset();
     proof_.reset();
+    joinedAt_.reset();
     links_.clear();
+    opened_.clear();
     names_.clear();
     hosts_.clear();
+    hostsHere_.clear();
     gone_.clear();
     removed_.clear();
     decisions_.clear();
     told_.clear();
+    toTell_.clear();
+    isTelling_ = false;
     isWatchingHosts_ = false;
     ++hostWatch_;
     state_.room.reset();
@@ -584,16 +690,22 @@ std::optional<GuestRoomCall::Departure> GuestRoomCall::depart(std::optional<Gues
     state_.isMuted = false;
     state_.isSilenced = false;
     if (ending) state_.ending = ending;
-    ++pendingDepartures_;
     publish();
     return departure;
 }
 
-void GuestRoomCall::finish(Departure departure) {
+void GuestRoomCall::stopEngine(RoomTurn& turn) {
     try {
         engine_->stop();
-    } catch (...) {
+    } catch (const std::exception& error) {
+        note(std::string("stopping the engine failed: ") + error.what());
     }
+    turn.giveBackMicrophone();
+}
+
+void GuestRoomCall::finish(Departure departure, const std::function<void()>& whenEnds) {
+    stopEngine(*departure.turn);
+    if (whenEnds) whenEnds();
     if (departure.signal && departure.transport) {
         auto last = departure.signal->sealed(departure.room, departure.key, departure.proof,
                                              departure.at / 1000);
@@ -604,12 +716,6 @@ void GuestRoomCall::finish(Departure departure) {
         }
     }
     if (departure.transport) departure.transport->close();
-    {
-        std::lock_guard lock(mutex_);
-        --pendingDepartures_;
-    }
-    departed_.notify_all();
-    // Last, so that the handler may join another room, which waits for this departure.
     if (departure.ending) {
         std::lock_guard lock(endingMutex_);
         if (onEnding_) onEnding_(departure.room, *departure.ending);

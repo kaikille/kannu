@@ -93,9 +93,15 @@ export class FakeEngine {
     this.stops = 0;
     this.isMuted = false;
     this.refuses = false;
+    // What a start waits for, as for a person's answer about the microphone.
+    this.opening = null;
+    this.waiting = 0;
   }
 
   async start() {
+    this.waiting++;
+    await this.opening;
+    this.waiting--;
     if (this.refuses) throw Object.assign(new Error('no microphone'), { name: 'NotAllowedError' });
     this.starts++;
   }

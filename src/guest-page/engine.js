@@ -9,6 +9,25 @@ const microphone = () =>
     video: false,
   });
 
+// Another device's description as the browser may have it, with exactly one stream of sound to
+// play. A link's sound is switched off by its track, and libwebrtc holds that switch only for the
+// streams the audio section announces, so one that came under another number would be heard.
+export function received(sdp) {
+  const lines = sdp.split(/\r\n|\r|\n/);
+  let media = '';
+  let sounds = 0;
+  const kept = lines.filter((line) => {
+    const section = /^m=\s*(\w*)/i.exec(line);
+    if (section) {
+      media = section[1].toLowerCase();
+      if (media === 'audio') sounds += 1;
+    }
+    return media !== 'audio' || !/^a=ssrc\b/i.test(line);
+  });
+  if (sounds > 1) throw new Error('a description with more than one audio section');
+  return kept.join('\r\n');
+}
+
 export class BrowserEngine {
   constructor({ iceServers = [{ urls: STUN_SERVERS }], getMicrophone = microphone } = {}) {
     this.iceServers = iceServers;
@@ -94,7 +113,7 @@ class BrowserLink {
   }
 
   async answer(sdp) {
-    await this.connection.setRemoteDescription({ type: 'offer', sdp });
+    await this.connection.setRemoteDescription({ type: 'offer', sdp: received(sdp) });
     for (const transceiver of this.connection.getTransceivers())
       if (transceiver.receiver.track.kind === 'video') transceiver.direction = 'sendrecv';
     await this.connection.setLocalDescription(await this.connection.createAnswer());
@@ -102,7 +121,7 @@ class BrowserLink {
   }
 
   async accept(sdp) {
-    await this.connection.setRemoteDescription({ type: 'answer', sdp });
+    await this.connection.setRemoteDescription({ type: 'answer', sdp: received(sdp) });
   }
 
   // The local description once every candidate is in it, or after 2 seconds with the ones found

@@ -129,26 +129,28 @@ VoiceRoomModel::VoiceRoomModel(Account account, std::shared_ptr<ChatService> ser
 VoiceRoomModel::~VoiceRoomModel() {
     changes_.reset();
     screen_.show(nullptr);
-    // The room leaves when it goes, which waits for the leave to be sent.
-    QThreadPool::globalInstance()->start([room = std::move(room_)] {});
+    // Taken here, so that a join still on its way comes to nothing. The leave waits to be sent.
+    auto leaving = room_->leaving();
+    QThreadPool::globalInstance()->start([leaving = std::move(leaving), room = std::move(room_)] {
+        try {
+            leaving();
+        } catch (...) {
+        }
+    });
 }
 
-void VoiceRoomModel::join(const QString& groupId) {
+// Two jobs of the thread pool may start in either order, so the room takes each choice here.
+void VoiceRoomModel::run(std::function<void()> work) {
     inBackground(
-        this, [room = room_, groupId = groupId.toStdString()] { room->join(groupId); }, [] {},
+        this, [room = room_, work = std::move(work)] { work(); }, [] {},
         [this](const Error& error) { fail(error); });
 }
 
-void VoiceRoomModel::leave() {
-    inBackground(
-        this, [room = room_] { room->leave(); }, [] {}, [this](const Error& error) { fail(error); });
-}
+void VoiceRoomModel::join(const QString& groupId) { run(room_->joining(groupId.toStdString())); }
 
-void VoiceRoomModel::setMuted(bool muted) {
-    inBackground(
-        this, [room = room_, muted] { room->setMuted(muted); }, [] {},
-        [this](const Error& error) { fail(error); });
-}
+void VoiceRoomModel::leave() { run(room_->leaving()); }
+
+void VoiceRoomModel::setMuted(bool muted) { run(room_->muting(muted)); }
 
 void VoiceRoomModel::startScreenShare() {
     inBackground(
@@ -188,6 +190,10 @@ void VoiceRoomModel::install(const VoiceRoom::State& state) {
     if (state.isJoining != isJoining_) {
         isJoining_ = state.isJoining;
         emit isJoiningChanged();
+    }
+    if (state.isOpeningRoom != isOpeningRoom_) {
+        isOpeningRoom_ = state.isOpeningRoom;
+        emit isOpeningRoomChanged();
     }
     if (state.isMuted != isMuted_) {
         isMuted_ = state.isMuted;

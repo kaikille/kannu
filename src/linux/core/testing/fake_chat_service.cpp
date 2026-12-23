@@ -394,6 +394,12 @@ void FakeChatService::declineInvitation(const std::string& groupId, const Accoun
 }
 
 std::vector<GroupMember> FakeChatService::members(const std::string& groupId, const Account&) {
+    std::function<void()> during;
+    {
+        std::lock_guard lock(mutex_);
+        during = duringMembers_;
+    }
+    if (during) during();
     std::lock_guard lock(mutex_);
     failIfAsked();
     auto found = groupMembers_.find(groupId);
@@ -478,6 +484,11 @@ void FakeChatService::setMembers(const std::vector<std::string>& names,
 void FakeChatService::setSendFailure(std::optional<Error> failure) {
     std::lock_guard lock(mutex_);
     sendFailure_ = std::move(failure);
+}
+
+void FakeChatService::onMembers(std::function<void()> during) {
+    std::lock_guard lock(mutex_);
+    duringMembers_ = std::move(during);
 }
 
 void FakeChatService::setHub(std::shared_ptr<FakeGroupHub> hub) {

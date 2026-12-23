@@ -2,6 +2,11 @@
 #include <QtTest/qtestkeyboard.h>
 #include <QtTest/qtestmouse.h>
 
+#include "fake_guest_room_transport.h"
+#include "gate.h"
+#include "kannu/guest_room_call.h"
+#include "kannu/guest_rooms.h"
+#include "kannu/models/guest_rooms_model.h"
 #include "voice_room_scene.h"
 
 // The people in the voice room and whose screen is shown, by mouse, by keyboard and as a screen
@@ -10,6 +15,11 @@ namespace kannu {
 namespace {
 
 using test::eventually;
+using test::FakeCallEngine;
+using test::FakeGuestRelay;
+using test::FakeGuestRoomTransport;
+using test::Gate;
+using test::testAccount;
 
 class VoiceRoomBar : public test::VoiceRoomScene {
 protected:
@@ -26,6 +36,14 @@ protected:
         return link;
     }
 
+    // The visible button of that text, null while there is none.
+    static QQuickItem* button(QQuickItem* item, const QString& text) {
+        if (item->inherits("QQuickButton") && item->isVisible() && item->property("text") == text)
+            return item;
+        for (QQuickItem* child : item->childItems())
+            if (QQuickItem* found = button(child, text)) return found;
+        return nullptr;
+    }
     static QString heard(QQuickItem* item) {
         QAccessibleInterface* read = QAccessible::queryAccessibleInterface(item);
         return read ? read->text(QAccessible::Name) : QString();
@@ -97,6 +115,54 @@ TEST_F(VoiceRoomBar, theKeyboardGoesOnWhenItsButtonOrItsPersonGoes) {
     signal("zoe", CallSignal::leave());
     ASSERT_TRUE(eventually([&] { return voice.participants()->count() == 1; }));
     EXPECT_TRUE(eventually([&] { return holdsKeyboard(); }));
+}
+
+TEST_F(VoiceRoomBar, whileARoomOpensNoOtherIsAskedFor) {
+    service->setMembers({"alice", "bob"}, "other");
+    const auto rooms = std::make_shared<GuestRooms>(
+        testAccount("alice"), service,
+        std::make_shared<GuestRoomCall>(std::make_shared<FakeCallEngine>(),
+                                        [relay = std::make_shared<FakeGuestRelay>()] {
+                                            return std::make_shared<FakeGuestRoomTransport>(relay);
+                                        }));
+    models::GuestRoomsModel guests(rooms);
+    const auto others = add("VoiceRoomBar", {{"voice", QVariant::fromValue(&voice)},
+                                             {"groupId", "other"},
+                                             {"width", 500}});
+    const auto guestRoom = add("GuestRoomBar", {{"voice", QVariant::fromValue(&voice)},
+                                                {"guests", QVariant::fromValue(&guests)},
+                                                {"groupId", "other"},
+                                                {"width", 500}});
+    ASSERT_TRUE(others && guestRoom);
+    QQuickItem* join = button(others.get(), "Join");
+    QQuickItem* make = button(guestRoom.get(), "Make a guest room");
+    ASSERT_TRUE(join && make);
+    EXPECT_TRUE(join->isEnabled());
+    EXPECT_TRUE(make->isEnabled());
+
+    Gate starting;
+    starting.shut();
+    engine->onStart([&] { starting.pass(); });
+    voice.join("other");
+    EXPECT_TRUE(eventually([&] { return !join->isEnabled() && !make->isEnabled(); }));
+
+    const auto notice = GuestRoomNotice::open(
+        *GuestRoomCode::read("8nkyge6kca"),
+        "b7e151628aed2a6abf7158809cf4f3c762e7160f38b4da56a784d9045190cfef");
+    GroupMessage message;
+    message.id = "guest room";
+    message.senderId = "bob";
+    message.kind = notice.kind();
+    message.content = notice.content();
+    message.sentAt = static_cast<Timestamp>(QDateTime::currentSecsSinceEpoch());
+    service->pushEvent(GroupEvent{"alice", "other", message});
+    QQuickItem* enter = nullptr;
+    EXPECT_TRUE(eventually([&] { return (enter = button(guestRoom.get(), "Join")) != nullptr; }));
+    EXPECT_TRUE(enter && !enter->isEnabled());
+
+    starting.open();
+    EXPECT_TRUE(eventually([&] { return enter && enter->isEnabled(); }));
+    EXPECT_EQ(voice.joinedGroupId(), "other");
 }
 
 // Five or more people scroll, and the row with the keyboard is in sight.

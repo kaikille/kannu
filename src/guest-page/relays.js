@@ -1,6 +1,6 @@
 // A guest room's relays: one WebSocket each, the room's subscription on every one, each event
 // sent to every relay that is connected, as RelayGuestRoomTransport does in the apps.
-import { isSound, KIND } from './signal.js';
+import { isSound, KIND, readJson } from './signal.js';
 
 export const DEFAULT_RELAYS = [
   'wss://relay.primal.net',
@@ -10,7 +10,7 @@ export const DEFAULT_RELAYS = [
 ];
 const TAKE_TIMEOUT = 10000;
 const RETRY_DELAY = 2000;
-const SEEN_LIMIT = 4096;
+const MAX_EVENT_AGE = 60;
 
 export class Relays {
   constructor(
@@ -31,7 +31,8 @@ export class Relays {
     this.retryDelay = retryDelay;
     this.connections = urls.map(() => null);
     this.pending = new Map();
-    this.seen = new Set();
+    this.seen = new Map();
+    this.forgotAt = 0;
     this.roomId = null;
   }
 
@@ -85,7 +86,7 @@ export class Relays {
   async take(relay, text) {
     let message;
     try {
-      message = JSON.parse(text);
+      message = readJson(text);
     } catch {
       return;
     }
@@ -97,8 +98,7 @@ export class Relays {
       if (!event || typeof event.id !== 'string' || this.seen.has(event.id)) return;
       if (!(await isSound(event, roomId)) || this.seen.has(event.id) || roomId !== this.roomId)
         return;
-      this.seen.add(event.id);
-      if (this.seen.size > SEEN_LIMIT) this.seen.delete(this.seen.values().next().value);
+      this.remember(event);
       this.onEvent?.(event);
     } else if (type === 'OK') {
       const [, id, took, reason] = message;
@@ -110,6 +110,18 @@ export class Relays {
     } else if (type === 'CLOSED') {
       this.drop(relay, this.connections[relay]?.socket, true);
     }
+  }
+
+  // Keeps an event's id while the room may take the event, so what a stranger sends to the room's
+  // id does not pile up. One outside that time passes each time, and there only a leave counts,
+  // which counts the same said twice.
+  remember({ id, created_at: createdAt }) {
+    const now = Math.floor(this.now() / 1000);
+    if (Math.abs(now - this.forgotAt) >= MAX_EVENT_AGE) {
+      this.forgotAt = now;
+      for (const [seen, at] of this.seen) if (at < now - MAX_EVENT_AGE) this.seen.delete(seen);
+    }
+    if (Math.abs(now - createdAt) <= MAX_EVENT_AGE) this.seen.set(id, createdAt);
   }
 
   refuse(id, relay) {

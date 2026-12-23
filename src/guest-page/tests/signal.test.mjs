@@ -78,6 +78,29 @@ test('an event is written as the spec has it', async () => {
   assert.equal(signals.cutName('\u{1F600}'.repeat(40)), '\u{1F600}'.repeat(32));
 });
 
+// The same names as aNameIsShownInOneLine in guest_room_tests.cpp.
+test('a name is shown in one line', () => {
+  const shown = [
+    ['Alice', 'Alice'],
+    ['  Alice\n\n\n B.\t', 'Alice B.'],
+    ['A\u0000\u001b\u0085\u2028\u3000B', 'A B'],
+    // Text turned to run from right to left, and what isolates it.
+    ['Alice\u202e\u2066ecilA', 'Alice ecilA'],
+    // A family of three people and a heart, which characters that show nothing join.
+    ['\u{1F468}\u200d\u{1F469}\u200d\u{1F467} \u2764\ufe0f', '\u{1F468}\u200d\u{1F469}\u200d\u{1F467} \u2764\ufe0f'],
+    ['', ''],
+    [' \r\n\t ', ''],
+    ['\u200b \u2060\ufeff', ''],
+    // A byte order mark shows nothing, yet is no space.
+    ['\ufeff Alice\ufeff', '\ufeff Alice\ufeff'],
+    ['\u3164', ''],
+    ['\u{e0041}', ''],
+  ];
+  for (const [name, line] of shown) assert.equal(signals.shownName(name), line, JSON.stringify(name));
+  // What is cut is what would show.
+  assert.equal(signals.cutName(`${'\n'.repeat(40)}Alice`), 'Alice');
+});
+
 test('a changed event is dropped', async () => {
   const room = await visitedRoom();
   const event = await signals.seal(signals.join('Alice'), room, device, guestNow);
@@ -94,9 +117,14 @@ test('a changed event is dropped', async () => {
     { ...event, id: event.id.toUpperCase() },
     { ...event, created_at: '1800000000' },
     null,
+    // Signed at a time past the largest whole number the page holds safely, either way.
+    await signals.signed(event.content, room, device, 2 ** 53),
+    await signals.signed(event.content, room, device, -(2 ** 53)),
   ];
   for (const each of changed) assert.equal(await signals.isSound(each, roomId), false);
   assert.equal(await signals.isSound(event, '0'.repeat(64)), false);
+  for (const at of [Number.MAX_SAFE_INTEGER, Number.MIN_SAFE_INTEGER])
+    assert.equal(await signals.isSound(await signals.signed(event.content, room, device, at), roomId), true);
 
   // A content changed and signed anew is a sound event that does not decrypt.
   const bytes = signals.fromBase64(event.content);
@@ -129,7 +157,10 @@ test('only what the spec lets parse is a signal', () => {
     signals.answer(key, '00000000000000f1', 'v=0', ''));
   assert.deepEqual(parsed({ t: 'mute', device: key, on: true, at: 5 }).signal, { t: 'mute', device: key, on: true, at: 5 });
   assert.deepEqual(parsed({ t: 'end', host: { key, sig: 'ab' } }).host, { key, sig: 'ab' });
-  assert.equal(parsed({ t: 'join', name: 'x'.repeat(32) }).signal.name.length, 32);
+  // A name is 32 code points at most, not 32 UTF-16 units.
+  const long = '\u{1F600}'.repeat(32);
+  assert.equal(parsed({ t: 'join', name: long }).signal.name, long);
+  assert.equal(parsed({ t: 'answer', to: key, link: '00000000000000f1', sdp: 'v=0', name: long }).signal.name, long);
 
   const refused = [
     'not json',
@@ -162,8 +193,70 @@ test('only what the spec lets parse is a signal', () => {
     { t: 'mute', device: key, on: true, at: 1.5 },
     { t: 'mute', device: key, on: true, at: Number.MAX_SAFE_INTEGER + 1 },
     { t: 'end', host: { key } },
-    { t: 'end', host: null },
+    { t: 'end', host: { key, sig: null } },
+    { t: 'join', name: null },
   ];
   for (const fields of refusedFields) assert.equal(parsed(fields), null, JSON.stringify(fields));
+  // A field the spec names has its type whatever the signal, also one that does not use it.
+  const wrong = {
+    name: 7, to: 7, device: [], link: true, sdp: {}, on: 1, at: '5', host: 'ab', v: true,
+  };
+  const uses = [
+    { t: 'join', name: 'Alice' },
+    { t: 'leave' },
+    { t: 'offer', to: key, link: '00000000000000f1', sdp: 'v=0' },
+    { t: 'answer', to: key, link: '00000000000000f1', sdp: 'v=0' },
+    { t: 'remove', device: key },
+    { t: 'mute', device: key, on: true, at: 5 },
+    { t: 'end' },
+  ];
+  for (const fields of uses) {
+    assert.ok(parsed({ ...fields, unknown: 7 }), fields.t);
+    for (const [field, value] of Object.entries(wrong))
+      assert.equal(parsed({ ...fields, [field]: value }), null, `${fields.t} ${field}`);
+    for (const at of [1.5, 2 ** 53, -(2 ** 53)]) assert.equal(parsed({ ...fields, at }), null);
+  }
+  // Read as a whole number, however it is written.
+  assert.deepEqual(signals.parse('{"at":-1.0,"t":"leave","v":1.0}').signal, signals.leave());
   assert.ok(parsed({ t: 'answer', to: key, link: '00000000000000f1', sdp: 'x'.repeat(32768) }));
+});
+
+// The same texts as theReaderRefusesWhatOtherReadersReadInTwoWays in guest_room_tests.cpp.
+test('the page and the apps read the same JSON', async () => {
+  const leave = { signal: signals.leave(), host: null };
+  const nested = (count) => `{"t":"leave","v":1,"x":${'['.repeat(count)}${']'.repeat(count)}}`;
+  // A null field counts as absent, and one no rule names is passed over.
+  for (const text of [
+    '{"at":null,"host":null,"name":null,"t":"leave","v":1}',
+    '{"t":"leave","v":1,"x":{"t":"end","v":2}}',
+    '{"t":"leave","v":1,"x":[{"a":1},{"a":1}],"y":"\\ud83d\\ude00 \\"a\\": 1, \\"a\\": 2"}',
+    nested(32),
+  ])
+    assert.deepEqual(signals.parse(text), leave, text);
+  for (const text of [
+    '{"t":"leave","t":"leave","v":1}',
+    '{"t":"end","\\u0074":"leave","v":1}',
+    '{"t":"leave","v":1,"x":{"a":1,"a":2}}',
+    '{"t":"leave","v":1,"x":"\\ud83d"}',
+    '{"t":"leave","v":1,"x":"\\ude00\\ud83d"}',
+    '{"t":"leave","v":1,"\\ud83d":1}',
+    '\ufeff{"t":"leave","v":1}',
+    nested(33),
+  ])
+    assert.equal(signals.parse(text), null, text);
+
+  // Bytes that are no UTF-8, and a byte order mark, which a decoder may leave out unasked.
+  const room = await visitedRoom();
+  const opened = async (bytes) => {
+    const nonce = new Uint8Array(12);
+    const additionalData = signals.fromHex(device.publicKey, 32);
+    const box = await crypto.subtle.encrypt({ name: 'AES-GCM', iv: nonce, additionalData }, room.key, bytes);
+    const content = signals.toBase64(Uint8Array.from([...nonce, ...new Uint8Array(box)]));
+    return signals.open(await signals.signed(content, room, device, guestNow), room);
+  };
+  const plain = [...new TextEncoder().encode('{"t":"leave","v":1,"x":"y"}')];
+  assert.deepEqual(await opened(Uint8Array.from(plain)), leave);
+  assert.equal(await opened(Uint8Array.from([0xef, 0xbb, 0xbf, ...plain])), null);
+  for (const bytes of [[0xff], [0xc0, 0x80], [0xe2, 0x82], [0xed, 0xa0, 0x80], [0xf4, 0x90, 0x80, 0x80]])
+    assert.equal(await opened(Uint8Array.from([...plain.slice(0, -2), ...bytes, ...plain.slice(-2)])), null);
 });

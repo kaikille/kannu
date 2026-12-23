@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as signals from '../signal.js';
 import { elsewhereRoom, guestNow, hostProof, numberedKey } from './rooms.mjs';
+import { MAX_NEW_LINKS } from '../room.js';
 import { end, eventually, FakeRelay, keyOf, makeGuest, mute, Other, remove, settle } from './fakes.mjs';
 
 const nowMs = guestNow * 1000;
@@ -250,6 +251,74 @@ test('the guest keeps links to eight others, a failed one not counted', async ()
   assert.equal(guest.room.state.devices.filter((device) => device.state === 'failed').length, 1);
 });
 
+test('one device gets at most eight new links in the time a link has to connect', async () => {
+  const guest = await makeGuest();
+  await new Other(3, guest.relay, { host: true }).say(signals.join('Host'));
+  assert.ok(await eventually(() => guest.engine.links.length === 1));
+  guest.link(0).onState('connected');
+  const greedy = new Other(1, guest.relay);
+  const offer = (number) => signals.offer(guest.id, number.toString(16).padStart(16, '0'), 'v=greedy', 'Greedy');
+  for (let number = 1; number <= 40; number++) await greedy.say(offer(number));
+  await settle();
+  assert.equal(guest.engine.links.length, 1 + MAX_NEW_LINKS);
+  // The newest it took stands, and another device is not held back.
+  assert.equal(guest.link(MAX_NEW_LINKS).isClosed, false);
+  assert.equal(guest.device(greedy.id).state, 'connecting');
+  await new Other(4, guest.relay).say(signals.join('Other'));
+  assert.ok(await eventually(() => guest.engine.links.length === MAX_NEW_LINKS + 2));
+
+  guest.clock.advance(30000);
+  await greedy.say(offer(41), guestNow + 30);
+  assert.ok(await eventually(() => guest.engine.links.length === MAX_NEW_LINKS + 3));
+});
+
+test('each new link counts for thirty seconds from its own start', async () => {
+  const guest = await makeGuest();
+  await new Other(3, guest.relay, { host: true }).say(signals.join('Host'));
+  assert.ok(await eventually(() => guest.engine.links.length === 1));
+  guest.link(0).onState('connected');
+  const greedy = new Other(1, guest.relay);
+  // The time in seconds, how many offers come then, and how many links there are of all of them.
+  let number = 0;
+  for (const [at, offers, links] of [
+    [0, 5, 5],
+    [20, 5, 8],
+    [29, 1, 8],
+    // The first five count no more, the three of the 20th second do.
+    [30, 9, 13],
+    [49, 1, 13],
+    [50, 9, 16],
+  ]) {
+    guest.clock.advance((guestNow + at) * 1000 - guest.clock.now);
+    for (let i = 0; i < offers; i++)
+      await greedy.say(
+        signals.offer(guest.id, (++number).toString(16).padStart(16, '0'), 'v=greedy', 'Greedy'),
+        guestNow + at,
+      );
+    await settle();
+    assert.equal(guest.engine.links.length - 1, links, `at ${at} s`);
+  }
+});
+
+test('a name that shows nothing counts as none', async () => {
+  const guest = await makeGuest();
+  const blank = new Other(3, guest.relay);
+  await blank.say(signals.join(' \n\u200b'));
+  assert.ok(await eventually(() => guest.room.state.devices.length === 1));
+  assert.equal(guest.device(blank.id).name, null);
+  await blank.say(signals.join('Tall\n\n\nname'));
+  assert.ok(await eventually(() => guest.device(blank.id).name === 'Tall name'));
+  // It takes no known name away, from a join either.
+  await blank.say(signals.join('\n'));
+  await settle();
+  assert.equal(guest.device(blank.id).name, 'Tall name');
+
+  // What the guest typed goes out the same way.
+  guest.room.leave();
+  await guest.room.join(guest.visited, ' My\nname ');
+  assert.equal((await guest.sentOf('join')).at(-1).name, 'My name');
+});
+
 test('events beyond sixty seconds start nothing, and a leave counts at any age', async () => {
   const guest = await makeGuest();
   const late = new Other(3, guest.relay, { host: true });
@@ -316,6 +385,57 @@ test('nobody joins without a relay or the microphone', async () => {
   await assert.rejects(silent.room.join(silent.visited, 'Guest'), { name: 'NotAllowedError' });
   assert.equal(silent.room.state.phase, 'out');
   assert.deepEqual(silent.relay.events, []);
+});
+
+test('a join left while the microphone opens is undone', async () => {
+  const guest = await makeGuest({ join: false });
+  const { engine, room, relay } = guest;
+  let answer;
+  const ask = () => {
+    engine.opening = new Promise((resolve) => {
+      answer = resolve;
+    });
+  };
+  ask();
+  const joining = room.join(guest.visited, 'Guest');
+  assert.ok(await eventually(() => engine.waiting === 1));
+  assert.equal(room.state.phase, 'joining');
+  room.leave();
+  assert.equal(room.state.phase, 'out');
+  answer();
+  await joining;
+  await settle();
+  assert.equal(room.state.phase, 'out');
+  assert.deepEqual([engine.starts, engine.stops], [1, 1]);
+  assert.deepEqual(relay.events, []);
+  assert.equal(relay.listeners.size, 0);
+
+  // Asked for again meanwhile, the room opens once the first microphone is closed.
+  ask();
+  const first = room.join(guest.visited, 'First');
+  assert.ok(await eventually(() => engine.waiting === 1));
+  room.leave();
+  const skipped = room.join(guest.visited, 'Skipped');
+  room.leave();
+  const second = room.join(guest.visited, 'Second');
+  await settle();
+  assert.equal(engine.waiting, 1);
+  answer();
+  await Promise.all([first, skipped, second]);
+  assert.equal(room.state.phase, 'in');
+  assert.deepEqual([engine.starts, engine.stops], [3, 2]);
+  assert.deepEqual(await guest.sent(), [signals.join('Second')]);
+
+  // A microphone refused after the leave is nobody's error.
+  room.leave();
+  ask();
+  const refused = room.join(guest.visited, 'Guest');
+  assert.ok(await eventually(() => engine.waiting === 1));
+  room.leave();
+  engine.refuses = true;
+  answer();
+  await refused;
+  assert.equal(room.state.phase, 'out');
 });
 
 test('leaving says so and joining again is a new device', async () => {

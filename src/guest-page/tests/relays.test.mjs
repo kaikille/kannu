@@ -53,8 +53,8 @@ function makeRelays(urls = ['ws://a', 'ws://b'], options = {}) {
   return { relays, sockets, heard, socketOf };
 }
 
-const event = async (signal = signals.leave(), key = numberedKey(3)) =>
-  signals.seal(signal, await visitedRoom(), key, guestNow);
+const event = async (signal = signals.leave(), key = numberedKey(3), at = guestNow) =>
+  signals.seal(signal, await visitedRoom(), key, at);
 
 test('every relay is asked for the room once it opens', () => {
   const { sockets } = makeRelays();
@@ -99,8 +99,69 @@ test('only sound events of the room are handed on, each once', async () => {
   sockets[0].hear(['EVENT', 'other', await event(signals.join('Other'))]);
   sockets[0].hear(['EVENT', 'kannu', { ...(await event(signals.join('Elsewhere'))), tags: [['h', '0'.repeat(64)]] }]);
   sockets[0].onmessage({ data: 'not json' });
+  // A frame that names the event's time twice, which the apps refuse whole.
+  const twice = JSON.stringify(['EVENT', 'kannu', await event(signals.join('Twice'))]);
+  sockets[0].onmessage({ data: twice.replace('"pubkey":', '"created_at":1,"pubkey":') });
   await settle();
   assert.deepEqual(heard, [sound]);
+});
+
+test('a copy with a false signature does not block the real event', async () => {
+  const { sockets, heard } = makeRelays();
+  sockets.forEach((socket) => socket.open());
+  const real = await event();
+  const forged = { ...real, sig: (await event(signals.join('Other'))).sig };
+  sockets[0].hear(['EVENT', 'kannu', forged]);
+  await settle();
+  assert.deepEqual(heard, []);
+  sockets[1].hear(['EVENT', 'kannu', real]);
+  await settle();
+  assert.deepEqual(heard, [real]);
+});
+
+test('a value lies in 32 arrays and objects at most, the frame counted', async () => {
+  const { sockets, heard } = makeRelays();
+  sockets[0].open();
+  const deep = [];
+  for (const count of [31, 32]) {
+    const sound = await event();
+    deep.push(sound);
+    const frame = JSON.stringify(['EVENT', 'kannu', sound]);
+    sockets[0].onmessage({ data: frame.replace('{', `{"x":${'['.repeat(count)}${']'.repeat(count)},`) });
+  }
+  await settle();
+  assert.deepEqual(heard.map(({ id }) => id), [deep[0].id]);
+});
+
+test('an event is remembered while the room may take it', async () => {
+  let now = guestNow;
+  const { relays, sockets, heard } = makeRelays(['ws://a'], { now: () => now * 1000 });
+  sockets[0].open();
+  const say = async (each) => {
+    sockets[0].hear(['EVENT', 'kannu', each]);
+    await settle();
+  };
+  const first = await event(signals.join('First'));
+  const ahead = await event(signals.join('Ahead'), numberedKey(3), guestNow + 60);
+  await say(first);
+  await say(ahead);
+  now += 60;
+  const third = await event(signals.join('Third'), numberedKey(3), now);
+  await say(third);
+  await say(first);
+  await say(ahead);
+  assert.deepEqual(heard, [first, ahead, third]);
+  now += 60;
+  await say(ahead);
+  assert.deepEqual(heard, [first, ahead, third]);
+  now += 61;
+  // One outside the time a room takes passes each time and is not kept.
+  const old = await event(signals.leave(), numberedKey(3), guestNow - 3600);
+  await say(old);
+  await say(old);
+  assert.deepEqual(heard, [first, ahead, third, old, old]);
+  await say(await event(signals.join('New'), numberedKey(3), now));
+  assert.equal(relays.seen.size, 1);
 });
 
 test('a relay that drops is opened again, and a closed room asks nothing more', async () => {

@@ -8,6 +8,9 @@ export const TIMING = {
   hostlessTimeout: 30000,
 };
 export const MAX_LINKS = 8;
+// How many links a device opens to one other within the time a link has to connect. An honest
+// device needs two: its offer and the one that crosses it.
+export const MAX_NEW_LINKS = 8;
 
 const randomLinkId = () => signals.toHex(crypto.getRandomValues(new Uint8Array(8)));
 
@@ -28,6 +31,9 @@ export class GuestRoom {
     this.stays = 0;
     this.ownKeys = new Set();
     this.queue = Promise.resolve();
+    // The join that was asked for last, null once it was left, and the entries that go one by one.
+    this.asked = null;
+    this.entries = Promise.resolve();
     this.state = { phase: 'out', ending: null, deviceKey: null, devices: [], isSilenced: false, isMuted: false };
     this.reset();
   }
@@ -37,6 +43,7 @@ export class GuestRoom {
     this.key = null;
     this.relays = null;
     this.links = new Map();
+    this.opened = new Map();
     this.names = new Map();
     this.hosts = new Set();
     this.gone = new Set();
@@ -46,17 +53,44 @@ export class GuestRoom {
     this.hostWatch = (this.hostWatch ?? 0) + 1;
   }
 
-  // Joins a room that openRoom gave, under a new key. Resolves once a relay took the join.
+  // Joins a room that openRoom gave, under a new key. Resolves once a relay took the join, or once
+  // a join that was left on its way is undone.
   async join(room, name) {
     if (this.state.phase !== 'out') return;
+    const asked = {};
+    this.asked = asked;
     this.state = { ...this.state, phase: 'joining', ending: null };
     this.publish();
+    const entering = this.entries.then(() => this.enter(room, name, asked));
+    this.entries = entering.catch(() => {});
+    let stay;
     try {
-      await this.engine.start();
+      stay = await entering;
     } catch (error) {
+      if (this.asked !== asked) return;
       this.state = { ...this.state, phase: 'out' };
       this.publish();
       throw error;
+    }
+    if (!stay) return;
+    const took = await this.send(signals.join(this.name), stay);
+    if (this.stay !== stay) return;
+    if (!took) {
+      this.depart(null, null);
+      throw new Error('no relay took the join');
+    }
+    this.state = { ...this.state, phase: 'in' };
+    this.publish();
+  }
+
+  // Starts the engine and opens the room, and gives the stay's number: none when the join was left
+  // before that. The microphone may wait for the person's answer that long.
+  async enter(room, name, asked) {
+    if (this.asked !== asked) return 0;
+    await this.engine.start();
+    if (this.asked !== asked) {
+      this.engine.stop();
+      return 0;
     }
     const key = this.makeKey();
     const stay = ++this.stays;
@@ -69,18 +103,16 @@ export class GuestRoom {
         this.log(`an event failed: ${error.message}`);
       });
     });
-    const took = await this.send(signals.join(this.name), stay);
-    if (this.stay !== stay) return;
-    if (!took) {
-      this.depart(null, null);
-      throw new Error('no relay took the join');
-    }
-    this.state = { ...this.state, phase: 'in' };
-    this.publish();
+    return stay;
   }
 
   leave() {
+    this.asked = null;
     this.depart(signals.leave(), null);
+    if (this.state.phase === 'out') return;
+    // Still on its way in: nothing was sent, and the join undoes itself.
+    this.state = { ...this.state, phase: 'out' };
+    this.publish();
   }
 
   setMuted(isMuted) {
@@ -161,8 +193,7 @@ export class GuestRoom {
         break;
       case 'join':
         if (this.gone.has(sender) || !this.hasRoom(sender)) return;
-        this.names.set(sender, signal.name);
-        this.publish();
+        this.learn(signal.name, sender);
         break;
       case 'offer':
         if (this.gone.has(sender)) return;
@@ -179,11 +210,11 @@ export class GuestRoom {
     if (!this.links.has(sender) && !this.gone.has(sender)) this.startOffer(sender);
   }
 
-  // Takes the name an offer or an answer carried, for a device whose join never arrived. An empty
-  // one counts as none.
+  // Takes the name a join, an offer or an answer carried. One that shows nothing counts as none.
   learn(name, device) {
-    if (!name || !this.hasRoom(device)) return;
-    this.names.set(device, name);
+    const shown = signals.shownName(name);
+    if (!shown || !this.hasRoom(device)) return;
+    this.names.set(device, shown);
     this.publish();
   }
 
@@ -220,8 +251,15 @@ export class GuestRoom {
     return open < MAX_LINKS;
   }
 
+  // Whether this device may open one more link to a device, whatever became of the latest ones.
+  mayOpen(peer) {
+    if ((this.opened.get(peer) ?? 0) < MAX_NEW_LINKS) return true;
+    this.log(`dropped, too many links to ${peer.slice(0, 8)}`);
+    return false;
+  }
+
   startOffer(peer) {
-    if (!this.hasRoom(peer)) return;
+    if (!this.hasRoom(peer) || !this.mayOpen(peer)) return;
     const link = this.openLink(peer, this.makeLinkId(), 'offering');
     const name = this.name;
     this.negotiate(link, peer, async () => signals.offer(peer, link.id, await link.adapter.offer(), name));
@@ -233,8 +271,9 @@ export class GuestRoom {
       if (existing.id === linkId) return;
       // Both devices offered. The offer of the lower key stands while it can still be answered.
       if (existing.phase === 'offering' && existing.state !== 'failed' && me < peer) return;
-      this.closeLink(peer);
     }
+    if (!this.mayOpen(peer)) return;
+    this.closeLink(peer);
     if (!this.hasRoom(peer)) return;
     const link = this.openLink(peer, linkId, 'answering');
     const name = this.name;
@@ -256,8 +295,12 @@ export class GuestRoom {
     const link = { id, adapter, phase, state: 'connecting', hasConnected: false };
     adapter.onState = (state) => this.apply(peer, link, state);
     this.links.set(peer, link);
+    const { opened } = this;
+    opened.set(peer, (opened.get(peer) ?? 0) + 1);
     this.publish();
     this.after(this.timing.connectTimeout, () => {
+      if (opened.get(peer) > 1) opened.set(peer, opened.get(peer) - 1);
+      else opened.delete(peer);
       if (this.links.get(peer) === link && !link.hasConnected) this.fail(peer, link);
     });
     return link;

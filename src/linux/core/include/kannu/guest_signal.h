@@ -2,9 +2,11 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "kannu/guest_room.h"
@@ -18,6 +20,13 @@ struct GuestRoomEvent {
     // How old an event may be, in seconds either way, for a device to take it, and how far back
     // a device asks the relays.
     static constexpr std::int64_t maxAge = 60;
+    // How many times as old a join, an offer or an answer may be for a host. A newcomer takes one
+    // that is maxAge off its own clock, which may be maxAge off the host's, and a host that did not
+    // hear it would not tell the newcomer that its sender was put out.
+    static constexpr std::int64_t hostAgeFactor = 2;
+    // The furthest time an event can have, either way: 2^53 - 1, the largest whole number the
+    // page holds safely.
+    static constexpr std::int64_t maxCreatedAt = 9'007'199'254'740'991;
 
     std::string id;
     // The sending device's key, which is its name in the room.
@@ -37,7 +46,7 @@ struct GuestRoomEvent {
     static std::optional<GuestRoomEvent> fromJson(const std::string& json);
 
     // Whether this is an event of the room, whole and signed by the key it names: its kind, its
-    // one tag, its id and its signature.
+    // time, its one tag, its id and its signature.
     bool isSound(const std::string& roomId) const;
 
     // The event as JSON, its keys sorted as the Mac writes them.
@@ -57,8 +66,8 @@ struct GuestSignal {
 
     static constexpr int version = 1;
     static constexpr std::size_t maxNameLength = 32;
-    // The last moment a mute can carry: 2^53 - 1, the largest whole number the page holds safely.
-    static constexpr std::int64_t maxAt = 9'007'199'254'740'991;
+    // The last moment a mute can carry, for the same reason as an event's time.
+    static constexpr std::int64_t maxAt = GuestRoomEvent::maxCreatedAt;
 
     Type type = Type::join;
     // The name of a join, an offer or an answer, empty in one of the last two that carries none.
@@ -96,7 +105,11 @@ struct GuestSignal {
     }
     static GuestSignal end() { return {.type = Type::end}; }
 
-    // A name as an event may carry it: its first 32 Unicode code points.
+    // A name as a room shows it: one line, each run of white space, control characters and
+    // characters that turn the writing direction made one space, and none at its ends. Empty when
+    // nothing that shows is left.
+    static std::string shownName(const std::string& text);
+    // A name as an event may carry it: the first 32 Unicode code points of what is shown.
     static std::string cutName(const std::string& text);
 
     // The JSON object the event encrypts, its keys sorted as the Mac writes them.
@@ -172,13 +185,24 @@ struct GuestRelayMessage {
     static std::string request(const std::string& roomId, std::int64_t now);
 };
 
-// Lets an event of the room through once, and only whole and signed.
+// Lets an event of the room through once, and only whole and signed. It remembers an event while
+// a host may take it, so what a stranger sends to the room's id does not pile up: one further off
+// passes each time, and there only a leave counts, which counts the same said twice.
 class GuestEventFilter {
 public:
+    // Seconds since 1970.
+    using Clock = std::function<std::int64_t()>;
+
+    // An empty clock reads the system's.
+    explicit GuestEventFilter(Clock now = {});
+
     bool takes(const GuestRoomEvent& event, const std::string& roomId);
+    std::size_t remembered() const { return seen_.size(); }
 
 private:
-    std::set<std::string> seen_;
+    Clock now_;
+    // By time, the oldest first.
+    std::set<std::pair<std::int64_t, std::string>> seen_;
 };
 
 }  // namespace kannu

@@ -2,6 +2,7 @@
 
 #include <QVariantMap>
 
+#include <functional>
 #include <memory>
 
 #include "kannu/chat_service.h"
@@ -81,8 +82,8 @@ signals:
 private:
     void install(const GuestRooms::State& state);
     void install(const GuestRoomCall::State& state);
-    template <typename Work>
-    void run(Work work);
+    // Runs what the rooms returned for a choice they took at once.
+    void run(std::function<void()> work);
 
     std::shared_ptr<GuestRooms> rooms_;
     std::unique_ptr<Subscription> roomsChanges_;

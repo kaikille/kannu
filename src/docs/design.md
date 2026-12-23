@@ -578,8 +578,11 @@ What a device in the room does:
   while the offer is unanswered.
 - At a leave it closes the link to that device.
 - A link that has not connected 30 seconds after it was opened has failed, and so has one WebRTC
-  gives up on. A failed link is shown and not tried again, unless its device says its join again,
-  see the next rule. Leaving and joining anew, as a new session, makes every device offer again.
+  gives up on. Since 2026-12-23, Claude's: a device closes its end of a failed link, which stays
+  failed whatever WebRTC still says of it. Android and Linux do, and Windows shares Linux's code;
+  the Mac and the iPhone do not yet. A failed link is shown and not tried again, unless its device
+  says its join again, see the next rule. Leaving and joining anew, as a new session, makes every
+  device offer again.
 - Since 2026-12-23, Claude's reading, in the Mac build and on Android: a device sends its join
   again, under the session it has, when its app runs again after it did not run for more than 60
   seconds, the time an event stays fresh. The others' links to it have failed, and of what they
@@ -634,8 +637,9 @@ silences all it sends. Since 2026-12-23 it refuses a description with more than 
 `a=ssrc` and `a=ssrc-group` lines out of the audio section before it gives the description to
 WebRTC. With them left in, WebRTC holds a track's switch for the announced streams alone: in a test
 on Linux a program that announced one number and sent under another was heard on a link that was
-silenced. The sender of such a description is a guest's own program, or a changed app. Android and
-Linux do both, and Windows shares Linux's code. The Mac, the iPhone and the guests' page do not yet.
+silenced. The sender of such a description is a guest's own program, or a changed app. Android,
+Linux and the guests' page do both, and Windows shares Linux's code. The Mac and the iPhone do not
+yet.
 
 ### What is authenticated
 
@@ -1924,7 +1928,14 @@ of who joined, that is a hint. A group shows its newest open guest room. An open
 
 Since the first build: a 4821 is taken from any member, whenever it arrives, so a 4820 that
 arrives after its 4821 shows nothing; and a host in a room whose 4821 arrives leaves that room,
-also when the room's `end` never reached it.
+also when the room's `end` never reached it. The review of 2026-12-23: a device does not enter a
+room that it ended or whose `end` or 4821 it has taken, also when its person asked to join before
+that.
+
+Claude's, 2026-12-23: while the device is in a guest room of a group, or on its way into one, the
+group shows that room and its link in place of its newest, also once the room's 4820 is over 12
+hours old, until a 4821 names it. A room being made has no link before its own 4820 is out. Linux
+does this, and Windows shares its code; the other apps do not yet.
 
 #### Events in the room
 
@@ -1932,8 +1943,8 @@ Each event is a Nostr event of kind 24810, which is in the range relays treat as
 which the registry of kinds lists for nothing (read on 2026-12-14) [40].
 
 Rules marked "the review of 2026-12-23", here and in [Rules in the room](#rules-in-the-room), are
-Claude's, from a review of the Linux code and the guests' page, and not put to Akira. No app has
-them on GitHub yet: Linux, Windows and the page get them first, then the Mac and iPhone.
+Claude's, from a review of the Linux code and the guests' page, and not put to Akira. Linux, whose
+library Windows shares, and the page have them since that day, the Mac and iPhone not yet.
 
 | Part | Value |
 | --- | --- |
@@ -1947,9 +1958,10 @@ with a key, an id or a signature that is not lowercase hex of its length. The ti
 its `created_at`. The review of 2026-12-23: a device also drops one whose `created_at` lies outside
 plus or minus 9007199254740991, 2^53 - 1, a `leave` too. It remembers an event's id only once the
 event has passed these checks, so that a copy with a false signature cannot block the real event,
-and only when it is dated within 60 seconds of its clock, earlier or later. It forgets the id some
-time after that, since anybody can fill a longer memory with events under a key of their own. A
-`leave` dated outside those 60 seconds may come through more than once and changes nothing the
+and only when it is dated within 60 seconds of its clock, earlier or later, or within 120 on a host,
+which takes some events for that long, see [Rules in the room](#rules-in-the-room). It forgets the
+id some time after that, since anybody can fill a longer memory with events under a key of their
+own. A `leave` dated outside that time may come through more than once and changes nothing the
 second time.
 
 A device asks every relay for `{"kinds":[24810],"#h":["<id>"],"since":<now less 60>}`, sends
@@ -2033,9 +2045,18 @@ taken, the 60 seconds of a timestamp and the 30 seconds of a link. Beside them:
 - The review of 2026-12-23: a host that gets an event within the 60 seconds, other than a `leave`,
   from a guest that was put out or has left sends a `remove` for that guest, each time. If the guest
   had only left, the host counts it as put out from then on. A device makes a new key for each stay,
-  so one that goes on under its old key is hiding from the hosts, who no longer list it, and it
-  reaches a device that joined later only with an event the hosts get too. Every other device
-  ignores such an event, as after a leave in the voice room.
+  so one that goes on under its old key is hiding from the hosts, who no longer list it. Every other
+  device ignores such an event, as after a leave in the voice room.
+- The same review: a host takes a join, an offer and an answer dated up to 120 seconds off its
+  clock, earlier or later, and does with one all it does with a fresh one, the `remove` of the rule
+  before among it. A device whose clock is 60 seconds off the host's takes events up to 120 seconds
+  off the host's. So a guest that was put out could date its offers where a device that joined later
+  took them and no host answered. Now a host answers every such event that reaches it. Two gaps
+  stay. A host asks a relay for events from 60 seconds before each time it connects to it, when it
+  joins and again after a drop or a pause, so in the minute after that, one dated earlier may not
+  reach it. And it hears nothing that is sent only through a relay it is not connected to at that
+  moment. The 60 seconds stand for a `remove`, a `mute` and an `end`, and for all that a guest takes
+  but a `leave`.
 - Since 2026-12-16, Claude's reading in the Linux build: a host's own new decision for a device
   takes as `at` the time on its clock, or one more than the `at` of the decision it holds for
   that device when that is not older. So a host whose clock runs behind another host's still
@@ -2057,9 +2078,11 @@ taken, the 60 seconds of a timestamp and the 30 seconds of a link. Beside them:
   began with its making the room or 30 seconds have passed since a relay took its join. In every
   other case, a maker that left and joined again among them, it sends its `leave` and no 4821. The
   cost: when the last member leaves within 30 seconds of joining, the guests leave on their own
-  within 30 seconds, and the group's apps show the room until its 4820 is 12 hours old. Still open:
-  a host that finds the room full hears of no host there and may end it. Ending the room by hand is
-  unchanged.
+  within 30 seconds, and the group's apps show the room until its 4820 is 12 hours old. The same
+  goes for the last two hosts when they leave at the same moment: each still knows the other, so
+  each sends a `leave`, and the room stays listed until a member ends it or its 4820 is 12 hours
+  old. Still open: a host that finds the room full hears of no host there and may end it. Ending the
+  room by hand is unchanged.
 - Since 2026-12-23, Claude's reading in the Mac build: when Leave, or joining a voice room or
   another guest room, would be such a leave, the app asks its user first and says that the guests
   are put out. It asks nothing when it knows another host there, nor when the view goes away, as
@@ -2316,36 +2339,41 @@ Mac or the iPhone, and no test covers that the question closes by itself.
 Built on 2026-12-16: Claude, on the spec above, as the Mac and iPhone build has it, apart from
 where a row says otherwise. Every row is Claude's but the first, whose source it names. A
 member's app is always a host. The guest's role exists in `kannu_core` too, where the tests use
-it. The rules of 2026-12-23 are built since that day.
+it. The rules of 2026-12-23 are built since that day, those from the review of that day too.
 
 | Part | Decision | Why |
 | --- | --- | --- |
 | Curve | Bitcoin Core's libsecp256k1 0.7.1, the release's source archive, which CMake downloads from its tag on GitHub into `src/linux/build/deps`, checks against the SHA-256 that Homebrew's formula of that release lists, and builds into `kannu_core` with only its `extrakeys` and `schnorrsig` modules. One file includes it, `core/src/guest_room.cpp`. Akira, 2026-12-16: "a, build it in", the answer to "How should the Linux app get libsecp256k1?", whose answer a was this, with no sudo and nothing installed on the system, and b pacman's `libsecp256k1` 1:0.7.1-1 | As Marmot C and WebRTC are fetched. Its licence is MIT. 0.7.1 is the version pacman builds; 0.8.0, released on 2026-08-03, was not tried |
 | PBKDF2, SHA-256 and AES-GCM | The system's OpenSSL, `libcrypto`, through its EVP calls | Installed already, under the Apache-2.0 licence, so nothing is added |
-| Relays | `RelayGuestRoomTransport` in `kannu_models`, over Qt WebSockets' `QWebSocket` on a thread of its own, behind `GuestRoomTransport` in `kannu_core`, with the same connections, retries, pings and 10 seconds as on the Mac. It hands on only an event of the room's subscription whose id, signature, kind and tag hold, each once | `kannu_core` has no WebSocket client, since Marmot C talks to the chat's relays itself. Qt WebSockets comes under the LGPL as the rest of Qt the app uses; pacman: `qt6-websockets 6.12.1-1` |
-| Where the rules are | `GuestRoomCall` in `kannu_core`, over the `CallEngine` the voice room uses, with an engine of its own that has no screen source. Its sends, signing and checking run on threads of its own; the models call it, and the 600000 rounds, from Qt's thread pool | As the voice room's calls, see Threads in the models under [The Linux build](#the-linux-build) |
+| Relays | `RelayGuestRoomTransport` in `kannu_models`, over Qt WebSockets' `QWebSocket` on a thread of its own, behind `GuestRoomTransport` in `kannu_core`, with the same connections, retries, pings and 10 seconds as on the Mac. It hands on only an event of the room's subscription whose id, signature, kind, time and tag hold, and one dated within 120 seconds of now once | `kannu_core` has no WebSocket client, since Marmot C talks to the chat's relays itself. Qt WebSockets comes under the LGPL as the rest of Qt the app uses; pacman: `qt6-websockets 6.12.1-1` |
+| Where the rules are | `GuestRoomCall` in `kannu_core`, over the `CallEngine` the voice room uses, with an engine of its own that has no screen source. Its sends, signing and checking run on threads of its own; the models call it, and the 600000 rounds, from Qt's thread pool. Since 2026-12-23 a room's time limits wait on one thread, in the voice room too | As the voice room's calls, see Threads in the models under [The Linux build](#the-linux-build). A thread for each limit gave every new link one for 30 seconds, and a guest can offer links without end |
+| Reading JSON | `core/src/json.cpp`, which reads the relays' messages and the decrypted events, refuses since 2026-12-23 text that is not UTF-8, a key written twice in one object and more than 32 levels | The page's `readJson` refuses the same, so a guest cannot write an event that only one of them takes |
+| A leave and an end | Since 2026-12-23 the 4821 goes to the group while the room's own `leave` or `end` still waits for its relays. A host that knows no other one sends an `end` only when a relay took its join and it made the room or was in it for 30 seconds, and a `leave` in every other case | A slow guest relay took up to 10 seconds of the time the group's event needs when the app closes. A host whose link to another host was not up yet ended the room for everyone |
 | Silencing | `CallEngine::setPlaying`, through `kannu_call_engine_set_playing` of `libkannu_webrtc.so`, which switches off the track a link receives on. The link and its packets go on | As on the Mac |
-| Mutes | The rules of 2026-12-16 and, since 2026-12-23, of that day: `at` and its limit, the newest decision standing, a host saying its decisions again once to each device that joins, and none held against a device that proves to be a host. A `mute` without `at` does not parse, so a Linux device ignores the mutes of a Mac or iPhone app built before 2026-12-23 | The spec |
+| Mutes | The rules of 2026-12-16 and, since 2026-12-23, of that day: `at` and its limit, the newest decision standing, a host saying its decisions once to each device, at the first event it takes from it, and none held against a device that proves to be a host. One thread sends them, each device's newest decision, so a guest that floods the room holds back no answer. A `mute` without `at` does not parse, so a Linux device ignores the mutes of a Mac or iPhone app built before 2026-12-23 | The spec |
 | Two quick changes | The engine is told to play a link or not by the newest decision at the moment it is told, and since 2026-12-23 to mute the microphone or not by the newest choice | Two calls at once could leave the engine with the older of two choices for the microphone |
 | Names | Since 2026-12-16 every offer, and since 2026-12-23 every answer, carries the device's own `name`, and a device takes a name from either as from a join. One without, as an app built before that day sends an answer, still links and takes no known name away | The spec |
-| The group's side | `GuestRooms` in `kannu_core`, with `GuestRoomsModel` in `kannu_models` as its view model, one for the account, which `SessionModel` makes when it is given a factory for it and an engine. Since 2026-12-23 a 4820 dated more than 68 years off counts as 68 years off | As on the Mac. A 4820 can carry any time, and the sums with one far off overflowed |
-| One room at a time | Making or joining a guest room leaves the voice room, and joining a voice room leaves the guest room, through `VoiceRoom::setBeforeJoining` | The spec's rule |
+| The group's side | `GuestRooms` in `kannu_core`, with `GuestRoomsModel` in `kannu_models` as its view model, one for the account, which `SessionModel` makes when it is given a factory for it and an engine. Since 2026-12-23 a 4820 dated more than 68 years off counts as 68 years off, and a room whose 12 hours should be over is looked at again when the clock was set back meanwhile | As on the Mac. A 4820 can carry any time, and the sums with one far off overflowed |
+| One room at a time | `GuestRooms` and the account's `VoiceRoom` share one `OneRoom` since 2026-12-23. The room the person asked for last is the one the device ends up in: one that is still opening is given up, the next one opens the microphone only once the other's engine has stopped, and a room left while it opens does not come up. While either kind opens, `VoiceRoomModel::isOpeningRoom` is true and the views disable Make and both Join buttons. A make or a join still on its way when its model goes, as at the app's end, is given up on the thread pool | The spec's rule. Until then a join left the other room only if that one was up, so one of each kind asked for within a slow relay's time left the device in both, with two open microphones and controls for one |
 | Views | `GuestRoomBar.qml` in a group's chat under the voice room's bar: make a guest room, its link with a copy button, join, and in the room the devices with their names, a mark on members, mute and remove on guests. `GuestRoomControls.qml` below the chat list while the device is in a guest room: the microphone, leave and end. A device whose name has not arrived shows as "A member" or "A guest" | As on the Mac, sound alone |
 | Test relay | `--test-relay` sends a guest room's events to that relay alone too | No test event reaches a public relay. Not run in the app |
 
 What the tests showed, on 2026-12-16 on the CachyOS desktop but where a line names another day.
 Every engine used the silent device and loopback addresses.
 
-- On 2026-12-23, 67 tests without network, all passing: rows 0, 1, 3, 5, 6 and 8 of BIP-340's
+- On 2026-12-23, 100 tests without network, all passing: rows 0, 1, 3, 5, 6 and 8 of BIP-340's
   test vectors, the code and both derivations against the values the Mac's tests use, the events
-  and what does not parse, 31 tests of the rules against the fake engine and the fake transport,
-  the rules on mutes and a name taken from an offer and from an answer among them, 8 of the
-  group's side over the fake service, 10 of `RelayGuestRoomTransport` against a WebSocket server
-  on 127.0.0.1 inside the test process, 5 of the models and one of the engine, in which a link
-  that plays nothing keeps receiving.
+  and what does not parse, 44 tests of the rules against the fake engine and the fake transport,
+  the rules on mutes and a name taken from an offer and from an answer among them, 23 of the
+  group's side over the fake service, the room of the voice room and the guest rooms asked for last
+  among them, 10 of `RelayGuestRoomTransport` against a WebSocket server on 127.0.0.1 inside the
+  test process, 7 of the models and one of the engine, in which a link that plays nothing keeps
+  receiving.
 - On 2026-12-23, with the code from before that day's changes put back into `kannu_core` on
   purpose, one part at a time in 15 ways, at least one test failed for each. The test of two
-  quick mutes of the microphone meets the old fault by chance: it failed in 39 of 40 runs.
+  quick mutes of the microphone meets the old fault by chance: it failed in 39 of 40 runs. The same
+  for the one room and the order of mutes in 23 ways, of which one, a check that nothing reaches,
+  failed no test, and for the rules from the review in 80 ways, each of which failed one.
 - On 2026-12-23, with that day's rules, the three guest room relay tests passed again on a Docker
   relay. The answer, which now carries a name, was 6932 bytes.
 - With four faults put into `RelayGuestRoomTransport` on purpose, one at a time, the transport's
@@ -2384,19 +2412,22 @@ guest room between Linux and the Mac; and more than two devices in a room.
 Built on 2026-12-16 on the CachyOS desktop: Claude, on the spec above, with the rules of that
 day on mutes and names. Every row is Claude's but where it names another source. The page is
 always a guest. It is published since the same day. The rules of 2026-12-23 are built since that
-day: its answers carry the guest's name, it takes a name from an answer, and it drops a decision
-against a device that proves to be a host. The published page has none of the three until
-`publish.sh` runs again.
+day, those from the review of that day too as far as they concern a guest: its answers carry the
+guest's name, it takes a name from an answer, it drops a decision against a device that proves to be
+a host, it shows a name as one line, it refuses the JSON and the times that the apps refuse, it
+takes at most 8 new links from one device in 30 seconds, and it plays one audio stream of a link.
+The published page has none of this until `publish.sh` runs again.
 
 | Part | Decision | Why |
 | --- | --- | --- |
 | Where | `src/guest-page/`: `index.html`, `page.css` and one module for each part, `signal.js` with the code, the keys and the events, `schnorr.js` with BIP-340, `relays.js` with the relays, `room.js` with the rules, `engine.js` with the browser's WebRTC and `main.js` with the page itself. No framework and no build step | The decision above that guests join from a page written by hand |
 | Curve | `schnorr.js`, secp256k1 and BIP-340 written with JavaScript's `BigInt`, 170 lines, checked against BIP-340's test vectors. It is not constant time | No file of someone else's to vendor and keep current. A key on the page signs a few events of one stay and is thrown away, which Claude judged too little for a timing attack to read it from |
 | PBKDF2, SHA-256 and AES-GCM | The browser's `crypto.subtle` | Every browser with WebRTC has it. It needs a secure context, which `https` and `127.0.0.1` are |
-| Relays | `relays.js`, one `WebSocket` for each relay of `DEFAULT_RELAYS`, the four of [Relays](#relays-1), with the apps' subscription, resends, new connection 2 seconds after a drop and 10 seconds for a relay's `OK`. It hands on only an event of the room's subscription whose id, signature, kind and tag hold, each once | As the apps. No ping every 30 seconds: a browser's `WebSocket` has no call that sends one |
+| Relays | `relays.js`, one `WebSocket` for each relay of `DEFAULT_RELAYS`, the four of [Relays](#relays-1), with the apps' subscription, resends, new connection 2 seconds after a drop and 10 seconds for a relay's `OK`. It hands on only an event of the room's subscription whose id, signature, kind, time and tag hold, and one from the last 60 seconds once | As the apps. No ping every 30 seconds: a browser's `WebSocket` has no call that sends one |
 | Where the rules are | `GuestRoom` in `room.js`, a guest's side of every rule as `GuestRoomCall` on Linux has it, over an engine and relays that the tests replace | The rules are tested against a fake engine and fake relays |
+| Reading JSON | `readJson` in `signal.js`, over `JSON.parse`, refuses since 2026-12-23 a key written twice in one object, half a surrogate pair and more than 32 levels, and the text is decoded with its byte order mark kept, which `JSON.parse` then refuses | `JSON.parse` alone takes the last of two keys and has no limit, so a guest's program could write an event that the page took and the apps dropped |
 | The link | `engine.js`: one `RTCPeerConnection` for each link, the microphone's track added with `addTrack` so that an offer's audio section takes it over, a video section that sends nothing, and a description sent once its candidates are gathered or after 2 seconds; STUN at `stun.cloudflare.com:3478`. The microphone is asked for with the browser's echo cancellation, noise suppression and gain control | As the apps' engines |
-| Silencing and muting | A received track's `enabled` flag silences a device; the microphone track's mutes the page, which then sends silence | As `setPlaying` and the apps' microphone switch |
+| Silencing and muting | A received track's `enabled` flag silences a device; the microphone track's mutes the page, which then sends silence. Since 2026-12-23 `received` in `engine.js` refuses a description with more than one audio section and takes the lines that announce its audio streams out, before the browser gets it | As `setPlaying` and the apps' microphone switch, and the voice room's rule of one audio stream for a link. Not known: whether Chrome or Firefox plays a stream sent under a number no line announced on a track whose `enabled` is off. It was not run in either |
 | The code | Read from the address after `#`, which the browser never sends to the server, or typed in a field when the address has none | The spec's link |
 | Test relays | `?relay=` in the address names relays at `ws://127.0.0.1` or `ws://localhost` alone, and a page started so asks no STUN server | The tests run the page against the Docker relay; a link cannot send a guest's page to another relay |
 | Content Security Policy | Scripts and styles from the page's own address only, connections to `wss:` and the loopback relays, no referrer. Names from the room are set as text, never as HTML | The page shows names that strangers type |
@@ -2406,16 +2437,18 @@ against a device that proves to be a host. The published page has none of the th
 What the tests showed, on 2026-12-16 on the CachyOS desktop with Node 26.15 and Chrome
 159.0.8154.58, but where a line names another day. No test touched a public relay or the Pi.
 
-- On 2026-12-23, 40 tests without network: rows 0, 1, 3, 5, 6 and 8 of BIP-340's test vectors, whose
+- On 2026-12-23, 52 tests without network: rows 0, 1, 3, 5, 6 and 8 of BIP-340's test vectors, whose
   keys and signatures `schnorr.js` makes and checks as the file has them, signatures with fresh
   randomness that hold too, the code and both derivations against the values the Mac's and Linux's
-  tests use, the host proof, the written form of each signal and event, 19 tests of the rules
-  against a fake engine and fake relays, 5 of `relays.js` against a fake socket, and one that parses
-  every module of the page.
+  tests use, the host proof, the written form of each signal and event, the JSON that the page and
+  the apps both refuse, 23 tests of the rules against a fake engine and fake relays, 8 of
+  `relays.js` against a fake socket, 3 of what `engine.js` hands to a stand-in for the browser's
+  WebRTC, and one that parses every module of the page.
 - With 15 of the rules broken in `room.js` on purpose, one at a time, at least one test failed
   for each, among them the offer of the higher key standing, a tie of two mutes that lifts, a
   `remove` from a guest, nine links and no time limit on a link that does not connect. The same
-  on 2026-12-23 with the rules of that day broken in 9 ways in `room.js` and `signal.js`.
+  on 2026-12-23 with the rules of that day broken in 9 ways in `room.js` and `signal.js`, and with
+  those from the review in 31 ways in those two, `relays.js` and `engine.js`.
 - On 2026-12-23 the test with the Linux host below, in Node, passed with that day's rules on both
   sides, and with the page as published before them against a host that has them.
 - The 600000 rounds took 160 to 170 milliseconds in Node's `crypto.subtle`, and 153 to 167 in

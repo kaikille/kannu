@@ -56,14 +56,14 @@ ToolBar {
                     text: qsTr("Join")
                     icon.name: "call-start"
                     highlighted: true
-                    enabled: !bar.guests.isWorking
+                    enabled: !bar.voice.isOpeningRoom
                     onClicked: bar.guests.join(bar.groupId)
                 }
                 Button {
                     visible: !bar.isHere && bar.link === ""
                     text: qsTr("Make a guest room")
                     icon.name: "list-add"
-                    enabled: !bar.guests.isWorking
+                    enabled: !bar.voice.isOpeningRoom
                     onClicked: bar.guests.make(bar.groupId)
                 }
             }

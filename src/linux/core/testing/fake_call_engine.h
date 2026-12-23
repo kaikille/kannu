@@ -1,5 +1,6 @@
 #pragma once
 
+#include <functional>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -21,6 +22,15 @@ public:
     void setStartFailure(std::optional<Error> failure) {
         std::lock_guard lock(mutex_);
         startFailure_ = std::move(failure);
+    }
+    // Run inside start and stop on the calling thread, before they answer.
+    void onStart(std::function<void()> during) {
+        std::lock_guard lock(mutex_);
+        duringStart_ = std::move(during);
+    }
+    void onStop(std::function<void()> during) {
+        std::lock_guard lock(mutex_);
+        duringStop_ = std::move(during);
     }
     void setCanShareScreen(bool can) {
         std::lock_guard lock(mutex_);
@@ -86,11 +96,13 @@ public:
     std::vector<std::string> closed() { return locked(closed_); }
 
     void start() override {
+        if (const auto during = locked(duringStart_)) during();
         std::lock_guard lock(mutex_);
         if (startFailure_) throw *startFailure_;
         ++startCount_;
     }
     void stop() override {
+        if (const auto during = locked(duringStop_)) during();
         std::lock_guard lock(mutex_);
         ++stopCount_;
         isSharing_ = false;
@@ -175,6 +187,8 @@ private:
 
     std::mutex mutex_;
     std::optional<Error> startFailure_;
+    std::function<void()> duringStart_;
+    std::function<void()> duringStop_;
     int startCount_ = 0;
     int stopCount_ = 0;
     bool isMuted_ = false;

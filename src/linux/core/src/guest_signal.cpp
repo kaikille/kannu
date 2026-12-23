@@ -1,6 +1,9 @@
 #include "kannu/guest_signal.h"
 
+#include <algorithm>
+#include <chrono>
 #include <cmath>
+#include <iterator>
 
 #include "json.h"
 #include "kannu/call_signal.h"
@@ -24,7 +27,7 @@ const json::Value* field(const json::Value& object, const std::string& key) {
 // A whole number that a double holds exactly. 2^53 is none: 2^53 + 1 reads as the same double.
 std::optional<std::int64_t> integer(const json::Value& value) {
     const double* number = value.number();
-    constexpr double limit = 9007199254740991.0;  // 2^53 - 1
+    constexpr double limit = static_cast<double>(GuestRoomEvent::maxCreatedAt);
     if (!number || std::floor(*number) != *number || *number > limit || *number < -limit)
         return std::nullopt;
     return static_cast<std::int64_t>(*number);
@@ -68,11 +71,52 @@ bool isHex(const std::string& text, std::size_t bytes) {
     return decoded && decoded->size() == bytes;
 }
 
+bool isContinuation(char c) {
+    return (static_cast<unsigned char>(c) & 0xc0) == 0x80;
+}
+
 std::size_t codePoints(const std::string& text) {
-    std::size_t count = 0;
-    for (const char c : text)
-        if ((static_cast<unsigned char>(c) & 0xc0) != 0x80) ++count;
-    return count;
+    return static_cast<std::size_t>(
+        std::count_if(text.begin(), text.end(), [](char c) { return !isContinuation(c); }));
+}
+
+struct Range {
+    std::uint32_t first;
+    std::uint32_t last;
+};
+
+template <std::size_t count>
+bool isIn(const Range (&ranges)[count], std::uint32_t code) {
+    return std::any_of(std::begin(ranges), std::end(ranges),
+                       [&](const Range& range) { return range.first <= code && code <= range.last; });
+}
+
+// Unicode's general category Cc and its properties White_Space and Bidi_Control.
+constexpr Range spacing[] = {
+    {0x0, 0x20},      {0x7f, 0xa0},     {0x61c, 0x61c},   {0x1680, 0x1680},
+    {0x2000, 0x200a}, {0x200e, 0x200f}, {0x2028, 0x202f}, {0x205f, 0x205f},
+    {0x2066, 0x2069}, {0x3000, 0x3000},
+};
+
+// Its property Default_Ignorable_Code_Point: what joins or picks a form and shows nothing alone.
+constexpr Range unseen[] = {
+    {0xad, 0xad},       {0x34f, 0x34f},     {0x61c, 0x61c},     {0x115f, 0x1160},
+    {0x17b4, 0x17b5},   {0x180b, 0x180f},   {0x200b, 0x200f},   {0x202a, 0x202e},
+    {0x2060, 0x206f},   {0x3164, 0x3164},   {0xfe00, 0xfe0f},   {0xfeff, 0xfeff},
+    {0xffa0, 0xffa0},   {0xfff0, 0xfff8},   {0x1bca0, 0x1bca3}, {0x1d173, 0x1d17a},
+    {0xe0000, 0xe0fff},
+};
+
+// The code point of one UTF-8 sequence.
+std::uint32_t codePoint(const std::string& sequence) {
+    const auto first = static_cast<unsigned char>(sequence.front());
+    std::uint32_t code = first < 0x80 ? first
+                         : first < 0xe0 ? first & 0x1f
+                         : first < 0xf0 ? first & 0x0f
+                                        : first & 0x07;
+    for (std::size_t index = 1; index < sequence.size(); ++index)
+        code = code << 6 | (static_cast<unsigned char>(sequence[index]) & 0x3f);
+    return code;
 }
 
 // What NIP-01 hashes for the event's id.
@@ -151,8 +195,9 @@ bool GuestRoomEvent::isSound(const std::string& roomId) const {
     const std::vector<std::vector<std::string>> roomTags = {{"h", roomId}};
     auto key = fromHex(pubkey);
     auto signature = fromHex(sig);
-    if (kind != roomKind || tags != roomTags || !key || key->size() != 32 || !signature ||
-        signature->size() != 64 || !fromBase64(content))
+    if (kind != roomKind || createdAt > maxCreatedAt || createdAt < -maxCreatedAt ||
+        tags != roomTags || !key || key->size() != 32 || !signature || signature->size() != 64 ||
+        !fromBase64(content))
         return false;
     const Bytes hash = guest_crypto::sha256(guest_crypto::bytes(serialized(*this)));
     return guest_crypto::hex(hash) == id && GuestKey::isValid(*signature, hash, *key);
@@ -174,13 +219,32 @@ std::string GuestRoomEvent::json() const {
 
 // The signal
 
-std::string GuestSignal::cutName(const std::string& text) {
-    std::size_t count = 0;
-    for (std::size_t index = 0; index < text.size(); ++index) {
-        if ((static_cast<unsigned char>(text[index]) & 0xc0) == 0x80) continue;
-        if (++count > maxNameLength) return text.substr(0, index);
+std::string GuestSignal::shownName(const std::string& text) {
+    std::string shown;
+    bool isSeen = false;
+    bool isApart = false;
+    for (std::size_t start = 0, end = 0; start < text.size(); start = end) {
+        for (end = start + 1; end < text.size() && isContinuation(text[end]);) ++end;
+        const std::string character = text.substr(start, end - start);
+        const std::uint32_t code = codePoint(character);
+        if (isIn(spacing, code)) {
+            isApart = !shown.empty();
+            continue;
+        }
+        if (isApart) shown += ' ';
+        isApart = false;
+        shown += character;
+        isSeen = isSeen || !isIn(unseen, code);
     }
-    return text;
+    return isSeen ? shown : "";
+}
+
+std::string GuestSignal::cutName(const std::string& text) {
+    const std::string shown = shownName(text);
+    std::size_t count = 0;
+    for (std::size_t index = 0; index < shown.size(); ++index)
+        if (!isContinuation(shown[index]) && ++count > maxNameLength) return shown.substr(0, index);
+    return shown;
 }
 
 std::string GuestSignal::plaintext(const std::optional<GuestHostProof>& host) const {
@@ -260,9 +324,9 @@ std::optional<OpenedGuestSignal> GuestSignal::parse(const std::string& plaintext
 std::optional<GuestRoomEvent> GuestSignal::sealed(const GuestRoom& room, const GuestKey& key,
                                                   const std::optional<GuestHostProof>& host,
                                                   std::int64_t createdAt) const {
-    auto device = fromHex(key.publicKey());
-    if (!device) return std::nullopt;
-    auto sealed = guest_crypto::seal(guest_crypto::bytes(plaintext(host)), room.contentKey, *device);
+    auto sender = fromHex(key.publicKey());
+    if (!sender) return std::nullopt;
+    auto sealed = guest_crypto::seal(guest_crypto::bytes(plaintext(host)), room.contentKey, *sender);
     if (!sealed) return std::nullopt;
     return GuestRoomEvent::make(guest_crypto::base64(*sealed), room.id, key, createdAt);
 }
@@ -340,9 +404,23 @@ std::string GuestRelayMessage::request(const std::string& roomId, std::int64_t n
            "],\"since\":" + std::to_string(now - GuestRoomEvent::maxAge) + "}]";
 }
 
+GuestEventFilter::GuestEventFilter(Clock now) : now_(std::move(now)) {
+    if (now_) return;
+    now_ = [] {
+        return static_cast<std::int64_t>(std::chrono::duration_cast<std::chrono::seconds>(
+                                             std::chrono::system_clock::now().time_since_epoch())
+                                             .count());
+    };
+}
+
 bool GuestEventFilter::takes(const GuestRoomEvent& event, const std::string& roomId) {
-    if (seen_.contains(event.id) || !event.isSound(roomId)) return false;
-    seen_.insert(event.id);
+    constexpr std::int64_t maxAge = GuestRoomEvent::maxAge * GuestRoomEvent::hostAgeFactor;
+    const std::int64_t now = now_();
+    seen_.erase(seen_.begin(), seen_.lower_bound({now - maxAge, ""}));
+    // An event's id covers its time.
+    const std::pair<std::int64_t, std::string> entry{event.createdAt, event.id};
+    if (seen_.contains(entry) || !event.isSound(roomId)) return false;
+    if (event.createdAt >= now - maxAge && event.createdAt <= now + maxAge) seen_.insert(entry);
     return true;
 }
 

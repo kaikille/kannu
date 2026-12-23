@@ -77,6 +77,8 @@ public:
     void pushSignIn(const SignInProgress& progress);
     // Names in lower case; each member's display name is its name capitalised.
     void setMembers(const std::vector<std::string>& names, const std::string& groupId);
+    // Runs inside members on the calling thread, before it answers.
+    void onMembers(std::function<void()> during);
     void setHub(std::shared_ptr<FakeGroupHub> hub);
     // Fails sendGroupEvent alone.
     void setSendFailure(std::optional<Error> failure);
@@ -195,6 +197,7 @@ private:
     std::vector<std::vector<Member>> invited_;
     int restoredConnectivity_ = 0;
     std::map<std::string, std::vector<GroupMember>> groupMembers_;
+    std::function<void()> duringMembers_;
     std::vector<SentEvent> sentEvents_;
     std::shared_ptr<FakeGroupHub> hub_;
     std::optional<Error> sendFailure_;

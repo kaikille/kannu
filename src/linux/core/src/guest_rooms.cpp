@@ -1,11 +1,14 @@
 #include "kannu/guest_rooms.h"
 
 #include <algorithm>
+#include <future>
+#include <utility>
 #include <variant>
 
 #include "kannu/guest_signal.h"
 #include "kannu/listeners.h"
 #include "kannu/voice_room.h"
+#include "one_room.h"
 #include "tasks.h"
 
 namespace kannu {
@@ -16,6 +19,10 @@ Timestamp systemNow() {
     return static_cast<Timestamp>(std::chrono::duration_cast<std::chrono::seconds>(
                                       std::chrono::system_clock::now().time_since_epoch())
                                       .count());
+}
+
+bool lists(const std::vector<GuestRooms::OpenRoom>& rooms, const GuestRoomCode& code) {
+    return std::ranges::find(rooms, code, &GuestRooms::OpenRoom::code) != rooms.end();
 }
 
 }  // namespace
@@ -30,16 +37,10 @@ GuestRooms::GuestRooms(Account account, std::shared_ptr<ChatService> service,
       lifetime_(lifetime),
       now_(now ? std::move(now) : Clock(systemNow)),
       listeners_(std::make_shared<Listeners<State>>()),
+      oneRoom_(voice_ ? voice_->oneRoom() : std::make_shared<OneRoom>()),
       tasks_(std::make_unique<Tasks>()) {
     // A device is in one room at a time, a group's or a guest room.
-    if (voice_)
-        voice_->setBeforeJoining([this] {
-            try {
-                leave();
-            } catch (const std::exception& error) {
-                note(std::string("telling the group the room closed failed: ") + error.what());
-            }
-        });
+    if (voice_) voice_->setBeforeJoining([this](const RoomTurn& turn) { giveWay(turn); });
     room_->setOnEnding([this](const GuestRoom& left, GuestRoomCall::Ending ending) {
         this->left(left, ending);
     });
@@ -71,123 +72,166 @@ std::unique_ptr<Subscription> GuestRooms::changes(std::function<void(const State
     return listeners_->add(std::move(onChange));
 }
 
-namespace {
+// Shows the rooms busy while the newest make or join works, and withdraws a turn that ends without
+// a room.
+struct GuestRooms::Working {
+    GuestRooms& rooms;
+    const std::shared_ptr<RoomTurn>& turn;
 
-// Marks the rooms busy while one call works, so a second call does not start beside it.
-struct Work {
-    std::mutex& mutex;
-    bool& isWorking;
-    std::function<void()> publish;
-    bool began = false;
-
-    Work(std::mutex& mutex, bool& isWorking, std::function<void()> publish)
-        : mutex(mutex), isWorking(isWorking), publish(std::move(publish)) {
-        std::lock_guard lock(mutex);
-        if (isWorking) return;
-        isWorking = began = true;
-        this->publish();
-    }
-    ~Work() {
-        if (!began) return;
-        std::lock_guard lock(mutex);
-        isWorking = false;
-        publish();
+    ~Working() {
+        std::lock_guard lock(rooms.mutex_);
+        if (!rooms.stay_ || rooms.stay_->turn != turn) turn->withdraw();
+        if (rooms.asked_ != turn) return;
+        rooms.state_.isWorking = false;
+        rooms.publish();
     }
 };
 
-}  // namespace
+std::shared_ptr<RoomTurn> GuestRooms::ask(const std::string& groupId,
+                                          std::optional<GuestRoomCode> code) {
+    asked_ = oneRoom_->ask();
+    askedGroupId_ = groupId;
+    askedCode_ = std::move(code);
+    state_.isWorking = true;
+    publish();
+    return asked_;
+}
 
-void GuestRooms::make(const std::string& groupId) {
-    Work work(mutex_, state_.isWorking, [this] { publish(); });
-    if (!work.began) return;
+// Whether the group's guest room is what was asked for last. It then stays so while this device is
+// in it.
+bool GuestRooms::isAsked(const std::string& groupId) const {
+    return asked_ && asked_->stands() && askedGroupId_ == groupId;
+}
+
+std::function<void()> GuestRooms::making(const std::string& groupId) {
+    std::lock_guard lock(mutex_);
+    if (isAsked(groupId) && state_.isWorking) return [] {};
+    return [this, groupId, turn = ask(groupId, std::nullopt)] { make(groupId, turn); };
+}
+
+void GuestRooms::make(const std::string& groupId, const std::shared_ptr<RoomTurn>& turn) {
+    const Working working{*this, turn};
     const GuestRoom made = GuestRoom::make();
-    if (!made.key || !enter(made, groupId)) return;
+    if (!made.key || !enter(made, groupId, turn, true)) return;
     const OpenRoom opened{made.code, made.key->secretHex(), now_()};
     try {
         tell(GuestRoomNotice::open(opened.code, opened.secret), groupId);
     } catch (...) {
+        bool isWanted = false;
         {
             std::lock_guard lock(mutex_);
-            state_.joinedGroupId.reset();
-            joinedRoomId_.reset();
+            isWanted = turn->stands();
+            if (stay_ && stay_->turn == turn) takeStay();
             publish();
         }
-        room_->leave();
-        throw;
+        room_->leave(*turn);
+        if (isWanted) throw;
+        return;
     }
     std::lock_guard lock(mutex_);
     announce(opened, groupId);
 }
 
-void GuestRooms::join(const std::string& groupId) {
-    OpenRoom opened;
-    {
-        std::lock_guard lock(mutex_);
-        auto found = state_.open.find(groupId);
-        if (state_.joinedGroupId == groupId || found == state_.open.end()) return;
-        opened = found->second;
-    }
-    Work work(mutex_, state_.isWorking, [this] { publish(); });
-    if (!work.began) return;
-    auto room = GuestRoom::open(opened.code, opened.secret);
-    if (room) enter(*room, groupId);
-}
-
-void GuestRooms::leave() {
-    std::string groupId;
-    {
-        std::lock_guard lock(mutex_);
-        if (!state_.joinedGroupId) return;
-        groupId = *state_.joinedGroupId;
-    }
-    const auto room = room_->state().room;
-    if (!room) return;
-    {
-        std::lock_guard lock(mutex_);
-        state_.joinedGroupId.reset();
-        joinedRoomId_.reset();
-        publish();
-    }
-    if (room_->leave()) close(room->code, groupId);
-}
-
-void GuestRooms::end() {
-    std::string groupId;
-    {
-        std::lock_guard lock(mutex_);
-        if (!state_.joinedGroupId) return;
-        groupId = *state_.joinedGroupId;
-    }
-    const auto room = room_->state().room;
-    if (!room) return;
-    {
-        std::lock_guard lock(mutex_);
-        state_.joinedGroupId.reset();
-        joinedRoomId_.reset();
-        publish();
-    }
-    room_->end();
-    close(room->code, groupId);
-}
-
-bool GuestRooms::enter(const GuestRoom& entered, const std::string& groupId) {
-    if (voice_) voice_->leave();
-    leave();
-    room_->join(entered, GuestRoomCall::Role::host, account_.displayName);
-    const auto room = room_->state().room;
-    if (!room || room->id != entered.id) return false;
+std::function<void()> GuestRooms::joining(const std::string& groupId) {
     std::lock_guard lock(mutex_);
-    state_.joinedGroupId = groupId;
-    joinedRoomId_ = entered.id;
+    const auto found = state_.open.find(groupId);
+    if (isAsked(groupId) || found == state_.open.end()) return [] {};
+    const OpenRoom opened = found->second;
+    return [this, groupId, opened, turn = ask(groupId, opened.code)] {
+        const Working working{*this, turn};
+        const auto room = GuestRoom::open(opened.code, opened.secret);
+        if (room) enter(*room, groupId, turn, false);
+    };
+}
+
+bool GuestRooms::enter(const GuestRoom& entered, const std::string& groupId,
+                       const std::shared_ptr<RoomTurn>& turn, bool isMaker) {
+    if (voice_) voice_->giveWay(*turn);
+    giveWay(*turn);
+    {
+        std::lock_guard lock(mutex_);
+        // The room may have been closed since it was asked for.
+        if (!turn->stands() || closed_[groupId].contains(entered.code)) return false;
+        stay_ = Stay{turn, groupId, entered};
+        askedCode_ = entered.code;
+    }
+    try {
+        room_->join(entered, GuestRoomCall::Role::host, account_.displayName, turn,
+                    isMaker);
+    } catch (...) {
+        std::lock_guard lock(mutex_);
+        if (stay_ && stay_->turn == turn) takeStay();
+        throw;
+    }
+    std::optional<Stay> unwanted;
+    std::shared_ptr<void> parting;
+    {
+        std::lock_guard lock(mutex_);
+        // Whoever took the stay leaves the room too.
+        if (!stay_ || stay_->turn != turn) return false;
+        if (turn->stands()) {
+            state_.joinedGroupId = groupId;
+            publish();
+            return true;
+        }
+        unwanted = takeStay();
+        parting = oneRoom_->parting();
+    }
+    partQuietly(*unwanted);
+    return false;
+}
+
+std::optional<GuestRooms::Stay> GuestRooms::takeStay() {
+    state_.joinedGroupId.reset();
+    return std::exchange(stay_, std::nullopt);
+}
+
+std::function<void()> GuestRooms::parting(bool endsRoom) {
+    std::lock_guard lock(mutex_);
+    if (asked_) asked_->withdraw();
+    state_.isWorking = false;
+    auto stay = takeStay();
     publish();
-    return true;
+    return [this, stay = std::move(stay), endsRoom] {
+        if (stay) part(*stay, endsRoom);
+        oneRoom_->waitForPartings();
+    };
+}
+
+void GuestRooms::giveWay(const RoomTurn& turn) {
+    std::lock_guard lock(mutex_);
+    if (asked_ && asked_->isBefore(turn)) state_.isWorking = false;
+    if (stay_ && stay_->turn->isBefore(turn))
+        tasks_->spawn(
+            [this, stay = *takeStay(), parting = oneRoom_->parting()] { partQuietly(stay); });
+    publish();
+}
+
+void GuestRooms::part(const Stay& stay, bool endsRoom) {
+    std::future<void> told;
+    // Beside the room's last signal, which may wait 10 seconds for the guests' relays.
+    const auto tellGroup = [&] {
+        told = std::async(std::launch::async, [&] { close(stay.room.code, stay.groupId); });
+    };
+    if (endsRoom)
+        room_->end(*stay.turn, tellGroup);
+    else
+        room_->leave(*stay.turn, tellGroup);
+    if (told.valid()) told.get();
+}
+
+void GuestRooms::partQuietly(const Stay& stay) {
+    try {
+        part(stay, false);
+    } catch (const std::exception& error) {
+        note(std::string("telling the group the room closed failed: ") + error.what());
+    }
 }
 
 void GuestRooms::close(const GuestRoomCode& code, const std::string& groupId) {
     {
         std::lock_guard lock(mutex_);
-        closed_[groupId].insert(code);
-        publish();
+        shut(code, groupId);
     }
     tell(GuestRoomNotice::closed(code), groupId);
 }
@@ -199,10 +243,30 @@ void GuestRooms::tell(const GuestRoomNotice& notice, const std::string& groupId)
 // The room this device was in ended without its doing.
 void GuestRooms::left(const GuestRoom& room, GuestRoomCall::Ending ending) {
     std::lock_guard lock(mutex_);
-    if (!state_.joinedGroupId || joinedRoomId_ != room.id) return;
-    if (ending == GuestRoomCall::Ending::ended) closed_[*state_.joinedGroupId].insert(room.code);
-    state_.joinedGroupId.reset();
-    joinedRoomId_.reset();
+    const bool isHere = stay_ && stay_->room.id == room.id;
+    if (ending == GuestRoomCall::Ending::ended) {
+        std::set<std::string> groups;
+        if (isHere) groups.insert(stay_->groupId);
+        for (const auto& [groupId, rooms] : announced_)
+            if (lists(rooms, room.code)) groups.insert(groupId);
+        for (const auto& groupId : groups) shut(room.code, groupId);
+    } else if (isHere) {
+        takeStay();
+        publish();
+    }
+}
+
+// No device of the group answers under a closed room's code. This one may have come in again after
+// the end that it hears of only now.
+void GuestRooms::shut(const GuestRoomCode& code, const std::string& groupId) {
+    closed_[groupId].insert(code);
+    if (stay_ && stay_->groupId == groupId && stay_->room.code == code) {
+        stay_->turn->withdraw();
+        // Leaving waits for a relay, which neither the service's thread nor the lock does.
+        tasks_->spawn([this, turn = takeStay()->turn, parting = oneRoom_->parting()] {
+            room_->leave(*turn);
+        });
+    }
     publish();
 }
 
@@ -225,17 +289,7 @@ void GuestRooms::handle(const GroupEvent& event) {
         announce({notice->code, notice->secret, message->sentAt}, groupId);
         return;
     }
-    closed_[groupId].insert(notice->code);
-    publish();
-    // No device of the group answers under a closed room's code.
-    if (state_.joinedGroupId != groupId) return;
-    const auto room = room_->state().room;
-    if (!room || room->code != notice->code) return;
-    state_.joinedGroupId.reset();
-    joinedRoomId_.reset();
-    publish();
-    // Leaving waits for a relay, which the service's thread does not.
-    tasks_->spawn([this] { room_->leave(); });
+    shut(notice->code, groupId);
 }
 
 bool GuestRooms::isMember(const std::string& accountId, const std::string& groupId) {
@@ -260,16 +314,20 @@ bool GuestRooms::isMember(const std::string& accountId, const std::string& group
 
 void GuestRooms::announce(const OpenRoom& opened, const std::string& groupId) {
     auto& rooms = announced_[groupId];
-    if (std::any_of(rooms.begin(), rooms.end(),
-                    [&](const OpenRoom& room) { return room.code == opened.code; }))
-        return;
+    if (lists(rooms, opened.code)) return;
     rooms.push_back(opened);
     publish();
-    const auto wait = remaining(opened);
+    publishOnceOver(opened);
+}
+
+// Publishes when the room's time is over, which a clock set back meanwhile puts off.
+void GuestRooms::publishOnceOver(const OpenRoom& room) {
+    const auto wait = remaining(room);
     if (wait <= std::chrono::seconds::zero()) return;
-    tasks_->after(wait, [this] {
+    tasks_->after(wait, [this, room] {
         std::lock_guard lock(mutex_);
         publish();
+        publishOnceOver(room);
     });
 }
 
@@ -288,16 +346,20 @@ void GuestRooms::publish() {
     std::map<std::string, OpenRoom> open;
     for (const auto& [groupId, rooms] : announced_) {
         const auto closed = closed_.find(groupId);
-        const OpenRoom* newest = nullptr;
+        const bool isHere = isAsked(groupId);
+        const OpenRoom* shown = nullptr;
         for (const auto& room : rooms) {
             if (closed != closed_.end() && closed->second.contains(room.code)) continue;
-            if (remaining(room) <= std::chrono::seconds::zero()) continue;
-            if (!newest || newest->openedAt < room.openedAt) newest = &room;
+            if (isHere ? room.code != askedCode_
+                       : remaining(room) <= std::chrono::seconds::zero())
+                continue;
+            if (!shown || shown->openedAt < room.openedAt) shown = &room;
         }
-        if (newest) open[groupId] = *newest;
+        if (shown) open[groupId] = *shown;
     }
     state_.open = std::move(open);
     listeners_->deliver(state_);
+    if (voice_) voice_->setIsOpeningGuestRoom(state_.isWorking);
 }
 
 void GuestRooms::note(const std::string& line) {

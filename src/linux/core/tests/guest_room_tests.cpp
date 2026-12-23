@@ -313,6 +313,16 @@ TEST(GuestSignal, aChangedEventIsDropped) {
     kind.kind = 1;
     EXPECT_FALSE(kind.isSound(roomId));
     EXPECT_FALSE(event.isSound(std::string(64, '0')));
+    // Signed at a time past the largest whole number the page holds safely, either way.
+    for (const std::int64_t at : {GuestRoomEvent::maxCreatedAt, -GuestRoomEvent::maxCreatedAt}) {
+        const auto furthest = GuestRoomEvent::make(event.content, roomId, device(), at);
+        ASSERT_TRUE(furthest);
+        EXPECT_TRUE(furthest->isSound(roomId));
+        const auto past =
+            GuestRoomEvent::make(event.content, roomId, device(), at < 0 ? at - 1 : at + 1);
+        ASSERT_TRUE(past);
+        EXPECT_FALSE(past->isSound(roomId));
+    }
 
     // A content changed and signed anew is a sound event that does not decrypt.
     auto bytes = *fromBase64(event.content);
@@ -334,7 +344,7 @@ TEST(GuestSignal, aChangedEventIsDropped) {
 
 TEST(GuestSignal, anEventIsTakenOnceAndOnlyWhole) {
     const auto event = sealed(GuestSignal::leave());
-    GuestEventFilter filter;
+    GuestEventFilter filter([] { return guestNow; });
     // A second relay delivers the same event again.
     auto forged = sealed(GuestSignal::end());
     forged.sig = event.sig;
@@ -347,6 +357,105 @@ TEST(GuestSignal, anEventIsTakenOnceAndOnlyWhole) {
         filter.takes(other, roomId),
     };
     EXPECT_EQ(taken, (std::vector<bool>{true, false, false, false, true}));
+    // A copy with a false signature does not block the real event.
+    const auto real = sealed(GuestSignal::end());
+    auto copy = real;
+    copy.sig = event.sig;
+    EXPECT_FALSE(filter.takes(copy, roomId));
+    EXPECT_TRUE(filter.takes(real, roomId));
+}
+
+TEST(GuestSignal, anEventIsRememberedWhileAHostMayTakeIt) {
+    std::int64_t now = guestNow;
+    GuestEventFilter filter([&] { return now; });
+    auto at = [](std::int64_t moment) {
+        return *GuestSignal::leave().sealed(visitedRoom(), device(), std::nullopt, moment);
+    };
+    const auto first = at(guestNow);
+    const auto ahead = at(guestNow + 120);
+    EXPECT_TRUE(filter.takes(first, roomId));
+    EXPECT_TRUE(filter.takes(ahead, roomId));
+    now += 120;
+    EXPECT_FALSE(filter.takes(first, roomId));
+    EXPECT_FALSE(filter.takes(ahead, roomId));
+    EXPECT_EQ(filter.remembered(), 2u);
+    now += 120;
+    EXPECT_FALSE(filter.takes(ahead, roomId));
+    EXPECT_EQ(filter.remembered(), 1u);
+    now += 1;
+    // One outside the time a host takes passes each time and is not kept.
+    for (const std::int64_t moment : {now - 121, now + 121, -GuestRoomEvent::maxCreatedAt}) {
+        const auto outside = at(moment);
+        EXPECT_TRUE(filter.takes(outside, roomId)) << moment;
+        EXPECT_TRUE(filter.takes(outside, roomId)) << moment;
+    }
+    EXPECT_EQ(filter.remembered(), 0u);
+}
+
+TEST(GuestSignal, aNameIsShownInOneLine) {
+    const std::vector<std::pair<std::string, std::string>> names = {
+        {"Alice", "Alice"},
+        {"  Alice\n\n\n B.\t", "Alice B."},
+        {std::string("A\0\x1b\xc2\x85\xe2\x80\xa8\xe3\x80\x80", 11) + "B", "A B"},
+        // Text turned to run from right to left, and what isolates it.
+        {"Alice\xe2\x80\xae\xe2\x81\xa6" "ecilA", "Alice ecilA"},
+        // A family of three people and a heart, which characters that show nothing join.
+        {"\xf0\x9f\x91\xa8\xe2\x80\x8d\xf0\x9f\x91\xa9\xe2\x80\x8d\xf0\x9f\x91\xa7 "
+         "\xe2\x9d\xa4\xef\xb8\x8f",
+         "\xf0\x9f\x91\xa8\xe2\x80\x8d\xf0\x9f\x91\xa9\xe2\x80\x8d\xf0\x9f\x91\xa7 "
+         "\xe2\x9d\xa4\xef\xb8\x8f"},
+        {"", ""},
+        {" \r\n\t ", ""},
+        {"\xe2\x80\x8b \xe2\x81\xa0\xef\xbb\xbf", ""},
+        // A byte order mark shows nothing, yet is no space.
+        {"\xef\xbb\xbf Alice\xef\xbb\xbf", "\xef\xbb\xbf Alice\xef\xbb\xbf"},
+        {"\xe3\x85\xa4", ""},
+        {"\xf3\xa0\x81\x81", ""},
+    };
+    for (const auto& [name, line] : names) EXPECT_EQ(GuestSignal::shownName(name), line) << name;
+    // What is cut is what would show.
+    EXPECT_EQ(GuestSignal::cutName(std::string(40, '\n') + "Alice"), "Alice");
+    EXPECT_EQ(GuestSignal::cutName(std::string(40, 'x') + "y"), std::string(32, 'x'));
+}
+
+TEST(GuestSignal, theReaderRefusesWhatOtherReadersReadInTwoWays) {
+    auto opened = [](const std::string& json) -> std::optional<GuestSignal> {
+        const auto box = guest_crypto::seal(bytes(json), hostedRoom().contentKey,
+                                            *fromHex(device().publicKey()));
+        const auto event = GuestRoomEvent::make(base64(*box), roomId, device(), guestNow);
+        auto result = GuestSignal::open(*event, visitedRoom());
+        if (!result) return std::nullopt;
+        return result->signal;
+    };
+    auto nested = [](int count) {
+        return R"({"t":"leave","v":1,"x":)" + std::string(count, '[') + std::string(count, ']') +
+               "}";
+    };
+    // A null field counts as absent, and one no rule names is passed over.
+    for (const std::string& text : std::vector<std::string>{
+             R"({"at":null,"host":null,"name":null,"t":"leave","v":1})",
+             R"({"t":"leave","v":1,"x":{"t":"end","v":2}})",
+             R"({"t":"leave","v":1,"x":[{"a":1},{"a":1}],"y":"\ud83d\ude00 \"a\": 1, \"a\": 2"})",
+             nested(32),
+         })
+        EXPECT_EQ(opened(text), GuestSignal::leave()) << text;
+    for (const std::string& text : std::vector<std::string>{
+             R"({"t":"leave","t":"leave","v":1})",
+             R"({"t":"end","\u0074":"leave","v":1})",
+             R"({"t":"leave","v":1,"x":{"a":1,"a":2}})",
+             R"({"t":"leave","v":1,"x":"\ud83d"})",
+             R"({"t":"leave","v":1,"x":"\ude00\ud83d"})",
+             R"({"t":"leave","v":1,"\ud83d":1})",
+             "\xef\xbb\xbf" R"({"t":"leave","v":1})",
+             nested(33),
+         })
+        EXPECT_EQ(opened(text), std::nullopt) << text;
+    // Bytes that are no UTF-8: none that starts a character, one written in two bytes, one cut
+    // short, half a surrogate pair and one past the last.
+    EXPECT_EQ(opened("{\"t\":\"leave\",\"v\":1,\"x\":\"\xf4\x8f\xbf\xbf\"}"), GuestSignal::leave());
+    for (const std::string text :
+         {"\xff", "\xc0\x80", "\xe2\x82", "\xed\xa0\x80", "\xf4\x90\x80\x80"})
+        EXPECT_EQ(opened(R"({"t":"leave","v":1,"x":")" + text + "\"}"), std::nullopt);
 }
 
 TEST(GuestSignal, aMalformedSignalIsNoSignal) {
@@ -432,6 +541,35 @@ TEST(GuestSignal, aMalformedSignalIsNoSignal) {
               std::nullopt);
     // A host's proof is two texts, or the event is no signal.
     EXPECT_EQ(opened(R"({"host":{"key":"a"},"name":"Alice","t":"join","v":1})"), std::nullopt);
+    // A field the spec names has its type whatever the signal, also one that does not use it.
+    const std::vector<std::pair<std::string, std::string>> uses = {
+        {"name", R"("name":"Alice","t":"join","v":1)"},
+        {"", R"("t":"leave","v":1)"},
+        {"link sdp to", R"("link":"00000000000000f1","sdp":"v=0","t":"offer","to":")" + key +
+                            R"(","v":1)"},
+        {"link sdp to", R"("link":"00000000000000f1","sdp":"v=0","t":"answer","to":")" + key +
+                            R"(","v":1)"},
+        {"device", R"("device":")" + key + R"(","t":"remove","v":1)"},
+        {"at device on", R"("at":5,"device":")" + key + R"(","on":true,"t":"mute","v":1)"},
+        {"", R"("t":"end","v":1)"},
+    };
+    const std::vector<std::pair<std::string, std::string>> wrong = {
+        {"name", "7"}, {"to", "7"},       {"device", "[]"}, {"link", "true"},
+        {"sdp", "{}"}, {"on", "1"},       {"at", "\"5\""}, {"at", "1.5"},
+        {"at", "9007199254740992"},       {"at", "-9007199254740992"},
+        {"host", "\"ab\""}};
+    for (const auto& [used, fields] : uses) {
+        EXPECT_NE(opened(R"({"unknown":7,)" + fields + "}"), std::nullopt) << fields;
+        for (const auto& [field, value] : wrong) {
+            // Of a field the signal uses, the tests above have the wrong types.
+            if (used.find(field) != std::string::npos) continue;
+            EXPECT_EQ(opened("{\"" + field + "\":" + value + "," + fields + "}"), std::nullopt)
+                << field << " in " << fields;
+        }
+    }
+    EXPECT_EQ(opened(R"({"t":"leave","v":true})"), std::nullopt);
+    // Read as a whole number, however it is written.
+    EXPECT_EQ(opened(R"({"at":-1.0,"t":"leave","v":1.0})"), GuestSignal::leave());
 }
 
 TEST(GuestRoomNotice, theGroupsTwoEventsSurviveTheirWireFormat) {
@@ -466,6 +604,13 @@ TEST(GuestRelayMessage, aRelaysMessagesAreRead) {
     const auto delivered = GuestRelayMessage::parse(R"(["EVENT","kannu",)" + event.json() + "]");
     EXPECT_EQ(delivered.type, GuestRelayMessage::Type::event);
     EXPECT_EQ(delivered.event, event);
+    // The message's own array is the first of the 32 levels a value may lie in, its event the second.
+    for (const int count : {31, 32}) {
+        const std::string nested = std::string(count, '[') + std::string(count, ']');
+        const auto deep = GuestRelayMessage::parse(R"(["EVENT","kannu",{"x":)" + nested + "," +
+                                                   event.json().substr(1) + "]");
+        EXPECT_EQ(deep.event.has_value(), count == 31);
+    }
 
     const auto took = GuestRelayMessage::parse(R"(["OK",")" + event.id + R"(",true,""])");
     EXPECT_EQ(took.type, GuestRelayMessage::Type::ok);

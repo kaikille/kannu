@@ -55,7 +55,7 @@ ToolBar {
                     text: qsTr("Join")
                     icon.name: "call-start"
                     highlighted: true
-                    enabled: !bar.voice.isJoining
+                    enabled: !bar.voice.isOpeningRoom
                     onClicked: bar.voice.join(bar.groupId)
                 }
             }

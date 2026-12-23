@@ -90,6 +90,8 @@ class VoiceRoomModel final : public ViewModel {
     // Empty while this device is in no room.
     Q_PROPERTY(QString joinedGroupId READ joinedGroupId NOTIFY joinedGroupIdChanged)
     Q_PROPERTY(bool isJoining READ isJoining NOTIFY isJoiningChanged)
+    // Whether this room or a guest room is being made or joined: every Join button is off then.
+    Q_PROPERTY(bool isOpeningRoom READ isOpeningRoom NOTIFY isOpeningRoomChanged)
     Q_PROPERTY(bool isMuted READ isMuted NOTIFY isMutedChanged)
     // The other devices in the joined room.
     Q_PROPERTY(kannu::models::RowList* participants READ participants CONSTANT)
@@ -117,6 +119,7 @@ public:
 
     QString joinedGroupId() const { return joinedGroupId_; }
     bool isJoining() const { return isJoining_; }
+    bool isOpeningRoom() const { return isOpeningRoom_; }
     bool isMuted() const { return isMuted_; }
     RowList* participants() { return &participants_; }
     const ParticipantRows& participantRows() const { return participants_; }
@@ -149,6 +152,7 @@ public:
 signals:
     void joinedGroupIdChanged();
     void isJoiningChanged();
+    void isOpeningRoomChanged();
     void isMutedChanged();
     void seenChanged();
     void isSharingScreenChanged();
@@ -159,11 +163,14 @@ signals:
 
 private:
     void install(const VoiceRoom::State& state);
+    // Runs what the room returned for a choice it took at once.
+    void run(std::function<void()> work);
 
     std::shared_ptr<VoiceRoom> room_;
     std::unique_ptr<Subscription> changes_;
     QString joinedGroupId_;
     bool isJoining_ = false;
+    bool isOpeningRoom_ = false;
     bool isMuted_ = false;
     ParticipantRows participants_;
     QVariantMap seen_;

@@ -13,7 +13,7 @@ namespace kannu::json {
 
 struct Value;
 using Array = std::vector<Value>;
-// In the order written. The last of two equal keys wins, as in Swift's JSONDecoder.
+// In the order written. No two keys are equal.
 using Object = std::vector<std::pair<std::string, Value>>;
 
 struct Value {
@@ -28,7 +28,8 @@ struct Value {
     bool isNull() const { return std::holds_alternative<std::nullptr_t>(data); }
 };
 
-// Nil for text that is not one JSON value.
+// Nil for text that is not one JSON value in UTF-8, and for an object with a key written twice,
+// which other readers take the first or the last of.
 std::optional<Value> parse(const std::string& text);
 
 // The text in quotes, escaped as Swift's JSONEncoder does with slashes left as they are.

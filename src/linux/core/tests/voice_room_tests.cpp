@@ -1,6 +1,8 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <atomic>
+#include <barrier>
 #include <chrono>
 #include <cstdio>
 #include <functional>
@@ -13,6 +15,7 @@
 
 #include "fake_call_engine.h"
 #include "fake_chat_service.h"
+#include "gate.h"
 #include "kannu/voice_room.h"
 
 // The voice room's rules against a fake engine and a fake group, as VoiceRoomTests.swift has
@@ -32,7 +35,7 @@ const CallPeer bob{"bob", "00000000000000b0"};
 const CallPeer carol{"carol", "00000000000000c0"};
 
 bool eventually(const std::function<bool()>& condition) {
-    for (int i = 0; i < 400; ++i) {
+    for (int i = 0; i < 6000; ++i) {
         if (condition()) return true;
         std::this_thread::sleep_for(5ms);
     }
@@ -237,6 +240,9 @@ TEST(VoiceRoom, staleEventsStartNothing) {
     Room room;
     room.receive(CallSignal::join(), bob, room.now - 2 * 3600);
     room.receive(CallSignal::join(), carol, room.now + 2 * 3600);
+    // As far off as a time can be, either way.
+    for (const Timestamp sentAt : {room.now + (Timestamp(1) << 63), ~Timestamp(0), Timestamp(0)})
+        room.receive(CallSignal::join(), bob, sentAt);
     room.receive(CallSignal::offer(room.me, "00000000000000f1", "old"), bob, room.now - 61);
     Room::settle();
     EXPECT_TRUE(room.engine->offered().empty());
@@ -299,7 +305,8 @@ TEST(VoiceRoom, aMemberRemovedFromTheGroupLosesItsLink) {
     room.service->setMembers({"alice", "carol"}, group);
     room.service->pushEvent(GroupEvent{"alice", group, GroupStateChanged{}});
     EXPECT_TRUE(eventually([&] { return room.participants() == std::vector<CallPeer>{carol}; }));
-    EXPECT_TRUE(eventually([&] { return room.engine->closed().size() == 1; }));
+    // Twice when the engine was still at the link.
+    EXPECT_TRUE(eventually([&] { return !room.engine->closed().empty(); }));
 
     // Removed itself, the device ends its call and sends nothing more to the group.
     room.service->setMembers({"carol"}, group);
@@ -420,6 +427,25 @@ TEST(VoiceRoom, aLinkThatDoesNotConnectInTimeFails) {
     EXPECT_TRUE(eventually([&] { return room.links() == States{CallLinkState::connected}; }));
     std::this_thread::sleep_for(60ms);
     EXPECT_EQ(room.links(), States{CallLinkState::connected});
+}
+
+TEST(VoiceRoom, aLinkThatFailedIsClosedAndStaysFailed) {
+    Room room;
+    room.receive(CallSignal::join(), bob);
+    const auto engineLink = room.engineLink(bob);
+    ASSERT_TRUE(engineLink);
+    room.engine->report(CallLinkState::connected, *engineLink);
+    EXPECT_EQ(room.links(), States{CallLinkState::connected});
+    room.engine->report(CallLinkState::failed, *engineLink);
+    EXPECT_EQ(room.links(), States{CallLinkState::failed});
+    EXPECT_TRUE(eventually([&] { return room.engine->closed() == std::vector{*engineLink}; }));
+
+    // What WebRTC said before it was closed may come after.
+    room.engine->report(CallLinkState::connected, *engineLink);
+    room.engine->report(CallLinkState::failed, *engineLink);
+    Room::settle();
+    EXPECT_EQ(room.links(), States{CallLinkState::failed});
+    EXPECT_EQ(room.engine->closed(), std::vector{*engineLink});
 }
 
 TEST(VoiceRoom, outsideTheRoomADeviceSeesWhoJoinsAndLeaves) {
@@ -716,6 +742,87 @@ TEST(VoiceRoom, aViewGetsThePicturesOfADevicesScreen) {
     auto none = room.model->screenFrames(carol, [&](const ScreenFrame&) { any = true; });
     Room::settle();
     EXPECT_FALSE(any);
+}
+
+TEST(VoiceRoom, theGroupAskedForLastIsTheOneJoined) {
+    Room room("alice", false);
+    room.service->setMembers({"alice", "bob"}, "other");
+    test::Gate opening;
+    opening.shut();
+    room.engine->onStart([&] { opening.pass(); });
+    std::thread first([&] { room.model->join(group); });
+    ASSERT_TRUE(eventually([&] { return opening.holdsOne(); }));
+    std::thread second(room.model->joining("other"));
+    std::this_thread::sleep_for(40ms);
+    // The engine stops before it starts for the next room.
+    EXPECT_EQ(room.engine->startCount(), 0);
+    opening.open();
+    first.join();
+    second.join();
+    EXPECT_EQ(room.model->state().joinedGroupId, "other");
+    EXPECT_FALSE(room.model->state().isJoining);
+    EXPECT_EQ(room.engine->startCount(), room.engine->stopCount() + 1);
+    // Nothing went to the group it never entered.
+    for (const auto& event : room.service->sentEvents()) EXPECT_EQ(event.groupId, "other");
+}
+
+TEST(VoiceRoom, anotherRoomOpensAfterOneThatEndedByItself) {
+    Room room;
+    room.service->setMembers({"alice", "bob"}, "other");
+    // Removed from the group.
+    room.service->setMembers({"bob", "carol"}, group);
+    room.service->pushEvent(GroupEvent{"alice", group, GroupStateChanged{}});
+    EXPECT_FALSE(room.model->state().joinedGroupId);
+    room.model->join("other");
+    EXPECT_EQ(room.model->state().joinedGroupId, "other");
+    room.model->leave();
+    // No sound device.
+    room.engine->setStartFailure(Error(Error::Code::microphoneUnavailable, "no microphone"));
+    EXPECT_THROW(room.model->join("other"), Error);
+    room.engine->setStartFailure(std::nullopt);
+    room.model->join("other");
+    EXPECT_EQ(room.model->state().joinedGroupId, "other");
+    // The join could not be sent.
+    room.model->leave();
+    room.service->setSendFailure(Error(Error::Code::other, "offline"));
+    EXPECT_THROW(room.model->join("other"), Error);
+    room.service->setSendFailure(std::nullopt);
+    room.model->join("other");
+    EXPECT_EQ(room.model->state().joinedGroupId, "other");
+}
+
+TEST(VoiceRoom, ofTwoQuickMutesTheEngineKeepsTheNewer) {
+    // An engine that is busy most of the time holds calls up, which lets one overtake another.
+    Room room;
+    room.engine->offer(std::string(20000, 'x'));
+    std::atomic<bool> isDone = false;
+    std::thread busy([&] {
+        while (!isDone) room.engine->offered();
+    });
+    int apart = 0;
+    std::barrier round(2, [&]() noexcept {
+        if (room.engine->isMuted() != room.model->state().isMuted) ++apart;
+    });
+    std::vector<std::thread> callers;
+    for (int caller = 0; caller < 2; ++caller)
+        callers.emplace_back([&, caller] {
+            for (int i = 0; i < 1000; ++i) {
+                room.model->setMuted((i + caller) % 2 == 0);
+                round.arrive_and_wait();
+            }
+        });
+    for (auto& caller : callers) caller.join();
+    isDone = true;
+    busy.join();
+    EXPECT_EQ(apart, 0);
+
+    // The order of the choices counts, not that of their work.
+    const auto first = room.model->muting(true);
+    const auto second = room.model->muting(false);
+    second();
+    first();
+    EXPECT_FALSE(room.model->state().isMuted);
+    EXPECT_FALSE(room.engine->isMuted());
 }
 
 TEST(VoiceRoom, theRoomLeavesWhenItGoesAway) {

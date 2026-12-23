@@ -46,45 +46,41 @@ GuestRoomsModel::GuestRoomsModel(std::shared_ptr<GuestRooms> rooms, QObject* par
 GuestRoomsModel::~GuestRoomsModel() {
     roomsChanges_.reset();
     roomChanges_.reset();
-    // The rooms leave when they go, which waits for the leave to be sent.
-    QThreadPool::globalInstance()->start([rooms = std::move(rooms_)] {});
+    // Taken here, so that a make or a join still on its way comes to nothing. The leave waits to be
+    // sent.
+    auto leaving = rooms_->leaving();
+    QThreadPool::globalInstance()->start(
+        [leaving = std::move(leaving), rooms = std::move(rooms_)] {
+            try {
+                leaving();
+            } catch (...) {
+            }
+        });
 }
 
-template <typename Work>
-void GuestRoomsModel::run(Work work) {
+// Two jobs of the thread pool may start in either order, so the rooms take each choice here.
+void GuestRoomsModel::run(std::function<void()> work) {
     inBackground(
-        this, [rooms = rooms_, work = std::move(work)] { work(*rooms); }, [] {},
+        this, [rooms = rooms_, work = std::move(work)] { work(); }, [] {},
         [this](const Error& error) { fail(error); });
 }
 
-void GuestRoomsModel::make(const QString& groupId) {
-    run([groupId = groupId.toStdString()](GuestRooms& rooms) { rooms.make(groupId); });
-}
+void GuestRoomsModel::make(const QString& groupId) { run(rooms_->making(groupId.toStdString())); }
 
-void GuestRoomsModel::join(const QString& groupId) {
-    run([groupId = groupId.toStdString()](GuestRooms& rooms) { rooms.join(groupId); });
-}
+void GuestRoomsModel::join(const QString& groupId) { run(rooms_->joining(groupId.toStdString())); }
 
-void GuestRoomsModel::leave() {
-    run([](GuestRooms& rooms) { rooms.leave(); });
-}
+void GuestRoomsModel::leave() { run(rooms_->leaving()); }
 
-void GuestRoomsModel::end() {
-    run([](GuestRooms& rooms) { rooms.end(); });
-}
+void GuestRoomsModel::end() { run(rooms_->ending()); }
 
-void GuestRoomsModel::setMuted(bool muted) {
-    run([muted](GuestRooms& rooms) { rooms.room()->setMuted(muted); });
-}
+void GuestRoomsModel::setMuted(bool muted) { run(rooms_->room()->muting(muted)); }
 
 void GuestRoomsModel::remove(const QString& deviceKey) {
-    run([device = deviceKey.toStdString()](GuestRooms& rooms) { rooms.room()->remove(device); });
+    run([call = rooms_->room(), device = deviceKey.toStdString()] { call->remove(device); });
 }
 
 void GuestRoomsModel::setSilenced(const QString& deviceKey, bool isSilenced) {
-    run([device = deviceKey.toStdString(), isSilenced](GuestRooms& rooms) {
-        rooms.room()->setSilenced(isSilenced, device);
-    });
+    run(rooms_->room()->silencing(isSilenced, deviceKey.toStdString()));
 }
 
 void GuestRoomsModel::install(const GuestRooms::State& state) {

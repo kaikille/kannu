@@ -1,7 +1,6 @@
 #pragma once
 
 #include <chrono>
-#include <condition_variable>
 #include <functional>
 #include <map>
 #include <memory>
@@ -9,7 +8,6 @@
 #include <optional>
 #include <set>
 #include <string>
-#include <thread>
 #include <vector>
 
 #include "kannu/call_engine.h"
@@ -20,6 +18,9 @@ namespace kannu {
 
 template <typename Value>
 class Listeners;
+class OneRoom;
+class RoomTurn;
+class Tasks;
 
 struct VoiceRoomTiming {
     // A join, an offer or an answer older or newer than this by its sender's clock is not
@@ -52,6 +53,9 @@ public:
     struct State {
         std::optional<std::string> joinedGroupId;
         bool isJoining = false;
+        // Whether this room or a guest room is being made or joined, while which both their Join
+        // buttons are off.
+        bool isOpeningRoom = false;
         bool isMuted = false;
         // Whether this device shows its screen to the room.
         bool isSharingScreen = false;
@@ -88,9 +92,16 @@ public:
     // What it sent, received and dropped, for finding out why a link did not come up. The lines
     // name an account by the first 8 digits of its key and the moments it joined.
     void setLog(std::function<void(const std::string&)> log);
-    // Runs at the start of every join, without the room's lock. A device is in one room at a
-    // time, so the guest rooms leave theirs here. Setting another waits for a call that runs.
-    void setBeforeJoining(std::function<void()> beforeJoining);
+    // Runs at the start of every join with its turn, without the room's lock. A device is in one
+    // room at a time, so the guest rooms give way here. Setting another waits for a call that
+    // runs.
+    void setBeforeJoining(std::function<void(const RoomTurn&)> beforeJoining);
+    // What the guest rooms share with this room, so that the device is in one of them.
+    const std::shared_ptr<OneRoom>& oneRoom() const { return oneRoom_; }
+    // Leaves what was joined, or was being joined, before that turn. Does not wait for it.
+    void giveWay(const RoomTurn& turn);
+    // For State::isOpeningRoom, from the guest rooms.
+    void setIsOpeningGuestRoom(bool isOpening);
 
     State state();
     // Every change of the state. The handler runs under the room's lock: it must not call the
@@ -98,10 +109,17 @@ public:
     std::unique_ptr<Subscription> changes(std::function<void(const State&)> onChange);
 
     // Each blocks until the engine and the service have answered. join throws Error and leaves
-    // the room it is in first.
-    void join(const std::string& groupId);
-    void leave();
-    void setMuted(bool muted);
+    // the room it is in first. The last room the person asked for is the one the device ends up
+    // in: a join returns without the room once another was asked for, or this one was left.
+    void join(const std::string& groupId) { joining(groupId)(); }
+    void leave() { leaving()(); }
+    void setMuted(bool muted) { muting(muted)(); }
+
+    // The same in two parts, for a caller that may not block and whose calls must count in their
+    // order: the choice is taken at once, and what is returned, which must be run, blocks.
+    [[nodiscard]] std::function<void()> joining(const std::string& groupId);
+    [[nodiscard]] std::function<void()> leaving();
+    [[nodiscard]] std::function<void()> muting(bool muted);
 
     bool canShareScreen();
     // Blocks while the person picks what to share. Throws Error, screenNotPicked among them.
@@ -133,7 +151,18 @@ private:
 
     using Members = std::map<std::string, GroupMember>;
 
+    // What is left of a departure once the room's state is cleared: the engine and the leave,
+    // both done without the lock.
+    struct Departure {
+        std::string groupId;
+        std::string session;
+        std::shared_ptr<RoomTurn> turn;
+    };
+
     // Called without the lock.
+    void enter(const std::string& groupId, const std::shared_ptr<RoomTurn>& turn);
+    void finish(const Departure& departure);
+    void stopEngine(RoomTurn& turn);
     void handle(const GroupEvent& event);
     Members memberList(const std::string& groupId);
     bool isMember(const std::string& accountId, const std::string& groupId);
@@ -152,18 +181,15 @@ private:
     void negotiate(const Link& link, const CallPeer& peer, std::function<CallSignal()> describe);
     void fail(const std::string& engineId);
     void closeLink(const CallPeer& peer);
+    // Empty when the device is in no room.
+    std::optional<Departure> depart();
     void endRoom();
-    // True when this account is no longer a member of the room it is in.
-    bool dropNonMembers(const std::string& groupId);
+    // The turn of the room it is in when this account is no longer a member there, else null.
+    std::shared_ptr<RoomTurn> dropNonMembers(const std::string& groupId);
     void publish();
     Participant participant(const CallPeer& peer, const std::optional<std::string>& groupId,
                             std::optional<CallLinkState> link) const;
     void note(const std::string& line);
-
-    // Work that waits on the engine or the service runs on threads of the room's own, which the
-    // destructor waits for.
-    void spawn(std::function<void()> work);
-    void after(std::chrono::milliseconds delay, std::function<void()> work);
 
     const Account account_;
     const std::shared_ptr<ChatService> service_;
@@ -172,17 +198,25 @@ private:
     const Clock now_;
     const MakeId makeId_;
     const std::shared_ptr<Listeners<State>> listeners_;
+    const std::shared_ptr<OneRoom> oneRoom_;
 
     std::mutex logMutex_;
     std::function<void(const std::string&)> log_;
     std::mutex beforeJoiningMutex_;
-    std::function<void()> beforeJoining_;
+    std::function<void(const RoomTurn&)> beforeJoining_;
 
     // Held while the engine takes the share settings, so it ends with the newest. Taken before
     // mutex_, never after it.
     std::mutex shareSettingsMutex_;
+    // The same for whether this device's microphone is muted.
+    std::mutex mutingMutex_;
     std::mutex mutex_;
     State state_;
+    // The newest join and its group, and the turn of the room the device is in.
+    std::shared_ptr<RoomTurn> asked_;
+    std::string askedGroupId_;
+    bool isOpeningGuestRoom_ = false;
+    std::shared_ptr<RoomTurn> turn_;
     std::optional<std::string> session_;
     std::set<std::string> ownSessions_;
     std::map<CallPeer, Link> links_;
@@ -196,11 +230,8 @@ private:
     // A share that ended while it was starting is not shown as on.
     bool shareEndedWhileStarting_ = false;
 
-    std::mutex tasksMutex_;
-    std::condition_variable stopping_;
-    bool isStopping_ = false;
-    std::vector<std::pair<std::thread, std::shared_ptr<bool>>> tasks_;
-
+    // Work that waits on the engine or the service runs on these, which the destructor waits for.
+    std::unique_ptr<Tasks> tasks_;
     std::unique_ptr<Subscription> events_;
     std::unique_ptr<Subscription> engineUpdates_;
     std::unique_ptr<Subscription> screenUpdates_;

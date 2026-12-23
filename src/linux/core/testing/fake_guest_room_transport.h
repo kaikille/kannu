@@ -1,5 +1,6 @@
 #pragma once
 
+#include <condition_variable>
 #include <functional>
 #include <map>
 #include <memory>
@@ -23,6 +24,17 @@ public:
         std::lock_guard lock(mutex_);
         refuses_ = refuses;
     }
+    // A relay that answers nobody until it is let go: what is sent meanwhile waits.
+    void setHolds(bool holds) {
+        std::lock_guard lock(mutex_);
+        holds_ = holds;
+        changed_.notify_all();
+    }
+    // How many sends wait for that.
+    int waitingCount() {
+        std::lock_guard lock(mutex_);
+        return waiting_;
+    }
     int subscriberCount() {
         std::lock_guard lock(mutex_);
         return static_cast<int>(subscribers_.size());
@@ -36,7 +48,10 @@ public:
     void carry(const GuestRoomEvent& event) {
         std::vector<std::shared_ptr<Subscriber>> reached;
         {
-            std::lock_guard lock(mutex_);
+            std::unique_lock lock(mutex_);
+            ++waiting_;
+            changed_.wait(lock, [this] { return !holds_; });
+            --waiting_;
             if (refuses_)
                 throw Error(Error::Code::guestRelaysUnreachable, "the fake relay refuses");
             events_.push_back(event);
@@ -83,7 +98,10 @@ private:
     };
 
     std::mutex mutex_;
+    std::condition_variable changed_;
     bool refuses_ = false;
+    bool holds_ = false;
+    int waiting_ = 0;
     int next_ = 0;
     std::map<int, std::shared_ptr<Subscriber>> subscribers_;
     std::vector<GuestRoomEvent> events_;
