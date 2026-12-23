@@ -8,6 +8,7 @@
 #include <set>
 #include <thread>
 
+#include "fake_call_engine.h"
 #include "generated_screen_source.h"
 #include "kannu/kannu_client.h"
 #include "kannu/voice_room.h"
@@ -519,6 +520,100 @@ void promote(Device& admin, const Account& account, const std::string& groupId,
         marmot_send_summary_free(summary);
     }
     admin.open();
+}
+
+// Kannu has no way to take a member out either.
+void remove(Device& admin, const Account& account, const std::string& groupId,
+            const Account& member) {
+    admin.close();
+    {
+        test::MarmotCClient marmot(admin.configuration, admin.store);
+        marmot.check(marmot_client_start(marmot.get()));
+        const char* id = member.id.c_str();
+        MarmotSendSummary* summary = nullptr;
+        marmot.check(marmot_remove_members(marmot.get(), account.reference.c_str(),
+                                           groupId.c_str(), &id, 1, &summary));
+        marmot_send_summary_free(summary);
+    }
+    admin.open();
+}
+
+TEST(RelayIntegration, aMemberTakenOutOfTheGroupIsOutOfItsVoiceRoom) {
+    const char* enabled = std::getenv("KANNU_RELAY_TESTS");
+    if (!enabled || std::string(enabled) != "1") GTEST_SKIP() << "set KANNU_RELAY_TESTS=1";
+
+    test::TemporaryFolder folder;
+    StageLog log;
+    Device alice(folder, "alice");
+    Device bob(folder, "bob");
+    Device carol(folder, "carol");
+    const Account aliceAccount = alice.client->createAccount();
+    const Account bobAccount = bob.client->createAccount();
+    const Account carolAccount = carol.client->createAccount();
+    published(log, *alice.client, aliceAccount, "Alice");
+    published(log, *bob.client, bobAccount, "Bob");
+    published(log, *carol.client, carolAccount, "Carol");
+    const std::string groupId =
+        groupOf(alice, aliceAccount, {{&bob, bobAccount}, {&carol, carolAccount}});
+
+    const auto bobEngine = std::make_shared<test::FakeCallEngine>();
+    const auto carolEngine = std::make_shared<test::FakeCallEngine>();
+    const auto serviceOf = [](Device& device) {
+        return std::shared_ptr<ChatService>(device.client.get(), [](ChatService*) {});
+    };
+    VoiceRoom bobRoom(bobAccount, serviceOf(bob), bobEngine);
+    VoiceRoom carolRoom(carolAccount, serviceOf(carol), carolEngine);
+    bobRoom.setLog([&](const std::string& line) { log.stage("Bob's room: " + line); });
+    carolRoom.setLog([&](const std::string& line) { log.stage("Carol's room: " + line); });
+    bobRoom.join(groupId);
+    carolRoom.join(groupId);
+    // Both can offer at the same moment, and then one answers in place of its own offer.
+    const auto linkOf = [](test::FakeCallEngine& engine) {
+        const auto answered = engine.answered();
+        return answered.empty() ? engine.offered().back() : answered.back().first;
+    };
+    waitUntil("one device has the other's answer", [&] {
+        return !bobEngine->accepted().empty() || !carolEngine->accepted().empty();
+    });
+    bobEngine->report(CallLinkState::connected, linkOf(*bobEngine));
+    carolEngine->report(CallLinkState::connected, linkOf(*carolEngine));
+    const auto isLinked = [](VoiceRoom& room) {
+        const auto participants = room.state().participants;
+        return participants.size() == 1 && participants[0].link == CallLinkState::connected;
+    };
+    ASSERT_TRUE(isLinked(bobRoom));
+    ASSERT_TRUE(isLinked(carolRoom));
+    log.stage("Bob and Carol are in the voice room, linked");
+
+    remove(alice, aliceAccount, groupId, bobAccount);
+    log.stage("Alice took Bob out of the group");
+    const auto happens = [](const std::function<bool()>& condition) {
+        try {
+            waitUntil("", condition, std::chrono::seconds(20));
+            return true;
+        } catch (const TimedOut&) {
+            return false;
+        }
+    };
+    EXPECT_TRUE(happens([&] {
+        const auto closed = carolEngine->closed();
+        return carolRoom.state().participants.empty() &&
+               std::find(closed.begin(), closed.end(), linkOf(*carolEngine)) != closed.end();
+    })) << "Carol's device keeps its link to Bob";
+    EXPECT_TRUE(happens([&] {
+        return !bobRoom.state().joinedGroupId && bobEngine->stopCount() == 1;
+    })) << "Bob's device keeps its room and its open microphone";
+    EXPECT_EQ(carolRoom.state().joinedGroupId, std::optional<std::string>(groupId));
+    EXPECT_EQ(carolEngine->stopCount(), 0);
+    try {
+        const auto ids = bob.memberIds(groupId, bobAccount);
+        log.stage("Bob's device reads " + std::to_string(ids.size()) + " members, itself " +
+                  (ids.contains(bobAccount.id) ? "among them" : "not among them"));
+    } catch (const std::exception& error) {
+        log.stage(std::string("Bob's device cannot read the members: ") + error.what());
+    }
+    EXPECT_THROW(bobRoom.join(groupId), Error);
+    EXPECT_FALSE(bobRoom.state().joinedGroupId);
 }
 
 TEST(RelayIntegration, signingOutLeavesTheGroupAndNothingOnTheDevice) {

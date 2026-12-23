@@ -303,12 +303,17 @@ struct GroupStateChanged {
     bool operator==(const GroupStateChanged&) const = default;
 };
 
+// This device is in the group no more: a member took it out, or its account left.
+struct GroupLeft {
+    bool operator==(const GroupLeft&) const = default;
+};
+
 // Something that happened in a group. Chat text, the voice room's events and later location
 // updates all arrive as a GroupMessage.
 struct GroupEvent {
     std::string accountId;
     std::string groupId;
-    std::variant<GroupMessage, GroupJoined, GroupStateChanged> payload;
+    std::variant<GroupMessage, GroupJoined, GroupStateChanged, GroupLeft> payload;
 
     bool operator==(const GroupEvent&) const = default;
 };

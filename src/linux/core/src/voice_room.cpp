@@ -254,6 +254,23 @@ std::unique_ptr<Subscription> VoiceRoom::screenFrames(
 void VoiceRoom::handle(const GroupEvent& event) {
     if (event.accountId != account_.id) return;
     const std::string& groupId = event.groupId;
+    if (std::holds_alternative<GroupLeft>(event.payload)) {
+        bool wasIn = false;
+        {
+            std::lock_guard lock(mutex_);
+            members_.erase(groupId);
+            hints_.erase(groupId);
+            wasIn = state_.joinedGroupId == groupId;
+            if (wasIn) endRoom();
+            publish();
+        }
+        // Nothing this device sends would reach the group any more.
+        if (wasIn) {
+            engine_->stop();
+            note("the room ended: this device is in the group no more");
+        }
+        return;
+    }
     if (!std::holds_alternative<GroupMessage>(event.payload)) {
         {
             std::lock_guard lock(mutex_);
@@ -262,7 +279,9 @@ void VoiceRoom::handle(const GroupEvent& event) {
         Members list;
         try {
             list = memberList(groupId);
-        } catch (...) {
+        } catch (const std::exception& error) {
+            note(std::string("the group changed and its members could not be read: ") +
+                 error.what());
             return;
         }
         bool removed = false;

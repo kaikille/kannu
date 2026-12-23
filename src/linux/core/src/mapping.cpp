@@ -385,6 +385,22 @@ std::optional<GroupEvent> groupEvent(const MarmotEvent& event) {
     case MARMOT_EVENT_GROUP_STATE_UPDATED:
         return GroupEvent{text(event.GROUP_STATE_UPDATED.account_id_hex),
                           text(event.GROUP_STATE_UPDATED.group_id_hex), GroupStateChanged{}};
+    case MARMOT_EVENT_GROUP_EVENT: {
+        const std::string accountId = text(event.GROUP_EVENT.account_id_hex);
+        const std::string groupId = text(event.GROUP_EVENT.group_id_hex);
+        switch (event.GROUP_EVENT.event.tag) {
+        // What another member changed comes as these alone, never as GROUP_STATE_UPDATED.
+        case MARMOT_GROUP_EVENT_KIND_EPOCH_CHANGED:
+        case MARMOT_GROUP_EVENT_KIND_GROUP_STATE_CHANGED:
+        case MARMOT_GROUP_EVENT_KIND_COMMIT_ROLLED_BACK:
+        case MARMOT_GROUP_EVENT_KIND_LOCAL_GROUP_COPY_RESTORED:
+            return GroupEvent{accountId, groupId, GroupStateChanged{}};
+        case MARMOT_GROUP_EVENT_KIND_LOCAL_GROUP_COPY_TERMINATED:
+            return GroupEvent{accountId, groupId, GroupLeft{}};
+        default:
+            return std::nullopt;
+        }
+    }
     default:
         return std::nullopt;
     }

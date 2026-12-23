@@ -551,7 +551,12 @@ What a device ignores:
 - an event whose sender is not a member of the group now. The device asks MarmotKit for the
   members when it joins, again when a sender is not among them, and again at every change of the
   group, when it closes its links to accounts that are members no longer. Removed itself, it ends
-  its call;
+  its call. Found with three devices on 2026-12-23: Marmot tells of a change that another member
+  made as a group event alone, `EPOCH_CHANGED`, `GROUP_STATE_CHANGED` or
+  `COMMIT_ROLLED_BACK`, never as `GROUP_STATE_UPDATED`, which is for what the device did
+  itself. `LOCAL_GROUP_COPY_TERMINATED` says that the device itself is out: its call ends there
+  without asking for the members. A list that cannot be read at any other change leaves the call as
+  it is;
 - a join, an offer or an answer whose sender's timestamp is more than 60 seconds from its own
   clock, earlier or later. A device that comes online hours later starts nothing from what it
   missed, and two devices whose clocks differ by more than that cannot call each other;

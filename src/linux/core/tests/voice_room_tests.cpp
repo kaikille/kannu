@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <functional>
@@ -306,6 +307,52 @@ TEST(VoiceRoom, aMemberRemovedFromTheGroupLosesItsLink) {
     EXPECT_TRUE(eventually([&] { return !room.model->state().joinedGroupId; }));
     EXPECT_EQ(room.engine->stopCount(), 1);
     EXPECT_TRUE(room.sentContents(CallSignal::leaveKind).empty());
+}
+
+TEST(VoiceRoom, aDeviceTakenOutOfTheGroupEndsItsRoomWithoutAskingForTheMembers) {
+    Room room;
+    room.receive(CallSignal::join(), bob);
+    ASSERT_TRUE(eventually([&] { return room.engine->offered().size() == 1; }));
+    room.service->setFailure(Error(Error::Code::other, "no such group"));
+    room.service->pushEvent(GroupEvent{"alice", "another group", GroupLeft{}});
+    EXPECT_TRUE(room.model->state().joinedGroupId);
+    EXPECT_EQ(room.engine->stopCount(), 0);
+
+    room.service->pushEvent(GroupEvent{"alice", group, GroupLeft{}});
+    EXPECT_FALSE(room.model->state().joinedGroupId);
+    EXPECT_TRUE(room.participants().empty());
+    EXPECT_TRUE(room.model->state().seen.empty());
+    EXPECT_EQ(room.engine->stopCount(), 1);
+    EXPECT_TRUE(room.sentContents(CallSignal::leaveKind).empty());
+
+    // Outside the room, it no longer shows who is in it either.
+    Room outside("alice", false);
+    outside.receive(CallSignal::join(), bob);
+    EXPECT_TRUE(eventually([&] { return outside.model->state().seen.contains(group); }));
+    outside.service->pushEvent(GroupEvent{"alice", group, GroupLeft{}});
+    EXPECT_TRUE(outside.model->state().seen.empty());
+    EXPECT_EQ(outside.engine->stopCount(), 0);
+}
+
+TEST(VoiceRoom, aMemberListThatCannotBeReadLeavesTheRoomAsItIs) {
+    Room room;
+    std::vector<std::string> lines;
+    room.model->setLog([&](const std::string& line) { lines.push_back(line); });
+    room.receive(CallSignal::join(), bob);
+    ASSERT_TRUE(eventually([&] { return room.engine->offered().size() == 1; }));
+    room.service->setMembers({"alice", "carol"}, group);
+    room.service->setFailure(Error(Error::Code::other, "busy"));
+    room.service->pushEvent(GroupEvent{"alice", group, GroupStateChanged{}});
+    EXPECT_EQ(room.participants(), std::vector<CallPeer>{bob});
+    EXPECT_EQ(room.engine->stopCount(), 0);
+    const std::string said = "the group changed and its members could not be read: busy";
+    EXPECT_NE(std::find(lines.begin(), lines.end(), said), lines.end());
+    room.model->setLog({});
+
+    // The next change that can be read is taken whole.
+    room.service->setFailure(std::nullopt);
+    room.service->pushEvent(GroupEvent{"alice", group, GroupStateChanged{}});
+    EXPECT_TRUE(eventually([&] { return room.participants().empty(); }));
 }
 
 TEST(VoiceRoom, twoDevicesOfOneAccountLinkLikeAnyTwoDevices) {

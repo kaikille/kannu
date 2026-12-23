@@ -213,6 +213,28 @@ TEST(Mapping, joinsAndStateChangesArriveAndOtherEventsDoNot) {
     EXPECT_FALSE(mapping::groupEvent(other));
 }
 
+TEST(Mapping, whatAnotherMemberChangedArrivesAndSoDoesTheEndOfTheGroupHere) {
+    MarmotEvent event{};
+    event.tag = MARMOT_EVENT_GROUP_EVENT;
+    event.GROUP_EVENT.account_id_hex = c("bob");
+    event.GROUP_EVENT.group_id_hex = c("g1");
+    for (const auto kind :
+         {MARMOT_GROUP_EVENT_KIND_EPOCH_CHANGED, MARMOT_GROUP_EVENT_KIND_GROUP_STATE_CHANGED,
+          MARMOT_GROUP_EVENT_KIND_COMMIT_ROLLED_BACK,
+          MARMOT_GROUP_EVENT_KIND_LOCAL_GROUP_COPY_RESTORED}) {
+        event.GROUP_EVENT.event.tag = kind;
+        EXPECT_EQ(mapping::groupEvent(event), (GroupEvent{"bob", "g1", GroupStateChanged{}}))
+            << kind;
+    }
+
+    event.GROUP_EVENT.event.tag = MARMOT_GROUP_EVENT_KIND_LOCAL_GROUP_COPY_TERMINATED;
+    EXPECT_EQ(mapping::groupEvent(event), (GroupEvent{"bob", "g1", GroupLeft{}}));
+
+    // A message comes as MESSAGE_RECEIVED too.
+    event.GROUP_EVENT.event.tag = MARMOT_GROUP_EVENT_KIND_MESSAGE_RECEIVED;
+    EXPECT_FALSE(mapping::groupEvent(event));
+}
+
 TEST(Mapping, theLogKeepsFaultsAndNeverAMessage) {
     MarmotEvent fault{};
     fault.tag = MARMOT_EVENT_ACCOUNT_ERROR;
