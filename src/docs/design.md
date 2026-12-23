@@ -2197,6 +2197,19 @@ cannot connect directly, store releases, and what [The voice room](#the-voice-ro
     but not to individuals outside the USA and Canada, with warnings until the app builds a
     reputation [61]. Defender found no threat in the app's folder that day, with signatures
     1.467.39.0.
+  - Before the Store, a test version. Akira, 2026-12-23: "also can we make a testable version like
+    simple exe on windows before we launch it to windows store withduns from taitoakaikille", and
+    of 2026-12-17 "why not just exe? installer would be good", above. Claude's reading, not built
+    yet: one file, `Kannu-test-setup.exe`, that a member of the group downloads and
+    double-clicks. It installs the app's folder for that Windows user alone, with no
+    administrator's question, puts Kannu in the Start menu and under Windows' installed apps,
+    where it is removed, and starts it. A removal leaves the account's data where it is and says
+    so. The file holds the licence texts of everything in it and is made from a build with no
+    H.264, see [Video format and quality](#video-format-and-quality). Nobody signs it, so
+    SmartScreen warns, as above, and the person picks "Run anyway"; a PC with Smart App Control
+    on [blocks an unknown, unsigned program](https://learn.microsoft.com/en-us/windows/apps/develop/smart-app-control/overview).
+    The Store's app is to take over the account the test version made: on 2026-12-17 the packaged
+    app used the one in `%LOCALAPPDATA%\kannu`. Akira is asked before the file is given out.
   - Built on 2026-12-17: with `-p:KannuPackage=true` the project builds the same app as an MSIX
     package in `src/windows/build/package`, from `Package.appxmanifest`, unsigned, since the
     Store signs it. Identity's Name and Publisher, `Kannu` and `CN=Kannu`, stand in for the ones
@@ -2221,7 +2234,7 @@ cannot connect directly, store releases, and what [The voice room](#the-voice-ro
     it.
   - Open: the association's account in Partner Center, which waits for its entry in the
     register and its D-U-N-S number, the name reserved there, and the first submission. Until
-    then a Windows player builds the app as above.
+    then a Windows player builds the app as above, or runs the test version once it is made.
 - Which relay serves network pairs that cannot connect directly, such as a phone on mobile data
   [4], and how a group names it. Not checked: whether Akira's iPhone on mobile data reaches the
   Mac directly.
