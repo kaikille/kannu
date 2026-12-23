@@ -81,6 +81,8 @@ TEST(AudioDevicesModel, aPickIsKeptForTheNextStart) {
     auto model = desk.model();
     EXPECT_EQ(model->microphone(), "alsa_input.usb");
     EXPECT_EQ(model->devices()->state().microphone.used(), "alsa_input.usb");
+    EXPECT_EQ(names(model->microphones()), (QStringList{"", "Headset"}));
+    EXPECT_FALSE(model->microphones().last().toMap().value("isMissing").toBool());
 
     model->setShown(true);
     ASSERT_TRUE(eventually([&] { return model->microphones().size() == 3; }));
@@ -114,6 +116,36 @@ TEST(AudioDevicesModel, aPickThatIsGoneIsNamedAndReturns) {
     desk.source->plug(everything);
     ASSERT_TRUE(eventually([&] { return model->missingSpeaker().isEmpty(); }));
     EXPECT_EQ(model->devices()->state().speaker.used(), "alsa_output.usb");
+}
+
+TEST(AudioDevicesModel, aKindWithNoDeviceIsTold) {
+    Desk desk;
+    auto model = desk.model();
+    model->setShown(true);
+    ASSERT_TRUE(eventually([&] { return model->speakers().size() == 3; }));
+    EXPECT_FALSE(model->hasNoMicrophone());
+    desk.source->plug(AudioDeviceList{{}, {speakers}});
+    ASSERT_TRUE(eventually([&] { return model->hasNoMicrophone(); }));
+    EXPECT_FALSE(model->hasNoSpeaker());
+    desk.source->plug(AudioDeviceList{{builtIn}, {}});
+    ASSERT_TRUE(eventually([&] { return model->hasNoSpeaker(); }));
+    EXPECT_FALSE(model->hasNoMicrophone());
+}
+
+TEST(AudioDevicesModel, aPickThatDidNotOpenIsNamed) {
+    Desk desk;
+    auto model = desk.model();
+    model->setShown(true);
+    ASSERT_TRUE(eventually([&] { return model->speakers().size() == 3; }));
+    model->chooseSpeaker("alsa_output.usb");
+    ASSERT_TRUE(eventually([&] { return model->speaker() == "alsa_output.usb"; }));
+    model->devices()->report(model->devices()->state(), {"", ""});
+    ASSERT_TRUE(eventually([&] { return model->refusedSpeaker() == "Headset"; }));
+    EXPECT_EQ(model->refusedMicrophone(), "");
+    EXPECT_EQ(model->missingSpeaker(), "");
+    EXPECT_FALSE(model->speakers().last().toMap().value("isMissing").toBool());
+    model->devices()->report(model->devices()->state(), {});
+    EXPECT_TRUE(eventually([&] { return model->refusedSpeaker().isEmpty(); }));
 }
 
 TEST(AudioDevicesModel, aSoundSystemThatDoesNotAnswerIsAskedAgain) {

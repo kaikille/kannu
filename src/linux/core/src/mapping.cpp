@@ -59,8 +59,7 @@ GroupPlace place(const MarmotGroupDetails& details) {
             hasOtherAdmin = hasOtherAdmin || member.is_admin;
         }
     }
-    place.isOnlyAdmin =
-        isAdmin && place.hasOthers && !hasOtherAdmin && !place.hasOtherDevice;
+    place.isOnlyAdmin = isAdmin && place.hasOthers && !hasOtherAdmin;
     return place;
 }
 
@@ -68,14 +67,21 @@ SignOutResult signOut(const MarmotWipeOutcome& outcome,
                       const std::map<std::string, GroupPlace>& places) {
     SignOutResult result;
     for (std::size_t i = 0; i < outcome.group_leave_failures_len; ++i) {
-        const auto found = places.find(text(outcome.group_leave_failures[i].group_id_hex));
-        if (found == places.end())
+        const std::string group = text(outcome.group_leave_failures[i].group_id_hex);
+        const auto found = places.find(group);
+        if (group.empty())
+            result.areGroupsUnsure = true;
+        else if (found == places.end())
             ++result.groupsNotLeft;
         else if (found->second.hasOtherDevice)
             ++result.groupsOfOtherDevice;
         else if (found->second.hasOthers)
             ++result.groupsNotLeft;
     }
+    // Marmot counts a chat as left also when no relay took its message, and then none took the
+    // deletion of the KeyPackage either.
+    if (outcome.groups_left > 0 && outcome.key_packages_deleted == 0)
+        result.areGroupsUnsure = true;
     result.isKeyPackageLeft = outcome.key_package_failures_len > 0;
     result.areDevicesNotReached = outcome.siblings_not_reached;
     result.isRemoved = outcome.local_cleanup.completed;

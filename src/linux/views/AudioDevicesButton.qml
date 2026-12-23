@@ -7,13 +7,12 @@ PopupButton {
     id: button
 
     required property AudioDevicesModel devices
-    readonly property bool isMissing: devices.missingMicrophone !== ""
-                                      || devices.missingSpeaker !== ""
+    readonly property string replaced: Texts.replacedDevices(devices)
 
     text: qsTr("Microphone and speaker")
-    hint: isMissing ? Texts.missingDevices(devices.missingMicrophone, devices.missingSpeaker) : text
+    hint: replaced || text
     icon.name: "audio-headset-symbolic"
-    icon.color: isMissing ? "#f67400" : "transparent"
+    icon.color: replaced !== "" ? "#f67400" : "transparent"
     onIsOpenChanged: devices.isShown = isOpen
     Component.onDestruction: if (isOpen) devices.isShown = false
 

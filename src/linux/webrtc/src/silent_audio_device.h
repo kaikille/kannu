@@ -11,11 +11,11 @@
 
 namespace kannu_webrtc {
 
-// An audio device with no hardware behind it: every 10 ms it hands WebRTC 10 ms of silence as
+// An audio device with no hardware behind it: every 10 ms it hands WebRTC 10 ms of a low hum as
 // if recorded, and takes 10 ms of what WebRTC would play and drops it. So a link carries real
-// audio packets in a test that may not open the microphone. WebRTC's own dummy device records
-// nothing, and nothing is sent without a recording. It lists two devices of each kind, silent-1
-// and silent-2, and takes another only while it is stopped, as WebRTC's real ones do.
+// audio in a test that may not open the microphone. WebRTC's own dummy device records nothing,
+// and nothing is sent without a recording. It lists two devices of each kind, silent-1 and
+// silent-2, and takes another only while it is stopped, as WebRTC's real ones do.
 class SilentAudioDevice
     : public webrtc::webrtc_impl::AudioDeviceModuleDefault<webrtc::AudioDeviceModule> {
 public:

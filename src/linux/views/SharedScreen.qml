@@ -12,7 +12,10 @@ Rectangle {
     color: "black"
     activeFocusOnTab: true
     Accessible.role: Accessible.Graphic
-    Accessible.name: qsTr("Shared screen")
+    Accessible.name: voice.showsScreen
+                     ? qsTr("Screen of %1").arg(Texts.participant(voice.shownParticipant.name,
+                                                                  voice.shownParticipant.isOwnAccount))
+                     : qsTr("Shared screen")
     Accessible.description: qsTr("Plus and minus zoom, the arrow keys move the picture and 0 shows all of it.")
 
     Keys.onPressed: event => {
@@ -72,20 +75,20 @@ Rectangle {
         target: null
         onScaleChanged: delta => zoom.zoomBy(delta, centroid.position)
     }
-    // A mouse's wheel turns without a phase, two fingers on a touchpad scroll with one.
-    WheelHandler {
-        acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+    // Two fingers on a touchpad scroll with a phase on Wayland, where the device is called a
+    // mouse, and without one on X11. A WheelHandler cannot leave a single event to the view around
+    // this one.
+    MouseArea {
+        anchors.fill: parent
+        acceptedButtons: Qt.NoButton
         onWheel: event => {
-            if (event.phase === Qt.NoScrollPhase)
+            if (event.phase === Qt.NoScrollPhase && event.device.type !== PointerDevice.TouchPad)
                 zoom.turnWheel(event.angleDelta.y, Qt.point(event.x, event.y))
+            else if (zoom.isZoomed)
+                zoom.scroll(event.pixelDelta, event.angleDelta)
             else
-                zoom.moveBy(Qt.point(0, event.pixelDelta.y))
+                event.accepted = false
         }
-    }
-    WheelHandler {
-        acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
-        orientation: Qt.Horizontal
-        onWheel: event => zoom.moveBy(Qt.point(event.pixelDelta.x, 0))
     }
 
     Rectangle {
@@ -102,6 +105,10 @@ Rectangle {
         visible: zoom.isZoomed
         text: qsTr("Whole picture")
         icon.name: "zoom-fit-best"
-        onClicked: zoom.showWhole()
+        // It hides, and the keyboard would stay on it.
+        onClicked: {
+            shared.forceActiveFocus(Qt.OtherFocusReason)
+            zoom.showWhole()
+        }
     }
 }

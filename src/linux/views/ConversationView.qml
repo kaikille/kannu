@@ -9,19 +9,45 @@ Page {
 
     required property SessionModel session
     required property ConversationModel model
+    // Whether the chat list is behind this one, and back() returns to it.
+    property bool hasBack: false
+    readonly property bool hasTurn: hasBack && visible
+    // Whether a dialog or a menu has the keyboard. The window's KeyboardKeeper hands it on once
+    // that closes.
+    readonly property bool isBehindPopup: {
+        let within = Window.activeFocusItem
+        while (within && within !== Overlay.overlay) within = within.parent
+        return within !== null
+    }
+
+    signal back()
+
+    // The chat takes the list's place.
+    onHasTurnChanged: {
+        if (hasTurn && !activeFocus && !isBehindPopup)
+            field.forceActiveFocus(Qt.OtherFocusReason)
+    }
 
     header: ColumnLayout {
         spacing: 0
 
         ToolBar {
+            id: titleBar
+
             Layout.fillWidth: true
 
             RowLayout {
                 anchors.fill: parent
 
+                ToolButton {
+                    visible: page.hasBack
+                    text: qsTr("Back")
+                    icon.name: "go-previous"
+                    onClicked: page.back()
+                }
                 Label {
                     Layout.fillWidth: true
-                    Layout.leftMargin: 12
+                    Layout.leftMargin: page.hasBack ? 0 : 12
                     text: page.model.isLoaded
                           ? Texts.title(page.model.titleKind, page.model.titleName,
                                         page.model.titleMemberCount)
@@ -38,42 +64,74 @@ Page {
                 }
             }
         }
-        Loader {
-            Layout.fillWidth: true
-            active: page.session.voiceRoom !== null && page.model.isLoaded
-                    && !page.model.isInvitation
-            visible: active
+        // They leave the messages 120 px: a shared screen gets lower first, and past that they
+        // scroll.
+        ScrollView {
+            id: rooms
 
-            sourceComponent: VoiceRoomBar {
-                voice: page.session.voiceRoom
-                groupId: page.model.groupId
-                guests: page.session.guestRooms
-                devices: page.session.audioDevices
+            readonly property real space: Math.max(0, page.height - titleBar.height
+                                                      - composer.height - 120)
+
+            Layout.fillWidth: true
+            Layout.preferredHeight: Math.min(bars.implicitHeight, space)
+            contentWidth: availableWidth
+            contentHeight: bars.implicitHeight
+
+            ColumnLayout {
+                id: bars
+
+                width: rooms.availableWidth
+                spacing: 0
+
+                Loader {
+                    id: voiceBar
+
+                    Layout.fillWidth: true
+                    active: page.session.voiceRoom !== null && page.model.isLoaded
+                            && !page.model.isInvitation
+                    visible: active
+
+                    sourceComponent: VoiceRoomBar {
+                        voice: page.session.voiceRoom
+                        groupId: page.model.groupId
+                        guests: page.session.guestRooms
+                        devices: page.session.audioDevices
+                    }
+                }
+                Loader {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: Math.min(
+                        width * 9 / 16, 360,
+                        Math.max(140, rooms.space - voiceBar.implicitHeight
+                                      - guestBar.implicitHeight))
+                    active: page.session.voiceRoom !== null && page.session.voiceRoom.showsScreen
+                            && page.session.voiceRoom.joinedGroupId === page.model.groupId
+                    visible: active
+
+                    sourceComponent: SharedScreen {
+                        voice: page.session.voiceRoom
+                    }
+                }
+                Loader {
+                    id: guestBar
+
+                    Layout.fillWidth: true
+                    active: page.session.guestRooms !== null && page.model.isLoaded
+                            && !page.model.isInvitation
+                    visible: active
+
+                    sourceComponent: GuestRoomBar {
+                        guests: page.session.guestRooms
+                        groupId: page.model.groupId
+                        voice: page.session.voiceRoom
+                        devices: page.session.audioDevices
+                    }
+                }
             }
-        }
-        Loader {
-            Layout.fillWidth: true
-            Layout.preferredHeight: Math.min(width * 9 / 16, 360)
-            active: page.session.voiceRoom !== null && page.session.voiceRoom.showsScreen
-                    && page.session.voiceRoom.joinedGroupId === page.model.groupId
-            visible: active
-
-            sourceComponent: SharedScreen {
-                voice: page.session.voiceRoom
-            }
-        }
-        Loader {
-            Layout.fillWidth: true
-            active: page.session.guestRooms !== null && page.model.isLoaded
-                    && !page.model.isInvitation
-            visible: active
-
-            sourceComponent: GuestRoomBar {
-                guests: page.session.guestRooms
-                groupId: page.model.groupId
-                isInVoiceRoom: page.session.voiceRoom !== null
-                               && page.session.voiceRoom.joinedGroupId !== ""
-                devices: page.session.audioDevices
+            FocusFollower {
+                view: rooms.contentItem as Flickable
+                content: bars
+                isOuter: true
             }
         }
     }
@@ -86,9 +144,19 @@ Page {
         model: page.model.messages
         spacing: 8
         topMargin: 12
-        bottomMargin: 12
+        footer: Item {
+            implicitHeight: 12
+        }
         ScrollBar.vertical: ScrollBar {}
         onCountChanged: Qt.callLater(messages.positionViewAtEnd)
+
+        // The newest message stays in view while the rooms above it grow.
+        property real earlierHeight: 0
+        onHeightChanged: {
+            if (contentY + earlierHeight >= originY + contentHeight - 1)
+                Qt.callLater(messages.positionViewAtEnd)
+            earlierHeight = height
+        }
 
         delegate: Item {
             id: message
@@ -206,7 +274,10 @@ Page {
                 }
             }
 
-            Component.onCompleted: page.model.appeared(messageId)
+            // The chat list can stand in the chat's place, with this chat still there behind it.
+            readonly property bool isInSight: page.visible
+            onIsInSightChanged: if (isInSight) page.model.appeared(messageId)
+            Component.onCompleted: if (isInSight) page.model.appeared(messageId)
         }
     }
 
@@ -217,6 +288,8 @@ Page {
     }
 
     footer: ToolBar {
+        id: composer
+
         position: ToolBar.Footer
 
         RowLayout {
@@ -225,6 +298,8 @@ Page {
             anchors.rightMargin: 8
 
             TextField {
+                id: field
+
                 Layout.fillWidth: true
                 placeholderText: qsTr("Message")
                 enabled: page.model.isLoaded && !page.model.isInvitation

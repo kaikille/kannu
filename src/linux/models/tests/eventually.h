@@ -1,15 +1,18 @@
 #pragma once
 
 #include <QCoreApplication>
+#include <QElapsedTimer>
 #include <QThread>
 
 #include <functional>
 
 namespace kannu::test {
 
-// Runs the event loop until the condition holds, for up to two seconds, without a fixed sleep.
+// Runs the event loop until the condition holds, without a fixed sleep. A busy computer can take
+// seconds for what is due at once, such as a guest room's keys in a debug build.
 inline bool eventually(const std::function<bool()>& condition) {
-    for (int i = 0; i < 400; ++i) {
+    QElapsedTimer timer;
+    for (timer.start(); timer.elapsed() < 10000;) {
         if (condition()) return true;
         QCoreApplication::processEvents(QEventLoop::AllEvents, 5);
         QThread::msleep(5);

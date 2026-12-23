@@ -65,6 +65,18 @@ TEST(AudioDevices, theDefaultStandsInForADeviceThatIsGoneAndThePickReturnsWithIt
     EXPECT_EQ(devices.state().speaker.used(), headsetOut.id);
 }
 
+TEST(AudioDevices, aCallGoesWithoutWhereNoDeviceIsThere) {
+    auto source = std::make_shared<test::FakeAudioDeviceSource>(AudioDeviceList{{}, {monitor}});
+    AudioDevices devices(source);
+    EXPECT_FALSE(devices.state().microphone.hasNone);
+    devices.refresh();
+    EXPECT_TRUE(devices.state().microphone.hasNone);
+    EXPECT_FALSE(devices.state().speaker.hasNone);
+    source->plug(withHeadset);
+    devices.refresh();
+    EXPECT_FALSE(devices.state().microphone.hasNone);
+}
+
 TEST(AudioDevices, anotherPickEndsTheWaitForADeviceThatIsGone) {
     auto source = std::make_shared<test::FakeAudioDeviceSource>(withoutHeadset);
     AudioDevices devices(source, headsetIn);
@@ -107,6 +119,53 @@ TEST(AudioDevices, aDeviceKeepsTheNameItWasLastSeenWith) {
     source->plug(withoutHeadset);
     devices.refresh();
     EXPECT_EQ(devices.state().microphone.chosen.name, "Desk headset");
+}
+
+TEST(AudioDevices, aPickThatDidNotOpenInACallIsRefusedUntilItOpensOrTheCallEnds) {
+    auto source = std::make_shared<test::FakeAudioDeviceSource>(withHeadset);
+    AudioDevices devices(source, headsetIn, headsetOut);
+    devices.refresh();
+    const auto followed = devices.state();
+    int heard = 0;
+    auto hearing = devices.changes([&](const AudioDevices::State&) { ++heard; });
+    const auto refused = [&] {
+        const auto state = devices.state();
+        return std::pair(state.microphone.isRefused, state.speaker.isRefused);
+    };
+    // Nothing runs yet, then the default does in the microphone's place.
+    devices.report(followed, {{}, headsetOut.id});
+    EXPECT_EQ(refused(), std::pair(false, false));
+    EXPECT_EQ(heard, 0);
+    devices.report(followed, {"", headsetOut.id});
+    EXPECT_EQ(refused(), std::pair(true, false));
+    EXPECT_EQ(devices.state().microphone.used(), headsetIn.id);
+    EXPECT_EQ(heard, 1);
+    devices.refresh();
+    EXPECT_EQ(refused(), std::pair(true, false));
+    devices.report(devices.state(), {headsetIn.id, headsetOut.id});
+    EXPECT_EQ(refused(), std::pair(false, false));
+    devices.report(followed, {headsetIn.id, ""});
+    EXPECT_EQ(refused(), std::pair(false, true));
+    devices.report(followed, {});
+    EXPECT_EQ(refused(), std::pair(false, false));
+
+    // One that is gone is missing and not refused, and the default opens where it is the pick.
+    source->plug(withoutHeadset);
+    devices.refresh();
+    devices.report(devices.state(), {"", ""});
+    EXPECT_EQ(refused(), std::pair(false, false));
+    // What ran before the pick says nothing about it.
+    source->plug(withHeadset);
+    devices.refresh();
+    devices.choose(Kind::microphone, {});
+    const auto before = devices.state();
+    devices.choose(Kind::microphone, headsetIn);
+    devices.report(before, {"", headsetOut.id});
+    EXPECT_EQ(refused(), std::pair(false, false));
+    devices.report(devices.state(), {"", headsetOut.id});
+    EXPECT_EQ(refused(), std::pair(true, false));
+    devices.choose(Kind::microphone, builtIn);
+    EXPECT_EQ(refused(), std::pair(false, false));
 }
 
 TEST(AudioDevices, everyPickAndEveryReadingIsHeard) {

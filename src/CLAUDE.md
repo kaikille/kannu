@@ -73,11 +73,15 @@ docs are given from the root.
   - `models/`: `kannu_models`, the QML module `Kannu.Models`, one QObject view model per screen
     over `ChatService`, giving typed values only, `VoiceRoomModel` with its `ScreenFeed` and
     `GuestRoomsModel` among them, and `RelayGuestRoomTransport`, which talks to a guest room's
-    relays over Qt WebSockets. `tests/` holds the model tests, `guest_relay_tests.cpp`, the
+    relays over Qt WebSockets. `sign_out_models.h` holds the question before signing out and what
+    could not be done. `tests/` holds the model tests, `guest_relay_tests.cpp`, the
     guest room's relay tests, and `view_shots.cpp`.
   - `views/`: `kannu_views`, the QML module `Kannu.Views`. `Texts.qml` holds the words for every
-    typed value; `Main.qml` is the window; `src/screen_view.cpp` is `ScreenView`, the one item in
-    C++, which draws a shared screen.
+    typed value; `Main.qml` is the window, and `ChatsView.qml` puts the chat list and the chat side
+    by side or, in a narrow window, in turns; `src/screen_view.cpp` is `ScreenView`, the one item in
+    C++, which draws a shared screen. `tests/` drives the views by keyboard, mouse and touchpad in a
+    window of the offscreen platform, `app_window.h` with the whole app over the fake service among
+    them, and ctest runs most in both Fusion and `org.kde.desktop`.
   - `app/`: `main.cpp` of the `kannu` executable, which wires in the real `KannuClient` and
     `WebRTCCallEngine`, and `app.kannu.desktop.in`, the desktop entry the install writes.
 - `src/guest-page/`: the guests' page of a guest room, HTML, CSS and JavaScript modules written
@@ -399,7 +403,7 @@ Build:
 cmake --build src/linux/build
 ```
 
-Unit tests of the library and the view models, the verify command. They open no window,
+Unit tests of the library, the view models and the views, the verify command. They open no window,
 keyring, microphone or network:
 
 ```bash
@@ -485,6 +489,17 @@ Draw every screen over the fake service with sample data, offscreen, as PNGs in
 src/linux/build/kannu_view_shots src/linux/build/view-shots
 ```
 
+A size after the folder draws the window at it, 960x640 without one. A narrow window shows the
+chat list and the chat in turns:
+
+```bash
+src/linux/build/kannu_view_shots src/linux/build/view-shots 360x640
+```
+
+The pictures take the colours of `~/.config/kdeglobals`, so they are dark on a dark desktop. For
+the other scheme, run it with `HOME` set to a folder whose `.config/kdeglobals` is a copy of
+`/usr/share/color-schemes/BreezeDark.colors` or `BreezeLight.colors`.
+
 Start the app. It opens a window, keeps account keys in the desktop's keyring and its data under
 `~/.local/share/kannu/marmot`, and a join of a voice room opens the microphone, so a session
 starts it only when asked to:
@@ -520,8 +535,8 @@ cmake --build src/linux/build-release && cmake --install src/linux/build-release
 
 - Run the tests through ctest: it points the session bus at a socket that does not exist, so a
   test that reached for the keyring would fail instead of touching it, and sets
-  `QT_QPA_PLATFORM=offscreen` for the model tests. Every test passes `KannuClient` a
-  `MemorySecretStore` as well.
+  `QT_QPA_PLATFORM=offscreen` for the tests of the models and the views. Every test passes
+  `KannuClient` a `MemorySecretStore` as well.
 - Every test passes `WebRTCCallEngine` options with `audio` set to `silent`, `loopbackOnly` true,
   `stunServers` empty and as `screen` null or a `GeneratedScreenSource`, as `testOptions()` in
   `webrtc_call_engine_tests.cpp` does. With the defaults a test opens the microphone and the

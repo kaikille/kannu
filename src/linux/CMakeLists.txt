@@ -205,7 +205,16 @@ if(KANNU_BUILD_APP)
       views/NewGroupView.qml
       views/InviteView.qml
       views/ProfileView.qml
+      views/SecretKeySection.qml
+      views/SignOutView.qml
+      views/MessagePage.qml
       views/ErrorDialog.qml
+      views/ScrolledColumn.qml
+      views/FocusFollower.qml
+      views/KeyboardKeeper.qml
+      views/PeopleList.qml
+      views/TitleRow.qml
+      views/RoomBar.qml
       views/VoiceRoomBar.qml
       views/VoiceRoomControls.qml
       views/PopupButton.qml
@@ -272,7 +281,7 @@ if(KANNU_BUILD_TESTS)
   target_include_directories(kannu_core_tests PRIVATE core/src core/tests)
   target_link_libraries(kannu_core_tests PRIVATE kannu_core kannu_testing marmot_c
     GTest::gtest_main)
-  gtest_discover_tests(kannu_core_tests PROPERTIES ENVIRONMENT "${_no_keyring}")
+  gtest_discover_tests(kannu_core_tests PROPERTIES ENVIRONMENT "${_no_keyring}" TIMEOUT 120)
 
   # Real WebRTC between engines in one process: no sound device, loopback addresses only, no
   # STUN server.
@@ -307,30 +316,34 @@ if(KANNU_BUILD_TESTS)
       Qt6::WebSockets)
     target_include_directories(kannu_models_tests PRIVATE core/tests)
     gtest_discover_tests(kannu_models_tests
-      PROPERTIES ENVIRONMENT "${_no_keyring};QT_QPA_PLATFORM=offscreen")
+      PROPERTIES ENVIRONMENT "${_no_keyring};QT_QPA_PLATFORM=offscreen" TIMEOUT 120)
 
     # What input does to the views, in windows of the offscreen platform.
     find_package(Qt6 6.8 REQUIRED COMPONENTS Test)
     add_executable(kannu_views_tests
       views/tests/main.cpp
       views/tests/audio_devices_button_tests.cpp
+      views/tests/narrow_layout_tests.cpp
       views/tests/share_settings_button_tests.cpp
-      views/tests/shared_screen_tests.cpp)
+      views/tests/shared_screen_tests.cpp
+      views/tests/sign_out_view_tests.cpp
+      views/tests/voice_room_bar_tests.cpp)
     target_link_libraries(kannu_views_tests PRIVATE kannu_models kannu_modelsplugin kannu_views
       kannu_viewsplugin kannu_testing GTest::gtest Qt6::Quick Qt6::QuickControls2 Qt6::Test
       Qt6::Widgets)
     target_include_directories(kannu_views_tests PRIVATE models/tests)
-    gtest_discover_tests(kannu_views_tests TEST_FILTER "-*Button.*"
-      PROPERTIES ENVIRONMENT "${_no_keyring};QT_QPA_PLATFORM=offscreen")
+    gtest_discover_tests(kannu_views_tests TEST_FILTER "-*Button.*:VoiceRoomBar.*:SignOutView.*:NarrowLayout.*"
+      PROPERTIES ENVIRONMENT "${_no_keyring};QT_QPA_PLATFORM=offscreen" TIMEOUT 120)
     set(_styles Fusion)
     if(EXISTS "${QT6_INSTALL_PREFIX}/${QT6_INSTALL_QML}/org/kde/desktop/qmldir")
       list(APPEND _styles org.kde.desktop)
     endif()
     foreach(_style ${_styles})
-      gtest_discover_tests(kannu_views_tests TEST_FILTER "*Button.*"
+      gtest_discover_tests(kannu_views_tests TEST_FILTER "*Button.*:VoiceRoomBar.*:SignOutView.*:NarrowLayout.*"
         TEST_PREFIX "${_style}/" TEST_LIST "kannu_views_tests_${_style}"
         PROPERTIES ENVIRONMENT
-          "${_no_keyring};QT_QPA_PLATFORM=offscreen;QT_QUICK_CONTROLS_STYLE=${_style}")
+          "${_no_keyring};QT_QPA_PLATFORM=offscreen;QT_QUICK_CONTROLS_STYLE=${_style}"
+          TIMEOUT 120)
     endforeach()
 
     # A guest room through real relays. Skips itself without KANNU_RELAY_TESTS=1.

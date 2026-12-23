@@ -38,14 +38,18 @@ public:
 
     // The account's key as an nsec, for the person to keep. The caller wipes it. Never logged.
     virtual std::string secretKey(const Account& account) = 0;
-    // The chats with other members whose only admin is the account on this device alone. It cannot
-    // leave them.
+    // The chats with other members whose only admin is the account, also where another of its
+    // devices is listed. It cannot leave them.
     virtual OnlyAdminChats onlyAdminChats(const Account& account) = 0;
     // Leaves the account's chats and removes its key and its messages from this device, which can
-    // take a minute. Leave a joined room and end every subscription first. An error means that the
-    // account is still there. After an answer, close the service: the next one made on the
-    // storage erases what is left of it.
-    virtual SignOutResult signOut(const Account& account) = 0;
+    // take minutes. End every subscription first. unreadSignOut says from the first step on that
+    // it was interrupted, so an app that ends meanwhile finds that at the next start. Then
+    // leaveRooms runs, on the calling thread, to leave a joined room, and then the chats are left.
+    // What leaveRooms throws stops nothing. An error means that the account is still there; with
+    // leaveRooms not run, nothing was begun. After an answer, close the service: the next one made
+    // on the storage erases what is left of it.
+    virtual SignOutResult signOut(const Account& account,
+                                  const std::function<void()>& leaveRooms = {}) = 0;
     // What the last sign-out left behind, kept over a restart of the app until it was read. With
     // the account still listed and isRemoved false, that sign-out did not finish.
     virtual std::optional<SignOutResult> unreadSignOut() = 0;
@@ -62,7 +66,8 @@ public:
     virtual SignInProgress continueSignIn(const std::string& accountId) = 0;
     virtual SignInProgress performSignIn(const SignInCommand& command,
                                          const SignInProgress& progress) = 0;
-    // Leaves nothing of the key on the device.
+    // Deletes the key. With no other account, close the service then: the next one made on the
+    // storage erases what the checks met of the key's id, npub and name.
     virtual void cancelSignIn(const std::string& accountId) = 0;
 
     // Reads an npub, a hex key, an nprofile or a nostr: link.

@@ -70,6 +70,37 @@ TEST(SessionModel, anUnfinishedSignInResumesAfterARestart) {
     EXPECT_NE(model->signIn(), nullptr);
 }
 
+TEST(SessionModel, aCancelledSignInOpensTheStorageAgainSoThatItIsErased) {
+    auto service = std::make_shared<FakeChatService>();
+    service->setAccounts({test::testAccount("imported")});
+    service->setPending(test::testSignIn());
+    std::atomic<int> starts = 0;
+    std::atomic<bool> openingFails = false;
+    SessionModel model(
+        [&]() -> std::shared_ptr<ChatService> {
+            ++starts;
+            if (openingFails) throw Error(Error::Code::other, "no");
+            return service;
+        },
+        std::chrono::milliseconds(5));
+    ASSERT_TRUE(loaded(model));
+    ASSERT_EQ(model.phase(), Phase::SigningIn);
+    ASSERT_TRUE(eventually([&] { return !model.signIn()->isWorking(); }));
+    model.signIn()->cancel();
+    ASSERT_TRUE(eventually([&] { return model.phase() == Phase::Welcome; }));
+    EXPECT_EQ(model.signIn(), nullptr);
+    EXPECT_EQ(service->closeCount(), 1);
+    EXPECT_EQ(starts, 2);
+
+    service->setSignInResults({test::testSignIn(), test::testSignIn()});
+    model.signInWithKey("nsec1imported");
+    ASSERT_TRUE(eventually(
+        [&] { return model.phase() == Phase::SigningIn && !model.signIn()->isWorking(); }));
+    openingFails = true;
+    model.signIn()->cancel();
+    ASSERT_TRUE(eventually([&] { return model.phase() == Phase::Unavailable; }));
+}
+
 TEST(SessionModel, aBadSecretKeyStaysOnTheWelcomeScreenWithAnError) {
     auto model = session(std::make_shared<FakeChatService>());
     ASSERT_TRUE(loaded(*model));

@@ -37,9 +37,9 @@ typedef enum {
 } KannuCallStatus;
 
 typedef enum {
-    /* The system's microphone and speakers, through PulseAudio or ALSA. */
+    /* The system's microphone and speakers, on Linux through PulseAudio or PipeWire in its place. */
     KANNU_CALL_AUDIO_DEVICES = 0,
-    /* No audio device at all: the engine sends silence and plays nothing. For tests. */
+    /* No audio device at all: the engine sends a low hum and plays nothing. For tests. */
     KANNU_CALL_AUDIO_SILENT = 1,
 } KannuCallAudio;
 
@@ -104,7 +104,8 @@ KannuCallStatus kannu_call_engine_start(KannuCallEngine* engine, char** error);
  * again. */
 KANNU_CALL_API
 void kannu_call_engine_stop(KannuCallEngine* engine);
-/* Muted, the engine sends silence and keeps its links. */
+/* Muted, the microphone is closed and no sound goes out. The links stay, and neither a link that
+ * opens nor a device that returns opens the microphone. */
 KANNU_CALL_API
 void kannu_call_engine_set_muted(KannuCallEngine* engine, int muted);
 /* Stopped, the sound that arrives on a link is not played; the link stays. A link starts out
@@ -130,10 +131,12 @@ KannuCallStatus kannu_call_engine_accept(KannuCallEngine* engine, const char* li
 KANNU_CALL_API
 void kannu_call_engine_close(KannuCallEngine* engine, const char* link);
 
-/* Audio packets a link has sent and received, as WebRTC's statistics count them. */
+/* Audio packets a link has sent and received, and the energy of the sound it has played, as
+ * WebRTC's statistics count them. The energy stands still while it plays silence. */
 KANNU_CALL_API
 KannuCallStatus kannu_call_engine_audio_counters(KannuCallEngine* engine, const char* link,
-                                                 uint64_t* sent, uint64_t* received);
+                                                 uint64_t* sent, uint64_t* received,
+                                                 double* played);
 
 typedef enum {
     KANNU_CALL_MICROPHONE = 0,
@@ -143,7 +146,8 @@ typedef enum {
 /* Names each microphone and speaker of the system through on_device before it returns, the
  * system's default left out. id is the sound system's own stable name for the device, name what
  * it calls it for people, both UTF-8 and valid only while the callback runs. Opens no device.
- * Fails when the sound server does not answer within 2 seconds, and so does starting a call. */
+ * On Linux it fails when no sound server is there or it does not answer within 2 seconds, and so
+ * does starting a call. */
 KANNU_CALL_API
 KannuCallStatus kannu_call_devices_list(void (*on_device)(void* context, KannuCallDeviceKind kind,
                                                           const char* id, const char* name),
@@ -151,7 +155,8 @@ KannuCallStatus kannu_call_devices_list(void (*on_device)(void* context, KannuCa
 /* The devices to record from and play through, by their ids, for the call that runs and for
  * later ones. A device is looked for each time the ids are set and each time a link opens it, so
  * they are set again whenever the devices were read, also when they are the same.
- * Null, empty and the id of a device that is not there or does not open are the system's default.
+ * Null, empty and the id of a device that is not there or does not open are the system's default,
+ * and with no device there none opens.
  * What did not open, the default included, is tried again once the devices or the ids have
  * changed. */
 KANNU_CALL_API
@@ -194,7 +199,8 @@ KANNU_CALL_API
 void kannu_call_engine_set_share(KannuCallEngine* engine, KannuCallShareQuality quality,
                                  KannuCallSharePriority priority);
 
-/* What goes out of a share on one link, as WebRTC's statistics count it. */
+/* What goes out of a share on one link, as WebRTC's statistics count it, and the most that may,
+ * as the link's sender was told, its longest_side left at 0. */
 typedef struct {
     uint64_t pictures;
     uint32_t width;
@@ -202,6 +208,7 @@ typedef struct {
     /* What WebRTC plans to spend, within the limit and what the link carries. */
     uint32_t bits_per_second;
     KannuCallSharePriority priority;
+    KannuCallShareLimits most;
 } KannuCallShareCounters;
 
 KANNU_CALL_API

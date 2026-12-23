@@ -61,13 +61,13 @@ std::string text(const char* value) {
 void addSource(pa_context*, const pa_source_info* source, int end, void* list) {
     if (end == 0 && source->monitor_of_sink == PA_INVALID_INDEX)
         static_cast<std::vector<PulseDevice>*>(list)->push_back(
-            {text(source->name), text(source->description)});
+            {text(source->name), text(source->description), source->index});
 }
 
 void addSink(pa_context*, const pa_sink_info* sink, int end, void* list) {
     if (end == 0)
         static_cast<std::vector<PulseDevice>*>(list)->push_back(
-            {text(sink->name), text(sink->description)});
+            {text(sink->name), text(sink->description), sink->index});
 }
 
 }  // namespace

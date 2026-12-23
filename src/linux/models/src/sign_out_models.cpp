@@ -2,7 +2,9 @@
 
 #include <QClipboard>
 #include <QGuiApplication>
-#include <QMimeData>
+
+#include <string>
+#include <utility>
 
 #include "background.h"
 
@@ -14,7 +16,8 @@ SignOutNotice::SignOutNotice(const SignOutResult& result)
       isKeyPackageLeft(result.isKeyPackageLeft),
       areDevicesNotReached(result.areDevicesNotReached),
       isRemoved(result.isRemoved),
-      isInterrupted(result.isInterrupted) {}
+      isInterrupted(result.isInterrupted),
+      areGroupsUnsure(result.areGroupsUnsure) {}
 
 SignOutModel::SignOutModel(const Account& account, std::shared_ptr<ChatService> service,
                            QObject* parent)
@@ -44,11 +47,54 @@ void wipe(const void* data, qsizetype size) {
     while (size-- > 0) *at++ = 0;
 }
 
+// Wiped wherever it ends, also where nobody is left to take it.
+class ReadSecret {
+public:
+    explicit ReadSecret(std::string text) : text_(std::move(text)) {}
+    ReadSecret(ReadSecret&& other) noexcept : text_(std::exchange(other.text_, {})) {}
+    ReadSecret& operator=(ReadSecret&&) = delete;
+    ~ReadSecret() { wipe(text_.data(), qsizetype(text_.size())); }
+
+    const std::string& text() const { return text_; }
+
+private:
+    std::string text_;
+};
+
 }  // namespace
 
+CopiedSecret::CopiedSecret(QObject* parent) : QObject(parent) {
+    connect(QGuiApplication::clipboard(), &QClipboard::dataChanged, this, [this] {
+        if (!isHeld()) setAccountId({});
+    });
+}
+
+void CopiedSecret::copy(const QString& secret, const std::string& accountId) {
+    data_ = new QMimeData;
+    // With memory of its own, since the model wipes the text it shows.
+    data_->setText(QString(secret.constData(), secret.size()));
+    // Klipper, KDE's clipboard history, keeps no text with this mark.
+    data_->setData("x-kde-passwordManagerHint", "secret");
+    QGuiApplication::clipboard()->setMimeData(data_);
+    setAccountId(isHeld() ? std::optional(accountId) : std::nullopt);
+}
+
+// The clipboard returns this very object for as long as Kannu holds it.
+bool CopiedSecret::isHeld() const {
+    return data_ && QGuiApplication::clipboard()->mimeData() == data_;
+}
+
+void CopiedSecret::setAccountId(std::optional<std::string> accountId) {
+    if (accountId == accountId_) return;
+    accountId_ = std::move(accountId);
+    emit accountIdChanged();
+}
+
 SecretKeyModel::SecretKeyModel(const Account& account, std::shared_ptr<ChatService> service,
-                               QObject* parent)
-    : ViewModel(parent), account_(account), service_(std::move(service)) {}
+                               CopiedSecret* copied, QObject* parent)
+    : ViewModel(parent), account_(account), service_(std::move(service)), copied_(copied) {
+    connect(copied_, &CopiedSecret::accountIdChanged, this, &SecretKeyModel::isCopiedChanged);
+}
 
 SecretKeyModel::~SecretKeyModel() {
     hide();
@@ -57,13 +103,14 @@ SecretKeyModel::~SecretKeyModel() {
 void SecretKeyModel::show() {
     isWanted_ = true;
     inBackground(
-        this, [service = service_, account = account_] { return service->secretKey(account); },
-        [this](std::string key) {
-            if (isWanted_ && secretKey_.isEmpty()) {
-                secretKey_ = QString::fromStdString(key);
-                emit secretKeyChanged();
-            }
-            wipe(key.data(), qsizetype(key.size()));
+        this,
+        [service = service_, account = account_] {
+            return ReadSecret(service->secretKey(account));
+        },
+        [this](ReadSecret key) {
+            if (!isWanted_ || !secretKey_.isEmpty()) return;
+            secretKey_ = QString::fromStdString(key.text());
+            emit secretKeyChanged();
         },
         [this](const Error& error) { fail(error); });
 }
@@ -78,13 +125,7 @@ void SecretKeyModel::hide() {
 }
 
 void SecretKeyModel::copy() {
-    if (secretKey_.isEmpty()) return;
-    auto* data = new QMimeData;
-    // A copy with memory of its own, which hide() does not wipe.
-    data->setText(QString(secretKey_.constData(), secretKey_.size()));
-    // Klipper, KDE's clipboard history, keeps no text with this mark.
-    data->setData("x-kde-passwordManagerHint", "secret");
-    QGuiApplication::clipboard()->setMimeData(data);
+    if (!secretKey_.isEmpty()) copied_->copy(secretKey_, account_.id);
 }
 
 }  // namespace kannu::models

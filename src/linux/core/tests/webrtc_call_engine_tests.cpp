@@ -378,7 +378,14 @@ TEST(WebRTCCallEngine, aCallFollowsTheChosenDevicesWhileItRuns) {
     link(alice, "to-bob", bob, "to-alice");
     EXPECT_TRUE(until([&] { return alice.usedDevices() == Used{"", "silent-1"}; }));
     EXPECT_EQ(soundLibraries(), std::set<std::string>());
+
+    // One the app finds and WebRTC cannot open is refused for as long as the call runs.
+    source->plug(AudioDeviceList{{first, second, {"silent-3", "Broken"}}, {first, second}});
+    devices->refresh();
+    EXPECT_TRUE(until([&] { return devices->state().microphone.isRefused; }));
+    EXPECT_FALSE(devices->state().speaker.isRefused);
     alice.stop();
+    EXPECT_FALSE(devices->state().microphone.isRefused);
     bob.stop();
 }
 
@@ -649,10 +656,17 @@ TEST(WebRTCCallEngine, aShareFollowsTheChosenQualityWithoutANewOffer) {
     auto watching = bob.screenFrames("to-alice", [&](const ScreenFrame& f) { width = f.width; });
     EXPECT_TRUE(until([&] { return width == 1920; }));
     EXPECT_EQ(source->rate(), 30);
+    using Most = std::pair<int, int>;
+    const auto most = [&] {
+        const auto sent = alice.shareCounters("to-bob");
+        return sent ? Most{sent->mostPicturesPerSecond, sent->mostBitsPerSecond} : Most{};
+    };
+    EXPECT_EQ(most(), Most(30, 2500000));
 
     alice.setShareSettings({Quality::lighter, sharp});
     EXPECT_TRUE(until([&] { return width == 1280; }));
     EXPECT_EQ(source->rate(), 30);
+    EXPECT_EQ(most(), Most(30, 1500000));
     EXPECT_TRUE(until([&] {
         const auto sent = alice.shareCounters("to-bob");
         return sent && sent->width == 1280 && sent->height == 720 && sent->bitsPerSecond > 0 &&
@@ -662,6 +676,7 @@ TEST(WebRTCCallEngine, aShareFollowsTheChosenQualityWithoutANewOffer) {
     alice.setShareSettings({Quality::higher, sharp});
     EXPECT_TRUE(until([&] { return width == 1920; }));
     EXPECT_EQ(source->rate(), 60);
+    EXPECT_EQ(most(), Most(60, 6000000));
     EXPECT_EQ(alice.openLinks(), std::vector<std::string>{"to-bob"});
 
     // What was picked holds for the next share too.
@@ -762,7 +777,6 @@ TEST(WebRTCCallEngine, aCallWithoutStartOrAfterStopIsRefused) {
     EXPECT_THROW(alice.accept("v=0\r\n", "to-bob"), Error);
 }
 
-// A guest room's mute: a link plays nothing of what it receives, and stays.
 TEST(WebRTCCallEngine, aRefusalSaysWhy) {
     WebRTCCallEngine alice(testOptions());
     alice.start();
@@ -775,6 +789,34 @@ TEST(WebRTCCallEngine, aRefusalSaysWhy) {
     }
 }
 
+// Each audio section would be a sound of its own, and a guest room's mute reaches one.
+TEST(WebRTCCallEngine, aDescriptionWithASecondAudioSectionIsRefused) {
+    WebRTCCallEngine alice(testOptions());
+    WebRTCCallEngine bob(testOptions());
+    alice.start();
+    bob.start();
+    std::string offer = alice.offer("to-bob");
+    std::string second = section(offer, "audio");
+    second.replace(second.find("a=mid:0"), 7, "a=mid:9");
+    // WebRTC itself refuses two sections of one track.
+    const std::string track = "msid:kannu ";
+    for (auto at = second.find(track); at != std::string::npos; at = second.find(track, at + 1))
+        second.insert(at + track.size(), "second-");
+    offer.insert(offer.find(" ", offer.find("a=group:BUNDLE")), " 9");
+    offer += second + "\r\n";
+    ASSERT_EQ(lines(offer, "m=audio").size(), 2u);
+    try {
+        bob.answer("to-alice", offer);
+        FAIL() << "the offer was taken";
+    } catch (const Error& error) {
+        EXPECT_STREQ(error.what(), "a description with more than one audio section");
+    }
+    EXPECT_TRUE(bob.openLinks().empty());
+    alice.stop();
+    bob.stop();
+}
+
+// A guest room's mute: a link plays nothing of what it receives, and stays.
 TEST(WebRTCCallEngine, aLinkThatPlaysNothingKeepsReceiving) {
     WebRTCCallEngine alice(testOptions());
     WebRTCCallEngine bob(testOptions());
@@ -798,6 +840,126 @@ TEST(WebRTCCallEngine, aLinkThatPlaysNothingKeepsReceiving) {
     alice.stop();
     bob.stop();
     EXPECT_EQ(alice.isPlaying("to-bob"), std::nullopt);
+}
+
+// A guest's own program may send its sound under another SSRC than its description names.
+TEST(WebRTCCallEngine, aLinkThatPlaysNothingPlaysNoUnannouncedSoundEither) {
+    for (const bool isAnnounced : {true, false}) {
+        SCOPED_TRACE(isAnnounced);
+        WebRTCCallEngine alice(testOptions());
+        WebRTCCallEngine bob(testOptions());
+        alice.start();
+        bob.start();
+        std::string offer = bob.offer("to-alice");
+        if (!isAnnounced) {
+            const auto announced = lines(section(offer, "audio"), "a=ssrc:");
+            ASSERT_FALSE(announced.empty());
+            const auto ssrc = announced[0].substr(7, announced[0].find(' ') - 7);
+            for (auto at = offer.find(ssrc); at != std::string::npos; at = offer.find(ssrc, at + 4))
+                offer.replace(at, ssrc.size(), "1234");
+        }
+        bob.accept(alice.answer("to-bob", offer), "to-alice");
+        const auto played = [&] {
+            const auto counters = alice.audioCounters("to-bob");
+            return counters ? counters->played : 0;
+        };
+        const auto hears = [&] {
+            const double before = played();
+            return until([&] { return played() > before; });
+        };
+        EXPECT_TRUE(hears());
+
+        alice.setPlaying(false, "to-bob");
+        // WebRTC's measure of the level fades out over half a second.
+        EXPECT_TRUE(until([&] {
+            const double before = played();
+            const auto packets = received(alice, "to-bob");
+            std::this_thread::sleep_for(500ms);
+            return received(alice, "to-bob") > packets && played() == before;
+        }));
+        alice.setPlaying(true, "to-bob");
+        EXPECT_TRUE(hears());
+        alice.stop();
+        bob.stop();
+    }
+}
+
+// Muted, a device sends nothing and its microphone stays closed, also as a link opens.
+TEST(WebRTCCallEngine, aMutedDeviceOpensNoMicrophone) {
+    WebRTCCallEngine alice(testOptions());
+    WebRTCCallEngine bob(testOptions());
+    WebRTCCallEngine carol(testOptions());
+    using Used = WebRTCCallEngine::UsedDevices;
+    alice.start();
+    bob.start();
+    carol.start();
+    link(alice, "to-bob", bob, "to-alice");
+    EXPECT_TRUE(until([&] { return alice.usedDevices() == Used{"", ""}; }));
+
+    alice.setMuted(true);
+    EXPECT_EQ(alice.usedDevices(), Used(std::nullopt, ""));
+    carol.accept(alice.answer("to-carol", carol.offer("to-alice")), "to-alice");
+    EXPECT_TRUE(until([&] { return received(alice, "to-carol") > 20; }));
+    EXPECT_EQ(alice.usedDevices(), Used(std::nullopt, ""));
+    EXPECT_EQ(received(carol, "to-alice"), 0u);
+
+    alice.setMuted(false);
+    EXPECT_EQ(alice.usedDevices(), Used("", ""));
+    EXPECT_TRUE(until([&] { return received(carol, "to-alice") > 20; }));
+    const auto before = received(bob, "to-alice");
+    EXPECT_TRUE(until([&] { return received(bob, "to-alice") > before + 20; }));
+    alice.stop();
+    bob.stop();
+    carol.stop();
+}
+
+TEST(WebRTCCallEngine, noDeviceStaysOpenAfterAnOfferNobodyAnswered) {
+    WebRTCCallEngine alice(testOptions());
+    using Used = WebRTCCallEngine::UsedDevices;
+    alice.start();
+    alice.offer("to-bob");
+    alice.offer("to-carol");
+    EXPECT_NE(alice.usedDevices().microphone, std::nullopt);
+    alice.close("to-bob");
+    EXPECT_NE(alice.usedDevices().microphone, std::nullopt);
+    alice.close("to-carol");
+    EXPECT_EQ(alice.usedDevices(), Used());
+
+    WebRTCCallEngine bob(testOptions());
+    bob.start();
+    link(alice, "to-bob", bob, "to-alice");
+    alice.stop();
+    bob.stop();
+}
+
+// A close that comes while WebRTC still makes the offer or the answer, before it opens the
+// devices for it.
+TEST(WebRTCCallEngine, noDeviceStaysOpenAfterALinkClosedAsItIsMade) {
+    WebRTCCallEngine alice(testOptions());
+    WebRTCCallEngine bob(testOptions());
+    alice.start();
+    bob.start();
+    const std::string offer = bob.offer("to-alice");
+    for (const bool answers : {false, true}) {
+        SCOPED_TRACE(answers);
+        for (int i = 0; i < 5; ++i) {
+            std::atomic<bool> isMade = false, hasFailed = false;
+            std::thread making([&] {
+                try {
+                    answers ? alice.answer("to-bob", offer) : alice.offer("to-bob");
+                } catch (const std::exception&) {
+                    hasFailed = true;
+                }
+                isMade = true;
+            });
+            while (!isMade) alice.close("to-bob");
+            making.join();
+            EXPECT_TRUE(hasFailed);
+            EXPECT_EQ(alice.usedDevices(), WebRTCCallEngine::UsedDevices());
+        }
+    }
+    alice.stop();
+    bob.stop();
 }
 
 // Three accounts, each with the room over a real engine, the group a table in memory. All join

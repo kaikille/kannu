@@ -82,6 +82,37 @@ TEST(ChatListModel, aNewChatKeepsTheRowsBeforeIt) {
     EXPECT_EQ(inserted, 1);
 }
 
+TEST(ChatListModel, aChatThatMovesIsNoNewOne) {
+    auto service = std::make_shared<FakeChatService>();
+    ChatListModel model(test::testAccount("me"), service, 5ms);
+    model.observe();
+    ASSERT_TRUE(eventually([&] { return service->openChatFeeds() == 1; }));
+    const auto push = [&](const std::vector<std::string>& names) {
+        std::vector<Chat> chats;
+        for (const auto& name : names) chats.push_back(test::testChat(name));
+        service->pushChats(chats);
+        return eventually([&] { return ids(model.chatRows()) == names; });
+    };
+    ASSERT_TRUE(push({"a", "b", "c", "d"}));
+    int resets = 0;
+    QObject::connect(model.chats(), &QAbstractItemModel::modelReset, [&] { ++resets; });
+    const QPersistentModelIndex b = model.chats()->index(1);
+    using Names = std::vector<std::string>;
+    for (const Names& names : {Names{"d", "a", "b", "c"}, Names{"c", "b", "a", "d"},
+                               Names{"b", "x", "d", "y", "z", "c"}, Names{"z", "y", "b"}}) {
+        ASSERT_TRUE(push(names));
+        EXPECT_EQ(b.data(ChatRows::ChatId).toString(), "b");
+        EXPECT_EQ(model.chats()->indexOf("b"), b.row());
+    }
+    EXPECT_EQ(model.chats()->indexOf("a"), -1);
+    EXPECT_EQ(resets, 0);
+    // An id for two rows tells neither apart, before or after.
+    ASSERT_TRUE(push({"b", "e", "e"}));
+    EXPECT_EQ(resets, 1);
+    EXPECT_TRUE(push({"e", "b"}));
+    EXPECT_EQ(resets, 2);
+}
+
 std::unique_ptr<ConversationModel> conversation(std::shared_ptr<FakeChatService> service) {
     return std::make_unique<ConversationModel>(test::testAccount("me"), "g1", service, 5ms);
 }

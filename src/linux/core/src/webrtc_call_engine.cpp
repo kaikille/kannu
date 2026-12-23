@@ -259,6 +259,9 @@ void WebRTCCallEngine::stop() {
     const bool wasSharing = endShare();
     kannu_call_engine_stop(handle_->engine);
     if (wasSharing) screen_->stop();
+    if (!audioDevices_) return;
+    std::lock_guard lock(devicesMutex_);
+    audioDevices_->report(audioDevices_->state(), {});
 }
 
 void WebRTCCallEngine::setMuted(bool muted) {
@@ -307,6 +310,11 @@ void WebRTCCallEngine::useDevices() {
     const auto state = audioDevices_->state();
     kannu_call_engine_set_devices(handle_->engine, state.microphone.used().c_str(),
                                   state.speaker.used().c_str());
+    {
+        std::lock_guard starting(mutex_);
+        if (!isStarted_) return;
+    }
+    audioDevices_->report(state, usedDevices());
 }
 
 WebRTCCallEngine::UsedDevices WebRTCCallEngine::usedDevices() {
@@ -472,7 +480,8 @@ std::optional<WebRTCCallEngine::AudioCounters> WebRTCCallEngine::audioCounters(
     const std::string& link) {
     AudioCounters counters;
     if (kannu_call_engine_audio_counters(handle_->engine, link.c_str(), &counters.packetsSent,
-                                         &counters.packetsReceived) != KANNU_CALL_OK)
+                                         &counters.packetsReceived,
+                                         &counters.played) != KANNU_CALL_OK)
         return std::nullopt;
     return counters;
 }
@@ -486,7 +495,9 @@ std::optional<WebRTCCallEngine::ShareCounters> WebRTCCallEngine::shareCounters(
                          int(counted.bits_per_second),
                          counted.priority == KANNU_CALL_SHARE_SHARPNESS
                              ? ShareSettings::Priority::sharpness
-                             : ShareSettings::Priority::movement};
+                             : ShareSettings::Priority::movement,
+                         int(counted.most.pictures_per_second),
+                         int(counted.most.bits_per_second)};
 }
 
 std::optional<bool> WebRTCCallEngine::isPlaying(const std::string& link) {

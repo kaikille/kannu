@@ -1,5 +1,18 @@
 #pragma once
 
+#ifdef _WIN32
+#include <fcntl.h>
+#include <io.h>
+#include <share.h>
+#include <sys/stat.h>
+#else
+#include <fcntl.h>
+#include <sys/file.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
+
+#include <cerrno>
 #include <cstddef>
 #include <filesystem>
 #include <fstream>
@@ -13,8 +26,8 @@
 #include "json.h"
 #include "kannu/models.h"
 
-// Marmot C's storage directory as files, and the mark a sign-out leaves beside it. Header-only,
-// so Windows needs no new source for it.
+// Marmot C's storage directory as files, and what lies beside it: the lock on it and the mark of
+// a sign-out. Header-only, so Windows needs no new source for it.
 namespace kannu::storage {
 
 namespace fs = std::filesystem;
@@ -67,8 +80,10 @@ inline AccountFolders accountFolders(const fs::path& root) {
     const fs::path accounts = root / "accounts";
     if (!fs::exists(accounts)) return found;
     for (const auto& folder : fs::directory_iterator(accounts)) {
+        // Such as the .directory that a file manager writes.
+        if (!folder.is_directory()) continue;
         const std::string name = utf8(folder.path().filename());
-        bool isHalfMade = folder.is_directory() && name.size() == 64 &&
+        bool isHalfMade = name.size() == 64 &&
                           name.find_first_not_of("0123456789abcdef") == std::string::npos;
         if (isHalfMade)
             for (const auto& entry : fs::directory_iterator(folder))
@@ -98,17 +113,57 @@ inline bool removeRecord(const fs::path& root, const std::string& id) {
     return fs::remove(recordOf(root, id), error);
 }
 
-// Marmot C lists a key its store did not delete here, and tries again when it opens.
+// Marmot C lists a key its store did not delete in .pending-credential-cleanups, as <name>.json,
+// and tries again when it opens. It renames a file to that name once it is written, and one left
+// from before that lists nothing.
 inline bool hasKeyToDelete(const fs::path& root) {
     for (const auto& entry : entries(root)) {
         std::error_code error;
         if (!fs::is_directory(fs::symlink_status(entry, error))) continue;
-        if (entry.filename() == ".pending-credential-cleanups" ? !entries(entry).empty()
-                                                               : hasKeyToDelete(entry))
-            return true;
+        if (entry.filename() != ".pending-credential-cleanups") {
+            if (hasKeyToDelete(entry)) return true;
+            continue;
+        }
+        for (const auto& listed : entries(entry))
+            if (listed.extension() == ".json" && !utf8(listed.filename()).starts_with('.'))
+                return true;
     }
     return false;
 }
+
+// One Kannu at a time on a storage, also while Marmot C gives up its own lock for the storage to
+// be erased. The file lies beside the storage and stays.
+class Lock {
+public:
+    explicit Lock(const std::string& rootPath) {
+        const fs::path file = fromUtf8(rootPath + ".lock");
+#ifdef _WIN32
+        // Shared with nobody. Also what the disk refuses for another reason, such as a file that
+        // may not be written, and then the storage does not open either.
+        isBusy_ = _wsopen_s(&file_, file.c_str(), _O_CREAT | _O_RDWR | _O_NOINHERIT, _SH_DENYRW,
+                            _S_IREAD | _S_IWRITE) == EACCES;
+#else
+        file_ = ::open(file.c_str(), O_CREAT | O_RDWR | O_CLOEXEC, S_IRUSR | S_IWUSR);
+        isBusy_ = file_ >= 0 && ::flock(file_, LOCK_EX | LOCK_NB) != 0 && errno == EWOULDBLOCK;
+#endif
+    }
+    ~Lock() {
+        if (file_ < 0) return;
+#ifdef _WIN32
+        _close(file_);
+#else
+        ::close(file_);
+#endif
+    }
+    Lock(const Lock&) = delete;
+    Lock& operator=(const Lock&) = delete;
+
+    bool isBusy() const { return isBusy_; }
+
+private:
+    int file_ = -1;
+    bool isBusy_ = false;
+};
 
 // What signing out could not do, until the person has read it. The file lies beside the storage,
 // which the sign-out deletes, and names no account. Nothing here throws, since the account may
@@ -126,6 +181,9 @@ public:
         const auto fields = json::parse(text);
         if (!fields) return SignOutResult::interrupted();
         SignOutResult result;
+        // A mark of an earlier Kannu has none.
+        if (const auto* unsure = fields->member("areGroupsUnsure"))
+            if (const bool* boolean = unsure->boolean()) result.areGroupsUnsure = *boolean;
         const auto count = [&](const char* name, int& value) {
             const auto* field = fields->member(name);
             const double* number = field ? field->number() : nullptr;
@@ -160,7 +218,8 @@ public:
                    << ",\"isKeyPackageLeft\":" << flag(result.isKeyPackageLeft)
                    << ",\"areDevicesNotReached\":" << flag(result.areDevicesNotReached)
                    << ",\"isRemoved\":" << flag(result.isRemoved)
-                   << ",\"isInterrupted\":" << flag(result.isInterrupted) << "}";
+                   << ",\"isInterrupted\":" << flag(result.isInterrupted)
+                   << ",\"areGroupsUnsure\":" << flag(result.areGroupsUnsure) << "}";
             stream.close();
             if (!stream) {
                 fs::remove(whole, error);

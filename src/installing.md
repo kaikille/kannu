@@ -97,21 +97,24 @@ install build is configured with in [src/CLAUDE.md](CLAUDE.md). Installing needs
 
 | What | Where | From |
 | --- | --- | --- |
-| The app | `~/.local/bin/kannu`, 2.3 MB | the Release build in `src/linux/build-release`, installed with `cmake --install` |
-| Its libraries | `~/.local/lib/kannu/libmarmot_c.so`, 111 MB, and `libkannu_webrtc.so`, 17 MB, which the app finds through its RUNPATH `$ORIGIN/../lib/kannu` | Marmot C's release archive and the build |
+| The app | `~/.local/bin/kannu`, 4.7 MB | the Release build in `src/linux/build-release`, installed with `cmake --install` |
+| Its libraries | `~/.local/lib/kannu/libmarmot_c.so`, 111 MB, and `libkannu_webrtc.so`, 14 MB, which the app finds through its RUNPATH `$ORIGIN/../lib/kannu` | Marmot C's release archive and the build |
 | Its menu entry | `~/.local/share/applications/app.kannu.desktop` | `src/linux/app/app.kannu.desktop.in`, with the app's full path filled in |
 | Its icon | `~/.local/share/icons/hicolor/<size>/apps/app.kannu.png` at 16, 32, 64, 128, 256 and 512 pixels | the Mac's icon set in `src/apple/Kannu/Assets.xcassets/AppIcon.appiconset` |
-| The builds | `src/linux/build`, 2.1 GB with the downloaded Marmot C and WebRTC, and `src/linux/build-release`, 61 MB, git-ignored | CMake |
+| The builds | `src/linux/build`, 2.3 GB with the downloaded Marmot C and WebRTC, and `src/linux/build-release`, 77 MB, git-ignored | CMake |
 
 What the app keeps:
 
 - `~/.local/share/kannu/marmot`, or `$XDG_DATA_HOME/kannu/marmot`, mode 700: Marmot C's
   databases. A debug build started with `--test-relay` keeps its accounts in
-  `~/.local/share/kannu/marmot-test` instead.
+  `~/.local/share/kannu/marmot-test` instead. Beside the folder lie `marmot.lock`, which keeps a
+  second Kannu out, and after a sign-out, until the app has shown how it went, `marmot.sign-out`.
 - `~/.config/Kannu/settings.ini`, or `$XDG_CONFIG_HOME/Kannu/settings.ini`: the microphone and the
   speaker picked in the app, by the sound system's names for them. There from the first pick on.
 - Each account's key in the desktop's keyring through the Secret Service, under the service
   `app.kannu`, or `app.kannu.test` for the test relay. On KDE Plasma, KWallet holds them.
+
+Signing out in the app deletes the account's key and the databases, and the settings file.
 
 Linux asks no permission for the microphone. Each screen share goes through the desktop's own
 picker.

@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import QtQuick.Templates as T
 
 // A tool button that opens choices beside it, at whichever end of the window it stands.
 ToolButton {
@@ -20,8 +21,10 @@ ToolButton {
             return
         }
         popup.buttonTop = mapToItem(null, 0, 0).y
+        popup.reason = activeFocus ? Qt.TabFocusReason : Qt.PopupFocusReason
         popup.open()
     }
+    onVisibleChanged: if (!visible) popup.close()
 
     ToolTip {
         id: tip
@@ -40,6 +43,7 @@ ToolButton {
         id: popup
 
         property real buttonTop: 0
+        property int reason: Qt.PopupFocusReason
         readonly property bool opensUp: buttonTop > button.windowHeight / 2
         readonly property real space: opensUp
             ? buttonTop : button.windowHeight - buttonTop - button.height
@@ -56,6 +60,17 @@ ToolButton {
         focus: true
         // A press on the button is left to its click, which closes the popup.
         closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent
+        // The first chosen one, whose name tells a screen reader what has opened.
+        onOpened: {
+            const first = column.nextItemInFocusChain()
+            let item = first
+            while (item && !(item as T.AbstractButton)?.checked) {
+                item = item.nextItemInFocusChain()
+                if (item === first) return
+            }
+            item?.forceActiveFocus(reason)
+        }
+        onClosed: button.focusReason = reason
 
         contentItem: ScrollView {
             id: scroll
@@ -69,5 +84,9 @@ ToolButton {
                 spacing: 12
             }
         }
+    }
+    FocusFollower {
+        view: scroll.contentItem as Flickable
+        content: column
     }
 }

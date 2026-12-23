@@ -3,7 +3,13 @@
 #include "vp8_encoder.h"
 
 #include <cstdio>
+#include <memory>
 #include <optional>
+#include <vector>
+
+#include "api/environment/environment_factory.h"
+#include "api/video/i420_buffer.h"
+#include "api/video/video_frame.h"
 
 using namespace kannu_webrtc;
 
@@ -20,8 +26,10 @@ void expect(bool holds, const char* what, int line) {
 
 struct Heard {
     std::optional<webrtc::VideoEncoder::Settings> settings;
+    std::optional<webrtc::VideoEncoder::RateControlParameters> rates;
+    std::vector<uint32_t> pictures;
+    std::vector<webrtc::VideoFrameType> types;
     int releases = 0;
-    int rates = 0;
     int calls = 0;
 };
 
@@ -39,11 +47,13 @@ public:
         return 3;
     }
     int32_t Release() override { return ++heard_.releases; }
-    int32_t Encode(const webrtc::VideoFrame&,
-                   const std::vector<webrtc::VideoFrameType>*) override {
-        return 0;
+    int32_t Encode(const webrtc::VideoFrame& frame,
+                   const std::vector<webrtc::VideoFrameType>* types) override {
+        heard_.pictures.push_back(frame.rtp_timestamp());
+        if (types) heard_.types = *types;
+        return 5;
     }
-    void SetRates(const RateControlParameters&) override { ++heard_.rates; }
+    void SetRates(const RateControlParameters& rates) override { heard_.rates = rates; }
     void OnPacketLossRateUpdate(float) override { ++heard_.calls; }
     void OnRttUpdate(int64_t) override { ++heard_.calls; }
     void OnLossNotification(const LossNotification&) override { ++heard_.calls; }
@@ -76,7 +86,20 @@ void theEncoderHearsOfTwoCoresAtMost() {
 void theRestReachesTheEncoder() {
     Heard heard;
     FewThreadsEncoder encoder(std::make_unique<HearingEncoder>(heard));
-    encoder.SetRates({});
+    webrtc::VideoBitrateAllocation bitrate;
+    bitrate.SetBitrate(0, 0, 900000);
+    const webrtc::VideoEncoder::RateControlParameters rates(bitrate, 24);
+    encoder.SetRates(rates);
+    EXPECT(heard.rates && *heard.rates == rates);
+    // The types carry a watcher's request for a full picture.
+    const std::vector types = {webrtc::VideoFrameType::kVideoFrameKey};
+    const auto picture = webrtc::VideoFrame::Builder()
+                             .set_video_frame_buffer(webrtc::I420Buffer::Create(16, 16))
+                             .set_rtp_timestamp(90)
+                             .build();
+    EXPECT(encoder.Encode(picture, &types) == 5);
+    EXPECT(heard.pictures == std::vector<uint32_t>{90});
+    EXPECT(heard.types == types);
     encoder.SetFecControllerOverride(nullptr);
     encoder.OnPacketLossRateUpdate(0.5f);
     encoder.OnRttUpdate(20);
@@ -84,8 +107,13 @@ void theRestReachesTheEncoder() {
     EXPECT(encoder.RegisterEncodeCompleteCallback(nullptr) == 3);
     EXPECT(encoder.Release() == 1);
     EXPECT(encoder.GetEncoderInfo().implementation_name == "hearing");
-    EXPECT(heard.rates == 1);
     EXPECT(heard.calls == 5);
+}
+
+void theAppsEncoderHasFewThreads() {
+    const auto made = Vp8EncoderAdapter::CreateEncoder(webrtc::CreateEnvironment(),
+                                                       webrtc::SdpVideoFormat::VP8());
+    EXPECT(dynamic_cast<FewThreadsEncoder*>(made.get()) != nullptr);
 }
 
 }  // namespace
@@ -93,6 +121,7 @@ void theRestReachesTheEncoder() {
 int main() {
     theEncoderHearsOfTwoCoresAtMost();
     theRestReachesTheEncoder();
+    theAppsEncoderHasFewThreads();
     std::printf("%d failed\n", failures);
     return failures == 0 ? 0 : 1;
 }

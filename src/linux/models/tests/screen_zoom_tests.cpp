@@ -116,5 +116,16 @@ TEST(ScreenZoom, aZoomHoldsWhileItsScreenIsShown) {
     EXPECT_EQ(changes, 1);
 }
 
+// A touchpad tells either how many pixels it moved or, on X11, only by what angle.
+TEST(ScreenZoom, twoFingersMoveByPixelsOrElseByTheAngle) {
+    Zoom zoom;
+    zoom.zoomBy(4, {100, 50});
+    const QPointF before = zoom.pictureRect().topLeft();
+    zoom.scroll({-10, 5}, {-800, 400});
+    EXPECT_EQ(zoom.pictureRect().topLeft(), before + QPointF(-10, 5));
+    zoom.scroll({}, {-80, 40});
+    EXPECT_EQ(zoom.pictureRect().topLeft(), before + QPointF(-20, 10));
+}
+
 }  // namespace
 }  // namespace kannu::models

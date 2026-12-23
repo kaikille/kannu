@@ -1,6 +1,15 @@
 #include <gtest/gtest.h>
 
+#ifndef _WIN32
+#include <arpa/inet.h>
+#include <netinet/in.h>
+#include <poll.h>
+#include <sys/socket.h>
+#include <unistd.h>
+#endif
+
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cstdlib>
 #include <ctime>
@@ -33,6 +42,8 @@ void PrintTo(const MemberOutcome& outcome, std::ostream* out) {
 }
 
 namespace {
+
+namespace fs = std::filesystem;
 
 using test::Collected;
 using test::configuration;
@@ -394,6 +405,7 @@ TEST(RelayIntegration, anExistingKeySignsInAndACancelledSignInLeavesNothing) {
     // in-memory store that device was given.
     std::string secretKey;
     std::string madeId;
+    std::vector<std::string> madeTexts;
     {
         auto originStore = std::make_shared<test::MemorySecretStore>();
         KannuClient origin(configuration(folder, "origin"), originStore);
@@ -401,6 +413,7 @@ TEST(RelayIntegration, anExistingKeySignsInAndACancelledSignInLeavesNothing) {
         origin.start();
         const Account made = origin.createAccount();
         madeId = made.id;
+        madeTexts = {made.id, made.npub, made.displayName};
         published(log, origin, made, "the origin");
         const auto hex = originStore->secretKeyHex(made.id);
         ASSERT_TRUE(hex);
@@ -415,12 +428,18 @@ TEST(RelayIntegration, anExistingKeySignsInAndACancelledSignInLeavesNothing) {
         cancelled.start();
         const SignInProgress begun = cancelled.beginSignIn(secretKey);
         EXPECT_EQ(begun.accountId, madeId);
+        // The checks read the account's profile, and Marmot keeps it.
+        cancelled.continueSignIn(begun.accountId);
         cancelled.cancelSignIn(begun.accountId);
         EXPECT_TRUE(cancelled.accounts().empty());
         EXPECT_EQ(cancelledStore->count(), 0u);
         cancelled.close();
+        const fs::path root = folder.path() / "cancelled";
+        EXPECT_FALSE(test::filesNaming(root, madeTexts).empty());
+        KannuClient(configuration(folder, "cancelled"), cancelledStore).close();
+        EXPECT_EQ(test::filesNaming(root, madeTexts), std::vector<std::string>());
     }
-    log.stage("a cancelled sign-in left no account and no key");
+    log.stage("a cancelled sign-in left no account, no key and no name");
 
     KannuClient client(configuration(folder, "second"), std::make_shared<test::MemorySecretStore>());
     client.setLog([&](const std::string& line) { log.stage("second device's Marmot: " + line); });
@@ -441,9 +460,15 @@ TEST(RelayIntegration, anExistingKeySignsInAndACancelledSignInLeavesNothing) {
 
 // A client with a storage and a key store of its own, which a test can close and open again.
 struct Device {
-    Device(const test::TemporaryFolder& folder, const std::string& name)
+    Device(const test::TemporaryFolder& folder, const std::string& name,
+           const std::string& relay = {})
         : configuration(test::configuration(folder, name)),
           store(std::make_shared<test::MemorySecretStore>()) {
+        if (!relay.empty()) {
+            configuration.relays = {relay};
+            configuration.inboxRelays = {relay};
+            configuration.discoveryRelays = {relay};
+        }
         open();
     }
 
@@ -520,6 +545,27 @@ void promote(Device& admin, const Account& account, const std::string& groupId,
         marmot_send_summary_free(summary);
     }
     admin.open();
+}
+
+// Waits until the device has read that the account is an admin.
+void awaitAdmin(Device& device, const Account& account, const std::string& groupId) {
+    device.close();
+    {
+        test::MarmotCClient marmot(device.configuration, device.store);
+        marmot.check(marmot_client_start(marmot.get()));
+        waitUntil("the account knows that it is an admin", [&] {
+            MarmotGroupDetails* details = nullptr;
+            marmot.check(marmot_group_details(marmot.get(), account.reference.c_str(),
+                                              groupId.c_str(), &details));
+            bool isAdmin = false;
+            for (std::size_t i = 0; i < details->members_len; ++i)
+                if (account.id == details->members[i].member_id_hex)
+                    isAdmin = details->members[i].is_admin;
+            marmot_group_details_free(details);
+            return isAdmin;
+        });
+    }
+    device.open();
 }
 
 // Kannu has no way to take a member out either.
@@ -665,6 +711,108 @@ TEST(RelayIntegration, signingOutLeavesTheGroupAndNothingOnTheDevice) {
     log.stage("Alice signed out of a group she was alone in");
 }
 
+#ifndef _WIN32
+
+// Passes connections on to a relay on this machine until it is stopped, as when a laptop goes
+// offline.
+class Forwarder {
+public:
+    explicit Forwarder(const std::string& relay) {
+        relay_.sin_family = AF_INET;
+        relay_.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+        relay_.sin_port = htons(std::uint16_t(std::stoi(relay.substr(relay.rfind(':') + 1))));
+        listener_ = ::socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0);
+        sockaddr_in own = relay_;
+        own.sin_port = 0;
+        socklen_t size = sizeof own;
+        if (::bind(listener_, reinterpret_cast<sockaddr*>(&own), size) != 0 ||
+            ::listen(listener_, 16) != 0 ||
+            ::getsockname(listener_, reinterpret_cast<sockaddr*>(&own), &size) != 0)
+            throw std::runtime_error("no port to listen on");
+        url_ = "ws://127.0.0.1:" + std::to_string(ntohs(own.sin_port));
+        thread_ = std::thread([this] { run(); });
+    }
+    ~Forwarder() { stop(); }
+
+    const std::string& url() const { return url_; }
+    void stop() {
+        stopping_ = true;
+        if (thread_.joinable()) thread_.join();
+    }
+
+private:
+    void run() {
+        std::vector<pollfd> open{{listener_, POLLIN, 0}};
+        // The socket each one passes on to, at the same place.
+        std::vector<int> others{-1};
+        std::vector<char> bytes(1 << 16);
+        while (!stopping_) {
+            ::poll(open.data(), open.size(), 50);
+            for (std::size_t i = 1; i < open.size(); ++i) {
+                if (!open[i].revents) continue;
+                const ssize_t read = ::recv(open[i].fd, bytes.data(), bytes.size(), 0);
+                bool isPassedOn = read > 0;
+                for (ssize_t sent = 0; isPassedOn && sent < read;) {
+                    const ssize_t more =
+                        ::send(others[i], bytes.data() + sent, read - sent, MSG_NOSIGNAL);
+                    isPassedOn = more > 0;
+                    sent += more;
+                }
+                if (isPassedOn) continue;
+                // Each pair lies side by side, from place 1 on.
+                const std::size_t first = i - (i - 1) % 2;
+                for (const std::size_t at : {first, first + 1}) ::close(open[at].fd);
+                open.erase(open.begin() + first, open.begin() + first + 2);
+                others.erase(others.begin() + first, others.begin() + first + 2);
+                break;
+            }
+            if (open.front().revents) {
+                const int client = ::accept(listener_, nullptr, nullptr);
+                const int relay = ::socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0);
+                ::connect(relay, reinterpret_cast<const sockaddr*>(&relay_), sizeof relay_);
+                open.push_back({client, POLLIN, 0});
+                open.push_back({relay, POLLIN, 0});
+                others.insert(others.end(), {relay, client});
+            }
+        }
+        for (const auto& each : open) ::close(each.fd);
+    }
+
+    sockaddr_in relay_{};
+    int listener_ = -1;
+    std::string url_;
+    std::atomic<bool> stopping_ = false;
+    std::thread thread_;
+};
+
+TEST(RelayIntegration, aSignOutThatNoRelayHearsSaysThatTheGroupsAreUnsure) {
+    const char* enabled = std::getenv("KANNU_RELAY_TESTS");
+    if (!enabled || std::string(enabled) != "1") GTEST_SKIP() << "set KANNU_RELAY_TESTS=1";
+    const std::string relay = test::testRelays().front();
+    if (!relay.starts_with("ws://") || !Configuration::isOnThisDevice(relay))
+        GTEST_SKIP() << "needs a relay on this machine";
+
+    Forwarder forwarder(relay);
+    test::TemporaryFolder folder;
+    StageLog log;
+    Device alice(folder, "alice", forwarder.url());
+    Device bob(folder, "bob", forwarder.url());
+    const Account aliceAccount = alice.client->createAccount();
+    const Account bobAccount = bob.client->createAccount();
+    published(log, *alice.client, aliceAccount, "Alice");
+    published(log, *bob.client, bobAccount, "Bob");
+    groupOf(alice, aliceAccount, {{&bob, bobAccount}});
+
+    forwarder.stop();
+    SignOutResult expected;
+    expected.isKeyPackageLeft = true;
+    expected.areGroupsUnsure = true;
+    EXPECT_EQ(bob.client->signOut(bobAccount), expected);
+    log.stage("Bob signed out with no relay");
+}
+
+#endif
+
 TEST(RelayIntegration, aGroupKeepsTheOnlyAdminWhoSignedOut) {
     const char* enabled = std::getenv("KANNU_RELAY_TESTS");
     if (!enabled || std::string(enabled) != "1") GTEST_SKIP() << "set KANNU_RELAY_TESTS=1";
@@ -701,6 +849,7 @@ TEST(RelayIntegration, anAdminWhoSignsOutLeavesTheGroupToTheOther) {
     const std::string groupId = groupOf(alice, aliceAccount, {{&bob, bobAccount}});
     promote(alice, aliceAccount, groupId, bobAccount, 1);
     EXPECT_EQ(alice.client->onlyAdminChats(aliceAccount), OnlyAdminChats());
+    EXPECT_EQ(bob.client->onlyAdminChats(bobAccount), OnlyAdminChats());
     log.stage("Bob is an admin beside Alice");
 
     EXPECT_EQ(alice.client->signOut(aliceAccount), SignOutResult());
@@ -729,6 +878,7 @@ TEST(RelayIntegration, anotherDeviceWithTheKeyKeepsTheAccountInTheGroup) {
         groupOf(bob, bobAccount, {{&first, account}, {&second, sameAccount}});
     // Marmot C reports this case for an admin alone.
     promote(bob, bobAccount, groupId, account, 2);
+    awaitAdmin(first, account, groupId);
     log.stage("both devices are in the group and the account is an admin");
 
     SignOutResult expected;

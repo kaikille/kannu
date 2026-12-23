@@ -57,9 +57,12 @@ public:
     // What signOut answers, with the account gone, and what unreadSignOut says after it.
     void setSignOutResult(SignOutResult result);
     void setUnreadSignOut(std::optional<SignOutResult> result);
-    // Fails signOut alone, with the account still there.
-    void setSignOutFailure(std::optional<Error> failure);
-    // Runs inside signOut on the calling thread, before it answers.
+    // Fails signOut alone, with the account still there: after the rooms were left, or before
+    // anything was begun.
+    void setSignOutFailure(std::optional<Error> failure, bool isBeforeLeaving = false);
+    // Runs inside sendGroupEvent on the calling thread, before the event is sent.
+    void onSending(std::function<void()> during);
+    // Runs inside signOut on the calling thread, after the rooms were left.
     void onSignOut(std::function<void()> during);
     std::vector<std::string> signedOut();
     int closeCount();
@@ -104,7 +107,8 @@ public:
     AccountSetupState setupState(const Account& account) override;
     std::string secretKey(const Account& account) override;
     OnlyAdminChats onlyAdminChats(const Account& account) override;
-    SignOutResult signOut(const Account& account) override;
+    SignOutResult signOut(const Account& account,
+                          const std::function<void()>& leaveRooms = {}) override;
     std::optional<SignOutResult> unreadSignOut() override;
     void signOutWasRead() override;
 
@@ -163,6 +167,8 @@ private:
     SignOutResult signOutResult_;
     std::optional<SignOutResult> unreadSignOut_;
     std::optional<Error> signOutFailure_;
+    bool failsBeforeLeaving_ = false;
+    std::function<void()> duringSending_;
     std::function<void()> duringSignOut_;
     std::vector<std::string> signedOut_;
     int closeCount_ = 0;

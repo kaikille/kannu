@@ -212,6 +212,15 @@ void VoiceRoomModel::install(const VoiceRoom::State& state) {
         if (showed != shownScreen_.has_value()) emit showsScreenChanged();
     }
     participants_.replace(state.participants);
+    QVariantMap shown;
+    for (const auto& participant : state.participants)
+        if (participant.isShown)
+            shown = {{"name", QString::fromStdString(participant.name.value_or(""))},
+                     {"isOwnAccount", participant.isOwnAccount}};
+    if (shown != shownParticipant_) {
+        shownParticipant_ = shown;
+        emit shownParticipantChanged();
+    }
     const bool canPick = std::count_if(state.participants.begin(), state.participants.end(),
                                        [](const auto& each) { return each.isSharingScreen; }) > 1;
     if (canPick != canPickScreen_) {

@@ -28,24 +28,36 @@ ToolBar {
         anchors.right: parent.right
         spacing: 4
 
-        RowLayout {
+        TitleRow {
+            Layout.fillWidth: true
+            heading: title
+            actions: buttons
+
             Label {
+                id: title
+
                 Layout.fillWidth: true
                 text: qsTr("Voice room")
                 font.bold: true
             }
-            VoiceRoomControls {
-                visible: bar.isHere
-                voice: bar.voice
-                devices: bar.devices
-            }
-            Button {
-                visible: !bar.isHere
-                text: qsTr("Join")
-                icon.name: "call-start"
-                highlighted: true
-                enabled: !bar.voice.isJoining
-                onClicked: bar.voice.join(bar.groupId)
+            RowLayout {
+                id: buttons
+
+                Layout.alignment: Qt.AlignRight
+
+                VoiceRoomControls {
+                    visible: bar.isHere
+                    voice: bar.voice
+                    devices: bar.devices
+                }
+                Button {
+                    visible: !bar.isHere
+                    text: qsTr("Join")
+                    icon.name: "call-start"
+                    highlighted: true
+                    enabled: !bar.voice.isJoining
+                    onClicked: bar.voice.join(bar.groupId)
+                }
             }
         }
 
@@ -64,10 +76,12 @@ ToolBar {
             opacity: 0.6
             font.pointSize: Application.font.pointSize * 0.9
         }
-        Repeater {
-            model: bar.isHere ? bar.voice.participants : null
+        PeopleList {
+            Layout.fillWidth: true
+            visible: bar.isHere && bar.voice.participants.count > 0
+            people: bar.isHere ? bar.voice.participants : null
 
-            delegate: RowLayout {
+            row: RowLayout {
                 id: participant
 
                 required property string accountId
@@ -91,9 +105,13 @@ ToolBar {
                 RadioButton {
                     visible: participant.isSharingScreen && bar.voice.canPickScreen
                     text: qsTr("Show screen")
+                    Accessible.name: qsTr("Show the screen of %1").arg(name.text)
                     checked: participant.isShown
-                    onClicked: bar.voice.showScreen(participant.accountId,
-                                                    participant.sessionId)
+                    // The room decides, and the click has set the button already.
+                    onClicked: {
+                        bar.voice.showScreen(participant.accountId, participant.sessionId)
+                        checked = Qt.binding(() => participant.isShown)
+                    }
                 }
                 Label {
                     visible: participant.isSharingScreen && !bar.voice.canPickScreen

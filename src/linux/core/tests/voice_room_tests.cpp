@@ -634,6 +634,12 @@ TEST(VoiceRoom, aPickedScreenIsShownWhileItsShareGoesOn) {
     room.engine->report(CallLinkState::connected, *toBob);
     EXPECT_EQ(shown(), carol);
 
+    // Asking for a device that stopped sharing leaves the pick as it is.
+    room.engine->reportScreen(false, *toBob);
+    room.model->showScreen(bob);
+    room.engine->reportScreen(true, *toBob);
+    EXPECT_EQ(shown(), carol);
+
     // The pick ends with the share: a share the same device starts later has to be picked anew.
     room.engine->reportScreen(false, *toCarol);
     EXPECT_EQ(shown(), bob);

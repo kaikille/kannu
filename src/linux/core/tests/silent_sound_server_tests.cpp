@@ -4,6 +4,7 @@
 #include <unistd.h>
 
 #include <chrono>
+#include <cstdio>
 #include <cstdlib>
 #include <string>
 
@@ -26,6 +27,9 @@ TEST(WebRTCAudioDeviceSource, aSoundServerThatDoesNotAnswerIsAnError) {
     ASSERT_EQ(getsockname(server, reinterpret_cast<sockaddr*>(&address), &length), 0);
     const auto name = "tcp:127.0.0.1:" + std::to_string(ntohs(address.sin_port));
     setenv("PULSE_SERVER", name.c_str(), 1);
+    // libpulse writes a new cookie into the person's home where there is none.
+    const std::string cookie = testing::TempDir() + "/kannu-pulse-cookie-" + std::to_string(getpid());
+    setenv("PULSE_COOKIE", cookie.c_str(), 1);
 
     const auto began = std::chrono::steady_clock::now();
     try {
@@ -36,6 +40,7 @@ TEST(WebRTCAudioDeviceSource, aSoundServerThatDoesNotAnswerIsAnError) {
     }
     EXPECT_LT(std::chrono::steady_clock::now() - began, 5s);
     close(server);
+    std::remove(cookie.c_str());
 }
 
 }  // namespace

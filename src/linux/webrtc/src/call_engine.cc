@@ -41,6 +41,7 @@
 #include "api/video_codecs/video_encoder_factory_template.h"
 #include "chosen_devices.h"
 #include "devices.h"
+#include "pc/session_description.h"
 #include "rtc_base/network_constants.h"
 #include "rtc_base/ssl_adapter.h"
 #include "rtc_base/thread.h"
@@ -99,8 +100,14 @@ KannuCallStatus failed(char** error, const std::string& text,
     return status;
 }
 
+constexpr const char* noMicrophone = "no device to record from";
+
 #if defined(WEBRTC_LINUX)
-constexpr const char* silentServer = "the sound server does not answer";
+// Why the sound server named no devices. WebRTC uses PulseAudio's servers alone on Linux.
+const char* without(kannu_webrtc::PulseAnswer answer) {
+    return answer == kannu_webrtc::PulseAnswer::noAnswer ? "the sound server does not answer"
+                                                         : "there is no sound server";
+}
 #endif
 
 // One value that a WebRTC thread delivers and a caller waits for.
@@ -164,6 +171,7 @@ public:
 struct Counters {
     uint64_t sent = 0;
     uint64_t received = 0;
+    double played = 0;
     KannuCallShareCounters share{};
 };
 
@@ -178,10 +186,14 @@ public:
                               stream->frame_height.value_or(0),
                               uint32_t(stream->target_bitrate.value_or(0)),
                               stream->content_type == "screenshare" ? KANNU_CALL_SHARE_SHARPNESS
-                                                                    : KANNU_CALL_SHARE_MOVEMENT};
+                                                                    : KANNU_CALL_SHARE_MOVEMENT,
+                              {}};
         }
-        for (const auto* stream : report->GetStatsOfType<webrtc::RTCInboundRtpStreamStats>())
-            if (stream->kind == "audio") counters.received += stream->packets_received.value_or(0);
+        for (const auto* stream : report->GetStatsOfType<webrtc::RTCInboundRtpStreamStats>()) {
+            if (stream->kind != "audio") continue;
+            counters.received += stream->packets_received.value_or(0);
+            counters.played += stream->total_audio_energy.value_or(0);
+        }
         result.set(counters);
     }
 
@@ -396,7 +408,14 @@ struct KannuCallEngine {
     std::mutex shareMutex;
     KannuCallShareQuality quality = KANNU_CALL_SHARE_NORMAL;
     KannuCallSharePriority priority = KANNU_CALL_SHARE_MOVEMENT;
-    // Guards the members below. Never held while waiting on WebRTC.
+    // Held while the microphone is muted or unmuted, so that two calls do not mix. Taken before
+    // mutex.
+    std::mutex muteMutex;
+    // Held while the last link's devices are closed and while a link is added, whose devices open
+    // after that. Taken before mutex.
+    std::mutex lastLinkMutex;
+    // Guards the members below. Never held while waiting on WebRTC, apart from start(), before
+    // which there is nothing to do.
     std::mutex mutex;
     webrtc::scoped_refptr<webrtc::PeerConnectionFactoryInterface> factory;
     webrtc::scoped_refptr<webrtc::AudioTrackInterface> track;
@@ -419,6 +438,9 @@ struct KannuCallEngine {
                            char** error);
     KannuCallStatus accept(const std::string& id, const std::string& answer, char** error);
     void close(const std::string& id);
+    void closeUnusedDevices();
+    KannuCallStatus abandon(const std::string& id, std::shared_ptr<Link> link, char** error,
+                            const std::string& problem);
     std::optional<Counters> counters(const std::string& id, KannuCallStatus& status);
 
     using UsedDevices = std::pair<std::optional<std::string>, std::optional<std::string>>;
@@ -448,10 +470,14 @@ KannuCallStatus KannuCallEngine::start(char** error) {
     if (factory) return KANNU_CALL_OK;
 
 #if defined(WEBRTC_LINUX)
-    if (kannu_webrtc::PulseDevices heard;
-        audio == KANNU_CALL_AUDIO_DEVICES &&
-        kannu_webrtc::pulseDevices(heard) == kannu_webrtc::PulseAnswer::noAnswer)
-        return failed(error, silentServer);
+    if (audio == KANNU_CALL_AUDIO_DEVICES) {
+        kannu_webrtc::PulseDevices heard;
+        const auto answer = kannu_webrtc::pulseDevices(heard);
+        if (answer != kannu_webrtc::PulseAnswer::devices)
+            return failed(error, without(answer));
+        // WebRTC's own count is never 0 here, since it counts the system's default as a device.
+        if (heard.sources.empty()) return failed(error, noMicrophone, KANNU_CALL_NO_MICROPHONE);
+    }
 #endif
     const webrtc::Environment environment = webrtc::CreateEnvironment();
     auto device = worker->BlockingCall([&]() -> webrtc::scoped_refptr<kannu_webrtc::ChosenDevices> {
@@ -461,10 +487,11 @@ KannuCallStatus KannuCallEngine::start(char** error) {
         else
             system = webrtc::CreateAudioDeviceModule(
                 environment, webrtc::AudioDeviceModule::kPlatformDefaultAudio);
-        if (!system) return nullptr;
+        // The factory below ends the program when its device does not start.
+        if (!system || system->Init() != 0) return nullptr;
         return webrtc::make_ref_counted<kannu_webrtc::ChosenDevices>(std::move(system), picks);
     });
-    if (!device) return failed(error, "WebRTC made no audio device module");
+    if (!device) return failed(error, "WebRTC started no audio device module");
 
     // Echo cancellation and the rest for a microphone; silence needs none.
     webrtc::scoped_refptr<webrtc::AudioProcessing> processing;
@@ -483,7 +510,7 @@ KannuCallStatus KannuCallEngine::start(char** error) {
 
     if (audio == KANNU_CALL_AUDIO_DEVICES &&
         worker->BlockingCall([&] { return device->RecordingDevices(); }) <= 0)
-        return failed(error, "no device to record from", KANNU_CALL_NO_MICROPHONE);
+        return failed(error, noMicrophone, KANNU_CALL_NO_MICROPHONE);
 
     if (loopbackOnly) {
         // Loopback is the one kind WebRTC ignores by default. An adapter whose kind WebRTC
@@ -553,11 +580,52 @@ KannuCallEngine::UsedDevices KannuCallEngine::usedDevices() {
 }
 
 void KannuCallEngine::setMuted(bool muted) {
-    std::lock_guard lock(mutex);
-    if (track) track->set_enabled(!muted);
+    std::lock_guard muting(muteMutex);
+    webrtc::scoped_refptr<webrtc::AudioTrackInterface> track;
+    webrtc::scoped_refptr<kannu_webrtc::ChosenDevices> device;
+    {
+        std::lock_guard lock(mutex);
+        track = this->track;
+        device = module;
+    }
+    if (!track) return;
+    // Off first and on last: nothing goes out that was recorded while muted.
+    if (muted) track->set_enabled(false);
+    worker->BlockingCall([&] {
+        device->setMuted(muted);
+        device = nullptr;
+    });
+    if (!muted) track->set_enabled(true);
 }
 
 namespace {
+
+// Another device's description. WebRTC gives each audio section a track of its own, and
+// setPlaying switches one, so a description with a second one is refused.
+std::unique_ptr<webrtc::SessionDescriptionInterface> received(webrtc::SdpType type,
+                                                              const std::string& sdp,
+                                                              std::string& error) {
+    auto description = webrtc::CreateSessionDescription(type, sdp);
+    if (!description) {
+        error = "not a session description";
+        return nullptr;
+    }
+    int sounds = 0;
+    for (auto& content : description->description()->contents()) {
+        auto* media = content.media_description();
+        if (!media || media->type() != webrtc::MediaType::AUDIO) continue;
+        ++sounds;
+        // Left in, they are the only streams the track's volume holds for, and one that comes
+        // under another SSRC plays at full volume.
+        for (auto& stream : media->mutable_streams()) {
+            stream.ssrcs.clear();
+            stream.ssrc_groups.clear();
+        }
+    }
+    if (sounds < 2) return description;
+    error = "a description with more than one audio section";
+    return nullptr;
+}
 
 // The track of the link's incoming sound. A disabled remote audio track plays at volume 0.
 webrtc::scoped_refptr<webrtc::MediaStreamTrackInterface> incomingAudio(const Link& link) {
@@ -653,6 +721,7 @@ std::shared_ptr<Link> KannuCallEngine::open(const std::string& id, bool offering
     }
 
     {
+        std::lock_guard adding(lastLinkMutex);
         std::lock_guard lock(mutex);
         links[id] = link;
     }
@@ -765,11 +834,8 @@ KannuCallStatus KannuCallEngine::offer(const std::string& id, char** sdp, char**
     auto link = open(id, true, problem);
     if (!link) return problem.empty() ? KANNU_CALL_NOT_STARTED : failed(error, problem);
     auto described = describe(link, true, problem);
-    if (!described) {
-        close(id);
-        return failed(error, problem);
-    }
-    if (!isCurrent(id, link)) return failed(error, "the link was closed");
+    if (!described) return abandon(id, std::move(link), error, problem);
+    if (!isCurrent(id, link)) return abandon(id, std::move(link), error, "the link was closed");
     *sdp = copied(*described);
     return KANNU_CALL_OK;
 }
@@ -779,18 +845,14 @@ KannuCallStatus KannuCallEngine::answer(const std::string& id, const std::string
     std::string problem;
     auto link = open(id, false, problem);
     if (!link) return problem.empty() ? KANNU_CALL_NOT_STARTED : failed(error, problem);
-    auto remote = webrtc::CreateSessionDescription(webrtc::SdpType::kOffer, offer);
-    if (!remote) {
-        close(id);
-        return failed(error, "not a session description");
-    }
+    auto remote = received(webrtc::SdpType::kOffer, offer, problem);
+    if (!remote) return abandon(id, std::move(link), error, problem);
     auto setting = webrtc::make_ref_counted<SetRemoteObserver>();
     link->connection->SetRemoteDescription(std::move(remote), setting);
     auto set = setting->result.wait(stepTimeout);
-    if (!set || !set->empty()) {
-        close(id);
-        return failed(error, "WebRTC refused the offer: " + set.value_or("timed out"));
-    }
+    if (!set || !set->empty())
+        return abandon(id, std::move(link), error,
+                       "WebRTC refused the offer: " + set.value_or("timed out"));
     // The answer uses the video section the offer made: a transceiver added here would get a
     // section of its own. An offer without one leaves the link without a screen.
     for (const auto& transceiver : link->connection->GetTransceivers()) {
@@ -806,11 +868,8 @@ KannuCallStatus KannuCallEngine::answer(const std::string& id, const std::string
         break;
     }
     auto described = describe(link, false, problem);
-    if (!described) {
-        close(id);
-        return failed(error, problem);
-    }
-    if (!isCurrent(id, link)) return failed(error, "the link was closed");
+    if (!described) return abandon(id, std::move(link), error, problem);
+    if (!isCurrent(id, link)) return abandon(id, std::move(link), error, "the link was closed");
     *sdp = copied(*described);
     return KANNU_CALL_OK;
 }
@@ -823,8 +882,9 @@ KannuCallStatus KannuCallEngine::accept(const std::string& id, const std::string
         if (auto found = links.find(id); found != links.end()) link = found->second;
     }
     if (!link) return failed(error, "no such link", KANNU_CALL_NO_SUCH_LINK);
-    auto remote = webrtc::CreateSessionDescription(webrtc::SdpType::kAnswer, answer);
-    if (!remote) return failed(error, "not a session description");
+    std::string problem;
+    auto remote = received(webrtc::SdpType::kAnswer, answer, problem);
+    if (!remote) return failed(error, problem);
     auto setting = webrtc::make_ref_counted<SetRemoteObserver>();
     link->connection->SetRemoteDescription(std::move(remote), setting);
     auto set = setting->result.wait(stepTimeout);
@@ -842,14 +902,48 @@ void KannuCallEngine::close(const std::string& id) {
         closing = std::move(found->second);
         links.erase(found);
     }
+    closing.reset();
+    closeUnusedDevices();
+}
+
+// Ends a link whose offer or answer came to nothing, also one that was closed or replaced while
+// it was being made and opened the devices after that.
+KannuCallStatus KannuCallEngine::abandon(const std::string& id, std::shared_ptr<Link> link,
+                                         char** error, const std::string& problem) {
+    {
+        std::lock_guard lock(mutex);
+        if (auto found = links.find(id); found != links.end() && found->second == link)
+            links.erase(found);
+    }
+    link.reset();
+    closeUnusedDevices();
+    return failed(error, problem);
+}
+
+// WebRTC opens the devices at the offer and closes them only after a link that connected.
+void KannuCallEngine::closeUnusedDevices() {
+    std::lock_guard adding(lastLinkMutex);
+    webrtc::scoped_refptr<kannu_webrtc::ChosenDevices> device;
+    {
+        std::lock_guard lock(mutex);
+        if (links.empty()) device = module;
+    }
+    if (!device) return;
+    worker->BlockingCall([&] {
+        device->StopRecording();
+        device->StopPlayout();
+        device = nullptr;
+    });
 }
 
 std::optional<Counters> KannuCallEngine::counters(const std::string& id,
                                                   KannuCallStatus& status) {
     std::shared_ptr<Link> link;
+    webrtc::scoped_refptr<webrtc::RtpSenderInterface> sender;
     {
         std::lock_guard lock(mutex);
         if (auto found = links.find(id); found != links.end()) link = found->second;
+        if (link && link->screen) sender = link->screen->sender;
     }
     status = KANNU_CALL_NO_SUCH_LINK;
     if (!link) return std::nullopt;
@@ -857,6 +951,12 @@ std::optional<Counters> KannuCallEngine::counters(const std::string& id,
     link->connection->GetStats(stats.get());
     auto counted = stats->result.wait(stepTimeout);
     status = counted ? KANNU_CALL_OK : KANNU_CALL_FAILED;
+    if (!counted || !sender) return counted;
+    if (const auto parameters = sender->GetParameters(); !parameters.encodings.empty()) {
+        const auto& encoding = parameters.encodings.front();
+        counted->share.most.pictures_per_second = uint32_t(encoding.max_framerate.value_or(0));
+        counted->share.most.bits_per_second = uint32_t(encoding.max_bitrate_bps.value_or(0));
+    }
     return counted;
 }
 
@@ -1052,11 +1152,12 @@ KANNU_EXPORT void kannu_call_engine_close(KannuCallEngine* engine, const char* l
 
 KANNU_EXPORT KannuCallStatus kannu_call_engine_audio_counters(KannuCallEngine* engine,
                                                               const char* link, uint64_t* sent,
-                                                              uint64_t* received) {
+                                                              uint64_t* received, double* played) {
     KannuCallStatus status = KANNU_CALL_OK;
     if (const auto counted = engine->counters(link, status)) {
         if (sent) *sent = counted->sent;
         if (received) *received = counted->received;
+        if (played) *played = counted->played;
     }
     return status;
 }
@@ -1066,20 +1167,14 @@ KANNU_EXPORT KannuCallStatus kannu_call_devices_list(
     void* context, char** error) {
 #if defined(WEBRTC_LINUX)
     kannu_webrtc::PulseDevices found;
-    switch (kannu_webrtc::pulseDevices(found)) {
-    case kannu_webrtc::PulseAnswer::devices:
-        for (const auto& source : found.sources)
-            on_device(context, KANNU_CALL_MICROPHONE, source.name.c_str(),
-                      source.description.c_str());
-        for (const auto& sink : found.sinks)
-            on_device(context, KANNU_CALL_SPEAKER, sink.name.c_str(), sink.description.c_str());
-        return KANNU_CALL_OK;
-    case kannu_webrtc::PulseAnswer::noAnswer:
-        return failed(error, silentServer);
-    case kannu_webrtc::PulseAnswer::noServer:
-        break;
-    }
-#endif
+    const auto answer = kannu_webrtc::pulseDevices(found);
+    if (answer != kannu_webrtc::PulseAnswer::devices) return failed(error, without(answer));
+    for (const auto& source : found.sources)
+        on_device(context, KANNU_CALL_MICROPHONE, source.name.c_str(), source.description.c_str());
+    for (const auto& sink : found.sinks)
+        on_device(context, KANNU_CALL_SPEAKER, sink.name.c_str(), sink.description.c_str());
+    return KANNU_CALL_OK;
+#else
     auto thread = webrtc::Thread::Create();
     thread->SetName("kannu-devices", nullptr);
     if (!thread->Start()) return failed(error, "WebRTC's thread did not start");
@@ -1103,6 +1198,7 @@ KANNU_EXPORT KannuCallStatus kannu_call_devices_list(
         return true;
     });
     return listed ? KANNU_CALL_OK : failed(error, "no sound system answered");
+#endif
 }
 
 KANNU_EXPORT void kannu_call_engine_set_devices(KannuCallEngine* engine, const char* microphone,

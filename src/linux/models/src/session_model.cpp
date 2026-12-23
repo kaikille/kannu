@@ -1,5 +1,7 @@
 #include "kannu/models/session_model.h"
 
+#include <QStandardPaths>
+
 #include "background.h"
 #include "kannu/models/chat_list_model.h"
 #include "kannu/models/conversation_model.h"
@@ -44,7 +46,10 @@ SessionModel::SessionModel(ServiceFactory makeService,
       makeService_(std::move(makeService)),
       makeEngine_(std::move(makeEngine)),
       makeGuestRooms_(std::move(makeGuestRooms)),
-      audioDevices_(audioDevices) {
+      audioDevices_(audioDevices),
+      copiedSecret_(new CopiedSecret(this)) {
+    connect(copiedSecret_, &CopiedSecret::accountIdChanged, this, &SessionModel::copiedKeyChanged);
+    connect(copiedSecret_, &CopiedSecret::accountIdChanged, this, &SessionModel::signOutChanged);
     setupWatch_.setSingleShot(true);
     setupWatch_.setInterval(setupPollInterval);
     connect(&setupWatch_, &QTimer::timeout, this, &SessionModel::watchSetup);
@@ -86,7 +91,13 @@ void SessionModel::load() {
             isLoading_ = false;
             service_ = std::move(loaded.service);
             show(loaded.first);
-            if (loaded.unreadSignOut) showUnreadSignOut(*loaded.unreadSignOut);
+            // Marmot may have left more than the notice said, such as a file it could not delete.
+            const bool wasRead = readSignOut_ && readSignOut_ == loaded.unreadSignOut;
+            readSignOut_.reset();
+            if (wasRead)
+                forgetSignOut();
+            else if (loaded.unreadSignOut)
+                showUnreadSignOut(*loaded.unreadSignOut);
         },
         [this](const Error& error) {
             isLoading_ = false;
@@ -130,14 +141,13 @@ void SessionModel::signOut() {
         try {
             if (guests) guests->leave();
             if (voice) voice->leave();
-        } catch (const Error&) {
+        } catch (const std::exception&) {
             // The account goes also when the others could not be told.
         }
     };
     work(
         [service = service_, account = *account_, leaveRooms] {
-            leaveRooms();
-            const SignOutResult result = service->signOut(account);
+            const SignOutResult result = service->signOut(account, leaveRooms);
             // Also a room whose join was on its way when the account went.
             leaveRooms();
             return result;
@@ -147,6 +157,7 @@ void SessionModel::signOut() {
 }
 
 void SessionModel::leaveAccount(const SignOutResult& result) {
+    signedOutId_ = account_->id;
     setSignOut(false, result);
     setupWatch_.stop();
     pendingSetup_ = KannuEnums::SetupState::None;
@@ -159,7 +170,11 @@ void SessionModel::leaveAccount(const SignOutResult& result) {
     if (audioDevices_) audioDevices_->forget();
     account_.reset();
     emit phaseChanged();
-    // Opening the storage again erases what is left of the account in it.
+    reopen();
+}
+
+// Opening the storage erases what is left in it when it holds no account.
+void SessionModel::reopen() {
     inBackground(
         this, [service = std::exchange(service_, nullptr)] { close(*service); },
         [this] { load(); }, [this](const Error&) { load(); });
@@ -169,17 +184,36 @@ void SessionModel::leaveAccount(const SignOutResult& result) {
 void SessionModel::showUnreadSignOut(const SignOutResult& unread) {
     const bool isUnfinished = phase_ == KannuEnums::Phase::Ready && !unread.isRemoved;
     setSignOut(isUnfinished, phase_ == KannuEnums::Phase::Welcome ? unread : SignOutResult());
-    if (!isUnfinished && !signOutNotice_) signOutWasRead();
+    if (!isUnfinished && !signOutNotice_) forgetSignOut();
 }
 
 void SessionModel::setSignOut(bool isUnfinished, const SignOutResult& result) {
     isSignOutUnfinished_ = isUnfinished;
     signOutNotice_.reset();
-    if (!result.isComplete()) signOutNotice_ = SignOutNotice(result);
+    if (!result.isComplete()) signOutNotice_ = result;
     emit signOutChanged();
 }
 
+KannuEnums::CopiedKey SessionModel::copiedKey() const {
+    if (!copiedSecret_->accountId()) return KannuEnums::CopiedKey::None;
+    const auto id = account_ ? std::optional(account_->id) : signedOutId_;
+    return copiedSecret_->accountId() == id ? KannuEnums::CopiedKey::ThisAccount
+                                            : KannuEnums::CopiedKey::EarlierAccount;
+}
+
+QString SessionModel::storageFolder() const {
+    return QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + "/kannu";
+}
+
 void SessionModel::signOutWasRead() {
+    signedOutId_.reset();
+    emit copiedKeyChanged();
+    forgetSignOut();
+}
+
+void SessionModel::forgetSignOut() {
+    // With the storage closed the mark goes once it is open.
+    if (!service_) readSignOut_ = signOutNotice_;
     setSignOut(false, {});
     if (!service_) return;
     inBackground(
@@ -232,7 +266,7 @@ SignOutModel* SessionModel::signOutQuestion() {
 
 SecretKeyModel* SessionModel::secretKey() {
     if (phase_ != KannuEnums::Phase::Ready) return nullptr;
-    return replace(secretKey_, new SecretKeyModel(*account_, service_, this));
+    return replace(secretKey_, new SecretKeyModel(*account_, service_, copiedSecret_, this));
 }
 
 SessionModel::FirstAccount SessionModel::firstAccount(ChatService& service) {
@@ -245,14 +279,19 @@ SessionModel::FirstAccount SessionModel::firstAccount(ChatService& service) {
     return first;
 }
 
-void SessionModel::showFirstAccount(bool onFailureWelcome) {
+// A sign-in that was cancelled leaves what its checks met in the storage.
+void SessionModel::endSignIn() {
+    const auto openAgain = [this] {
+        signIn_->deleteLater();
+        signIn_ = nullptr;
+        setPhase(KannuEnums::Phase::Loading);
+        // Once the sign-in's model is gone, and its subscription with it.
+        QMetaObject::invokeMethod(this, [this] { reopen(); }, Qt::QueuedConnection);
+    };
     inBackground(
         this, [service = service_] { return firstAccount(*service); },
-        [this](FirstAccount first) { show(first); },
-        [this, onFailureWelcome](const Error& error) {
-            fail(error);
-            if (onFailureWelcome) setPhase(KannuEnums::Phase::Welcome);
-        });
+        [this, openAgain](FirstAccount first) { first.account ? show(first) : openAgain(); },
+        [openAgain](const Error&) { openAgain(); });
 }
 
 void SessionModel::show(const FirstAccount& first) {
@@ -268,12 +307,14 @@ void SessionModel::show(const FirstAccount& first) {
 void SessionModel::showSignIn(const SignInProgress& progress) {
     if (signIn_) signIn_->deleteLater();
     signIn_ = new SignInModel(progress, service_, this);
-    connect(signIn_, &SignInModel::finished, this, [this] { showFirstAccount(true); });
+    connect(signIn_, &SignInModel::finished, this, &SessionModel::endSignIn);
     setPhase(KannuEnums::Phase::SigningIn);
 }
 
 void SessionModel::enter(const Account& account) {
     account_ = account;
+    signedOutId_.reset();
+    emit copiedKeyChanged();
     if (signIn_) {
         signIn_->deleteLater();
         signIn_ = nullptr;

@@ -44,6 +44,12 @@ class SessionModel final : public ViewModel {
     // Whether signOutNotice holds what signing out could not do, until signOutWasRead.
     Q_PROPERTY(bool hasSignOutNotice READ hasSignOutNotice NOTIFY signOutChanged)
     Q_PROPERTY(kannu::models::SignOutNotice signOutNotice READ signOutNotice NOTIFY signOutChanged)
+    // Whose secret key the clipboard holds, which it may lose once Kannu closes.
+    Q_PROPERTY(KannuEnums::CopiedKey copiedKey READ copiedKey NOTIFY copiedKeyChanged)
+    // Whether the last sign-out left that copy as the only one Kannu has, until signOutWasRead.
+    Q_PROPERTY(bool isKeyOnlyCopied READ isKeyOnlyCopied NOTIFY signOutChanged)
+    // Where Kannu keeps its data, for a person who has to delete it by hand.
+    Q_PROPERTY(QString storageFolder READ storageFolder CONSTANT)
     // The account's voice rooms, for as long as it is signed in. Null without an engine.
     Q_PROPERTY(kannu::models::VoiceRoomModel* voiceRoom READ voiceRoom NOTIFY phaseChanged)
     // The guest rooms of the account's groups, for as long as it is signed in. Null without the
@@ -77,7 +83,12 @@ public:
     bool isWorking() const { return isWorking_; }
     bool isSignOutUnfinished() const { return isSignOutUnfinished_; }
     bool hasSignOutNotice() const { return signOutNotice_.has_value(); }
-    SignOutNotice signOutNotice() const { return signOutNotice_.value_or(SignOutNotice()); }
+    SignOutNotice signOutNotice() const {
+        return SignOutNotice(signOutNotice_.value_or(SignOutResult()));
+    }
+    KannuEnums::CopiedKey copiedKey() const;
+    bool isKeyOnlyCopied() const { return signedOutId_ && copiedSecret_->accountId(); }
+    QString storageFolder() const;
     VoiceRoomModel* voiceRoom() const { return voiceRoom_; }
     GuestRoomsModel* guestRooms() const { return guestRooms_; }
     AudioDevicesModel* audioDevices() const { return audioDevices_; }
@@ -87,7 +98,7 @@ public:
     Q_INVOKABLE void load();
     Q_INVOKABLE void createAccount();
     Q_INVOKABLE void signInWithKey(const QString& secretKey);
-    // Leaves the account's chats and removes it from this device. It can take a minute.
+    // Leaves the account's chats and removes it from this device. It can take minutes.
     Q_INVOKABLE void signOut();
     Q_INVOKABLE void signOutWasRead();
     // Call when the app comes back to the front or the network returns.
@@ -108,6 +119,9 @@ signals:
     void pendingSetupChanged();
     void isWorkingChanged();
     void signOutChanged();
+    void copiedKeyChanged();
+    // The person closes the app though signing out is still under way. Nothing here ends it.
+    void endWanted();
 
 private:
     struct FirstAccount {
@@ -121,12 +135,14 @@ private:
     };
 
     static FirstAccount firstAccount(ChatService& service);
-    void showFirstAccount(bool onFailureWelcome);
+    void endSignIn();
+    void reopen();
     void show(const FirstAccount& first);
     void showSignIn(const SignInProgress& progress);
     void enter(const Account& account);
     void leaveAccount(const SignOutResult& result);
     void showUnreadSignOut(const SignOutResult& unread);
+    void forgetSignOut();
     void setSignOut(bool isUnfinished, const SignOutResult& result);
     void watchSetup();
     void followCall();
@@ -151,7 +167,12 @@ private:
     KannuEnums::SetupState pendingSetup_ = KannuEnums::SetupState::None;
     bool isWorking_ = false;
     bool isSignOutUnfinished_ = false;
-    std::optional<SignOutNotice> signOutNotice_;
+    std::optional<SignOutResult> signOutNotice_;
+    // The account that was signed out of, until that was read.
+    std::optional<std::string> signedOutId_;
+    CopiedSecret* copiedSecret_;
+    // What was read while the storage was closed.
+    std::optional<SignOutResult> readSignOut_;
     QTimer setupWatch_;
     QPointer<ChatListModel> chatList_;
     QPointer<ConversationModel> conversation_;

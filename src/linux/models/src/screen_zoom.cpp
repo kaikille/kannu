@@ -68,6 +68,11 @@ void ScreenZoom::moveBy(const QPointF& distance) {
                                     distance.y() / pictureRect_.height()));
 }
 
+void ScreenZoom::scroll(const QPoint& pixels, const QPoint& angle) {
+    // An angle is told in eighths of a degree, and Qt's own views move a pixel for each degree.
+    moveBy(pixels.isNull() ? QPointF(angle) / 8 : QPointF(pixels));
+}
+
 void ScreenZoom::step(int right, int down) {
     moveBy(QPointF(-right * viewSize_.width() / stepsAcrossView,
                    -down * viewSize_.height() / stepsAcrossView));

@@ -8,6 +8,11 @@
 #include <set>
 #include <utility>
 
+#if !defined(_WIN32)
+#include <sys/wait.h>
+#include <unistd.h>
+#endif
+
 #include "kannu/kannu_client.h"
 #include "marmot_client.h"
 #include "memory_secret_store.h"
@@ -155,10 +160,15 @@ TEST(KannuClient, signingOutAndOpeningAgainLeavesNothingOfTheAccount) {
         EXPECT_EQ(client.secretKey(account), test::nsec(key));
         EXPECT_FALSE(client.unreadSignOut());
 
-        // The mark is there before anything is deleted, and names nobody.
-        std::optional<SignOutResult> during;
+        // The mark is there before a room is left and before anything is deleted, and names
+        // nobody. A room that is not left stops nothing.
+        std::optional<SignOutResult> atTheRooms, during;
         store->onRemove = [&] { during = client.unreadSignOut(); };
-        const SignOutResult result = client.signOut(account);
+        const SignOutResult result = client.signOut(account, [&] {
+            atTheRooms = client.unreadSignOut();
+            throw Error(Error::Code::other, "no relay");
+        });
+        EXPECT_EQ(atTheRooms, SignOutResult::interrupted());
         EXPECT_EQ(during, SignOutResult::interrupted());
         SignOutResult expected;
         expected.isKeyPackageLeft = true;
@@ -237,6 +247,30 @@ TEST(KannuClient, anInterruptedSignOutIsKeptUntilItIsRead) {
     EXPECT_FALSE(client.unreadSignOut());
 }
 
+#if !defined(_WIN32)
+TEST(KannuClient, anAppThatEndsWhileItLeavesARoomFindsThatAtTheNextStart) {
+    test::TemporaryFolder folder;
+    const Configuration configuration = unreachable(folder);
+    auto store = std::make_shared<test::MemorySecretStore>();
+    const pid_t app = fork();
+    ASSERT_GE(app, 0);
+    if (app == 0) {
+        KannuClient client(configuration, store);
+        client.start();
+        const Account account = client.createAccount();
+        client.signOut(account, [] { _exit(7); });
+        _exit(1);
+    }
+    int status = 0;
+    ASSERT_EQ(waitpid(app, &status, 0), app);
+    ASSERT_TRUE(WIFEXITED(status));
+    ASSERT_EQ(WEXITSTATUS(status), 7);
+    KannuClient client(configuration, store);
+    EXPECT_EQ(client.accounts().size(), 1u);
+    EXPECT_EQ(client.unreadSignOut(), SignOutResult::interrupted());
+}
+#endif
+
 TEST(KannuClient, aStorageWithAKeyToDeleteStaysUntilTheKeyIsGone) {
     test::TemporaryFolder folder;
     const Configuration configuration = unreachable(folder);
@@ -262,6 +296,60 @@ TEST(KannuClient, aStorageWithAKeyToDeleteStaysUntilTheKeyIsGone) {
     EXPECT_TRUE(isRemovedAtTheNextStart());
     EXPECT_EQ(store->count(), 0u);
     EXPECT_EQ(test::filesNaming(folder.path(), texts), std::vector<std::string>());
+}
+
+// Marmot renames the list to its name once it is written, so one that ended before that lists no
+// key.
+TEST(KannuClient, aFileLeftBesideTheKeysToDeleteHoldsNothingInPlace) {
+    test::TemporaryFolder folder;
+    const Configuration configuration = unreachable(folder);
+    auto store = std::make_shared<test::MemorySecretStore>();
+    const fs::path listed = fs::path(configuration.rootPath) / ".pending-credential-cleanups";
+    fs::create_directories(listed);
+    std::ofstream(listed / ".0a1b.7.json.tmp.1") << "{";
+    std::ofstream(fs::path(configuration.rootPath) / "witness") << "a name";
+    KannuClient(configuration, store).close();
+    EXPECT_FALSE(fs::exists(fs::path(configuration.rootPath) / "witness"));
+}
+
+TEST(KannuClient, aSignOutThatCannotBeMarkedDoesNotBegin) {
+#if defined(_WIN32)
+    GTEST_SKIP() << "a folder's mode keeps no file out there";
+#endif
+    test::TemporaryFolder folder;
+    auto store = std::make_shared<test::MemorySecretStore>();
+    KannuClient client(unreachable(folder), store);
+    client.start();
+    const Account account = client.createAccount();
+    fs::permissions(folder.path(), fs::perms::owner_read | fs::perms::owner_exec);
+    bool leavesRooms = false;
+    expectError(Error::Code::other,
+                [&] { client.signOut(account, [&] { leavesRooms = true; }); });
+    EXPECT_FALSE(leavesRooms);
+    fs::permissions(folder.path(), fs::perms::owner_all);
+    EXPECT_EQ(client.accounts(), std::vector<Account>{account});
+    EXPECT_EQ(store->count(), 1u);
+    EXPECT_FALSE(client.unreadSignOut());
+}
+
+TEST(KannuClient, aStorageThatAnotherKannuHoldsIsBusy) {
+    test::TemporaryFolder folder;
+    const Configuration configuration = unreachable(folder);
+    auto store = std::make_shared<test::MemorySecretStore>();
+    const fs::path witness = fs::path(configuration.rootPath) / "witness";
+    std::ofstream(witness) << "a name";
+    {
+        // Between Marmot's lock and the erase only Kannu's own keeps another out.
+        const storage::Lock other(configuration.rootPath);
+        ASSERT_FALSE(other.isBusy());
+        expectError(Error::Code::storageBusy, [&] { KannuClient client(configuration, store); });
+        EXPECT_TRUE(fs::exists(witness));
+    }
+    KannuClient client(configuration, store);
+    EXPECT_FALSE(fs::exists(witness));
+    EXPECT_TRUE(storage::Lock(configuration.rootPath).isBusy());
+    client.close();
+    EXPECT_FALSE(storage::Lock(configuration.rootPath).isBusy());
 }
 
 TEST(KannuClient, anAccountThatIsSignedOutIsRemovedAtTheStart) {
@@ -429,6 +517,15 @@ TEST(KannuClient, anAccountThatCannotBeReadIsKeptBesideWhatOthersLeft) {
     EXPECT_EQ(client.accounts(), std::vector<Account>{account});
 }
 
+TEST(Storage, onlyADirectoryIsAnAccount) {
+    test::TemporaryFolder folder;
+    fs::create_directories(folder.path() / "accounts" / "restored");
+    std::ofstream(folder.path() / "accounts" / ".directory") << "[Desktop Entry]";
+    const auto found = storage::accountFolders(folder.path());
+    EXPECT_EQ(found.whole, std::set<std::string>{"restored"});
+    EXPECT_TRUE(found.halfMade.empty());
+}
+
 TEST(KannuClient, anAccountThatCannotBeReadWhileTheAppRunsIsNoReasonForAnother) {
     Kept kept;
     KannuClient client(kept.configuration, kept.store);
@@ -549,6 +646,13 @@ TEST(Storage, aMarkGivesBackWhatWasWrittenAndAnythingElseIsAnInterruptedOne) {
     EXPECT_EQ(mark.read(), written);
     EXPECT_TRUE(mark.write(SignOutResult()));
     EXPECT_EQ(mark.read(), SignOutResult());
+    // One that an earlier Kannu wrote.
+    SignOutResult earlier;
+    earlier.groupsNotLeft = 1;
+    std::ofstream(root + ".sign-out", std::ios::trunc)
+        << "{\"groupsNotLeft\":1,\"groupsOfOtherDevice\":0,\"isKeyPackageLeft\":false,"
+           "\"areDevicesNotReached\":false,\"isRemoved\":true,\"isInterrupted\":false}";
+    EXPECT_EQ(mark.read(), earlier);
     for (const char* text : {"", "{", "[]", "{\"groupsNotLeft\":1}",
                              "{\"groupsNotLeft\":-1,\"groupsOfOtherDevice\":0,"
                              "\"isKeyPackageLeft\":false,\"areDevicesNotReached\":false,"

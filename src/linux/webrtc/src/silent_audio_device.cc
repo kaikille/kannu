@@ -127,7 +127,9 @@ void SilentAudioDevice::stopTickingIfIdle() {
 }
 
 void SilentAudioDevice::tick() {
-    int16_t silence[samplesPerTick] = {};
+    // 200 Hz, whole periods in each tick.
+    int16_t hum[samplesPerTick];
+    for (size_t i = 0; i < samplesPerTick; ++i) hum[i] = i / 120 % 2 == 0 ? 1000 : -1000;
     int16_t played[samplesPerTick];
     auto next = std::chrono::steady_clock::now();
     while (ticking_) {
@@ -135,7 +137,7 @@ void SilentAudioDevice::tick() {
             std::lock_guard lock(mutex_);
             if (transport_ && recording_) {
                 uint32_t level = 0;
-                transport_->RecordedDataIsAvailable(silence, samplesPerTick, sizeof(int16_t), 1,
+                transport_->RecordedDataIsAvailable(hum, samplesPerTick, sizeof(int16_t), 1,
                                                     sampleRate, 0, 0, 0, false, level);
             }
             if (transport_ && playing_) {

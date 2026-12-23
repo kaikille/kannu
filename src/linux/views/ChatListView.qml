@@ -13,7 +13,18 @@ ListView {
 
     signal chatSelected(string chatId)
 
+    // Brings the keyboard to the chat's row.
+    function takeKeyboard(chatId) {
+        const index = listModel.chats.indexOf(chatId)
+        if (index < 0) return
+        currentIndex = index
+        positionViewAtIndex(index, ListView.Contain)
+        currentItem.forceActiveFocus(Qt.TabFocusReason)
+    }
+
     clip: true
+    // One stop on the way through the window, with the arrow keys going from chat to chat.
+    activeFocusOnTab: count > 0
     model: listModel.chats
     ScrollBar.vertical: ScrollBar {}
 
@@ -95,6 +106,7 @@ ListView {
     delegate: ItemDelegate {
         id: row
 
+        required property int index
         required property string chatId
         required property int titleKind
         required property string titleName
@@ -113,13 +125,24 @@ ListView {
 
         width: view.width
         highlighted: chatId === view.currentChatId
-        onClicked: view.chatSelected(chatId)
+        Accessible.name: unreadCount > 0 ? qsTr("%1, %2 unread").arg(title.text).arg(unreadCount)
+                                         : title.text
+        onClicked: {
+            view.currentIndex = index
+            view.chatSelected(chatId)
+        }
+        // The arrow keys give no reason, and the row would not show that it has the keyboard.
+        onActiveFocusChanged: {
+            if (activeFocus && focusReason === Qt.OtherFocusReason) focusReason = Qt.TabFocusReason
+        }
 
         contentItem: ColumnLayout {
             spacing: 2
             RowLayout {
                 Layout.fillWidth: true
                 Label {
+                    id: title
+
                     Layout.fillWidth: true
                     text: Texts.title(row.titleKind, row.titleName, row.titleMemberCount)
                     textFormat: Text.PlainText
@@ -129,7 +152,7 @@ ListView {
                 Label {
                     visible: row.hasPreview
                     text: row.hasPreview ? Texts.day(row.previewSentAt) : ""
-                    opacity: 0.6
+                    opacity: row.highlighted ? 1 : 0.6
                     font.pointSize: Application.font.pointSize * 0.85
                 }
             }
@@ -145,7 +168,7 @@ ListView {
                     textFormat: Text.PlainText
                     maximumLineCount: 1
                     elide: Text.ElideRight
-                    opacity: 0.7
+                    opacity: row.highlighted ? 1 : 0.7
                 }
                 Label {
                     visible: row.unreadCount > 0

@@ -13,8 +13,9 @@
 
 namespace kannu_webrtc {
 
-// Tells the encoder of at most two processor cores, by which WebRTC sets libvpx's number of
-// threads. With the threads for all the cores a busy computer encodes fewer pictures.
+// Tells the encoder of at most two processor cores, for which WebRTC gives libvpx one thread
+// whatever the picture's size. With the threads for all the cores a busy computer encodes fewer
+// pictures.
 class FewThreadsEncoder : public webrtc::VideoEncoder {
 public:
     static constexpr int mostCores = 2;

@@ -118,13 +118,18 @@ QVariantList AudioDevicesModel::listed(const AudioDevices::Side& side) {
                            {"isMissing", isMissing}};
     };
     QVariantList list{entry({}, false)};
-    for (const auto& device : side.present) list.append(entry(device, false));
-    if (side.isMissing) list.append(entry(side.chosen, true));
+    bool hasChosen = side.chosen.id.empty();
+    for (const auto& device : side.present) {
+        list.append(entry(device, false));
+        hasChosen = hasChosen || device.id == side.chosen.id;
+    }
+    // Before the first reading nothing is present, and nothing is known to be missing.
+    if (!hasChosen) list.append(entry(side.chosen, side.isMissing));
     return list;
 }
 
-QString AudioDevicesModel::missing(const AudioDevices::Side& side) {
-    return side.isMissing ? QString::fromStdString(side.chosen.name) : QString();
+QString AudioDevicesModel::nameIf(bool holds, const AudioDevices::Side& side) {
+    return holds ? QString::fromStdString(side.chosen.name) : QString();
 }
 
 }  // namespace kannu::models

@@ -1,8 +1,12 @@
 #pragma once
 
+#include <QMimeData>
+#include <QPointer>
 #include <QVariantList>
 
 #include <memory>
+#include <optional>
+#include <string>
 
 #include "kannu/chat_service.h"
 #include "kannu/models/view_model.h"
@@ -19,6 +23,7 @@ class SignOutNotice {
     Q_PROPERTY(bool areDevicesNotReached MEMBER areDevicesNotReached)
     Q_PROPERTY(bool isRemoved MEMBER isRemoved)
     Q_PROPERTY(bool isInterrupted MEMBER isInterrupted)
+    Q_PROPERTY(bool areGroupsUnsure MEMBER areGroupsUnsure)
 
 public:
     SignOutNotice() = default;
@@ -30,6 +35,7 @@ public:
     bool areDevicesNotReached = false;
     bool isRemoved = true;
     bool isInterrupted = false;
+    bool areGroupsUnsure = false;
 };
 
 // The question before signing out: which chats would stay without an admin.
@@ -64,6 +70,30 @@ private:
     QVariantList onlyAdminOf_;
 };
 
+// An account's secret on the clipboard, which may lose it once Kannu closes.
+class CopiedSecret final : public QObject {
+    Q_OBJECT
+
+public:
+    explicit CopiedSecret(QObject* parent = nullptr);
+
+    // Marked for the clipboard's history as a secret.
+    void copy(const QString& secret, const std::string& accountId);
+    // Whose secret the clipboard holds, until something else is copied, in Kannu or in another
+    // app.
+    const std::optional<std::string>& accountId() const { return accountId_; }
+
+signals:
+    void accountIdChanged();
+
+private:
+    bool isHeld() const;
+    void setAccountId(std::optional<std::string> accountId);
+
+    QPointer<QMimeData> data_;
+    std::optional<std::string> accountId_;
+};
+
 // The account's secret key, for as long as the person looks at it.
 class SecretKeyModel final : public ViewModel {
     Q_OBJECT
@@ -71,25 +101,30 @@ class SecretKeyModel final : public ViewModel {
     QML_UNCREATABLE("The session makes it")
     // Empty while hidden.
     Q_PROPERTY(QString secretKey READ secretKey NOTIFY secretKeyChanged)
+    // Whether the clipboard holds this account's key, also from an earlier time it was shown.
+    Q_PROPERTY(bool isCopied READ isCopied NOTIFY isCopiedChanged)
 
 public:
+    // copied outlives the model.
     SecretKeyModel(const Account& account, std::shared_ptr<ChatService> service,
-                   QObject* parent = nullptr);
+                   CopiedSecret* copied, QObject* parent = nullptr);
     ~SecretKeyModel() override;
 
     QString secretKey() const { return secretKey_; }
+    bool isCopied() const { return copied_->accountId() == account_.id; }
 
     Q_INVOKABLE void show();
     Q_INVOKABLE void hide();
-    // Marked for the clipboard's history as a secret.
     Q_INVOKABLE void copy();
 
 signals:
     void secretKeyChanged();
+    void isCopiedChanged();
 
 private:
     Account account_;
     std::shared_ptr<ChatService> service_;
+    CopiedSecret* copied_;
     // Whether the person still wants the key when it has been read.
     bool isWanted_ = false;
     QString secretKey_;

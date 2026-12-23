@@ -106,6 +106,8 @@ class VoiceRoomModel final : public ViewModel {
     Q_PROPERTY(bool showsScreen READ showsScreen NOTIFY showsScreenChanged)
     // Whether more than one participant shares a screen, so there is one to pick.
     Q_PROPERTY(bool canPickScreen READ canPickScreen NOTIFY canPickScreenChanged)
+    // Whose screen that is, as {name, isOwnAccount}; empty while none is shown.
+    Q_PROPERTY(QVariantMap shownParticipant READ shownParticipant NOTIFY shownParticipantChanged)
     Q_PROPERTY(kannu::models::ScreenFeed* screen READ screen CONSTANT)
 
 public:
@@ -129,6 +131,7 @@ public:
     }
     bool showsScreen() const { return shownScreen_.has_value(); }
     bool canPickScreen() const { return canPickScreen_; }
+    QVariantMap shownParticipant() const { return shownParticipant_; }
     ScreenFeed* screen() { return &screen_; }
     const std::shared_ptr<VoiceRoom>& room() const { return room_; }
 
@@ -152,6 +155,7 @@ signals:
     void shareSettingsChanged();
     void showsScreenChanged();
     void canPickScreenChanged();
+    void shownParticipantChanged();
 
 private:
     void install(const VoiceRoom::State& state);
@@ -168,6 +172,7 @@ private:
     ShareSettings shareSettings_;
     std::optional<CallPeer> shownScreen_;
     bool canPickScreen_ = false;
+    QVariantMap shownParticipant_;
     ScreenFeed screen_{this};
 };
 

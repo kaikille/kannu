@@ -19,8 +19,8 @@ pkg_check_modules(KANNU_CAPTURE REQUIRED IMPORTED_TARGET gio-2.0 gbm libdrm)
 pkg_check_modules(KANNU_PULSE REQUIRED libpulse)
 
 set(_include "${KANNU_WEBRTC_DIR}/include")
-add_library(kannu_webrtc SHARED src/call_engine.cc src/portal_screen_source.cc
-  src/pulse_devices.cc src/screen.cc src/silent_audio_device.cc)
+set(_engine src/call_engine.cc src/portal_screen_source.cc src/screen.cc src/silent_audio_device.cc)
+add_library(kannu_webrtc SHARED ${_engine} src/pulse_devices.cc)
 target_link_options(kannu_webrtc PRIVATE -Wl,--exclude-libs,ALL -Wl,-z,defs
   "-Wl,--version-script=${CMAKE_CURRENT_SOURCE_DIR}/exports.map")
 set_target_properties(kannu_webrtc PROPERTIES LINK_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/exports.map")
@@ -28,7 +28,8 @@ set(_targets kannu_webrtc)
 
 option(KANNU_BUILD_TESTS "Build the tests of what never leaves the library" ON)
 if(KANNU_BUILD_TESTS)
-  add_executable(chosen_devices_tests tests/chosen_devices_tests.cc)
+  # Without pulse_devices.cc, whose place the test takes.
+  add_executable(chosen_devices_tests tests/chosen_devices_tests.cc ${_engine})
   add_executable(vp8_encoder_tests tests/vp8_encoder_tests.cc)
   add_executable(screen_tests tests/screen_tests.cc src/screen.cc)
   list(APPEND _targets chosen_devices_tests vp8_encoder_tests screen_tests)

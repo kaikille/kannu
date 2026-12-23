@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import QtQuick.Templates as T
 
 // A titled choice of one among a few.
 ColumnLayout {
@@ -16,6 +17,23 @@ ColumnLayout {
 
     spacing: 2
 
+    // The buttons are made anew here and not by a binding, so that the keyboard stays with the
+    // option it is on, or goes to the nearest one there is.
+    onOptionsChanged: {
+        let held = -1
+        for (let i = 0; i < buttons.count; ++i)
+            if (buttons.itemAt(i).activeFocus) held = i
+        const value = held < 0 ? null : buttons.model[held].value
+        const reason = (buttons.itemAt(held) as T.RadioButton)?.focusReason ?? Qt.OtherFocusReason
+        buttons.model = options
+        if (held < 0) return
+        const distance = i => options[i].value === value ? -1 : Math.abs(i - held)
+        const near = options.map((option, i) => i).filter(i => options[i].isEnabled)
+                                                  .sort((a, b) => distance(a) - distance(b))
+        if (near.length > 0) buttons.itemAt(near[0]).forceActiveFocus(reason)
+    }
+    Component.onCompleted: buttons.model = options
+
     Label {
         Layout.fillWidth: true
         text: list.title
@@ -23,7 +41,7 @@ ColumnLayout {
         font.bold: true
     }
     Repeater {
-        model: list.options
+        id: buttons
 
         delegate: RadioButton {
             id: option
@@ -48,6 +66,7 @@ ColumnLayout {
                 verticalAlignment: Text.AlignVCenter
                 opacity: option.enabled ? 1 : 0.6
                 font.underline: option.visualFocus
+                Accessible.ignored: true
             }
         }
     }

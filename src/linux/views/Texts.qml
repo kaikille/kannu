@@ -90,15 +90,23 @@ QtObject {
         return device.isMissing ? qsTr("%1 (not connected)").arg(device.name) : device.name
     }
 
-    // The names of the picked devices that are gone, empty for one that is there.
-    function missingDevices(microphone, speaker) {
-        if (microphone !== "" && speaker !== "")
-            return qsTr("%1 and %2 are not connected. The system's default microphone and speaker are used until they are back.").arg(microphone).arg(speaker)
-        if (microphone !== "")
-            return qsTr("%1 is not connected. The system's default microphone is used until it is back.").arg(microphone)
-        if (speaker !== "")
-            return qsTr("%1 is not connected. The system's default speaker is used until it is back.").arg(speaker)
-        return ""
+    // What is wrong with the microphone and the speaker of a call: none connected, or the picked
+    // one gone or not opening. A line for each, empty while nothing is.
+    function replacedDevices(devices) {
+        const lines = []
+        if (devices.hasNoMicrophone)
+            lines.push(qsTr("No microphone is connected, so nobody in a call hears you."))
+        else if (devices.missingMicrophone !== "")
+            lines.push(qsTr("%1 is not connected. The system's default microphone is used until it is back.").arg(devices.missingMicrophone))
+        if (devices.refusedMicrophone !== "")
+            lines.push(qsTr("%1 does not open. The system's default microphone is used instead.").arg(devices.refusedMicrophone))
+        if (devices.hasNoSpeaker)
+            lines.push(qsTr("No speaker is connected, so you hear nobody in a call."))
+        else if (devices.missingSpeaker !== "")
+            lines.push(qsTr("%1 is not connected. The system's default speaker is used until it is back.").arg(devices.missingSpeaker))
+        if (devices.refusedSpeaker !== "")
+            lines.push(qsTr("%1 does not open. The system's default speaker is used instead.").arg(devices.refusedSpeaker))
+        return lines.join("\n")
     }
 
     function title(kind, name, memberCount) {
@@ -173,6 +181,53 @@ QtObject {
             return qsTr("That key is already on the list.")
         }
         return ""
+    }
+
+    readonly property string signOutDuration: qsTr("This can take a few minutes. Keep Kannu open until it is done.")
+
+    function keyOnClipboard(copiedKey) {
+        switch (copiedKey) {
+        case Kannu.CopiedKey.ThisAccount:
+            return [qsTr("The secret key you copied may be gone once Kannu closes. Paste it somewhere safe first, then copy something else.")]
+        case Kannu.CopiedKey.EarlierAccount:
+            return [qsTr("The secret key you copied is of an account you signed out of earlier. It may be gone once Kannu closes. Paste it somewhere safe first, then copy something else.")]
+        }
+        return []
+    }
+
+    function signingOut(closesAfter, canClose, copiedKey) {
+        const said = [closesAfter && copiedKey === Kannu.CopiedKey.None
+            ? qsTr("This can take a few minutes. Kannu closes by itself once it is done.")
+            : signOutDuration]
+        if (closesAfter || canClose) said.push(...keyOnClipboard(copiedKey))
+        if (canClose)
+            said.push(qsTr("If you close Kannu now, your key and your messages may still be on this device. The next time Kannu starts, it asks to finish signing out."))
+        return said
+    }
+
+    // What signing out could not do and what the person can do about it, a few sentences for each.
+    // folder is where Kannu keeps its data.
+    function signOutLeft(notice, folder) {
+        const left = []
+        if (notice.groupsNotLeft === 1)
+            left.push(qsTr("1 chat still lists you as a member. You are its only admin, or Kannu could not reach it in time. Without an admin nobody can invite or remove people there."))
+        else if (notice.groupsNotLeft > 1)
+            left.push(qsTr("%1 chats still list you as a member. You are their only admin, or Kannu could not reach them in time. Without an admin nobody can invite or remove people there.").arg(notice.groupsNotLeft))
+        if (notice.groupsOfOtherDevice === 1)
+            left.push(qsTr("1 chat still lists you as a member, because another device of yours is in it."))
+        else if (notice.groupsOfOtherDevice > 1)
+            left.push(qsTr("%1 chats still list you as a member, because another device of yours is in them.").arg(notice.groupsOfOtherDevice))
+        if (notice.isInterrupted)
+            left.push(qsTr("Signing out was cut short, so Kannu does not know whether you left every chat. Some may still list you as a member."))
+        else if (notice.areGroupsUnsure)
+            left.push(qsTr("Kannu does not know whether every chat heard that you left. Some may still list you as a member."))
+        if (notice.isKeyPackageLeft)
+            left.push(qsTr("A relay may still offer your key for invitations to this device. People can go on inviting you, but this device no longer receives it."))
+        if (notice.areDevicesNotReached)
+            left.push(qsTr("Kannu could not reach your other devices in time. They may go on listing this one."))
+        if (!notice.isRemoved)
+            left.push(qsTr("Some of your data may still be on this computer. Kannu tries to delete it each time it starts. To delete it yourself, close Kannu and delete the folder %1. Your key may still be in the system's password store, under app.kannu.").arg(folder))
+        return left
     }
 
     function setup(state) {

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -9,6 +10,8 @@ struct PulseDevice {
     // PulseAudio's stable name for the device, such as alsa_input.usb-..., and its words for it.
     std::string name;
     std::string description;
+    // The server's index, which it gives to one device only.
+    uint32_t serial = 0;
 };
 
 struct PulseDevices {

@@ -4,6 +4,7 @@
 #include "chosen_devices.h"
 
 #include <cstdio>
+#include <cstdlib>
 #include <functional>
 #include <set>
 #include <string>
@@ -39,7 +40,8 @@ public:
         int index = -1;
         bool isReady = false;
         bool isRunning = false;
-        // The device that runs, "default" for the system's default.
+        // The device that runs, "default" for the system's default. Empty also once the sound
+        // server has ended the stream, which WebRTC's modules do not notice.
         std::string running;
         std::string opened;
         int stops = 0;
@@ -88,8 +90,23 @@ public:
         }
     };
     Side microphone, speaker;
+    // As with WebRTC's echo canceller on Windows.
+    bool needsSpeaker = false;
     // Whether the devices have no ids, as with PulseAudio, whose server is asked for them.
     static inline bool isPulse = false;
+    // Whether the server went away and came back. A dead stream goes on as if it ran.
+    bool isLost = false;
+
+    int32_t Terminate() override {
+        isInitialized_ = false;
+        return 0;
+    }
+    int32_t Init() override {
+        isInitialized_ = true;
+        isLost = false;
+        return 0;
+    }
+    bool Initialized() const override { return isInitialized_; }
 
     int32_t ActiveAudioLayer(AudioLayer* layer) const override {
         *layer = isPulse ? kLinuxPulseAudio : kLinuxAlsaAudio;
@@ -109,11 +126,13 @@ public:
     int32_t SetRecordingDevice(WindowsDeviceType) override { return microphone.set(-1); }
     int32_t SetPlayoutDevice(uint16_t index) override { return speaker.set(index); }
     int32_t SetPlayoutDevice(WindowsDeviceType) override { return speaker.set(-1); }
-    int32_t InitRecording() override { return microphone.init(); }
-    int32_t InitPlayout() override { return speaker.init(); }
+    int32_t InitRecording() override { return isLost ? -1 : microphone.init(); }
+    int32_t InitPlayout() override { return isLost ? -1 : speaker.init(); }
     bool RecordingIsInitialized() const override { return microphone.isReady; }
     bool PlayoutIsInitialized() const override { return speaker.isReady; }
-    int32_t StartRecording() override { return microphone.start(); }
+    int32_t StartRecording() override {
+        return needsSpeaker && !speaker.isRunning ? -1 : microphone.start();
+    }
     int32_t StartPlayout() override { return speaker.start(); }
     int32_t StopRecording() override { return microphone.stop(); }
     int32_t StopPlayout() override { return speaker.stop(); }
@@ -121,18 +140,23 @@ public:
     bool Playing() const override { return speaker.isRunning; }
 
 private:
-    static int16_t count(const Side& side) { return int16_t(firstDevice + side.devices.size()); }
+    int16_t count(const Side& side) const {
+        return int16_t(firstDevice + (isLost ? 0 : side.devices.size()));
+    }
+
+    bool isInitialized_ = true;
 };
 
 struct Call {
     webrtc::scoped_refptr<ListedModule> module = webrtc::make_ref_counted<ListedModule>();
     std::shared_ptr<DevicePicks> picks = std::make_shared<DevicePicks>();
-    webrtc::scoped_refptr<ChosenDevices> chosen =
-        webrtc::make_ref_counted<ChosenDevices>(module, picks);
+    webrtc::scoped_refptr<ChosenDevices> chosen;
     ListedModule::Side& microphone = module->microphone;
 
-    explicit Call(std::vector<std::string> devices) {
+    explicit Call(std::vector<std::string> devices, bool needsSpeaker = false)
+        : chosen(webrtc::make_ref_counted<ChosenDevices>(module, picks, needsSpeaker)) {
         microphone.devices = module->speaker.devices = std::move(devices);
+        module->needsSpeaker = needsSpeaker;
     }
 
     void pick(const std::string& id) {
@@ -148,11 +172,16 @@ struct Call {
         chosen->StopRecording();
         chosen->StopPlayout();
     }
+    // Whether what is said is recorded.
+    bool isHeard() const {
+        return microphone.isRunning && (!module->needsSpeaker || module->speaker.isRunning);
+    }
     // What each reading of the devices does.
     void plug(std::vector<std::string> devices) {
         microphone.devices = std::move(devices);
         chosen->follow();
     }
+    void replug(const std::string& id);
     // The device that records, "default" for the system's default and "none" for none.
     std::string used() const {
         const auto& id = picks->microphone.used;
@@ -166,6 +195,8 @@ void aDeviceIsFoundWhereItStandsWhenItOpens() {
     EXPECT(call.used() == "none");
     EXPECT(call.microphone.inits == 0);
     call.plug({"two", "three"});
+    EXPECT(call.chosen->InitRecording() == 0);
+    EXPECT(call.used() == "none");
     call.link();
     EXPECT(call.microphone.running == "two");
     EXPECT(call.used() == "two");
@@ -210,24 +241,22 @@ void aDeviceThatIsNotThereIsTheDefault() {
     EXPECT(call.microphone.running == "two");
 }
 
-// With no device left the default does not open either.
-void theOnlyDeviceReturnsToTheCall(const std::string& pick, bool failsAtStart) {
+// With no device left nothing opens, since PulseAudio's default is then a speaker's monitor.
+void theOnlyDeviceReturnsToTheCall(const std::string& pick) {
     Call call({"one"});
-    auto& refuses = failsAtStart ? call.microphone.refusesStart : call.microphone.refusesInit;
     call.pick(pick);
     call.link();
-    // The app no longer asks for a pick that is gone. The default's stream ends by itself.
+    // The app no longer asks for a pick that is gone, and the server has ended the stream or
+    // moved it to the monitor.
     call.picks->microphone.wanted.clear();
-    if (pick.empty()) call.microphone.stop();
-    refuses = {"default"};
-    call.plug({});
+    call.microphone.running = pick.empty() ? "" : "monitor";
+    const int inits = call.microphone.inits;
+    for (int reading = 0; reading < 3; ++reading) call.plug({});
     EXPECT(call.used() == "none");
     EXPECT(call.microphone.running.empty());
-    const int inits = call.microphone.inits;
-    for (int reading = 0; reading < 3; ++reading) call.chosen->follow();
+    EXPECT(!call.microphone.isRunning);
     EXPECT(call.microphone.inits == inits);
 
-    refuses.clear();
     call.picks->microphone.wanted = pick;
     call.plug({"one"});
     EXPECT(call.microphone.running == (pick.empty() ? "default" : pick));
@@ -235,17 +264,70 @@ void theOnlyDeviceReturnsToTheCall(const std::string& pick, bool failsAtStart) {
     EXPECT(call.module->speaker.stops == 0);
 }
 
-void aMicrophonePluggedInDuringTheCallIsUsed(bool failsAtStart) {
+void aMicrophonePluggedInDuringTheCallIsUsed() {
     Call call({});
-    auto& refuses = failsAtStart ? call.microphone.refusesStart : call.microphone.refusesInit;
-    refuses = {"default"};
     call.link();
     EXPECT(call.used() == "none");
     call.chosen->follow();
-    refuses.clear();
+    EXPECT(call.microphone.inits == 0);
     call.plug({"one"});
     EXPECT(call.microphone.running == "default");
     EXPECT(call.used() == "default");
+}
+
+void whatDoesNotOpenIsTriedOnceForEachList(bool failsAtStart) {
+    Call call({"one"});
+    auto& refuses = failsAtStart ? call.microphone.refusesStart : call.microphone.refusesInit;
+    refuses = {"default", "one"};
+    call.pick("one");
+    call.link();
+    EXPECT(call.used() == "none");
+    call.chosen->follow();
+    const int inits = call.microphone.inits;
+    for (int reading = 0; reading < 3; ++reading) call.chosen->follow();
+    EXPECT(call.microphone.inits == inits);
+    refuses.clear();
+    call.plug({"one", "two"});
+    EXPECT(call.used() == "one");
+}
+
+void aMutedMicrophoneStaysClosed(const std::string& pick) {
+    const std::string running = pick.empty() ? "default" : pick;
+    Call call({"one", "two"});
+    call.pick(pick);
+    call.link();
+    call.chosen->setMuted(true);
+    EXPECT(!call.microphone.isRunning);
+    EXPECT(!call.microphone.isReady);
+    EXPECT(call.used() == "none");
+    EXPECT(call.module->speaker.running == "default");
+
+    const int inits = call.microphone.inits;
+    call.plug({"two"});
+    call.plug({"one", "two"});
+    call.link();
+    EXPECT(call.microphone.inits == inits);
+    EXPECT(call.used() == "none");
+
+    call.chosen->setMuted(false);
+    EXPECT(call.microphone.running == running);
+    EXPECT(call.used() == (pick.empty() ? "default" : pick));
+
+    // WebRTC itself stops the microphone at a mute and starts it as that ends.
+    call.chosen->setMuted(true);
+    call.chosen->StopRecording();
+    call.chosen->setMuted(false);
+    EXPECT(!call.microphone.isRunning);
+    call.link();
+    EXPECT(call.microphone.running == running);
+
+    // Muted before the first link opens.
+    call.unlink();
+    call.chosen->setMuted(true);
+    call.link();
+    EXPECT(!call.microphone.isRunning);
+    call.chosen->setMuted(false);
+    EXPECT(call.microphone.running == running);
 }
 
 void anotherPickIsTriedWhereNothingOpened() {
@@ -262,6 +344,7 @@ void nothingOpensAfterTheLastLinkClosed() {
     Call call({"one"});
     call.microphone.refusesInit = {"default"};
     call.link();
+    EXPECT(call.used() == "none");
     call.unlink();
     call.microphone.refusesInit.clear();
     call.plug({"one", "two"});
@@ -297,8 +380,53 @@ void aDeviceThatMovesAsItStartsIsOpenedAgain() {
 
 std::vector<PulseDevice> pulseNames(const std::vector<std::string>& ids) {
     std::vector<PulseDevice> devices;
-    for (const auto& id : ids) devices.push_back({"alsa." + id, "Device " + id + ", in full"});
+    for (const auto& id : ids)
+        devices.push_back({"alsa." + id, "Device " + id + ", in full", uint32_t(devices.size())});
     return devices;
+}
+
+// Takes a device away and puts it back between two readings.
+void Call::replug(const std::string& id) {
+    static uint32_t serial = 100;
+    for (auto* devices : {&pulse.sources, &pulse.sinks})
+        for (auto& device : *devices)
+            if (device.name == "alsa." + id) device.serial = ++serial;
+    chosen->follow();
+}
+
+void aDeviceThatWasAwayBetweenTwoReadingsReturnsToTheCall() {
+    ListedModule::isPulse = true;
+    pulseAnswer = PulseAnswer::devices;
+    pulse = {pulseNames({"one", "two"}), pulseNames({"one", "two"})};
+    Call call({"one", "two"});
+    ListedModule::Side& speaker = call.module->speaker;
+    call.picks->speaker.wanted = "alsa.one";
+    call.pick("alsa.one");
+    call.link();
+    call.chosen->follow();
+    EXPECT(call.microphone.stops == 0 && speaker.stops == 0);
+    // PipeWire moves the streams to the devices left and leaves them there.
+    call.microphone.running = speaker.running = "two";
+    call.replug("one");
+    EXPECT(call.microphone.running == "one");
+    EXPECT(speaker.running == "one");
+    call.replug("two");
+    EXPECT(call.microphone.stops == 1 && speaker.stops == 1);
+
+    // The default goes on while any device of the list has stayed.
+    call.picks->speaker.wanted.clear();
+    call.pick("");
+    const int stops = call.microphone.stops;
+    call.replug("one");
+    call.replug("two");
+    EXPECT(call.microphone.stops == stops);
+    call.microphone.devices = speaker.devices = {"one"};
+    pulse = {pulseNames({"one"}), pulseNames({"one"})};
+    call.chosen->follow();
+    call.microphone.running = speaker.running = "";
+    call.replug("one");
+    EXPECT(call.microphone.running == "default");
+    EXPECT(speaker.running == "default");
 }
 
 void aPulseAudioDeviceIsFoundByTheNameItsServerGives() {
@@ -331,7 +459,7 @@ void aServerThatDoesNotAnswerIsAskedAgain() {
         Call call({"one"});
         call.pick(pick);
         call.link();
-        // WebRTC would wait for the server without an end, so nothing is opened.
+        // WebRTC would wait half a minute for the server, so nothing is opened.
         EXPECT(call.microphone.inits == 0);
         EXPECT(call.used() == "none");
         call.chosen->follow();
@@ -345,6 +473,35 @@ void aServerThatDoesNotAnswerIsAskedAgain() {
         pulseAnswer = PulseAnswer::noAnswer;
         call.pick("alsa.two");
         EXPECT(call.microphone.running == (pick.empty() ? "default" : "one"));
+    }
+}
+
+void aServerThatStartedAgainIsConnectedToAgain() {
+    ListedModule::isPulse = true;
+    pulseAnswer = PulseAnswer::devices;
+    pulse = {pulseNames({"one"}), pulseNames({"one"})};
+    for (const std::string pick : {"", "alsa.one"}) {
+        const std::string running = pick.empty() ? "default" : "one";
+        Call call({"one"});
+        call.pick(pick);
+        // With no link open it is found out when the first one opens.
+        call.module->isLost = true;
+        call.chosen->follow();
+        EXPECT(call.module->isLost);
+        call.link();
+        EXPECT(call.used() == "none");
+        call.chosen->follow();
+        EXPECT(call.microphone.running == running);
+        EXPECT(call.module->speaker.running == "default");
+        EXPECT(call.used() == (pick.empty() ? "default" : pick));
+
+        call.module->isLost = true;
+        const int inits = call.microphone.inits;
+        call.chosen->follow();
+        EXPECT(call.microphone.inits == inits + 1);
+        EXPECT(call.microphone.running == running);
+        call.chosen->follow();
+        EXPECT(call.microphone.inits == inits + 1);
     }
 }
 
@@ -382,6 +539,91 @@ void aDeviceThatDoesNotOpenWithTheLinkIsTheDefault(bool failsAtStart) {
     EXPECT(call.used() == "default");
 }
 
+void aCallNeedsAServerWithAMicrophone() {
+    // Nothing here reaches the desktop's own server.
+    setenv("PULSE_SERVER", "tcp:127.0.0.1:1", 1);
+    setenv("PULSE_COOKIE", "/nonexistent/cookie", 1);
+    pulse = {{}, pulseNames({"one"})};
+    const auto starts = [](PulseAnswer answer, KannuCallStatus expected, const std::string& why) {
+        pulseAnswer = answer;
+        const KannuCallOptions options = {.audio = KANNU_CALL_AUDIO_DEVICES};
+        const KannuCallCallbacks callbacks = {};
+        char* error = nullptr;
+        KannuCallEngine* engine = kannu_call_engine_new(&options, &callbacks, nullptr);
+        EXPECT(kannu_call_engine_start(engine, &error) == expected);
+        EXPECT(error && why == error);
+        kannu_call_string_free(error);
+        kannu_call_engine_free(engine);
+    };
+    starts(PulseAnswer::devices, KANNU_CALL_NO_MICROPHONE, "no device to record from");
+    starts(PulseAnswer::noServer, KANNU_CALL_FAILED, "there is no sound server");
+    starts(PulseAnswer::noAnswer, KANNU_CALL_FAILED, "the sound server does not answer");
+    // A server that went away between its answer and WebRTC's own connection to it.
+    pulse.sources = pulseNames({"one"});
+    starts(PulseAnswer::devices, KANNU_CALL_FAILED, "WebRTC started no audio device module");
+}
+
+void theSpeakerPlaysForAsLongAsTheMicrophoneNeedsIt() {
+    Call call({"one", "two"}, true);
+    const ListedModule::Side& speaker = call.module->speaker;
+    // WebRTC opens the microphone before anybody is there to play.
+    EXPECT(call.chosen->InitRecording() == 0 && call.chosen->StartRecording() == 0);
+    EXPECT(call.isHeard());
+    EXPECT(!call.chosen->Playing());
+    EXPECT(call.chosen->InitPlayout() == 0 && call.chosen->StartPlayout() == 0);
+    EXPECT(call.chosen->Playing());
+    EXPECT(speaker.inits == 1);
+
+    // The last one to play leaves, and the links stay open.
+    call.chosen->StopPlayout();
+    EXPECT(!call.chosen->Playing());
+    EXPECT(call.isHeard());
+    call.picks->speaker.wanted = "two";
+    call.chosen->follow();
+    EXPECT(speaker.running == "two");
+    EXPECT(call.isHeard());
+
+    call.chosen->setMuted(true);
+    EXPECT(!speaker.isRunning);
+    EXPECT(!call.microphone.isRunning);
+    call.chosen->follow();
+    EXPECT(!speaker.isRunning);
+    call.chosen->setMuted(false);
+    EXPECT(call.isHeard());
+
+    call.chosen->StopRecording();
+    EXPECT(!speaker.isRunning);
+    call.link();
+    call.chosen->StopRecording();
+    EXPECT(speaker.isRunning);
+    call.chosen->StopPlayout();
+    EXPECT(!speaker.isRunning);
+}
+
+void aMicrophoneThatNeedsASpeakerWaitsForOne() {
+    Call call({"one"}, true);
+    call.module->speaker.devices.clear();
+    call.link();
+    for (int reading = 0; reading < 3; ++reading) call.chosen->follow();
+    EXPECT(!call.isHeard());
+    EXPECT(call.used() == "none");
+    call.module->speaker.devices = {"two"};
+    call.chosen->follow();
+    EXPECT(call.isHeard());
+    EXPECT(call.used() == "default");
+}
+
+void nothingPlaysForAMicrophoneThatNeedsNoSpeaker() {
+    Call call({"one"});
+    EXPECT(call.chosen->InitRecording() == 0 && call.chosen->StartRecording() == 0);
+    EXPECT(call.isHeard());
+    EXPECT(call.module->speaker.inits == 0);
+    call.link();
+    call.chosen->StopPlayout();
+    EXPECT(!call.module->speaker.isRunning);
+    EXPECT(call.isHeard());
+}
+
 }  // namespace
 
 PulseAnswer kannu_webrtc::pulseDevices(PulseDevices& found) {
@@ -397,14 +639,24 @@ int main() {
     for (const bool failsAtStart : {false, true}) {
         aDeviceThatDoesNotOpenIsTriedOnceForEachList(failsAtStart);
         aDeviceThatDoesNotOpenWithTheLinkIsTheDefault(failsAtStart);
-        for (const std::string pick : {"", "one"}) theOnlyDeviceReturnsToTheCall(pick, failsAtStart);
-        aMicrophonePluggedInDuringTheCallIsUsed(failsAtStart);
+        whatDoesNotOpenIsTriedOnceForEachList(failsAtStart);
     }
+    for (const std::string pick : {"", "one"}) {
+        theOnlyDeviceReturnsToTheCall(pick);
+        aMutedMicrophoneStaysClosed(pick);
+    }
+    aMicrophonePluggedInDuringTheCallIsUsed();
+    theSpeakerPlaysForAsLongAsTheMicrophoneNeedsIt();
+    aMicrophoneThatNeedsASpeakerWaitsForOne();
+    nothingPlaysForAMicrophoneThatNeedsNoSpeaker();
     anotherPickIsTriedWhereNothingOpened();
     nothingOpensAfterTheLastLinkClosed();
     aDeviceThatMovesAsItStartsIsOpenedAgain();
     aPulseAudioDeviceIsFoundByTheNameItsServerGives();
+    aDeviceThatWasAwayBetweenTwoReadingsReturnsToTheCall();
     aServerThatDoesNotAnswerIsAskedAgain();
+    aServerThatStartedAgainIsConnectedToAgain();
+    aCallNeedsAServerWithAMicrophone();
     std::printf("%d failed\n", failures);
     return failures == 0 ? 0 : 1;
 }

@@ -7,17 +7,42 @@ ApplicationWindow {
     id: window
 
     required property SessionModel session
+    readonly property bool isSigningOut: session.phase === Kannu.Phase.SigningOut
+    // Closing waits for a sign-out under way, whose last step deletes what the account left.
+    property bool closesAfterSignOut: false
+    property int closeAnywayAfter: 60000
+
+    onClosing: close => {
+        if (!isSigningOut) return
+        close.accepted = false
+        closesAfterSignOut = true
+    }
+    onIsSigningOutChanged: if (!isSigningOut) Qt.callLater(endSignOut)
+
+    // Stays open where the account, or data of it, is still here, and while the clipboard may
+    // lose a secret key.
+    function endSignOut() {
+        const isGone = session.phase === Kannu.Phase.Welcome
+                     && (!session.hasSignOutNotice || session.signOutNotice.isRemoved)
+        if (closesAfterSignOut && isGone && !session.isKeyOnlyCopied) close()
+        closesAfterSignOut = false
+    }
 
     width: 960
     height: 640
-    minimumWidth: 560
+    minimumWidth: 360
     minimumHeight: 400
     visible: true
     title: "Kannu"
 
+    KeyboardKeeper {}
     Loader {
         anchors.fill: parent
+        focus: true
         sourceComponent: {
+            if (window.session.phase === Kannu.Phase.SigningOut) return signingOut
+            if (window.session.hasSignOutNotice || window.session.isKeyOnlyCopied) return signedOut
+            if (window.session.isSignOutUnfinished) return signOutUnfinished
             switch (window.session.phase) {
             case Kannu.Phase.Unavailable:
                 return unavailable
@@ -84,6 +109,63 @@ ApplicationWindow {
         id: chats
         ChatsView {
             session: window.session
+        }
+    }
+
+    Component {
+        id: signingOut
+        MessagePage {
+            id: progress
+
+            title: qsTr("Signing out")
+            sentences: Texts.signingOut(window.closesAfterSignOut, isAsking,
+                                        window.session.copiedKey)
+            isWorking: true
+            isAsking: false
+
+            Timer {
+                interval: window.closeAnywayAfter
+                running: true
+                onTriggered: progress.isAsking = true
+            }
+            Button {
+                text: qsTr("Close anyway")
+                onClicked: window.session.endWanted()
+            }
+        }
+    }
+
+    Component {
+        id: signedOut
+        MessagePage {
+            title: qsTr("Signed out")
+            sentences: Texts.keyOnClipboard(window.session.copiedKey)
+                            .concat(Texts.signOutLeft(window.session.signOutNotice,
+                                                      window.session.storageFolder))
+
+            Button {
+                focus: true
+                text: qsTr("OK")
+                onClicked: window.session.signOutWasRead()
+            }
+        }
+    }
+
+    Component {
+        id: signOutUnfinished
+        MessagePage {
+            title: qsTr("Signing out did not finish")
+            sentences: [qsTr("It stopped before your key and your messages were deleted from this device. You may have left some of your chats already, and Kannu goes on leaving those it had begun to leave, also if you stay signed in. Do you want to finish signing out?")]
+
+            Button {
+                focus: true
+                text: qsTr("Stay signed in")
+                onClicked: window.session.signOutWasRead()
+            }
+            Button {
+                text: qsTr("Sign out")
+                onClicked: window.session.signOut()
+            }
         }
     }
 

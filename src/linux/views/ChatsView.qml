@@ -9,12 +9,25 @@ Page {
 
     required property SessionModel session
     property string selectedChatId: ""
+    // In a narrow window the list and the chat take turns.
+    readonly property bool isNarrow: width < 640
+    property bool showsList: true
     readonly property ChatListModel list: session.chatList()
+
+    function open(chatId) {
+        selectedChatId = chatId
+        showsList = false
+    }
+    function showList() {
+        showsList = true
+        chatList.takeKeyboard(selectedChatId)
+    }
 
     SplitView {
         anchors.fill: parent
 
         Page {
+            visible: !page.isNarrow || page.showsList
             SplitView.preferredWidth: 320
             SplitView.minimumWidth: 240
 
@@ -42,68 +55,34 @@ Page {
             }
 
             ChatListView {
+                id: chatList
+
                 anchors.fill: parent
                 session: page.session
                 listModel: page.list
                 currentChatId: page.selectedChatId
-                onChatSelected: chatId => page.selectedChatId = chatId
+                onChatSelected: chatId => page.open(chatId)
             }
 
-            // The room this device is in, whichever chat is open: its voice room, else its
-            // guest room.
-            footer: ToolBar {
-                id: roomBar
-
-                readonly property VoiceRoomModel voice: page.session.voiceRoom
-                readonly property GuestRoomsModel guests: page.session.guestRooms
-                readonly property bool isInVoiceRoom: voice !== null && voice.joinedGroupId !== ""
-                readonly property string groupId: isInVoiceRoom ? voice.joinedGroupId
-                                                                : guests ? guests.joinedGroupId : ""
-                readonly property var title: page.list.titles[groupId]
-
-                position: ToolBar.Footer
-                visible: groupId !== ""
-
-                RowLayout {
-                    anchors.fill: parent
-                    anchors.leftMargin: 4
-                    anchors.rightMargin: 4
-
-                    ToolButton {
-                        Layout.fillWidth: true
-                        Layout.minimumWidth: 0
-                        text: roomBar.title
-                              ? Texts.title(roomBar.title.titleKind, roomBar.title.titleName,
-                                            roomBar.title.titleMemberCount)
-                              : roomBar.isInVoiceRoom ? qsTr("Voice room") : qsTr("Guest room")
-                        icon.name: roomBar.isInVoiceRoom ? "call-start" : "group"
-                        onClicked: page.selectedChatId = roomBar.groupId
-                    }
-                    Loader {
-                        active: roomBar.isInVoiceRoom
-                        visible: active
-
-                        sourceComponent: VoiceRoomControls {
-                            voice: roomBar.voice
-                            devices: page.session.audioDevices
-                        }
-                    }
-                    Loader {
-                        active: !roomBar.isInVoiceRoom && roomBar.groupId !== ""
-                        visible: active
-
-                        sourceComponent: GuestRoomControls {
-                            guests: roomBar.guests
-                            devices: page.session.audioDevices
-                        }
-                    }
-                }
+            footer: RoomBar {
+                session: page.session
+                list: page.list
+                onChatWanted: chatId => page.open(chatId)
             }
         }
 
-        Item {
+        Page {
+            visible: !page.isNarrow || !page.showsList
             SplitView.fillWidth: true
             SplitView.minimumWidth: 280
+
+            // Beside the list, the list's own bar shows the room.
+            footer: RoomBar {
+                session: page.session
+                list: page.list
+                visible: page.isNarrow && groupId !== "" && groupId !== page.selectedChatId
+                onChatWanted: chatId => page.open(chatId)
+            }
 
             // One view and one model per chat: picking another chat makes both anew.
             Repeater {
@@ -121,6 +100,10 @@ Page {
                         anchors.fill: parent
                         session: page.session
                         model: page.session.conversation(chat.modelData)
+                        hasBack: page.isNarrow
+                        onBack: page.showList()
+                        // It keeps its place as the window gets narrow.
+                        onActiveFocusChanged: if (activeFocus) page.showsList = false
                     }
                 }
             }
@@ -131,6 +114,12 @@ Page {
                 opacity: 0.6
             }
         }
+    }
+
+    Shortcut {
+        sequences: [StandardKey.Back, StandardKey.Cancel]
+        enabled: page.isNarrow && !page.showsList
+        onActivated: page.showList()
     }
 
     Dialog {
@@ -149,8 +138,8 @@ Page {
                 model: page.session.newGroup()
                 onCancelled: newGroupDialog.close()
                 onFinished: groupId => {
-                    page.selectedChatId = groupId
                     newGroupDialog.close()
+                    page.open(groupId)
                 }
             }
         }
@@ -159,18 +148,59 @@ Page {
     Dialog {
         id: profileDialog
 
+        property bool isSigningOut: false
+
         parent: Overlay.overlay
         anchors.centerIn: parent
         width: Math.min(parent.width - 48, 440)
-        height: Math.min(parent.height - 48, 400)
+        height: Math.min(parent.height - 48, 560)
         modal: true
         padding: 0
+        onAboutToShow: isSigningOut = false
+        // Each dialog opens once the one before it is gone: it hands the keyboard back as it
+        // closes, to nowhere if that was a closing dialog.
+        onClosed: if (isSigningOut) signOutDialog.open()
 
         contentItem: Loader {
             active: profileDialog.visible
             sourceComponent: ProfileView {
                 session: page.session
                 onDone: profileDialog.close()
+                onSignOutWanted: {
+                    profileDialog.isSigningOut = true
+                    profileDialog.close()
+                }
+            }
+        }
+    }
+
+    Dialog {
+        id: signOutDialog
+
+        property bool isConfirmed: false
+
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        width: Math.min(parent.width - 48, 480)
+        height: Math.min(parent.height - 48, 560)
+        modal: true
+        focus: true
+        padding: 0
+        onAboutToShow: isConfirmed = false
+        onClosed: if (isConfirmed) page.session.signOut()
+
+        contentItem: Loader {
+            active: signOutDialog.visible
+            focus: true
+            sourceComponent: SignOutView {
+                focus: true
+                model: page.session.signOutQuestion()
+                secretKey: page.session.secretKey()
+                onCancelled: signOutDialog.close()
+                onConfirmed: {
+                    signOutDialog.isConfirmed = true
+                    signOutDialog.close()
+                }
             }
         }
     }

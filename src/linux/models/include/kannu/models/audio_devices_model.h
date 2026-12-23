@@ -28,6 +28,12 @@ class AudioDevicesModel final : public ViewModel {
     // The name of a pick that is gone, for which the system's default stands in. Empty otherwise.
     Q_PROPERTY(QString missingMicrophone READ missingMicrophone NOTIFY changed)
     Q_PROPERTY(QString missingSpeaker READ missingSpeaker NOTIFY changed)
+    // Whether there is none at all, so that a call goes without one.
+    Q_PROPERTY(bool hasNoMicrophone READ hasNoMicrophone NOTIFY changed)
+    Q_PROPERTY(bool hasNoSpeaker READ hasNoSpeaker NOTIFY changed)
+    // The same as missing for a pick that is there and did not open in the call that goes on.
+    Q_PROPERTY(QString refusedMicrophone READ refusedMicrophone NOTIFY changed)
+    Q_PROPERTY(QString refusedSpeaker READ refusedSpeaker NOTIFY changed)
     // Set while the lists are on the screen.
     Q_PROPERTY(bool isShown READ isShown WRITE setShown NOTIFY isShownChanged)
 
@@ -46,8 +52,16 @@ public:
     QVariantList speakers() const { return listed(state_.speaker); }
     QString microphone() const { return QString::fromStdString(state_.microphone.chosen.id); }
     QString speaker() const { return QString::fromStdString(state_.speaker.chosen.id); }
-    QString missingMicrophone() const { return missing(state_.microphone); }
-    QString missingSpeaker() const { return missing(state_.speaker); }
+    QString missingMicrophone() const {
+        return nameIf(state_.microphone.isMissing, state_.microphone);
+    }
+    QString missingSpeaker() const { return nameIf(state_.speaker.isMissing, state_.speaker); }
+    bool hasNoMicrophone() const { return state_.microphone.hasNone; }
+    bool hasNoSpeaker() const { return state_.speaker.hasNone; }
+    QString refusedMicrophone() const {
+        return nameIf(state_.microphone.isRefused, state_.microphone);
+    }
+    QString refusedSpeaker() const { return nameIf(state_.speaker.isRefused, state_.speaker); }
     bool isShown() const { return isShown_; }
 
     Q_INVOKABLE void chooseMicrophone(const QString& id);
@@ -64,7 +78,7 @@ signals:
 
 private:
     static QVariantList listed(const AudioDevices::Side& side);
-    static QString missing(const AudioDevices::Side& side);
+    static QString nameIf(bool holds, const AudioDevices::Side& side);
     void choose(AudioDevices::Kind kind, const AudioDevices::Side& side, const QString& id);
     void install(const AudioDevices::State& state);
     void follow();

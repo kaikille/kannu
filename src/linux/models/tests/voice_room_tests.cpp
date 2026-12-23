@@ -60,8 +60,7 @@ TEST(VoiceRoomModel, joiningShowsWhoIsHereAndEachLink) {
     }));
 
     room.model.setMuted(true);
-    EXPECT_TRUE(eventually([&] { return room.model.isMuted(); }));
-    EXPECT_TRUE(room.engine->isMuted());
+    EXPECT_TRUE(eventually([&] { return room.model.isMuted() && room.engine->isMuted(); }));
 
     room.model.leave();
     ASSERT_TRUE(eventually([&] { return room.model.joinedGroupId().isEmpty(); }));
@@ -213,9 +212,14 @@ TEST(VoiceRoomModel, withMoreThanOneShareTheShownScreenIsPicked) {
     };
     ScreenFeed* screen = room.model.screen();
     screen->watch();
+    EXPECT_TRUE(room.model.shownParticipant().isEmpty());
+    int changes = 0;
+    QObject::connect(&room.model, &VoiceRoomModel::shownParticipantChanged, [&] { ++changes; });
 
     room.engine->reportScreen(true, toMia);
     ASSERT_TRUE(eventually([&] { return room.model.showsScreen(); }));
+    EXPECT_EQ(room.model.shownParticipant(),
+              (QVariantMap{{"name", "Mia"}, {"isOwnAccount", false}}));
     EXPECT_FALSE(room.model.canPickScreen());
     EXPECT_TRUE(isShown(0));
     room.engine->sendPicture(
@@ -231,6 +235,8 @@ TEST(VoiceRoomModel, withMoreThanOneShareTheShownScreenIsPicked) {
     room.model.showScreen("noa", "00000000000000c0");
     ASSERT_TRUE(eventually([&] { return isShown(1); }));
     EXPECT_FALSE(isShown(0));
+    EXPECT_EQ(room.model.shownParticipant().value("name").toString(), "Noa");
+    EXPECT_EQ(changes, 2);
     EXPECT_TRUE(screen->pictureSize().isEmpty());
     EXPECT_EQ(sizes, 1);
     EXPECT_EQ(room.engine->pictureReaders(toMia), 0);
@@ -240,6 +246,9 @@ TEST(VoiceRoomModel, withMoreThanOneShareTheShownScreenIsPicked) {
     ASSERT_TRUE(eventually([&] { return !room.model.canPickScreen(); }));
     EXPECT_TRUE(isShown(0));
     EXPECT_TRUE(room.model.showsScreen());
+    room.engine->reportScreen(false, toMia);
+    EXPECT_TRUE(eventually([&] { return !room.model.showsScreen(); }));
+    EXPECT_TRUE(room.model.shownParticipant().isEmpty());
     screen->unwatch();
 }
 

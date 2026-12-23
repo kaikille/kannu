@@ -173,6 +173,8 @@ void destroyStore(void* userData) {
 // Owns the Marmot C client. Every subscription keeps it alive, so no subscription outlives the
 // client it reads from, as Marmot C requires.
 struct KannuClient::Runtime {
+    // Given up last, once the client is gone.
+    std::optional<storage::Lock> lock;
     MarmotClient* client = nullptr;
 
     std::mutex eventsMutex;
@@ -192,7 +194,7 @@ struct KannuClient::Runtime {
     }
 
     void note(const std::string& line) {
-        std::lock_guard lock(logMutex);
+        std::lock_guard guard(logMutex);
         if (log) log(line);
     }
 
@@ -210,7 +212,7 @@ struct KannuClient::Runtime {
     }
 
     void stopEvents() {
-        std::lock_guard lock(eventsMutex);
+        std::lock_guard guard(eventsMutex);
         stopping = true;
         if (eventThread.joinable()) eventThread.join();
         marmot_events_subscription_free(events);
@@ -335,6 +337,9 @@ KannuClient::KannuClient(Configuration configuration, std::shared_ptr<SecretStor
                          std::function<void(const std::string&)> log)
     : configuration_(std::move(configuration)), runtime_(std::make_shared<Runtime>()) {
     runtime_->log = std::move(log);
+    runtime_->lock.emplace(configuration_.rootPath);
+    if (runtime_->lock->isBusy())
+        throw Error(Error::Code::storageBusy, "another Kannu holds the storage");
     const bool isNew = storage::entries(storage::fromUtf8(configuration_.rootPath)).empty();
     runtime_->client = openClient(configuration_, secretStore);
     try {
@@ -435,6 +440,7 @@ void KannuClient::close() {
     bool closed = false;
     if (marmot_storage_is_closed(runtime_->client, &closed) == MARMOT_STATUS_OK && closed) return;
     check(marmot_client_shutdown_and_close(runtime_->client));
+    runtime_->lock.reset();
 }
 
 void KannuClient::connectivityRestored() {
@@ -560,7 +566,18 @@ OnlyAdminChats KannuClient::onlyAdminChats(const Account& account) {
     return result;
 }
 
-SignOutResult KannuClient::signOut(const Account& account) {
+SignOutResult KannuClient::signOut(const Account& account,
+                                   const std::function<void()>& leaveRooms) {
+    const storage::SignOutMark mark(configuration_.rootPath);
+    if (!mark.write(SignOutResult::interrupted()))
+        throw Error(Error::Code::other, "signing out was not begun, since the storage's folder "
+                                        "takes no file. Is the disk full?");
+    try {
+        if (leaveRooms) leaveRooms();
+    } catch (const std::exception& error) {
+        runtime_->note(std::string("a room was not left: ") + error.what());
+    }
+
     std::map<std::string, mapping::GroupPlace> before;
     try {
         for (const auto& chat : places(*runtime_, account))
@@ -569,9 +586,6 @@ SignOutResult KannuClient::signOut(const Account& account) {
         runtime_->note(std::string("the groups could not be read: ") + error.what());
     }
 
-    const storage::SignOutMark mark(configuration_.rootPath);
-    if (!mark.write(SignOutResult::interrupted()))
-        runtime_->note("the mark of a sign-out was not written");
     Owned<MarmotWipeOutcome, marmot_wipe_outcome_free> outcome;
     const MarmotStatus status =
         marmot_sign_out_and_wipe(runtime_->client, account.reference.c_str(), outcome.out());

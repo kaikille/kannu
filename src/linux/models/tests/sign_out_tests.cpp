@@ -7,6 +7,10 @@
 #include <QTemporaryDir>
 #include <QThreadPool>
 
+#include <atomic>
+#include <new>
+#include <string_view>
+
 #include "eventually.h"
 #include "fake_audio_device_source.h"
 #include "fake_call_engine.h"
@@ -16,12 +20,30 @@
 #include "kannu/guest_rooms.h"
 #include "kannu/models/session_model.h"
 
+namespace {
+
+// What no memory may hold as it is given back, and how often it did.
+std::string_view soughtInFreedMemory;
+std::atomic<int> foundInFreedMemory = 0;
+
+}  // namespace
+
+// A text's memory is given back here.
+void operator delete(void* memory, std::size_t size) noexcept {
+    if (memory && !soughtInFreedMemory.empty() &&
+        std::string_view(static_cast<const char*>(memory), size)
+            .find(soughtInFreedMemory) != std::string_view::npos)
+        ++foundInFreedMemory;
+    ::operator delete(memory);
+}
+
 namespace kannu::models {
 namespace {
 
 using namespace std::chrono_literals;
 using test::eventually;
 using test::FakeChatService;
+using CopiedKey = KannuEnums::CopiedKey;
 using Phase = KannuEnums::Phase;
 
 // A session of Alice's, with both kinds of room, over a service that every start gets again.
@@ -128,6 +150,35 @@ TEST(SignOut, aGuestRoomIsLeftFirstToo) {
     EXPECT_FALSE(wasInARoom);
 }
 
+TEST(SignOut, itIsMarkedBeforeTheRoomIsLeft) {
+    Device device;
+    auto session = device.ready();
+    session->voiceRoom()->join("group");
+    ASSERT_TRUE(eventually([&] { return session->voiceRoom()->joinedGroupId() == "group"; }));
+    std::atomic<int> marked = 0, sent = 0;
+    device.service->onSending([&] {
+        ++sent;
+        if (device.service->unreadSignOut() == SignOutResult::interrupted()) ++marked;
+    });
+    session->signOut();
+    ASSERT_TRUE(eventually([&] { return session->phase() == Phase::Welcome; }));
+    EXPECT_GT(sent, 0);
+    EXPECT_EQ(marked, sent);
+}
+
+TEST(SignOut, oneThatCannotBeMarkedChangesNothing) {
+    Device device;
+    auto session = device.ready();
+    session->voiceRoom()->join("group");
+    ASSERT_TRUE(eventually([&] { return session->voiceRoom()->joinedGroupId() == "group"; }));
+    device.service->setSignOutFailure(Error(Error::Code::other, "full"), true);
+    session->signOut();
+    ASSERT_TRUE(eventually([&] { return session->phase() == Phase::Ready; }));
+    EXPECT_NE(session->error(), KannuEnums::ErrorCode::None);
+    EXPECT_TRUE(session->voiceRoom()->room()->state().joinedGroupId);
+    EXPECT_FALSE(device.service->unreadSignOut());
+}
+
 TEST(SignOut, aFailureWithTheAccountStillThereGoesBackToTheChats) {
     Device device;
     auto session = device.ready();
@@ -181,6 +232,32 @@ TEST(SignOut, whatWasNotDoneIsShownAlsoWhenTheStorageDoesNotOpenAgain) {
     EXPECT_TRUE(session->signOutNotice().areDevicesNotReached);
 }
 
+TEST(SignOut, whatWasReadWhileTheStorageWasClosedDoesNotComeBack) {
+    for (const bool changes : {false, true}) {
+        Device device;
+        auto session = device.ready();
+        SignOutResult result;
+        result.isKeyPackageLeft = true;
+        device.service->setSignOutResult(result);
+        device.openingFails = true;
+        session->signOut();
+        ASSERT_TRUE(eventually([&] { return session->phase() == Phase::Unavailable; }));
+        ASSERT_TRUE(session->hasSignOutNotice());
+        session->signOutWasRead();
+        EXPECT_FALSE(session->hasSignOutNotice());
+
+        // The next start may find that a file was not deleted, which nobody has read yet.
+        result.isRemoved = !changes;
+        device.service->setUnreadSignOut(result);
+        device.openingFails = false;
+        session->load();
+        ASSERT_TRUE(eventually([&] { return session->phase() == Phase::Welcome; }));
+        EXPECT_EQ(session->hasSignOutNotice(), changes);
+        if (changes) session->signOutWasRead();
+        EXPECT_TRUE(eventually([&] { return !device.service->unreadSignOut(); }));
+    }
+}
+
 TEST(SignOut, oneThatStoppedHalfwayIsOfferedAgain) {
     Device device;
     device.service->setUnreadSignOut(SignOutResult::interrupted());
@@ -199,6 +276,98 @@ TEST(SignOut, oneThatStoppedHalfwayIsOfferedAgain) {
     EXPECT_FALSE(session->isSignOutUnfinished());
     ASSERT_TRUE(eventually([&] { return session->phase() == Phase::Welcome; }));
     EXPECT_FALSE(session->hasSignOutNotice());
+}
+
+TEST(SignOut, theCopiedKeyIsTheLastOneUntilItIsRead) {
+    enum class End { read, copiedOver, newAccount };
+    for (const End end : {End::read, End::copiedOver, End::newAccount}) {
+        SCOPED_TRACE(int(end));
+        Device device;
+        auto session = device.ready();
+        auto* key = session->secretKey();
+        key->show();
+        ASSERT_TRUE(eventually([&] { return !key->secretKey().isEmpty(); }));
+        EXPECT_EQ(session->copiedKey(), CopiedKey::None);
+        key->copy();
+        EXPECT_EQ(session->copiedKey(), CopiedKey::ThisAccount);
+        EXPECT_FALSE(session->isKeyOnlyCopied()) << "the account still has it";
+
+        // What the storage says once it is open again takes nothing back.
+        session->signOut();
+        ASSERT_TRUE(eventually([&] { return session->phase() == Phase::Welcome; }));
+        ASSERT_TRUE(eventually([&] { return !device.service->unreadSignOut(); }));
+        EXPECT_TRUE(session->isKeyOnlyCopied());
+        EXPECT_EQ(session->copiedKey(), CopiedKey::ThisAccount);
+        EXPECT_FALSE(session->hasSignOutNotice());
+
+        int changes = 0;
+        QObject::connect(session.get(), &SessionModel::signOutChanged, [&] { ++changes; });
+        if (end == End::read) session->signOutWasRead();
+        else QGuiApplication::clipboard()->setText("something else");
+        EXPECT_FALSE(session->isKeyOnlyCopied());
+        EXPECT_GT(changes, 0);
+        if (end != End::newAccount) continue;
+        session->createAccount();
+        ASSERT_TRUE(eventually([&] { return session->phase() == Phase::Ready; }));
+        auto* next = session->secretKey();
+        next->show();
+        ASSERT_TRUE(eventually([&] { return !next->secretKey().isEmpty(); }));
+        next->copy();
+        EXPECT_EQ(session->copiedKey(), CopiedKey::ThisAccount);
+        EXPECT_FALSE(session->isKeyOnlyCopied());
+    }
+}
+
+TEST(SignOut, aKeyCopiedEarlierIsNotTheNextAccounts) {
+    Device device;
+    auto session = device.ready();
+    const auto copyKey = [&] {
+        auto* key = session->secretKey();
+        key->show();
+        ASSERT_TRUE(eventually([&] { return !key->secretKey().isEmpty(); }));
+        key->copy();
+        EXPECT_TRUE(key->isCopied());
+    };
+    const auto signOut = [&] {
+        session->signOut();
+        ASSERT_TRUE(eventually([&] { return session->phase() == Phase::Welcome; }));
+    };
+    const auto isReady = [&] { return session->phase() == Phase::Ready; };
+    copyKey();
+    signOut();
+    std::vector<CopiedKey> said;
+    QObject::connect(session.get(), &SessionModel::copiedKeyChanged,
+                     [&] { said.push_back(session->copiedKey()); });
+    session->signOutWasRead();
+    EXPECT_EQ(said, std::vector{CopiedKey::EarlierAccount});
+    EXPECT_FALSE(session->isKeyOnlyCopied());
+
+    session->createAccount();
+    ASSERT_TRUE(eventually(isReady));
+    EXPECT_EQ(session->copiedKey(), CopiedKey::EarlierAccount);
+    auto* key = session->secretKey();
+    EXPECT_FALSE(key->isCopied());
+    signOut();
+    EXPECT_TRUE(session->isKeyOnlyCopied()) << "Kannu still holds the only copy of a key";
+    EXPECT_EQ(session->copiedKey(), CopiedKey::EarlierAccount);
+    session->signOutWasRead();
+
+    // Another key takes its place on the clipboard.
+    session->createAccount();
+    ASSERT_TRUE(eventually(isReady));
+    said.clear();
+    copyKey();
+    EXPECT_EQ(said, std::vector{CopiedKey::ThisAccount});
+    signOut();
+    EXPECT_EQ(session->copiedKey(), CopiedKey::ThisAccount);
+    session->signOutWasRead();
+
+    // The fake makes the same account again, which is as signing in with the pasted key.
+    said.clear();
+    session->createAccount();
+    ASSERT_TRUE(eventually(isReady));
+    EXPECT_EQ(said, std::vector{CopiedKey::ThisAccount});
+    EXPECT_TRUE(session->secretKey()->isCopied());
 }
 
 TEST(SignOut, theSettingsFileGoesWithTheAccount) {
@@ -237,7 +406,8 @@ TEST(SignOutModel, chatsThatCannotBeReadAreSaidToBeUnchecked) {
 TEST(SecretKeyModel, theKeyIsShownWhenAskedForAndCopiedAsASecret) {
     auto service = std::make_shared<FakeChatService>();
     service->setSecretKey("nsec1alice");
-    SecretKeyModel model(test::testAccount("alice"), service);
+    CopiedSecret copied;
+    SecretKeyModel model(test::testAccount("alice"), service, &copied);
     EXPECT_EQ(model.secretKey(), "");
     QGuiApplication::clipboard()->setText("before");
     model.copy();
@@ -246,6 +416,7 @@ TEST(SecretKeyModel, theKeyIsShownWhenAskedForAndCopiedAsASecret) {
     model.show();
     ASSERT_TRUE(eventually([&] { return model.secretKey() == "nsec1alice"; }));
     EXPECT_EQ(QGuiApplication::clipboard()->text(), "before");
+    EXPECT_FALSE(model.isCopied());
     model.copy();
     const QString held = model.secretKey();
     model.hide();
@@ -257,9 +428,31 @@ TEST(SecretKeyModel, theKeyIsShownWhenAskedForAndCopiedAsASecret) {
               "secret");
 }
 
+TEST(CopiedSecret, itIsHeldUntilSomethingElseIsCopied) {
+    CopiedSecret copied;
+    int changes = 0;
+    QObject::connect(&copied, &CopiedSecret::accountIdChanged, [&] { ++changes; });
+    EXPECT_EQ(copied.accountId(), std::nullopt);
+    copied.copy("nsec1alice", "alice");
+    copied.copy("nsec1alice", "alice");
+    EXPECT_EQ(copied.accountId(), "alice");
+    EXPECT_EQ(changes, 1);
+    // Also the same text from elsewhere, which outlives Kannu.
+    QGuiApplication::clipboard()->setText("nsec1alice");
+    EXPECT_EQ(copied.accountId(), std::nullopt);
+    EXPECT_EQ(changes, 2);
+    copied.copy("nsec1alice", "alice");
+    copied.copy("nsec1mia", "mia");
+    EXPECT_EQ(copied.accountId(), "mia");
+    EXPECT_EQ(changes, 4);
+    QGuiApplication::clipboard()->clear();
+    EXPECT_EQ(copied.accountId(), std::nullopt);
+}
+
 TEST(SecretKeyModel, aKeyReadAfterItWasHiddenIsNotShown) {
     auto service = std::make_shared<FakeChatService>();
-    SecretKeyModel model(test::testAccount("alice"), service);
+    CopiedSecret copied;
+    SecretKeyModel model(test::testAccount("alice"), service, &copied);
     int changes = 0;
     QObject::connect(&model, &SecretKeyModel::secretKeyChanged, [&] { ++changes; });
     model.show();
@@ -271,6 +464,27 @@ TEST(SecretKeyModel, aKeyReadAfterItWasHiddenIsNotShown) {
     service->setFailure(Error(Error::Code::other, "no"));
     model.show();
     EXPECT_TRUE(eventually([&] { return model.error() == KannuEnums::ErrorCode::Other; }));
+}
+
+TEST(SecretKeyModel, theKeyIsWipedFromTheMemoryItWasReadInto) {
+    const std::string key = "nsec1akeythatnomemorymayholdasitisgivenback";
+    auto service = std::make_shared<FakeChatService>();
+    service->setSecretKey(key);
+    CopiedSecret copied;
+    soughtInFreedMemory = key;
+    { const std::string proof = key; }
+    EXPECT_EQ(foundInFreedMemory.exchange(0), 1) << "it is not looked for";
+    for (const bool isGone : {false, true}) {
+        SCOPED_TRACE(isGone);
+        auto model = std::make_unique<SecretKeyModel>(test::testAccount("alice"), service, &copied);
+        model->show();
+        if (isGone) model.reset();
+        QThreadPool::globalInstance()->waitForDone();
+        QCoreApplication::processEvents();
+        if (!isGone) EXPECT_EQ(model->secretKey(), QString::fromStdString(key));
+        EXPECT_EQ(foundInFreedMemory.exchange(0), 0);
+    }
+    soughtInFreedMemory = {};
 }
 
 }  // namespace

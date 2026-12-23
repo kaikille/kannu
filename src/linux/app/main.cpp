@@ -1,3 +1,4 @@
+#include <cstdlib>
 #include <memory>
 #include <string>
 
@@ -71,6 +72,11 @@ int main(int argc, char* argv[]) {
                                                        std::move(room), std::move(voice));
         },
         &audioDevices);
+
+    // At once: a sign-out that hangs would hold up the end of main as well. The next start goes on
+    // from the mark it left.
+    QObject::connect(&session, &kannu::models::SessionModel::endWanted, &app,
+                     [] { std::_Exit(0); });
 
     QQmlApplicationEngine engine;
     QObject::connect(

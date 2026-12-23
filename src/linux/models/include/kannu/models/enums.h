@@ -74,6 +74,11 @@ Q_ENUM_NS(ShareQuality)
 enum class SharePriority { Movement, Sharpness };
 Q_ENUM_NS(SharePriority)
 
+// Whose secret key the clipboard holds: of the account that is signed in or was signed out last,
+// or of one signed out of earlier.
+enum class CopiedKey { None, ThisAccount, EarlierAccount };
+Q_ENUM_NS(CopiedKey)
+
 enum class SignInCommand {
     Retry,
     ContinueWithout,

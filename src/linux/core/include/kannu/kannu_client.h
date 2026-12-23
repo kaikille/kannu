@@ -55,7 +55,8 @@ public:
     AccountSetupState setupState(const Account& account) override;
     std::string secretKey(const Account& account) override;
     OnlyAdminChats onlyAdminChats(const Account& account) override;
-    SignOutResult signOut(const Account& account) override;
+    SignOutResult signOut(const Account& account,
+                          const std::function<void()>& leaveRooms = {}) override;
     std::optional<SignOutResult> unreadSignOut() override;
     void signOutWasRead() override;
 

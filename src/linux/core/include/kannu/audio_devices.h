@@ -4,6 +4,7 @@
 #include <functional>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -50,8 +51,12 @@ public:
         std::vector<AudioDevice> present;
         // The pick, with an empty id for the system's default.
         AudioDevice chosen;
-        // Whether the pick is gone. False until the devices were first read.
+        // Whether the pick is gone, and whether there is no device at all and a call goes without
+        // one. False until the devices were first read.
         bool isMissing = false;
+        bool hasNone = false;
+        // Whether a call runs the system's default although the pick is there: it did not open.
+        bool isRefused = false;
 
         // The id of the device for a call to use, empty for the system's default.
         std::string used() const { return isMissing ? std::string() : chosen.id; }
@@ -64,6 +69,14 @@ public:
         Side speaker;
 
         bool operator==(const State&) const = default;
+    };
+
+    // The ids of the devices a call runs, empty for the system's default. Nothing where none does.
+    struct Used {
+        std::optional<std::string> microphone;
+        std::optional<std::string> speaker;
+
+        bool operator==(const Used&) const = default;
     };
 
     explicit AudioDevices(std::shared_ptr<AudioDeviceSource> source, AudioDevice microphone = {},
@@ -83,7 +96,27 @@ public:
             std::lock_guard lock(mutex_);
             auto& side = kind == Kind::microphone ? state_.microphone : state_.speaker;
             side.chosen = std::move(device);
+            side.isRefused = false;
             if (hasRead_) settle(side);
+        }
+        listeners_->deliver(state());
+    }
+
+    // For the engine of a call, with the state it followed and what it runs since, and once the
+    // call ended.
+    void report(const State& followed, const Used& used) {
+        {
+            std::lock_guard lock(mutex_);
+            const State before = state_;
+            const auto isRefused = [](const Side& side, const Side& followed,
+                                      const std::optional<std::string>& runs) {
+                return runs && runs->empty() && !side.used().empty() &&
+                       side.used() == followed.used();
+            };
+            state_.microphone.isRefused =
+                isRefused(state_.microphone, followed.microphone, used.microphone);
+            state_.speaker.isRefused = isRefused(state_.speaker, followed.speaker, used.speaker);
+            if (state_ == before) return;
         }
         listeners_->deliver(state());
     }
@@ -102,8 +135,8 @@ public:
         listeners_->deliver(state());
     }
 
-    // Hears of every choice and every reading, one that changed nothing too, on the thread that
-    // made it.
+    // Hears of every choice and every reading, one that changed nothing too, and of a report that
+    // changed something, on the thread that made it.
     std::unique_ptr<Subscription> changes(std::function<void(const State&)> onChange) {
         return listeners_->add(std::move(onChange));
     }
@@ -114,6 +147,8 @@ private:
             std::find_if(side.present.begin(), side.present.end(),
                          [&](const AudioDevice& device) { return device.id == side.chosen.id; });
         side.isMissing = !side.chosen.id.empty() && found == side.present.end();
+        side.hasNone = side.present.empty();
+        if (side.isMissing) side.isRefused = false;
         if (found != side.present.end()) side.chosen.name = found->name;
     }
 

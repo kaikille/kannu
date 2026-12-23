@@ -184,6 +184,9 @@ struct SignOutResult {
     // True when Marmot's answer never came, as when the app was ended, so the chats left are not
     // known.
     bool isInterrupted = false;
+    // True when some chat may not have heard that the account left it: no relay answered, or
+    // Marmot could not read which chats there are.
+    bool areGroupsUnsure = false;
 
     bool operator==(const SignOutResult&) const = default;
     bool isComplete() const { return *this == SignOutResult(); }
@@ -197,7 +200,7 @@ struct SignOutResult {
     }
 };
 
-// The chats that signing out would leave with an admin nobody can act as.
+// The chats that signing out would leave with an admin nobody may be able to act as.
 struct OnlyAdminChats {
     std::vector<ChatTitle> titles;
     // False when some chat could not be read, so the list may lack one.

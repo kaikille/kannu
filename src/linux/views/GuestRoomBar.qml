@@ -11,8 +11,8 @@ ToolBar {
 
     required property GuestRoomsModel guests
     required property string groupId
-    // Whether this device is in a voice room, which making or joining a guest room leaves.
-    property bool isInVoiceRoom: false
+    // The group's voice room, which making or joining a guest room leaves.
+    required property VoiceRoomModel voice
     property AudioDevicesModel devices: null
     readonly property bool isHere: guests.joinedGroupId === groupId
     readonly property string link: guests.links[groupId] ?? ""
@@ -29,31 +29,43 @@ ToolBar {
         anchors.right: parent.right
         spacing: 4
 
-        RowLayout {
+        TitleRow {
+            Layout.fillWidth: true
+            heading: title
+            actions: buttons
+
             Label {
+                id: title
+
                 Layout.fillWidth: true
                 text: qsTr("Guest room")
                 font.bold: true
             }
-            GuestRoomControls {
-                visible: bar.isHere
-                guests: bar.guests
-                devices: bar.devices
-            }
-            Button {
-                visible: !bar.isHere && bar.link !== ""
-                text: qsTr("Join")
-                icon.name: "call-start"
-                highlighted: true
-                enabled: !bar.guests.isWorking
-                onClicked: bar.guests.join(bar.groupId)
-            }
-            Button {
-                visible: !bar.isHere && bar.link === ""
-                text: qsTr("Make a guest room")
-                icon.name: "list-add"
-                enabled: !bar.guests.isWorking
-                onClicked: bar.guests.make(bar.groupId)
+            RowLayout {
+                id: buttons
+
+                Layout.alignment: Qt.AlignRight
+
+                GuestRoomControls {
+                    visible: bar.isHere
+                    guests: bar.guests
+                    devices: bar.devices
+                }
+                Button {
+                    visible: !bar.isHere && bar.link !== ""
+                    text: qsTr("Join")
+                    icon.name: "call-start"
+                    highlighted: true
+                    enabled: !bar.guests.isWorking
+                    onClicked: bar.guests.join(bar.groupId)
+                }
+                Button {
+                    visible: !bar.isHere && bar.link === ""
+                    text: qsTr("Make a guest room")
+                    icon.name: "list-add"
+                    enabled: !bar.guests.isWorking
+                    onClicked: bar.guests.make(bar.groupId)
+                }
             }
         }
 
@@ -105,10 +117,12 @@ ToolBar {
             opacity: 0.6
             font.pointSize: Application.font.pointSize * 0.9
         }
-        Repeater {
-            model: bar.isHere ? bar.guests.participants : null
+        PeopleList {
+            Layout.fillWidth: true
+            visible: bar.isHere && bar.guests.participants.count > 0
+            people: bar.isHere ? bar.guests.participants : null
 
-            delegate: RowLayout {
+            row: RowLayout {
                 id: participant
 
                 required property string deviceKey
@@ -142,6 +156,7 @@ ToolBar {
                 ToolButton {
                     visible: !participant.isHost
                     text: participant.isSilenced ? qsTr("Unmute guest") : qsTr("Mute guest")
+                    Accessible.name: (participant.isSilenced ? qsTr("Unmute %1") : qsTr("Mute %1")).arg(name.text)
                     display: AbstractButton.IconOnly
                     icon.name: participant.isSilenced ? "audio-volume-muted" : "audio-volume-high"
                     icon.color: participant.isSilenced ? "#da4453" : "transparent"
@@ -152,6 +167,7 @@ ToolBar {
                 ToolButton {
                     visible: !participant.isHost
                     text: qsTr("Remove guest")
+                    Accessible.name: qsTr("Remove %1").arg(name.text)
                     display: AbstractButton.IconOnly
                     icon.name: "list-remove-user"
                     ToolTip.visible: hovered
@@ -170,7 +186,7 @@ ToolBar {
         }
         Label {
             Layout.fillWidth: true
-            visible: !bar.isHere && bar.guests.joinedGroupId === "" && bar.isInVoiceRoom
+            visible: !bar.isHere && bar.guests.joinedGroupId === "" && bar.voice.joinedGroupId !== ""
             text: qsTr("Joining here leaves the voice room you are in.")
             wrapMode: Text.Wrap
             opacity: 0.6

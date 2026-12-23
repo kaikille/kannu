@@ -41,6 +41,9 @@ public:
     Q_INVOKABLE void zoomOut();
     // Moves the picture, by the view's pixels.
     Q_INVOKABLE void moveBy(const QPointF& distance);
+    // The same by a touchpad's two fingers, in pixels or, where the system tells none as on X11,
+    // by the angle.
+    Q_INVOKABLE void scroll(const QPoint& pixels, const QPoint& angle);
     // Moves the view over the picture, by steps to the right and down.
     Q_INVOKABLE void step(int right, int down);
     Q_INVOKABLE void showWhole();

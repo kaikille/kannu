@@ -10,6 +10,9 @@ Page {
     required property SessionModel session
 
     signal done()
+    signal signOutWanted()
+
+    Keys.forwardTo: [scroll]
 
     header: ToolBar {
         RowLayout {
@@ -28,70 +31,72 @@ Page {
         }
     }
 
-    ScrollView {
+    ScrolledColumn {
         id: scroll
 
         anchors.fill: parent
-        contentWidth: availableWidth
+        rowSpacing: 8
 
-        ColumnLayout {
-            x: 16
-            width: scroll.availableWidth - 32
-            spacing: 8
+        Label {
+            text: qsTr("Name")
+            font.bold: true
+        }
+        Label {
+            Layout.fillWidth: true
+            Layout.bottomMargin: 8
+            text: page.session.displayName
+            textFormat: Text.PlainText
+            elide: Text.ElideRight
+        }
+        Label {
+            text: qsTr("Public key")
+            font.bold: true
+        }
+        TextArea {
+            id: npub
 
-            Item {
-                Layout.preferredHeight: 8
+            Layout.fillWidth: true
+            text: page.session.npub
+            textFormat: TextEdit.PlainText
+            readOnly: true
+            selectByMouse: true
+            wrapMode: TextEdit.WrapAnywhere
+            font.family: "monospace"
+        }
+        Button {
+            text: qsTr("Copy")
+            icon.name: "edit-copy"
+            Accessible.name: qsTr("Copy public key")
+            onClicked: {
+                npub.selectAll()
+                npub.copy()
+                npub.deselect()
             }
-            Label {
-                text: qsTr("Name")
-                font.bold: true
-            }
-            Label {
-                Layout.fillWidth: true
-                Layout.bottomMargin: 8
-                text: page.session.displayName
-                textFormat: Text.PlainText
-                elide: Text.ElideRight
-            }
-            Label {
-                text: qsTr("Public key")
-                font.bold: true
-            }
-            TextArea {
-                id: npub
-
-                Layout.fillWidth: true
-                text: page.session.npub
-                textFormat: TextEdit.PlainText
-                readOnly: true
-                selectByMouse: true
-                wrapMode: TextEdit.WrapAnywhere
-                font.family: "monospace"
-            }
-            Button {
-                text: qsTr("Copy")
-                icon.name: "edit-copy"
-                onClicked: {
-                    npub.selectAll()
-                    npub.copy()
-                    npub.deselect()
-                }
-            }
-            Label {
-                Layout.fillWidth: true
-                text: qsTr("Give this key to the people who should be able to invite you. It is safe to share.")
-                wrapMode: Text.Wrap
-                opacity: 0.7
-                font.pointSize: Application.font.pointSize * 0.9
-            }
-            Label {
-                Layout.fillWidth: true
-                Layout.topMargin: 8
-                visible: page.session.pendingSetup !== Kannu.SetupState.None
-                text: Texts.setup(page.session.pendingSetup)
-                wrapMode: Text.Wrap
-                opacity: 0.7
-            }
+        }
+        Label {
+            Layout.fillWidth: true
+            text: qsTr("Give this key to the people who should be able to invite you. It is safe to share.")
+            wrapMode: Text.Wrap
+            opacity: 0.7
+            font.pointSize: Application.font.pointSize * 0.9
+        }
+        Label {
+            Layout.fillWidth: true
+            Layout.topMargin: 8
+            visible: page.session.pendingSetup !== Kannu.SetupState.None
+            text: Texts.setup(page.session.pendingSetup)
+            wrapMode: Text.Wrap
+            opacity: 0.7
+        }
+        SecretKeySection {
+            Layout.fillWidth: true
+            Layout.topMargin: 12
+            model: page.session.secretKey()
+        }
+        Button {
+            Layout.topMargin: 12
+            text: qsTr("Sign out")
+            onClicked: page.signOutWanted()
         }
     }
 }

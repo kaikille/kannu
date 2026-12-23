@@ -21,7 +21,7 @@ struct WebRTCCallEngineOptions {
     enum class Audio {
         // The system's microphone and speakers.
         devices,
-        // No audio device at all: the engine sends silence and plays nothing. For tests, which
+        // No audio device at all: the engine sends a low hum and plays nothing. For tests, which
         // must never open the microphone.
         silent,
     };
@@ -64,6 +64,8 @@ public:
     struct AudioCounters {
         std::uint64_t packetsSent = 0;
         std::uint64_t packetsReceived = 0;
+        // The energy of the sound the link has played, which stands still while it plays silence.
+        double played = 0;
     };
 
     WebRTCCallEngine();
@@ -100,6 +102,9 @@ public:
         int height = 0;
         int bitsPerSecond = 0;
         ShareSettings::Priority priority = ShareSettings::Priority::movement;
+        // The most the link's sender may send.
+        int mostPicturesPerSecond = 0;
+        int mostBitsPerSecond = 0;
     };
 
     std::optional<AudioCounters> audioCounters(const std::string& link);
@@ -111,12 +116,7 @@ public:
 
     // The ids of the devices that record and play, empty for the system's default. Nothing where
     // none does, as before the first link opens.
-    struct UsedDevices {
-        std::optional<std::string> microphone;
-        std::optional<std::string> speaker;
-
-        bool operator==(const UsedDevices&) const = default;
-    };
+    using UsedDevices = AudioDevices::Used;
     UsedDevices usedDevices();
 
     struct Listeners;

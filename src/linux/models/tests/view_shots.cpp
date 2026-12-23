@@ -1,6 +1,7 @@
 // Renders each screen of the Linux app over the fake chat service with sample data and saves a
 // PNG of it, so the views can be checked without a display, a keyring or the network:
-//   kannu_view_shots <output folder>
+//   kannu_view_shots <output folder> [<width>x<height> of the window]
+#include <atomic>
 #include <chrono>
 #include <cstdio>
 #include <functional>
@@ -36,6 +37,7 @@
 #include "kannu/models/screen_zoom.h"
 #include "kannu/models/session_model.h"
 #include "kannu/models/sign_in_model.h"
+#include "kannu/models/sign_out_models.h"
 
 Q_IMPORT_QML_PLUGIN(Kannu_ModelsPlugin)
 Q_IMPORT_QML_PLUGIN(Kannu_ViewsPlugin)
@@ -106,10 +108,10 @@ Conversation hiking() {
     return conversation;
 }
 
-std::vector<Chat> chats() {
+std::vector<Chat> chats(const std::string& clubName = "Hiking club") {
     Chat club;
     club.id = "hiking";
-    club.title = {ChatTitle::Kind::named, "Hiking club", 4};
+    club.title = {ChatTitle::Kind::named, clubName, 4};
     club.preview = ChatPreview{"Mia", false, std::string("Saturday at 9 at the station?"),
                                minutesAgo(10)};
     club.unreadCount = 2;
@@ -250,7 +252,7 @@ std::string linkTo(FakeChatService& service, const std::string& session) {
 
 class Shots {
 public:
-    explicit Shots(QString folder) : folder_(std::move(folder)) {}
+    Shots(QString folder, QSize size) : folder_(std::move(folder)), size_(size) {}
 
     int failures() const { return failures_; }
 
@@ -267,15 +269,15 @@ public:
             ++failures_;
             return;
         }
-        window->resize(960, 640);
+        window->resize(size_);
         settle();
         if (prepare) prepare(*window);
         save(name, *window);
     }
 
-    // A view that is not a window by itself, at the size its dialog gives it.
+    // A view that is not a window by itself, at the size its dialog gives it in this window.
     void view(const QString& type, const QString& name, const QVariantMap& properties,
-              QSize size) {
+              QSize size, const std::function<void(QQuickWindow&)>& prepare = {}) {
         QQuickView view(&engine_, nullptr);
         view.setResizeMode(QQuickView::SizeRootObjectToView);
         view.setInitialProperties(properties);
@@ -286,8 +288,12 @@ public:
             ++failures_;
             return;
         }
-        view.resize(size);
+        view.resize(size.boundedTo(size_ - QSize(48, 48)));
         view.show();
+        if (prepare) {
+            settle();
+            prepare(view);
+        }
         save(name, view);
     }
 
@@ -304,12 +310,14 @@ private:
     }
 
     QString folder_;
+    QSize size_;
     QQmlEngine engine_;
     int failures_ = 0;
 };
 
 // By the items' tree: what a Loader made is not among the window's QObject children.
 QQuickItem* findView(QQuickItem* in, const char* type) {
+    if (!in->isVisible()) return nullptr;
     if (QString::fromLatin1(in->metaObject()->className()).startsWith(type)) return in;
     for (auto* item : in->childItems())
         if (auto* found = findView(item, type)) return found;
@@ -322,24 +330,56 @@ QQuickItem* findView(QQuickWindow& window, const char* type) {
 
 void pick(QQuickWindow& window, const char* chatId) {
     if (auto* view = findView(window, "ChatsView"))
-        view->setProperty("selectedChatId", chatId);
+        QMetaObject::invokeMethod(view, "open", Q_ARG(QVariant, QString(chatId)));
     else
         std::fprintf(stderr, "no ChatsView to pick a chat in\n");
     settle();
 }
 
+void click(QQuickWindow& window, const char* button) {
+    if (auto* found = findView(window, button))
+        QMetaObject::invokeMethod(found, "click");
+    else
+        std::fprintf(stderr, "no %s to click\n", button);
+}
+
+// What has the keyboard is scrolled into sight.
+void focus(QQuickItem* in, const QString& button) {
+    if (!in->isVisible()) return;
+    if (in->inherits("QQuickButton") && in->property("text") == button)
+        in->forceActiveFocus(Qt::TabFocusReason);
+    for (auto* item : in->childItems()) focus(item, button);
+}
+
+const char* const longGroup = "The Saturday morning hiking club of northern Uusimaa and friends";
+// The fake service names a member by the capitalised id.
+const char* const longPerson = "alexandrina Wolfeschlegelsteinhausenbergerdorff of Hamburg";
+const char* const crowd[] = {"mia", longPerson, "leo", "eve", "dan", "kim", "zoe"};
+
 // The hiking club's chats with the voice room's sample devices: Mia and Leo, and Sam's phone.
 struct VoiceSample {
-    VoiceSample() {
+    explicit VoiceSample(const std::string& clubName = "Hiking club") {
         service->setAccounts({sam()});
-        service->setChats(chats());
-        service->setConversation("hiking", hiking());
+        service->setChats(chats(clubName));
+        Conversation club = hiking();
+        club.title.name = clubName;
+        service->setConversation("hiking", club);
         Conversation family{{ChatTitle::Kind::named, "Family", 5}, 5, {}, false, true, true};
         family.messages = {own("f1", "I'll bring the cake.", 26 * 60, Delivery::sent)};
         service->setConversation("family", family);
-        for (const char* group : {"hiking", "family"})
-            service->setMembers({"5a3e", "mia", "leo"}, group);
+        std::vector<std::string> members(std::begin(crowd), std::end(crowd));
+        members.push_back("5a3e");
+        for (const char* group : {"hiking", "family"}) service->setMembers(members, group);
         model = session(service, Phase::Ready, engine, relay, guestEngine, &devices);
+    }
+
+    // Lets a member's device into the voice room this device is in, and gives the link to it.
+    std::string join(const char* person) {
+        const std::string device = "00000000000000b" + std::to_string(++joined_);
+        voiceEvent(*service, CallSignal::join(), "hiking", person, device);
+        const std::string link = linkTo(*service, device);
+        engine->report(CallLinkState::connected, link);
+        return link;
     }
 
     std::shared_ptr<FakeChatService> service = std::make_shared<FakeChatService>();
@@ -356,6 +396,9 @@ struct VoiceSample {
     kannu::models::AudioDevicesModel devices{sound, settings.filePath("settings.ini"),
                                              std::chrono::milliseconds(50)};
     std::unique_ptr<SessionModel> model;
+
+private:
+    int joined_ = 0;
 };
 
 const char* const miaSession = "00000000000000b0";
@@ -365,8 +408,10 @@ const char* const phoneSession = "00000000000000a9";
 }  // namespace
 
 int main(int argc, char* argv[]) {
-    if (argc != 2) {
-        std::fprintf(stderr, "usage: kannu_view_shots <output folder>\n");
+    int width = 960, height = 640;
+    if (argc < 2 || argc > 3 ||
+        (argc == 3 && std::sscanf(argv[2], "%dx%d", &width, &height) != 2)) {
+        std::fprintf(stderr, "usage: kannu_view_shots <output folder> [<width>x<height>]\n");
         return 2;
     }
     qputenv("QT_QPA_PLATFORM", "offscreen");
@@ -381,7 +426,7 @@ int main(int argc, char* argv[]) {
 
     const QString folder = QString::fromLocal8Bit(argv[1]);
     QDir().mkpath(folder);
-    Shots shots(folder);
+    Shots shots(folder, {width, height});
     std::printf("style %s, icons %s\n", qPrintable(QQuickStyle::name()),
                 qPrintable(QIcon::themeName()));
 
@@ -389,9 +434,11 @@ int main(int argc, char* argv[]) {
         auto service = std::make_shared<FakeChatService>();
         auto model = session(service, Phase::Welcome);
         shots.window("welcome", {{"session", QVariant::fromValue(model.get())}});
-        shots.view("WelcomeView", "welcome-key",
-                   {{"session", QVariant::fromValue(model.get())}, {"showsSignIn", true}},
-                   {960, 640});
+        shots.window("welcome-key", {{"session", QVariant::fromValue(model.get())}},
+                     [](QQuickWindow& window) {
+                         if (auto* view = findView(window, "WelcomeView"))
+                             view->setProperty("showsSignIn", true);
+                     });
     }
     for (const auto& [name, progress] :
          {std::pair{"sign-in", deviceNotice()}, std::pair{"sign-in-relays", relayProposal()}}) {
@@ -452,8 +499,7 @@ int main(int argc, char* argv[]) {
         shots.window("voice-room-devices", {{"session", QVariant::fromValue(sample.model.get())}},
                      [](QQuickWindow& window) {
                          pick(window, "hiking");
-                         if (auto* button = findView(window, "AudioDevicesButton"))
-                             QMetaObject::invokeMethod(button, "click");
+                         click(window, "AudioDevicesButton");
                      });
     }
     {
@@ -503,8 +549,7 @@ int main(int argc, char* argv[]) {
                      {{"session", QVariant::fromValue(sample.model.get())}},
                      [](QQuickWindow& window) {
                          pick(window, "hiking");
-                         if (auto* button = findView(window, "ShareSettingsButton"))
-                             QMetaObject::invokeMethod(button, "click");
+                         click(window, "ShareSettingsButton");
                      });
         // Mia shares too, and Leo's screen is picked and zoomed into.
         sample.engine->reportScreen(true, toMia);
@@ -585,6 +630,67 @@ int main(int argc, char* argv[]) {
                      [](QQuickWindow& window) { pick(window, "hiking"); });
     }
     {
+        // Long names in the list, under another chat and in the room itself, which is full, with
+        // two people sharing.
+        VoiceSample sample(longGroup);
+        auto* voice = sample.model->voiceRoom();
+        const QVariantMap properties{{"session", QVariant::fromValue(sample.model.get())}};
+        voice->join("hiking");
+        eventually([&] { return voice->joinedGroupId() == "hiking"; });
+        shots.window("long-room-bar", properties);
+        shots.window("long-room-bar-devices", properties,
+                     [](QQuickWindow& window) { click(window, "AudioDevicesButton"); });
+        shots.window("long-room-bar-elsewhere", properties,
+                     [](QQuickWindow& window) { pick(window, "family"); });
+        std::vector<std::string> links;
+        for (const char* person : crowd) links.push_back(sample.join(person));
+        eventually([&] { return voice->participants()->count() == 7; });
+        shots.window("full-voice-room", properties,
+                     [](QQuickWindow& window) { pick(window, "hiking"); });
+        for (const auto& link : {links[0], links[1]}) {
+            sample.engine->sendPicture(
+                {1280, 720,
+                 std::make_shared<std::vector<std::uint8_t>>(
+                     test::generatedPicture(40, 1280, 720))},
+                link);
+            sample.engine->reportScreen(true, link);
+        }
+        voice->startScreenShare();
+        eventually([&] { return voice->canPickScreen() && voice->isSharingScreen(); });
+        shots.window("full-voice-room-screens", properties,
+                     [](QQuickWindow& window) { pick(window, "hiking"); });
+        shots.window("full-voice-room-devices", properties, [](QQuickWindow& window) {
+            pick(window, "hiking");
+            click(window, "AudioDevicesButton");
+        });
+    }
+    {
+        // A full guest room of a group with a long name.
+        VoiceSample sample(longGroup);
+        auto* guests = sample.model->guestRooms();
+        const QVariantMap properties{{"session", QVariant::fromValue(sample.model.get())}};
+        guests->make("hiking");
+        eventually([&] { return guests->joinedGroupId() == "hiking" && !guests->isWorking(); });
+        const QString link = guests->links().value("hiking").toString();
+        const GuestRoom room =
+            GuestRoom::open(*GuestRoomCode::read(link.section('#', -1).toStdString()));
+        std::vector<std::unique_ptr<GuestRoomCall>> visitors;
+        for (const char* person : crowd) {
+            visitors.push_back(std::make_unique<GuestRoomCall>(
+                std::make_shared<test::FakeCallEngine>(), [relay = sample.relay] {
+                    return std::make_shared<test::FakeGuestRoomTransport>(relay);
+                }));
+            visitors.back()->join(room, GuestRoomCall::Role::guest, person);
+        }
+        eventually([&] { return guests->participants()->count() == int(visitors.size()); });
+        for (const auto& offered : sample.guestEngine->offered())
+            sample.guestEngine->report(CallLinkState::connected, offered);
+        shots.window("full-guest-room", properties,
+                     [](QQuickWindow& window) { pick(window, "hiking"); });
+        shots.window("full-guest-room-elsewhere", properties,
+                     [](QQuickWindow& window) { pick(window, "family"); });
+    }
+    {
         auto service = std::make_shared<FakeChatService>();
         service->setAccounts({sam()});
         service->setSetupStates({AccountSetupState::publishing});
@@ -626,7 +732,73 @@ int main(int argc, char* argv[]) {
         shots.view("InviteView", "invite", {{"model", QVariant::fromValue(invite)}}, {480, 480});
 
         shots.view("ProfileView", "your-key", {{"session", QVariant::fromValue(model.get())}},
-                   {440, 400});
+                   {440, 560});
+    }
+    {
+        // From the question to what is left, with the key shown in the question.
+        auto service = std::make_shared<FakeChatService>();
+        service->setAccounts({sam()});
+        service->setChats(chats());
+        service->setSecretKey("nsec1vl029mgpspedva04g90vltkh6fvh240zqtv9k0t9af8935ke9laqsnlfe5");
+        OnlyAdminChats alone;
+        alone.titles = {{ChatTitle::Kind::named, "Hiking club", 4},
+                        {ChatTitle::Kind::unnamedGroup, "", 3}};
+        alone.isComplete = false;
+        service->setOnlyAdminChats(alone);
+        SignOutResult left;
+        left.groupsNotLeft = 2;
+        left.groupsOfOtherDevice = 1;
+        left.isKeyPackageLeft = true;
+        left.areDevicesNotReached = true;
+        left.isRemoved = false;
+        service->setSignOutResult(left);
+        std::atomic<bool> isHeld = true;
+        service->onSignOut([&] {
+            while (isHeld) QThread::msleep(5);
+        });
+        auto model = session(service, Phase::Ready);
+        const QVariantMap properties{{"session", QVariant::fromValue(model.get())}};
+        auto* question = model->signOutQuestion();
+        auto* key = model->secretKey();
+        key->show();
+        eventually([&] { return question->isChecked() && !key->secretKey().isEmpty(); });
+        shots.view("SignOutView", "sign-out-question",
+                   {{"model", QVariant::fromValue(question)},
+                    {"secretKey", QVariant::fromValue(key)}},
+                   {480, 560});
+        // The view hid it as it went.
+        key->show();
+        eventually([&] { return !key->secretKey().isEmpty(); });
+        key->copy();
+        shots.view("SignOutView", "sign-out-question-copied",
+                   {{"model", QVariant::fromValue(question)},
+                    {"secretKey", QVariant::fromValue(key)}},
+                   {480, 560},
+                   [](QQuickWindow& window) { focus(window.contentItem(), "Copy"); });
+        shots.window("signing-out", properties, [&](QQuickWindow&) { model->signOut(); });
+        QVariantMap hanging = properties;
+        hanging["closeAnywayAfter"] = 1;
+        shots.window("signing-out-closed", hanging, [](QQuickWindow& window) { window.close(); });
+        isHeld = false;
+        eventually([&] { return model->phase() == Phase::Welcome; });
+        shots.window("signed-out", properties);
+
+        // The next account goes too while the clipboard still holds the first one's key.
+        service->setSignOutResult({});
+        model->signOutWasRead();
+        model->createAccount();
+        eventually([&] { return model->phase() == Phase::Ready; });
+        model->signOut();
+        eventually([&] { return model->phase() == Phase::Welcome; });
+        shots.window("signed-out-earlier-key", properties);
+    }
+    {
+        auto service = std::make_shared<FakeChatService>();
+        service->setAccounts({sam()});
+        service->setChats(chats());
+        service->setUnreadSignOut(SignOutResult::interrupted());
+        auto model = session(service, Phase::Ready);
+        shots.window("sign-out-unfinished", {{"session", QVariant::fromValue(model.get())}});
     }
     return shots.failures() == 0 ? 0 : 1;
 }

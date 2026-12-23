@@ -33,6 +33,7 @@ protected:
             Item {
                 id: scene
                 required property var devices
+                KeyboardKeeper {}
                 Column {
                     Button { objectName: "before"; text: "Before" }
                     AudioDevicesButton { objectName: "button"; devices: scene.devices }
@@ -60,6 +61,17 @@ protected:
     void clickButton() {
         QTest::mouseClick(&window, Qt::LeftButton, {},
                           button->mapToScene({button->width() / 2, button->height() / 2}).toPoint());
+    }
+
+    // Whether the menu that holds this choice is laid out and leaves the button free.
+    bool isBesideButton(QQuickItem* choice) const {
+        if (!isOpen() || !choice || choice->height() == 0) return false;
+        QQuickItem* menu = choice;
+        while (menu && !menu->inherits("QQuickPopupItem")) menu = menu->parentItem();
+        return menu &&
+               !menu->mapRectToScene({0, 0, menu->width(), menu->height()})
+                    .intersects(button->mapRectToScene({0, 0, button->width(), button->height()})
+                                    .adjusted(0.5, 0.5, -0.5, -0.5));
     }
 
     // The microphone or the speaker of that name, the first in the window's order.
@@ -119,24 +131,106 @@ TEST_F(AudioDevicesButton, aSecondClickOnTheButtonCloses) {
 // Near the bottom, as in the room's controls, the menu opens upwards.
 TEST_F(AudioDevicesButton, theMenuNeverCoversALowButton) {
     button->parentItem()->setY(window.height() - button->parentItem()->height());
-    const auto isClear = [&] {
-        QQuickItem* loud = radio("Loud");
-        if (!isOpen() || !loud || loud->height() == 0) return false;
-        QQuickItem* menu = loud;
-        while (menu->parentItem() && !menu->inherits("QQuickPopupItem")) menu = menu->parentItem();
-        return menu->inherits("QQuickPopupItem") &&
-               menu->mapRectToScene({0, 0, menu->width(), menu->height()}).bottom() <=
-                   button->mapToScene({0, 0}).y() + 0.5;
-    };
     clickButton();
-    EXPECT_TRUE(eventually(isClear));
+    EXPECT_TRUE(eventually([&] { return isBesideButton(radio("Loud")); }));
     source->plug(AudioDeviceList{
         {{"one", "One"}, {"two", "Two <b>& Co</b>"}, {"three", "Three"}},
         {{"loud", "Loud"}, {"quiet", "Quiet"}}});
-    EXPECT_TRUE(eventually([&] { return radio("Three") != nullptr && isClear(); }));
+    EXPECT_TRUE(eventually([&] {
+        return radio("Three") != nullptr && isBesideButton(radio("Loud"));
+    }));
     clickButton();
     EXPECT_TRUE(eventually([&] { return !isOpen(); }));
     EXPECT_EQ(devices.speaker(), "");
+}
+
+// The entry that has the keyboard names the menu to a screen reader.
+TEST_F(AudioDevicesButton, theKeyboardStartsOnWhatIsChosen) {
+    ASSERT_TRUE(open());
+    devices.chooseMicrophone("two");
+    QTest::keyClick(&window, Qt::Key_Escape);
+    ASSERT_TRUE(eventually([&] { return !isOpen() && button->hasActiveFocus(); }));
+    ASSERT_TRUE(open());
+    EXPECT_TRUE(eventually([&] { return radio("Two <b>& Co</b>")->hasActiveFocus(); }));
+    EXPECT_TRUE(radio("Two <b>& Co</b>")->property("visualFocus").toBool());
+}
+
+TEST_F(AudioDevicesButton, aButtonThatHidesClosesItsMenuAndHandsTheKeyboardOn) {
+    ASSERT_TRUE(open());
+    button->setVisible(false);
+    EXPECT_TRUE(eventually([&] { return !isOpen(); }));
+    QQuickItem* after = scene->findChild<QQuickItem*>("after");
+    EXPECT_TRUE(eventually([&] { return after->hasActiveFocus(); }));
+
+    button->setVisible(true);
+    button->forceActiveFocus(Qt::TabFocusReason);
+    button->setVisible(false);
+    EXPECT_TRUE(eventually([&] { return after->hasActiveFocus(); }));
+}
+
+TEST_F(AudioDevicesButton, aLongMenuFollowsTheKeyboard) {
+    window.resize(500, 260);
+    AudioDeviceList many;
+    for (const char* name : {"one", "two", "three", "four", "five"}) {
+        many.microphones.push_back({name, name});
+        many.speakers.push_back({name, name});
+    }
+    source->plug(many);
+    QTest::keyClick(&window, Qt::Key_Space);
+    ASSERT_TRUE(eventually([&] { return isOpen() && radio("five") != nullptr; }));
+    ASSERT_TRUE(eventually([&] {
+        QQuickItem* at = window.activeFocusItem();
+        return at && at->inherits("QQuickRadioButton");
+    }));
+    EXPECT_TRUE(eventually([&] { return isBesideButton(radio("five")); }));
+    for (int tabs = 0; tabs < 12; ++tabs) {
+        QQuickItem* at = window.activeFocusItem();
+        ASSERT_TRUE(at->inherits("QQuickRadioButton"));
+        QQuickItem* view = at;
+        while (view && !view->inherits("QQuickFlickable")) view = view->parentItem();
+        ASSERT_NE(view, nullptr);
+        EXPECT_LT(view->height(), 260);
+        EXPECT_TRUE(eventually([&] {
+            const qreal top = at->mapToItem(view, QPointF(0, 0)).y();
+            return top >= -0.5 && top + at->height() <= view->height() + 0.5;
+        })) << tabs;
+        QTest::keyClick(&window, Qt::Key_Tab);
+    }
+}
+
+TEST_F(AudioDevicesButton, theKeyboardStaysOnADeviceAsOthersComeAndGo) {
+    ASSERT_TRUE(open());
+    ASSERT_TRUE(eventually([&] {
+        return window.activeFocusItem()->inherits("QQuickRadioButton");
+    }));
+    radio("Two <b>& Co</b>")->forceActiveFocus(Qt::TabFocusReason);
+    source->plug(AudioDeviceList{
+        {{"new", "New"}, {"one", "One"}, {"two", "Two <b>& Co</b>"}}, {{"loud", "Loud"}}});
+    ASSERT_TRUE(eventually([&] { return radio("New") != nullptr; }));
+    EXPECT_TRUE(radio("Two <b>& Co</b>")->hasActiveFocus());
+    EXPECT_TRUE(radio("Two <b>& Co</b>")->property("visualFocus").toBool());
+
+    source->plug(AudioDeviceList{{{"new", "New"}, {"one", "One"}}, {{"loud", "Loud"}}});
+    ASSERT_TRUE(eventually([&] { return radio("Two <b>& Co</b>") == nullptr; }));
+    EXPECT_TRUE(radio("One")->hasActiveFocus());
+}
+
+TEST_F(AudioDevicesButton, whatACallGoesWithoutIsSaid) {
+    ASSERT_TRUE(open());
+    EXPECT_EQ(button->property("replaced"), "");
+    devices.chooseMicrophone("one");
+    source->plug(AudioDeviceList{{{"two", "Two <b>& Co</b>"}}, {}});
+    EXPECT_TRUE(eventually([&] {
+        return button->property("replaced") ==
+               "One is not connected. The system's default microphone is used until it is back.\n"
+               "No speaker is connected, so you hear nobody in a call.";
+    })) << button->property("replaced").toString().toStdString();
+    // No default stands in for the pick where nothing is left.
+    source->plug(AudioDeviceList{{}, {{"loud", "Loud"}}});
+    EXPECT_TRUE(eventually([&] {
+        return button->property("replaced") ==
+               "No microphone is connected, so nobody in a call hears you.";
+    })) << button->property("replaced").toString().toStdString();
 }
 
 TEST_F(AudioDevicesButton, aDevicesNameIsShownAndReadAsItIs) {
@@ -148,6 +242,7 @@ TEST_F(AudioDevicesButton, aDevicesNameIsShownAndReadAsItIs) {
     QAccessibleInterface* read = QAccessible::queryAccessibleInterface(two);
     ASSERT_NE(read, nullptr);
     EXPECT_EQ(read->text(QAccessible::Name), "Microphone: Two <b>& Co</b>");
+    EXPECT_EQ(read->childCount(), 0) << "the name is read twice";
     EXPECT_EQ(QAccessible::queryAccessibleInterface(radio("Loud"))->text(QAccessible::Name),
               "Speaker: Loud");
 }

@@ -425,9 +425,10 @@ TEST(Mapping, theOnlyAdminIsTheOneWhoLeavesOthersWithoutOne) {
     EXPECT_TRUE(placeAmong({member(true, true), member(false, false)}).isOnlyAdmin);
     EXPECT_FALSE(placeAmong({member(true, true), member(false, true)}).isOnlyAdmin);
     EXPECT_FALSE(placeAmong({member(true, false), member(false, true)}).isOnlyAdmin);
-    // Nobody is left behind in a group of one, and another device goes on as the admin.
+    // Another device of the account goes on as the admin, but the person may have lost it.
+    EXPECT_TRUE(placeAmong({member(true, true, 2), member(false, false)}).isOnlyAdmin);
+    // Nobody is left behind in a group of one.
     EXPECT_FALSE(placeAmong({member(true, true)}).isOnlyAdmin);
-    EXPECT_FALSE(placeAmong({member(true, true, 2), member(false, false)}).isOnlyAdmin);
 }
 
 TEST(Mapping, aSignOutCountsTheGroupsThatOthersStillSee) {
@@ -458,6 +459,26 @@ TEST(Mapping, aSignOutCountsTheGroupsThatOthersStillSee) {
     EXPECT_EQ(mapping::signOut(outcome, places), (SignOutResult{0, 0, false, false, false, false}));
     outcome.local_cleanup.completed = true;
     EXPECT_TRUE(mapping::signOut(outcome, places).isComplete());
+}
+
+TEST(Mapping, aSignOutThatNoRelayHeardLeavesTheGroupsUnsure) {
+    MarmotWipeOutcome outcome{};
+    outcome.local_cleanup.completed = true;
+    SignOutResult unsure;
+    unsure.areGroupsUnsure = true;
+    outcome.groups_left = 3;
+    EXPECT_EQ(mapping::signOut(outcome, {}), unsure);
+    outcome.key_packages_deleted = 1;
+    EXPECT_TRUE(mapping::signOut(outcome, {}).isComplete());
+    // With no group there is nothing to be unsure of.
+    outcome.groups_left = 0;
+    outcome.key_packages_deleted = 0;
+    EXPECT_TRUE(mapping::signOut(outcome, {}).isComplete());
+
+    MarmotGroupLeaveFailure unread{c(""), c("group discovery failed")};
+    outcome.group_leave_failures = &unread;
+    outcome.group_leave_failures_len = 1;
+    EXPECT_EQ(mapping::signOut(outcome, {}), unsure);
 }
 
 TEST(Mapping, everyActionStandsForACommandOnItsStep) {

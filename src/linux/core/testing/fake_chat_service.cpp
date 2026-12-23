@@ -76,9 +76,15 @@ void FakeChatService::setUnreadSignOut(std::optional<SignOutResult> result) {
     unreadSignOut_ = result;
 }
 
-void FakeChatService::setSignOutFailure(std::optional<Error> failure) {
+void FakeChatService::setSignOutFailure(std::optional<Error> failure, bool isBeforeLeaving) {
     std::lock_guard lock(mutex_);
     signOutFailure_ = std::move(failure);
+    failsBeforeLeaving_ = isBeforeLeaving;
+}
+
+void FakeChatService::onSending(std::function<void()> during) {
+    std::lock_guard lock(mutex_);
+    duringSending_ = std::move(during);
 }
 
 void FakeChatService::onSignOut(std::function<void()> during) {
@@ -113,12 +119,18 @@ OnlyAdminChats FakeChatService::onlyAdminChats(const Account&) {
     return onlyAdminChats_;
 }
 
-SignOutResult FakeChatService::signOut(const Account& account) {
+SignOutResult FakeChatService::signOut(const Account& account,
+                                       const std::function<void()>& leaveRooms) {
     std::function<void()> during;
     {
         std::lock_guard lock(mutex_);
+        if (signOutFailure_ && failsBeforeLeaving_) throw *signOutFailure_;
         unreadSignOut_ = SignOutResult::interrupted();
         during = duringSignOut_;
+    }
+    try {
+        if (leaveRooms) leaveRooms();
+    } catch (const std::exception&) {
     }
     if (during) during();
     std::lock_guard lock(mutex_);
@@ -429,6 +441,12 @@ void FakeChatService::markRead(const std::string& messageId, const std::string&,
 void FakeChatService::sendGroupEvent(std::uint64_t kind, const std::string& content,
                                      const std::vector<std::vector<std::string>>&,
                                      const std::string& groupId, const Account& account) {
+    std::function<void()> during;
+    {
+        std::lock_guard lock(mutex_);
+        during = duringSending_;
+    }
+    if (during) during();
     std::shared_ptr<FakeGroupHub> hub;
     {
         std::lock_guard lock(mutex_);

@@ -12,6 +12,8 @@ Q_IMPORT_QML_PLUGIN(Kannu_ViewsPlugin)
 int main(int argc, char** argv) {
     // The build runs this without ctest's environment, to list the tests.
     qputenv("QT_QPA_PLATFORM", "offscreen");
+    // A theme such as gtk3 opens a display of its own.
+    qunsetenv("QT_QPA_PLATFORMTHEME");
     // KDE's libraries read their settings here, and open a dialog where they may not write them.
     const QTemporaryDir home;
     for (const char* name : {"HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME"})

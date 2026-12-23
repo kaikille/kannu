@@ -232,7 +232,8 @@ void VoiceRoom::setShareSettings(const ShareSettings& settings) {
 
 void VoiceRoom::showScreen(const CallPeer& peer) {
     std::lock_guard lock(mutex_);
-    // publish drops it again when the device shares nothing.
+    const auto found = links_.find(peer);
+    if (found == links_.end() || !found->second.screenIsOn) return;
     pickedScreen_ = peer;
     publish();
 }
