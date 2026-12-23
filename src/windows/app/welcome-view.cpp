@@ -42,8 +42,8 @@ void WelcomeView::build() {
     auto name = label(L"Kannu", L"TitleLargeTextBlockStyle");
     name.HorizontalAlignment(xaml::HorizontalAlignment::Center);
     root_.Children().Append(name);
-    auto about = note(L"Private chat for a small group. Your identity is a Nostr key that stays on "
-                      L"this device.");
+    auto about = note(L"Everything with your friends, in one app. Your identity is a Nostr key that "
+                      L"stays on this device.");
     about.TextAlignment(xaml::TextAlignment::Center);
     about.Margin(xaml::ThicknessHelper::FromLengths(0, 0, 0, 24));
     root_.Children().Append(about);

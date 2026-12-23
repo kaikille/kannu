@@ -24,7 +24,7 @@ Page {
         Label {
             Layout.fillWidth: true
             Layout.bottomMargin: 24
-            text: qsTr("Private chat for a small group. Your identity is a Nostr key that stays on this device.")
+            text: qsTr("Everything with your friends, in one app. Your identity is a Nostr key that stays on this device.")
             horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.Wrap
             opacity: 0.7

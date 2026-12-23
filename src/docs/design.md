@@ -5,8 +5,8 @@ made. A decision changes here first, then in the code.
 
 ## What it is
 
-One private space for a small group: encrypted chat, a voice room people drop into, screen sharing
-and a live map of the members. It runs on computer and phone.
+Everything with your friends, in one app: encrypted chat, a voice room people drop into, screen
+sharing and a live map of the members. It runs on computer and phone.
 
 Akira's words:
 
@@ -18,6 +18,10 @@ Akira's words:
   so that is also should be there".
 - 2026-12-05: "no flutter. native only. name is Kannu", then "cant it be kannu with lowercase
   github project namewise". The app is Kannu, the folder and the repository are `kannu`.
+- 2026-12-23: "also one small group dont really add up in the name when we try to be the next
+  facebook app with everything built in it". Claude read "the name" as the line under it, until then
+  "One private space for a small group", and wrote the one at the top of this file. A group still
+  holds a few dozen members at most, and a person can be in several.
 
 ## Decisions
 

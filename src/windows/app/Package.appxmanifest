@@ -24,7 +24,7 @@
     <Application Id="App" Executable="$targetnametoken$.exe" EntryPoint="$targetentrypoint$">
       <uap:VisualElements
         DisplayName="Kannu"
-        Description="One private space for a small group: encrypted chat and a voice room."
+        Description="Everything with your friends, in one app: encrypted chat and a voice room."
         BackgroundColor="transparent"
         Square150x150Logo="Assets\Square150x150Logo.png"
         Square44x44Logo="Assets\Square44x44Logo.png" />

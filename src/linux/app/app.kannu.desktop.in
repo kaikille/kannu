@@ -2,7 +2,7 @@
 Type=Application
 Name=Kannu
 GenericName=Group chat
-Comment=Encrypted chat, a voice room and screen sharing for a small group
+Comment=Encrypted chat, a voice room and screen sharing with your friends
 Exec=@CMAKE_INSTALL_FULL_BINDIR@/kannu
 Icon=app.kannu
 Terminal=false

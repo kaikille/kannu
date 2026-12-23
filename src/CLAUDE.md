@@ -1,7 +1,7 @@
 # Kannu
 
-One private space for a small group: encrypted chat on Marmot, a voice room, screen sharing and a
-live map. [src/docs/design.md](docs/design.md) holds every decision with its source, and a decision
+Everything with your friends, in one app: encrypted chat on Marmot, a voice room, screen sharing and
+a live map. [src/docs/design.md](docs/design.md) holds every decision with its source, and a decision
 changes there first, then in the code. It is too long to read whole: before any work here, list its
 headings with `grep -n '^#' src/docs/design.md`, then read Decisions, Order of work and the sections
 on the part in hand, its bullets under Open included. A prompt that hands work here to another

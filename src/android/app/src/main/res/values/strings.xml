@@ -25,7 +25,7 @@
     <string name="error_other">Something went wrong: %1$s</string>
 
     <!-- Welcome -->
-    <string name="welcome_text">Private chat for a small group. Your identity is a Nostr key that stays on this device.</string>
+    <string name="welcome_text">Everything with your friends, in one app. Your identity is a Nostr key that stays on this device.</string>
     <string name="welcome_create">Create a new key</string>
     <string name="welcome_sign_in">Sign in with an existing key</string>
     <string name="secret_key_field">Secret key (nsec1...)</string>
