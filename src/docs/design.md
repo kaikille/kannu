@@ -236,8 +236,29 @@ Claude's, 2026-12-23, from that answer and from MDK's docs at 0.21.0:
   not deleted, and the account's other devices not reached in time, `siblingsNotReached`, which may
   list this device until the user removes it from one of them. The rest is deleted all the same.
 
-Android has it, see [Accounts and storage on Android](#accounts-and-storage-on-android). The
-other apps do not yet.
+Android has these, see [Accounts and storage on Android](#accounts-and-storage-on-android). The
+other apps do not yet. A review of Android's code on 2026-12-23, by reading, led to the rules below.
+They are Claude's too, and no app has them yet:
+
+- While signing out runs, the app shows that and nothing else of the account, with no way back to
+  the chats: a group made meanwhile would be neither left nor named.
+- Once the library's call has returned, its result is always shown, also when closing the storage
+  or listing the accounts fails after it. The app then leaves the account's screens in any case,
+  since the account is gone.
+- The app may be ended in the middle. So it leaves a mark outside the storage's directory before
+  the call, which names no account, and adds to it what could not be done. At the next start with
+  the mark there and the account still listed, the app says that signing out did not finish and asks
+  whether to finish it. With no account listed, it shows what could not be done. The mark goes once
+  that is read.
+- A start that finds no account at all in a storage that is not new deletes the directory before
+  the welcome screen, unless `.pending-credential-cleanups` in it still lists a key to delete.
+- An account the library lists as signed out or unlinked, such as one left by a cancelled sign-in,
+  is removed at the start: Kannu never keeps one. If one still holds the directory in place after a
+  sign-out, the notice says that not everything was deleted.
+- A group with no other member is named neither in the question nor in the notice.
+- With the same key on a second device, the other device stays in the groups and goes on receiving
+  invitations. So the texts speak of this device alone, and a group that lists the account because
+  of its other device gets a sentence of its own.
 
 ### VPNs
 
