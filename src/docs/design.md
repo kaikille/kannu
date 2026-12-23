@@ -1828,12 +1828,14 @@ already?". Claude's reading: what comes next on Windows is a voice room between 
 Windows shown to work, then guest rooms, the second part of "cs2 games first then guest access
 second", and screen sharing after both.
 
-The Windows app waits for the D-U-N-S number: Akira, 2026-12-17, "dont build anything yet. lets
-wait for the duns", the answer to "Shall I build a member's side of guest rooms in the Windows
-app next?", asked once the app was packed for the Microsoft Store and the association's account
-there was left waiting. Claude's reading, not put to Akira: no part of the Windows app is built
-until Akira says the association has its D-U-N-S number, and the words reach only the Windows
-app, not the Linux app, the guests' page or the Pi relay.
+Linux, Windows and Android are built side by side: Akira, 2026-12-23, on the CachyOS desktop,
+"we should continue working on kannu linux and windows version here. probably also android at the
+same time. go on. its ok to ask questinos about design but do keep working on whole the time
+though". Claude's reading, not put to Akira: this ends the wait of 2026-12-17, "dont build
+anything yet. lets wait for the duns", for building the Windows app, where a member's side of
+guest rooms comes first and screen sharing second, as above. What still waits for the
+association's D-U-N-S number is the Microsoft Store: the account, the name reserved there and the
+first submission. Android starts then too, in the order every platform follows, chat first.
 
 Akira, 2026-12-14, on the Mac, in the same answer: "as soon as this mac/ios thing is finished
 archive. like i said major development happens on desktop since we dont have duns yet". Claude's
