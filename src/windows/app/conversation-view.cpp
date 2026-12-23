@@ -64,6 +64,7 @@ private:
     void buildList();
     void render();
     void syncMessages(const RowChange& change);
+    std::vector<std::string> rowsInSight() const;
     void fillRow(const controls::Grid& grid, const ChatMessage& message) const;
     void scrollToEnd();
     void scrolled();
@@ -271,26 +272,42 @@ void ConversationView::syncMessages(const RowChange& change) {
         return box_value(winrt::to_hstring(rows[index].id));
     };
     const bool follows = follows_ || items_.Size() == 0;
-    winrt::hstring firstInSight;
-    if (change.reset && !follows)
-        if (const auto panel = messages_.ItemsPanelRoot().try_as<controls::ItemsStackPanel>())
-            if (const auto first = panel.FirstVisibleIndex(); first >= 0)
-                firstInSight =
-                    winrt::unbox_value<winrt::hstring>(items_.GetAt(static_cast<uint32_t>(first)));
+    const auto inSight = follows ? std::vector<std::string>() : rowsInSight();
     if (change.reset) {
+        // The list finds its place again by the object of a row, not by what the object says.
+        std::map<std::string, IInspectable> shown;
+        for (const auto& item : items_)
+            shown.emplace(winrt::to_string(winrt::unbox_value<winrt::hstring>(item)), item);
         std::vector<IInspectable> ids;
-        for (std::size_t i = 0; i < rows.size(); ++i) ids.push_back(id(i));
+        for (std::size_t i = 0; i < rows.size(); ++i) {
+            const auto stays = shown.find(rows[i].id);
+            ids.push_back(stays == shown.end() ? id(i) : stays->second);
+        }
         items_.ReplaceAll(ids);
     } else {
+        for (std::size_t i = 0; i < change.dropped; ++i) items_.RemoveAt(0);
         for (const auto index : change.changed)
             items_.SetAt(static_cast<uint32_t>(index), id(index));
         for (std::size_t i = rows.size() - change.appended; i < rows.size(); ++i)
             items_.Append(id(i));
     }
     if (follows) return scrollToEnd();
-    for (const auto& item : items_)
-        if (!firstInSight.empty() && winrt::unbox_value<winrt::hstring>(item) == firstInSight)
-            messages_.ScrollIntoView(item, controls::ScrollIntoViewAlignment::Leading);
+    // With none of the rows it showed left, the list would go to its end.
+    const bool staysInSight = std::ranges::any_of(rows, [&](const ChatMessage& message) {
+        return std::ranges::find(inSight, message.id) != inSight.end();
+    });
+    if (!inSight.empty() && !staysInSight && items_.Size() > 0)
+        messages_.ScrollIntoView(items_.GetAt(0), controls::ScrollIntoViewAlignment::Leading);
+}
+
+std::vector<std::string> ConversationView::rowsInSight() const {
+    std::vector<std::string> ids;
+    const auto panel = messages_.ItemsPanelRoot().try_as<controls::ItemsStackPanel>();
+    if (!panel || panel.FirstVisibleIndex() < 0) return ids;
+    const auto end = std::min(static_cast<uint32_t>(panel.LastVisibleIndex() + 1), items_.Size());
+    for (auto i = static_cast<uint32_t>(panel.FirstVisibleIndex()); i < end; ++i)
+        ids.push_back(winrt::to_string(winrt::unbox_value<winrt::hstring>(items_.GetAt(i))));
+    return ids;
 }
 
 void ConversationView::fillRow(const controls::Grid& grid, const ChatMessage& message) const {
@@ -356,16 +373,17 @@ void ConversationView::scrollToEnd() {
     if (!scroller_) return;
     // The list shows the top of a message taller than itself.
     messages_.UpdateLayout();
+    // Until here rows that went, and that top, may have moved the list up, which scrolled() takes
+    // for the person. From here on only the person does.
+    follows_ = true;
+    offset_ = scroller_.VerticalOffset();
     scroller_.ChangeView(nullptr, scroller_.ScrollableHeight(), nullptr, true);
 }
 
 void ConversationView::scrolled() {
     const auto offset = scroller_.VerticalOffset();
     // On its way to the end the list only goes down.
-    if (isEndInSight())
-        follows_ = true;
-    else if (offset < offset_)
-        follows_ = false;
+    if (offset < offset_) follows_ = false;
     offset_ = offset;
     look();
 }
@@ -385,9 +403,12 @@ bool ConversationView::isEndInSight() const {
 
 void ConversationView::look() {
     kannu::win::ChatSight sight{.lastRow = {}, .isWindowShown = window_->isShown()};
-    if (isEndInSight())
+    if (isEndInSight()) {
+        // Here and not in scrolled(), since a list that jumped has not laid out its last row yet.
+        follows_ = true;
         sight.lastRow = winrt::to_string(
             winrt::unbox_value<winrt::hstring>(items_.GetAt(items_.Size() - 1)));
+    }
     model_->see(sight);
 }
 

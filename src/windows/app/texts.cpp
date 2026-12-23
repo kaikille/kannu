@@ -298,12 +298,13 @@ hstring inTheRoom(const std::vector<VoiceRoom::Participant>& seen) {
 std::vector<hstring> keyOnClipboard(CopiedKey copied) {
     switch (copied) {
     case CopiedKey::thisAccount:
-        return {L"The secret key you copied stays on the clipboard until something else is "
-                L"copied. Paste it somewhere safe, then copy something else."};
+        return {L"The secret key you copied stays on the clipboard only until something else is "
+                L"copied or this PC is turned off. Paste it somewhere safe now, then copy "
+                L"something else."};
     case CopiedKey::earlierAccount:
         return {L"The secret key you copied is of an account you signed out of earlier. It stays "
-                L"on the clipboard until something else is copied. Paste it somewhere safe, then "
-                L"copy something else."};
+                L"on the clipboard only until something else is copied or this PC is turned off. "
+                L"Paste it somewhere safe now, then copy something else."};
     case CopiedKey::none:
         break;
     }

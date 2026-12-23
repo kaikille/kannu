@@ -2461,7 +2461,7 @@ app is always a host, as on Linux.
 | Leaving that would end the room | Since 2026-12-23 the dialog "End the guest room?", when Leave, or joining or making another room, would be a leave that ends the room by [Rules in the room](#rules-in-the-room). Its button says what follows, such as "End the room and join", and Cancel has the focus. It closes when leaving would no longer end the room. End asks nothing, and neither does closing the window | As on the Mac |
 | Colours | Every colour is a style in `App.xaml`, which names Windows' own colours for light, dark and a contrast theme | A colour set in C++ stays as it was when Windows changes its theme while Kannu runs |
 | Signing out | As on Linux, by the rules of [Signing out](#signing-out): the question behind "Sign out" under "Your key", then a screen that shows nothing else of the account, then what could not be done, and at a start after one that was cut off, whether to finish it. A device in both kinds of room leaves them beside each other, so that the voice room's microphone goes off while a guest room's last signal still waits for its relays, and the other way round. The copied key carries the three marks by which Windows keeps a text [out of the clipboard's history and of other devices](https://learn.microsoft.com/en-us/windows/win32/dataxchg/clipboard-formats), and while the key is on screen Windows is asked to leave the window out of screen pictures: before the key is shown, and until a frame without it was drawn. Beside the key Kannu puts a format of its own, `app.kannu.secret-key`, which holds nothing, and hears of each change of the clipboard: while that format is there, the key is the last one Kannu copied. So "Your key" says as on Linux to paste it somewhere safe before Kannu closes and then to copy something else, also once the key is hidden again. The mark `marmot.sign-out` and the lock `marmot.lock` lie beside the storage in `%LOCALAPPDATA%\kannu` | The same library does the work. The account in a removed test version stays on the PC, so the uninstaller's page says to sign out first |
-| Closing while signing out | Claude, 2026-12-23, as on Linux: the window stays, says that Kannu closes by itself once it is done, and does so when the account and its data are gone and the storage is open again. It stays open when signing out failed or could not delete everything, and while the clipboard still holds a key Kannu copied: then it asks to paste that somewhere safe first, names it as that of an account signed out of earlier where it is one, and "OK" leads to the welcome screen, where the window is closed by hand. The words are Linux's, but for the one on the clipboard, which says that the key stays there until something else is copied, since on Windows it does so also once Kannu has ended. After 60 seconds it also offers "Close anyway", says that the key and the messages may still be on the device, and ends the app at once. The mark is written before the rooms are left, so the next start asks also when Kannu ended there. Signing out, closing the storage, deleting it and opening the next one are one job off the window's thread, so Windows shutting down waits for all of it, with no limit of Kannu's own and Windows' "Shut down anyway" beside the reason | An app that ended with its window left the storage until the next start, and for good where the person removed Kannu. A window that never closes would be as bad, and the next start asks to finish |
+| Closing while signing out | Claude, 2026-12-23, as on Linux: the window stays, says that Kannu closes by itself once it is done, and does so when the account and its data are gone and the storage is open again. It stays open when signing out failed or could not delete everything, and while the clipboard still holds a key Kannu copied: then it asks to paste that somewhere safe first, names it as that of an account signed out of earlier where it is one, and "OK" leads to the welcome screen, where the window is closed by hand. The words are Linux's, but for the one on the clipboard, which says that the key stays there only until something else is copied or the PC is turned off, and to paste it now, since on Windows it outlives Kannu and not the sign-in. After 60 seconds it also offers "Close anyway", says that the key and the messages may still be on the device, and ends the app at once. The mark is written before the rooms are left, so the next start asks also when Kannu ended there. Signing out, closing the storage, deleting it and opening the next one are one job off the window's thread, so Windows shutting down waits for all of it, with no limit of Kannu's own and Windows' "Shut down anyway" beside the reason | An app that ended with its window left the storage until the next start, and for good where the person removed Kannu. A window that never closes would be as bad, and the next start asks to finish |
 | Test relay | `--test-relay ws://127.0.0.1:7777` sends the chat and the guest rooms to that relay alone and asks no STUN server. Only a build with `-p:KannuTestRelay=true` has it, in `build\app-test-relay`, and that property refuses to go with `-p:KannuPackage=true` | The project has one configuration, Release, whose libraries a Debug build could not link. No test event reaches a public relay |
 
 Run on 2026-12-23 in the Windows container, in three rounds, each against a relay in a container of
@@ -2519,15 +2519,28 @@ started, since it talks to public relays.
   others heard silence, and both had sound again by themselves afterwards.
 - A contrast theme turned on while Kannu ran: every screen could be read, but a dialog kept a light
   background, with a dark plate behind each text. Dialogs name their colours themselves since then,
-  which has been compiled and not looked at yet.
+  and in the evening's run one stood dark as the window does.
 - The keyboard: a dialog keeps its place while the window changes its size, and after a guest left
   it went to the next row. It did not stay on its chat when another one moved up, but went to the
-  open chat, and after the last guest it went to the message field. Both were changed after that and
-  have been compiled, not tried yet.
+  open chat, and after the last guest it went to the message field. With both changed, the evening's
+  run found it on its chat and on the link.
 - With three devices in the voice room, one of them muted from the start, the muted one still heard
   Kannu after the third had left. The taskbar showed no microphone 12 seconds after a mute.
 - Text typed while messages came stayed as typed, and a screen reader's focus stayed on its button
   while rows moved.
+- In the evening's run, at 19:28 to 20:09, with the Windows files changed since the third round:
+  Visual Studio compiled the test relay's build with no error, and the 38 tests of `ctest` picked
+  for the changes passed. A chat of more than 200 messages kept the reader's place as the oldest
+  went: in the middle of a message taller than the window, at the very top, and one step above the
+  end. The message that came stayed unread each time, and was read at the end.
+- The fault that run found: a chat taken to its end in one jump, as with the scroll bar, did not
+  follow new messages any more, so they stayed out of sight and unread. WinUI reports the jump
+  before it has laid out the last row. Kannu asks again after each layout since then, and the chat
+  followed in 3 tries of 3, and through a flood of messages.
+- Taken out of the group during a voice room in that run: the call ended, and Join and "Make a guest
+  room" went off. The two pages on a copied secret key, one for the account's own and one for that
+  of an account signed out of earlier, stood whole at 640 by 400.
+- Windows shut down in the middle of a sign-out in that run: it was off after 21 seconds.
 
 Not checked, with what would settle it:
 
@@ -2538,20 +2551,17 @@ Not checked, with what would settle it:
 - A relay whose certificate a public authority signed: every relay of the app is one, and the tests
   used an authority of their own.
 - A PC that really sleeps: the test stopped Kannu's process and not Windows.
-- When a message counts as read, a dialog in a contrast theme, the keyboard in the chat list and
-  after the last guest, and being taken out of the group during a voice room: each has a script for
-  the container that the third round had no time for, or that ran before the last change.
-- Windows itself shutting down in the middle of a sign-out: the test sent the window the message
-  and did not shut Windows down.
-
-Known and not put right yet, both read in the code on 2026-12-23:
-
-- A chat holds its newest 200 messages. Past that, each new message drops the oldest one and the
-  list is filled anew, so whoever reads at the very top is taken to the end, where the newest
-  message counts as read, and whoever is halfway through a message taller than the window is taken
-  back to its beginning.
-- The words on a copied secret key say that it stays on the clipboard until something else is
-  copied. It goes too once the PC is turned off or the person signs out of Windows.
+- When a message counts as read with the window minimised, with Windows locked, after the window
+  changed its size, and after sending from further up: `15-read.sh`, which stopped before them.
+- A few pages above the end of a long chat, among short messages, 2 percent of the chat's picture
+  differed after a message came, which was unread. Whether the text moved is not known:
+  `18-long-chat.sh` takes a picture before and after since then.
+- Whether an account is gone after Windows shut down in the middle of its sign-out: Windows was not
+  started again after that test, `19-real-shutdown.sh`.
+- The first page of the setup since its empty line came back, and a removal without a window:
+  `22-first-page.sh`, whose setup did not show in time, and `17-silent-removal.sh`, never run.
+- A Release build with the evening's changes, and any build with the shared engine and Linux files
+  newer than 18:45: the next build in Windows, with the whole `ctest`.
 
 ### The guests' page
 
@@ -2922,17 +2932,19 @@ cannot connect directly, store releases, and what [The voice room](#the-voice-ro
     holds Kannu's own, is the one file the XAML compiler reads and no type of the app needs an IDL
     file. A list of
     chats or messages fills each row it shows from the model's rows, and follows which rows the
-    model appended or changed. Every text a person reads is in the views and in `texts.cpp`,
-    which turns the models' typed values into words, with the wording of the Linux app's
-    `Texts.qml`.
+    model appended, changed or, past the newest 200 messages, dropped. Every text a person reads is
+    in the views and in `texts.cpp`, which turns the models' typed values into words, with the
+    wording of the Linux app's `Texts.qml`.
   - When a message counts as read, Claude's choice of 2026-12-23 and the rule for every app: once
     the end of the chat was on screen. The view gives `ConversationModel::see` two facts, the chat's
     last row when its end is on screen and whether the window is shown, and the model marks the
     newest message. The window is not shown while it is minimised, the screen is off or Windows is
     locked. One that lies behind another program's window counts as shown. The list stays at its end
     as messages come, also when one is taller than the window, until the person scrolls up. Then it
-    stays where they read, until they scroll back or send one from here. The model's part has tests.
-    The view has been compiled and not tried yet.
+    stays where they read, until they scroll back or send one from here, also while the oldest of
+    the 200 messages go. Once none of the rows it showed is left, it stands at the first one, never
+    at the end. The model's part has tests, and most of the view's was tried in the container on
+    2026-12-23.
   - The icon is the Mac app's: `tools/make-icon.cpp` packs five of its pictures, 16 to 256
     pixels, into `kannu.ico` during the CMake build, and `Kannu.exe` carries it as its first
     icon resource, which Explorer and the window's title bar show.

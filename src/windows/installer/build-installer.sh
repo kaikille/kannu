@@ -145,6 +145,7 @@ fi
   printf '\xef\xbb\xbf'
   { sed -e "s|@VERSION@|$version|" -e "s|@BUILT@|$built|" -e "s|@SOURCE@|$source_address|" \
       -e "s|@TRIAL@|$trial_text|" -e "s|@PASS_ON@|$pass_on|" "$here/terms.txt"
+    echo
     cat "$licences/windows-app-sdk.txt"
     printf '\n\n'
     cat "$licences/visual-cpp-runtime.txt"; } | sed -e '1!s/^\xef\xbb\xbf//' -e 's/\r$//' -e 's/$/\r/'

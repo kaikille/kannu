@@ -9,4 +9,3 @@ Microsoft's own terms for the Windows App SDK and the Visual C++ runtime follow 
 
 The licence texts of everything in Kannu, the WebView2 library among them, go into the folder "licences" beside the program:
 %LOCALAPPDATA%\Programs\Kannu\app\licences
-

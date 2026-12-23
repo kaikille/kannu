@@ -1,4 +1,6 @@
 #include <algorithm>
+#include <initializer_list>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -87,7 +89,7 @@ TEST(ChatListModel, aNewChatKeepsTheRowsBeforeIt) {
     EXPECT_EQ(changes, (std::vector<RowChange>{RowChange{false, {}, 1}}));
 }
 
-TEST(Rows, aChangedRowIsReplacedInPlaceAndAGoneRowResetsTheList) {
+TEST(Rows, aChangedRowIsReplacedInPlaceAndARowGoneFromTheEndResetsTheList) {
     ChatRows rows;
     std::vector<RowChange> changes;
     rows.changed.connect([&](const RowChange& change) { changes.push_back(change); });
@@ -95,10 +97,66 @@ TEST(Rows, aChangedRowIsReplacedInPlaceAndAGoneRowResetsTheList) {
     Chat renamed = kannu::test::testChat("b");
     renamed.title.name = "Sauna";
     rows.replace({kannu::test::testChat("a"), renamed});
-    rows.replace({renamed});
-    rows.replace({renamed});
+    rows.replace({kannu::test::testChat("a")});
+    rows.replace({kannu::test::testChat("a")});
     EXPECT_EQ(changes, (std::vector<RowChange>{RowChange{false, {}, 2}, RowChange{false, {1}, 0},
                                                RowChange{true, {}, 0}}));
+}
+
+// A chat holds the newest 200 messages, so past them each one that comes takes the oldest out.
+TEST(Rows, theOldestRowsGoWithoutAReset) {
+    const auto rows = [](std::initializer_list<const char*> ids) {
+        std::vector<ChatMessage> messages;
+        for (const auto* id : ids) messages.push_back(kannu::test::testMessage(id));
+        return messages;
+    };
+    const auto change = [&](std::vector<ChatMessage> from, std::vector<ChatMessage> to) {
+        MessageRows list;
+        list.replace(std::move(from));
+        std::optional<RowChange> last;
+        list.changed.connect([&](const RowChange& next) { last = next; });
+        list.replace(std::move(to));
+        return last;
+    };
+    EXPECT_EQ(change(rows({"1", "2", "3"}), rows({"2", "3", "4"})), (RowChange{false, {}, 1, 1}));
+    EXPECT_EQ(change(rows({"1", "2", "3"}), rows({"3", "4", "5"})), (RowChange{false, {}, 2, 2}));
+    EXPECT_EQ(change(rows({"1", "2", "3"}), rows({"2", "3"})), (RowChange{false, {}, 0, 1}));
+    auto edited = rows({"2", "3", "4"});
+    edited[1].content = DeletedMessage();
+    EXPECT_EQ(change(rows({"1", "2", "3"}), edited), (RowChange{false, {1}, 1, 1}));
+    const RowChange reset{true, {}, 0};
+    EXPECT_EQ(change(rows({"1", "2"}), rows({"3", "4"})), reset) << "none stays";
+    EXPECT_EQ(change(rows({"2", "3"}), rows({"1", "2", "3"})), reset) << "an older one";
+}
+
+TEST(Rows, aListThatTakesInEveryChangeShowsTheRowsInTheirOrder) {
+    using Ids = std::vector<std::string>;
+    const Ids shown{"a", "b", "c", "d"};
+    // Each order of each choice of these, two of them new.
+    for (unsigned chosen = 0; chosen < 64; ++chosen) {
+        Ids wanted;
+        for (unsigned i = 0; i < 6; ++i)
+            if (chosen & 1u << i) wanted.push_back(std::string(1, static_cast<char>('a' + i)));
+        do {
+            Ids list = shown;
+            ChatRows rows;
+            std::vector<Chat> before;
+            for (const auto& id : shown) before.push_back(kannu::test::testChat(id));
+            rows.replace(before);
+            rows.changed.connect([&](const RowChange& change) {
+                const auto now = ids(rows);
+                if (change.reset) list.clear();
+                list.erase(list.begin(),
+                           list.begin() + static_cast<std::ptrdiff_t>(change.dropped));
+                const auto added = change.reset ? now.size() : change.appended;
+                list.insert(list.end(), now.end() - static_cast<std::ptrdiff_t>(added), now.end());
+            });
+            std::vector<Chat> after;
+            for (const auto& id : wanted) after.push_back(kannu::test::testChat(id));
+            rows.replace(after);
+            EXPECT_EQ(list, wanted);
+        } while (std::ranges::next_permutation(wanted).found);
+    }
 }
 
 TEST(Rows, aChatThatMovesUpLeavesTheOthersOnScreen) {
@@ -247,10 +305,16 @@ TEST(ConversationModel, onlyTheNewestTextMessageMovesTheReadMarker) {
     model->see({"m1", true});
     model->see({"m2", true});
     model->see({"m2", true});
-    EXPECT_TRUE(dispatcher.eventually(
-        [&] { return service->readMarks() == std::vector<std::string>{"m2"}; }));
-    dispatcher.runDue();
-    EXPECT_EQ(service->readMarks().size(), 1u);
+    dispatcher.finish();
+    EXPECT_EQ(service->readMarks(), std::vector<std::string>{"m2"});
+    const SystemEvent notice{SystemEvent::Kind::groupRenamed, {}, {}, "Sauna"};
+    service->pushConversation(kannu::test::testConversation(
+        {kannu::test::testMessage("m1"), kannu::test::testMessage("m2"),
+         kannu::test::testMessage("m3", notice)}));
+    ASSERT_TRUE(dispatcher.eventually([&] { return model->messages().size() == 3; }));
+    model->see({"m3", true});
+    dispatcher.finish();
+    EXPECT_EQ(service->readMarks(), std::vector<std::string>{"m2"}) << "a notice of the group";
 }
 
 TEST(ConversationModel, aMessageIsReadOnlyOnceTheEndOfTheChatWasSeen) {
