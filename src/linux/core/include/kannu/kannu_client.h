@@ -106,6 +106,7 @@ public:
     struct Runtime;
 
 private:
+    void countUnread(const std::string& groupId, const Account& account);
     void clean(bool isNew, const std::shared_ptr<SecretStore>& secretStore);
     void refuseUnlistedAccounts() const;
     Account account(const std::string& label, const std::string& id) const;

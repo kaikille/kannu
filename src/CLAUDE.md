@@ -487,20 +487,20 @@ What the sealed WebRTC library exports, which is the `kannu_call_*` functions an
 nm -D --defined-only src/linux/build/kannu_webrtc/libkannu_webrtc.so
 ```
 
-The relay test makes two throwaway accounts on the relays in `Configuration::defaultRelays()`,
-keeps their keys in memory, chats between them in a group, links the two in the group's voice
-room and shares a generated screen there, with engines that use the silent device and loopback
-addresses. Three more link a host and a guest in a guest room, a host and the guests' page as its
-guest, and two members in a guest room their group was told of; with no `KANNU_TEST_RELAYS`
-those send the room's events to `Configuration::defaultGuestRelays()`. Eight more are the live
-map's, whose made-up positions go to a fake and to no relay. One shares in a group, one asks a quiet
-group's relay again and again, and one ends a share at a new invitation. Four take a member out:
-while the sender's connection is open and silent, while no new one is made, after a change of the
-sender's own waited for the relay, and while the relay's information document comes late. One uses a
-relay that Marmot refuses to ask anew. The last five need `KANNU_TEST_RELAYS` to start with a relay
-at `ws://127.0.0.1`, whose information document states a `max_limit`, and are skipped otherwise.
-They run only with `KANNU_RELAY_TESTS=1`, and `KANNU_TEST_RELAYS` names other relays, separated by
-commas:
+The relay test makes two throwaway accounts on the relays in `Configuration::defaultRelays()`, keeps
+their keys in memory, chats between them in a group, links the two in the group's voice room and
+shares a generated screen there, with engines that use the silent device and loopback addresses.
+Three more link a host and a guest in a guest room, a host and the guests' page as its guest, and
+two members in a guest room their group was told of; with no `KANNU_TEST_RELAYS` those send the
+room's events to `Configuration::defaultGuestRelays()`. One counts a third account's messages as
+unread for two that never opened the chat. Eight more are the live map's, whose made-up positions go
+to a fake and to no relay. One shares in a group, one asks a quiet group's relay again and again,
+and one ends a share at a new invitation. Four take a member out: while the sender's connection is
+open and silent, while no new one is made, after a change of the sender's own waited for the relay,
+and while the relay's information document comes late. One uses a relay that Marmot refuses to ask
+anew. The last five need `KANNU_TEST_RELAYS` to start with a relay at `ws://127.0.0.1`, whose
+information document states a `max_limit`, and are skipped otherwise. They run only with
+`KANNU_RELAY_TESTS=1`, and `KANNU_TEST_RELAYS` names other relays, separated by commas:
 
 ```bash
 KANNU_RELAY_TESTS=1 ctest --test-dir src/linux/build -R RelayIntegration -V

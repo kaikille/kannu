@@ -948,6 +948,7 @@ GroupCreation KannuClient::createGroup(const std::string& name, const std::vecto
     result.groupId = mapping::optionalText(created->group_id_hex);
     for (std::size_t i = 0; i < created->member_outcomes_len; ++i)
         result.outcomes.push_back(mapping::outcome(created->member_outcomes[i]));
+    if (result.groupId) countUnread(*result.groupId, account);
     return result;
 }
 
@@ -970,6 +971,15 @@ void KannuClient::acceptInvitation(const std::string& groupId, const Account& ac
     Owned<MarmotAppGroupRecord, marmot_app_group_record_free> group;
     check(marmot_accept_group_invite(runtime_->client, account.reference.c_str(), groupId.c_str(),
                                      group.out()));
+    countUnread(groupId, account);
+}
+
+// Marmot counts nothing as unread in a chat before it knows where to begin.
+void KannuClient::countUnread(const std::string& groupId, const Account& account) {
+    Owned<MarmotChatListRow, marmot_chat_list_row_free> row;
+    if (marmot_initialize_chat_read_state(runtime_->client, account.reference.c_str(),
+                                          groupId.c_str(), row.out()) != MARMOT_STATUS_OK)
+        runtime_->note("a chat's unread messages are not counted yet: " + lastError());
 }
 
 void KannuClient::declineInvitation(const std::string& groupId, const Account& account) {

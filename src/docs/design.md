@@ -611,7 +611,7 @@ bfb3cd4, after Linux and Windows had changed both, and brought up to 4e993e6 fro
 | The read marker waits for the end of the chat | Built | It waits until the newest message is the lowest one on the screen, also when that message goes on below it |
 | The read marker waits for the app to be in front | Linux waits for a frame that shows the chat, with the focus or without. Windows waits while the window is minimised, the screen off or Windows locked, and takes a window behind another one for one that is seen | Missing: the view does not ask |
 | A new message moves nothing for a reader further up | Built | One whose lowest message is the newest or the one before it is taken to the end, also from inside a tall one |
-| Unread from the start | Missing | Built |
+| Unread from the start | Built that evening, `KannuClient::countUnread`, and run over a local relay | Built |
 | The number read aloud | Windows says "3 unread messages", Linux the chat's name and "3 unread" | Built |
 | Opening again | Missing: a list or chat that Marmot closes stays as it is, and one that fails says so and stays | The list opens again after a failure, and a chat once the error is read. Neither does after a close |
 | Links and days | Missing | Missing |

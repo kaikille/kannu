@@ -584,6 +584,53 @@ void remove(Device& admin, const Account& account, const std::string& groupId,
     admin.open();
 }
 
+// Alice made the group and Bob accepted its invitation, and neither opens the chat or writes in it.
+TEST(RelayIntegration, messagesCountAsUnreadBeforeTheChatWasEverOpen) {
+    const char* enabled = std::getenv("KANNU_RELAY_TESTS");
+    if (!enabled || std::string(enabled) != "1") GTEST_SKIP() << "set KANNU_RELAY_TESTS=1";
+
+    test::TemporaryFolder folder;
+    StageLog log;
+    Device alice(folder, "alice");
+    Device bob(folder, "bob");
+    Device carol(folder, "carol");
+    const Account aliceAccount = alice.client->createAccount();
+    const Account bobAccount = bob.client->createAccount();
+    const Account carolAccount = carol.client->createAccount();
+    published(log, *alice.client, aliceAccount, "Alice");
+    published(log, *bob.client, bobAccount, "Bob");
+    published(log, *carol.client, carolAccount, "Carol");
+    const std::string groupId =
+        groupOf(alice, aliceAccount, {{&carol, carolAccount}, {&bob, bobAccount}});
+
+    Latest<std::vector<Chat>> aliceChats;
+    Latest<std::vector<Chat>> bobChats;
+    auto aliceFeed = alice.client->chats(
+        aliceAccount, [&](std::vector<Chat> chats) { aliceChats.set(std::move(chats)); }, {});
+    auto bobFeed = bob.client->chats(
+        bobAccount, [&](std::vector<Chat> chats) { bobChats.set(std::move(chats)); }, {});
+    const auto unread = [&](Latest<std::vector<Chat>>& chats) {
+        const auto newest = chats.get();
+        if (!newest) return -1;
+        for (const auto& chat : *newest)
+            if (chat.id == groupId) return chat.unreadCount;
+        return -1;
+    };
+    waitUntil("both lists show the group",
+              [&] { return unread(aliceChats) >= 0 && unread(bobChats) >= 0; });
+    EXPECT_EQ(unread(aliceChats), 0);
+    EXPECT_EQ(unread(bobChats), 0);
+
+    // A message sent before Carol's device took in that Bob joined is one Bob cannot read.
+    waitUntil("Carol's device knows that Bob joined", [&] {
+        return carol.memberIds(groupId, carolAccount).contains(bobAccount.id);
+    });
+    carol.client->sendText("Moi", groupId, carolAccount);
+    carol.client->sendText("Missä te olette?", groupId, carolAccount);
+    waitUntil("the group's maker sees two unread messages", [&] { return unread(aliceChats) == 2; });
+    waitUntil("the one who joined sees two unread messages", [&] { return unread(bobChats) == 2; });
+}
+
 TEST(RelayIntegration, aMemberTakenOutOfTheGroupIsOutOfItsVoiceRoom) {
     const char* enabled = std::getenv("KANNU_RELAY_TESTS");
     if (!enabled || std::string(enabled) != "1") GTEST_SKIP() << "set KANNU_RELAY_TESTS=1";
