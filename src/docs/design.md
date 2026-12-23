@@ -802,13 +802,53 @@ Akira's words are under [Decisions](#decisions). What follows is Claude's readin
   the three come from measurements.
 - **Encoding on the graphics card** is a choice of its own, offered only where the computer has an
   encoder Kannu can use. An NVIDIA or AMD card has no format of its own: it encodes H.264, HEVC or
-  AV1 in hardware. Which of them Kannu sends, and what a watching device needs to show it, is being
-  looked into. A watcher that cannot show it gets VP8.
+  AV1 in hardware, never VP8. Which of them Kannu sends waits for Akira, see
+  [Encoding on the graphics card](#encoding-on-the-graphics-card). A watcher that cannot show it gets
+  VP8.
 
 Why the lighter choice and the graphics card matter: every watching device costs one more encoding.
 In a rough measurement on 2026-12-23, on the CachyOS desktop while it also compiled, 1920 by 1080
 pixels at 30 pictures a second cost one watcher's VP8 102 to 198 percent of a processor core,
 against 26 to 34 for H.264, and with three watchers VP8 reached 9 pictures a second.
+
+So one encoding shared by every watcher comes before a higher step. WebRTC m150 makes one encoder
+for each connection, and the app's factory can hand out stand-ins around a single real one. It
+follows the slowest watcher's bitrate, joins the watchers' requests for a full picture into one and
+makes one when a watcher joins. It saves the processor and no upload: five watchers still take five
+times the bitrate. Untested in this version of WebRTC.
+
+### Encoding on the graphics card
+
+Researched on 2026-12-23 from the makers' and WebRTC's own pages and code, each answer read again by
+a second agent. Nothing here is built, and the plan is Claude's.
+
+| Card | H.264 | HEVC | AV1 |
+|---|---|---|---|
+| NVIDIA RTX 3060 | yes | yes | no |
+| NVIDIA RTX 40 and 50 series | yes | yes | yes |
+| AMD RX 6000 series, apart from the RX 6300 to 6500 | yes | yes | no |
+| AMD RX 7000 and 9000 series, the RX 9070 XT among them | yes | yes | yes |
+
+- **H.264** is the one format every card with an encoder has. Apple's and Android's devices decode
+  it in hardware and Windows through Media Foundation. The one H.264 decoder in the Linux library is
+  FFmpeg's, under the LGPL, which [Rules](../CLAUDE.md#rules) leave out, so a Linux watcher gets VP8.
+  It is patented: the makers' licences grant no patents, and Via LA's list charges $0.00 for the
+  first 100,000 units a year [the list](https://www.via-la.com/licensing-programs/avc-h-264/). What
+  that asks of a free app given to others is not settled.
+- **AV1** needs no fee by its alliance's licence, and every platform's library already decodes it in
+  software. Another patent pool, Sisvel's, claims fees for devices that have it.
+- **HEVC** is out: the Linux and Windows libraries have no decoder.
+- **Two one-way video sections**, my screen and your screen, come before any of this. In today's
+  single section WebRTC keeps only a format that a device both encodes and decodes. It changes every
+  app, the guests' page and this spec's section on screen sharing.
+- **On an NVIDIA card** the encoder is NVENC, through the MIT headers of FFmpeg's `nv-codec-headers`
+  13.0, which need driver 570 or newer, never NVIDIA's own sample classes, whose licence bars them
+  from an open source app. **On an AMD card** it is VA-API on Linux and Media Foundation on Windows,
+  which serves Intel's too.
+- **When the card's encoder fails** during a share, the app goes back to VP8 at the lighter quality
+  and says so in one line.
+- NVIDIA allows 12 encodings at a time in one computer. On the RTX 3060 five at once ran at about 66
+  pictures a second each, a test pattern at 1920 by 1080, on a busy machine.
 
 ### The Mac and iPhone build
 
