@@ -140,6 +140,17 @@ class MappingTests {
         assertEquals(ChatMessage.SystemEvent.Kind.Other, Mapping.systemEvent(system("something_new")).kind)
     }
 
+    @Test fun aChangeOfTheGroupThatMarmotTookBackIsNotAChatRow() {
+        for (status in listOf("SupersededByBranchSelection", "Invalidated", "local_publish_failed")) {
+            val row = record(
+                kind = 1210u, direction = "system", system = system("member_added"), invalidation = status)
+            assertNull(status, Mapping.message(row, emptyMap()))
+        }
+        val failed = Mapping.message(record(direction = "sent", invalidation = "local_publish_failed"), emptyMap())
+        assertEquals(ChatMessage.Content.Text("hi"), failed?.content)
+        assertEquals(ChatMessage.Delivery.Failed, failed?.delivery)
+    }
+
     @Test fun memberOutcomesFoldMarmotKitsReasons() {
         fun status(status: MemberResolutionStatusFfi) =
             Mapping.outcome(MemberResolutionOutcomeFfi("a", status, 0u)).status

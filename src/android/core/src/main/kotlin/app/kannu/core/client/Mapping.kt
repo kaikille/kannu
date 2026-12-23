@@ -123,8 +123,12 @@ internal object Mapping {
         )
     }
 
-    /** Null for a row the chat view does not draw: an app-defined event such as a voice room's join. */
+    /**
+     * Null for a row the chat view does not draw: an app-defined event such as a voice room's join, and a
+     * change of the group that Marmot took back, which it keeps as a row and leaves out of the chat list.
+     */
     fun message(record: TimelineMessageRecordFfi, names: Map<String, String>): ChatMessage? {
+        if (record.groupSystem != null && record.invalidationStatus != null) return null
         val content = content(record.kind, record.plaintext, record.deleted, record.groupSystem)
             ?: return null
         val isOwn = record.direction == "sent"
