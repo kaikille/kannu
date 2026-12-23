@@ -196,7 +196,14 @@ void GuestRoomCall::join(const GuestRoom& room, Role role, const std::string& na
         return;
     }
     std::lock_guard lock(mutex_);
-    if (stay_ == stay) joinedAt_ = std::chrono::steady_clock::now();
+    if (stay_ != stay) return;
+    joinedAt_ = pauses_->now();
+    tasks_->after(timing_.connectTimeout, [this, stay] {
+        std::lock_guard lock(mutex_);
+        if (stay != stay_) return;
+        pauses_->look();
+        publish();
+    });
 }
 
 bool GuestRoomCall::leave() {
@@ -226,9 +233,8 @@ bool GuestRoomCall::leaveRoom(const RoomTurn* turn, const std::function<void()>&
     {
         std::lock_guard lock(mutex_);
         if (!state_.room || (turn && turn != turn_.get())) return false;
-        ends = mayEnd && state_.role == Role::host && joinedAt_ && hostsHere_.empty() &&
-               (isMaker_ ||
-                std::chrono::steady_clock::now() - *joinedAt_ >= timing_.connectTimeout);
+        // As it stands now: another host may have come or gone since the person chose to leave.
+        ends = mayEnd && state_.leavingEndsRoom;
         departure = depart(ends ? GuestSignal::end() : GuestSignal::leave(), std::nullopt);
     }
     if (departure) finish(std::move(*departure), ends ? whenEnds : std::function<void()>());
@@ -370,7 +376,7 @@ std::optional<GuestRoomCall::Departure> GuestRoomCall::take(const GuestSignal& s
         return std::nullopt;
     }
     if (!gone_.contains(sender)) {
-        if (isHost) hostsHere_.insert(sender);
+        if (isHost && hostsHere_.insert(sender).second) publish();
         if (state_.role == Role::host && told_.insert(sender).second) tellDecisions();
     }
     switch (signal.type) {
@@ -426,6 +432,12 @@ std::optional<GuestRoomCall::Departure> GuestRoomCall::take(const GuestSignal& s
     // Any fresh event shows its sender is in the room, also when its join never arrived.
     if (!links_.contains(sender) && !gone_.contains(sender)) startOffer(sender);
     return std::nullopt;
+}
+
+// Whether this device is a host that can know that no other host is in the room.
+bool GuestRoomCall::endsByLeaving() const {
+    return state_.role == Role::host && joinedAt_ && hostsHere_.empty() &&
+           (isMaker_ || pauses_->lastLook() - *joinedAt_ >= timing_.connectTimeout);
 }
 
 // Whether a remove or a mute names a host, which no device acts on.
@@ -687,7 +699,10 @@ void GuestRoomCall::watchForPauses() {
                 !links_.empty() && std::all_of(links_.begin(), links_.end(), [](const auto& entry) {
                     return entry.second.isAlive();
                 });
-            if (!pauses_->look() || !joinedAt_ || eachLives) {
+            const bool wasPaused = pauses_->look();
+            // join()'s timer stands still while the computer sleeps.
+            if (endsByLeaving() != state_.leavingEndsRoom) publish();
+            if (!wasPaused || !joinedAt_ || eachLives) {
                 watchForPauses();
                 return;
             }
@@ -813,6 +828,7 @@ void GuestRoomCall::publish() {
     }
     std::sort(participants.begin(), participants.end(), inOrder);
     state_.participants = std::move(participants);
+    state_.leavingEndsRoom = endsByLeaving();
     listeners_->deliver(state_);
     watchHosts();
 }

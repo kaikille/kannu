@@ -2079,8 +2079,12 @@ taken, the 60 seconds of a timestamp and the 30 seconds of a link. Beside them:
 - Since 2026-12-23, Claude's reading in the Mac build: when Leave, or joining a voice room or
   another guest room, would be such a leave, the app asks its user first and says that the guests
   are put out. It asks nothing when it knows another host there, nor when the view goes away, as
-  when its window closes. The Linux app does not ask yet. A host whose join no relay has taken yet
-  sends a `leave` and never an `end`, since it has not heard who is there.
+  when its window closes. The Linux app does not ask yet. Claude's, that day: one value,
+  `leavingEndsRoom`, holds what a leave would be, and the leave reads it again when it runs, so the
+  two differ only when another host comes or goes, or the 30 seconds end, in between. It turns by
+  itself when the 30 seconds end, for which the time the device sleeps counts. The question goes
+  away when the value turns while it is up. A host whose join no relay has taken yet sends a `leave`
+  and never an `end`, since it has not heard who is there.
 - Claude's, 2026-12-23: a device that is in its group no more leaves the group's guest room at once,
   if it is in it as a host, with a `leave`, never an `end`, and without a 4821, since the group can
   no longer be told. It asks nothing first, stops its engine and forgets the group's open room and
@@ -2355,6 +2359,7 @@ it. The rules of 2026-12-23 are built since that day, those from the review of t
 | Where the rules are | `GuestRoomCall` in `kannu_core`, over the `CallEngine` the voice room uses, with an engine of its own that has no screen source. Its sends, signing and checking run on threads of its own; the models call it, and the 600000 rounds, from Qt's thread pool. Since 2026-12-23 a room's time limits wait on one thread, in the voice room too | As the voice room's calls, see Threads in the models under [The Linux build](#the-linux-build). A thread for each limit gave every new link one for 30 seconds, and a guest can offer links without end |
 | Reading JSON | `core/src/json.cpp`, which reads the relays' messages and the decrypted events, refuses since 2026-12-23 text that is not UTF-8, a key written twice in one object and more than 32 levels | The page's `readJson` refuses the same, so a guest cannot write an event that only one of them takes |
 | A leave and an end | Since 2026-12-23 the 4821 goes to the group while the room's own `leave` or `end` still waits for its relays. A host that knows no other one sends an `end` only when a relay took its join and it made the room or was in it for 30 seconds, and a `leave` in every other case | A slow guest relay took up to 10 seconds of the time the group's event needs when the app closes. A host whose link to another host was not up yet ended the room for everyone |
+| Whether a leave ends the room | Since 2026-12-23 `GuestRoomCall::State::leavingEndsRoom`, which `leave()` reads too. It is made anew when a relay takes the join, when another host is heard, leaves or loses its link, 30 seconds after the join, and every 5 seconds with the look for a pause. `GuestRoomsModel::leavingEndsRoom` is true only while the device is in a group's guest room, never for one that was taken out of the group | One value, read again when the leave runs, so the question and the leave differ only when another host comes or goes, or the 30 seconds end, in between. The 30 seconds are of the computer's uptime, as a pause is, and a timer alone stands still while the computer sleeps |
 | A pause | Since 2026-12-23 `PauseWatch` in `core/src/pause_watch.h` reads the computer's uptime every 5 seconds while the device is in a room, the voice room too. More than 60 seconds between two looks is a pause. On Linux it reads `CLOCK_BOOTTIME`, on Windows `steady_clock` | Both go on while the computer sleeps, and neither moves when a person sets the time. Linux's `steady_clock` stands still in a sleep. Windows' is `QueryPerformanceCounter`, which [Microsoft's page](https://learn.microsoft.com/en-us/windows/win32/sysinfo/acquiring-high-resolution-time-stamps), read that day, says includes standby and hibernation |
 | Silencing | `CallEngine::setPlaying`, through `kannu_call_engine_set_playing` of `libkannu_webrtc.so`, which switches off the track a link receives on. The link and its packets go on | As on the Mac |
 | Mutes | The rules of 2026-12-16 and, since 2026-12-23, of that day: `at` and its limit, the newest decision standing, a host saying its decisions once to each device, at the first event it takes from it, and again when it says its join again and its link lives no more, and none held against a device that proves to be a host. One thread sends them, each device's newest decision, so a guest that floods the room holds back no answer. A `mute` without `at` does not parse, so a Linux device ignores the mutes of a Mac or iPhone app built before 2026-12-23 | The spec |
@@ -2368,20 +2373,20 @@ it. The rules of 2026-12-23 are built since that day, those from the review of t
 What the tests showed, on 2026-12-16 on the CachyOS desktop but where a line names another day.
 Every engine used the silent device and loopback addresses.
 
-- On 2026-12-23, 108 tests without network, all passing: rows 0, 1, 3, 5, 6 and 8 of BIP-340's
+- On 2026-12-23, 112 tests without network, all passing: rows 0, 1, 3, 5, 6 and 8 of BIP-340's
   test vectors, the code and both derivations against the values the Mac's tests use, the events
-  and what does not parse, 48 tests of the rules against the fake engine and the fake transport,
+  and what does not parse, 51 tests of the rules against the fake engine and the fake transport,
   the rules on mutes and a name taken from an offer and from an answer among them, 27 of the
   group's side over the fake service, the room of the voice room and the guest rooms asked for last
   among them, 10 of `RelayGuestRoomTransport` against a WebSocket server on 127.0.0.1 inside the
-  test process, 7 of the models and one of the engine, in which a link that plays nothing keeps
+  test process, 8 of the models and one of the engine, in which a link that plays nothing keeps
   receiving.
 - On 2026-12-23, with the code from before that day's changes put back into `kannu_core` on
   purpose, one part at a time in 15 ways, at least one test failed for each. The test of two
   quick mutes of the microphone meets the old fault by chance: it failed in 39 of 40 runs. The same
   for the one room and the order of mutes in 23 ways, of which one, a check that nothing reaches,
   failed no test, and for the rules from the review in 80 ways and what a pause calls for in 28 and
-  a device out of its group in 7, each of which failed one.
+  a device out of its group in 7 and the value a leave reads in 8, each of which failed one.
 - On 2026-12-23, with that day's rules, the three guest room relay tests passed again on a Docker
   relay. The answer, which now carries a name, was 6932 bytes.
 - With four faults put into `RelayGuestRoomTransport` on purpose, one at a time, the transport's

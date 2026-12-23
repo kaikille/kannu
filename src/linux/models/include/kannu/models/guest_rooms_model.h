@@ -48,6 +48,9 @@ class GuestRoomsModel final : public ViewModel {
     // While a room is being made, joined, left or ended.
     Q_PROPERTY(bool isWorking READ isWorking NOTIFY isWorkingChanged)
     Q_PROPERTY(bool isMuted READ isMuted NOTIFY isMutedChanged)
+    // Whether leaving the joined room ends it for everyone in it, which the person is asked about
+    // first.
+    Q_PROPERTY(bool leavingEndsRoom READ leavingEndsRoom NOTIFY leavingEndsRoomChanged)
     // The other devices in the joined room.
     Q_PROPERTY(kannu::models::RowList* participants READ participants CONSTANT)
 
@@ -59,6 +62,7 @@ public:
     QString joinedGroupId() const { return joinedGroupId_; }
     bool isWorking() const { return isWorking_; }
     bool isMuted() const { return isMuted_; }
+    bool leavingEndsRoom() const { return roomEndsWithLeave_ && !joinedGroupId_.isEmpty(); }
     RowList* participants() { return &participants_; }
     const GuestParticipantRows& participantRows() const { return participants_; }
     const std::shared_ptr<GuestRooms>& rooms() const { return rooms_; }
@@ -78,6 +82,7 @@ signals:
     void joinedGroupIdChanged();
     void isWorkingChanged();
     void isMutedChanged();
+    void leavingEndsRoomChanged();
 
 private:
     void install(const GuestRooms::State& state);
@@ -92,6 +97,7 @@ private:
     QString joinedGroupId_;
     bool isWorking_ = false;
     bool isMuted_ = false;
+    bool roomEndsWithLeave_ = false;
     GuestParticipantRows participants_;
 };
 

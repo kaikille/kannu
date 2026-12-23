@@ -95,6 +95,7 @@ void GuestRoomsModel::install(const GuestRooms::State& state) {
     if (joined != joinedGroupId_) {
         joinedGroupId_ = joined;
         emit joinedGroupIdChanged();
+        emit leavingEndsRoomChanged();
     }
     if (state.isWorking != isWorking_) {
         isWorking_ = state.isWorking;
@@ -106,6 +107,10 @@ void GuestRoomsModel::install(const GuestRoomCall::State& state) {
     if (state.isMuted != isMuted_) {
         isMuted_ = state.isMuted;
         emit isMutedChanged();
+    }
+    if (state.leavingEndsRoom != roomEndsWithLeave_) {
+        roomEndsWithLeave_ = state.leavingEndsRoom;
+        emit leavingEndsRoomChanged();
     }
     participants_.replace(state.participants);
 }

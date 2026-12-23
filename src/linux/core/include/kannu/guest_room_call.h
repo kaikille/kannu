@@ -92,6 +92,8 @@ public:
         std::optional<Ending> ending;
         // The key this device has in the room it is in.
         std::optional<std::string> deviceKey;
+        // Whether leave() would end the room for everyone in it, as the last host's does.
+        bool leavingEndsRoom = false;
 
         bool operator==(const State&) const = default;
     };
@@ -143,7 +145,7 @@ public:
               std::shared_ptr<RoomTurn> turn = nullptr, bool isMaker = false);
     // Leaves the room. A host that knows of no other host there ends the room instead, and the
     // answer is true, when it made the room or has been in it for as long as a link may take. One
-    // whose join no relay took yet only leaves.
+    // whose join no relay took yet only leaves. The state's leavingEndsRoom says which it will be.
     bool leave();
     // Ends the room for every device in it. Only a host can. The maker whose join no relay took yet
     // only leaves.
@@ -227,6 +229,7 @@ private:
                                   std::int64_t createdAt);
     std::optional<Departure> depart(std::optional<GuestSignal> signal,
                                     std::optional<Ending> ending);
+    bool endsByLeaving() const;
     bool namesAHost(const std::string& device) const;
     bool hasRoom(const std::string& peer) const;
     bool isSilenced(const std::string& device) const;
@@ -281,8 +284,8 @@ private:
     // The newest join's turn, and that of the stay.
     std::shared_ptr<RoomTurn> asked_;
     std::shared_ptr<RoomTurn> turn_;
-    // When a relay took the stay's join.
-    std::optional<std::chrono::steady_clock::time_point> joinedAt_;
+    // When a relay took the stay's join, by the computer's uptime.
+    std::optional<std::chrono::milliseconds> joinedAt_;
     bool isMaker_ = false;
     // The name the device sends in its join, its offers and its answers.
     std::string name_;

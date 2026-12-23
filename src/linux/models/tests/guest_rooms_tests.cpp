@@ -381,14 +381,15 @@ TEST(RelayGuestRoomTransport, nothingArrivesOnceClosed) {
 // One member's device, its guest rooms over a relay in memory and a group the fake hub carries.
 struct Member {
     Member(const std::string& name, std::shared_ptr<FakeGuestRelay> relay,
-           std::shared_ptr<FakeGroupHub> hub)
+           std::shared_ptr<FakeGroupHub> hub, GuestRoomTiming timing = {})
         : account(testAccount(name)) {
         service->setMembers({"alice", "bob"}, group);
         service->setHub(hub);
         hub->add(service, name);
-        auto call = std::make_shared<GuestRoomCall>(engine, [relay = std::move(relay)] {
-            return std::make_shared<FakeGuestRoomTransport>(relay);
-        });
+        auto call = std::make_shared<GuestRoomCall>(
+            engine,
+            [relay = std::move(relay)] { return std::make_shared<FakeGuestRoomTransport>(relay); },
+            timing);
         model = std::make_unique<GuestRoomsModel>(
             std::make_shared<GuestRooms>(account, service, std::move(call)));
     }
@@ -405,7 +406,8 @@ struct Group {
     std::shared_ptr<FakeGuestRelay> relay = std::make_shared<FakeGuestRelay>();
     std::shared_ptr<FakeGroupHub> hub = std::make_shared<FakeGroupHub>();
     Member alice{"alice", relay, hub};
-    Member bob{"bob", relay, hub};
+    // Knows soon that it is alone.
+    Member bob{"bob", relay, hub, {.connectTimeout = 200ms}};
 };
 
 // The room's code from the link a model shows.
@@ -530,6 +532,44 @@ TEST(GuestRoomsModel, aRoomLeftBeforeItWasMadeIsNotMade) {
     EXPECT_EQ(members.alice.engine->startCount(), 0);
     EXPECT_TRUE(members.alice.service->sentEvents().empty());
     EXPECT_EQ(members.alice.model->error(), KannuEnums::ErrorCode::None);
+}
+
+TEST(GuestRoomsModel, aMemberKnowsWhetherLeavingEndsTheRoom) {
+    Group members;
+    auto& alice = *members.alice.model;
+    auto& bob = *members.bob.model;
+    EXPECT_FALSE(alice.leavingEndsRoom());
+    alice.make(group);
+    ASSERT_TRUE(eventually([&] { return alice.leavingEndsRoom(); }));
+    EXPECT_EQ(alice.joinedGroupId(), group);
+    ASSERT_TRUE(eventually([&] { return !bob.links().isEmpty(); }));
+
+    // Bob joins while Alice is asked about the leave, which then ends nothing.
+    bool isAsked = true;
+    QObject::connect(&alice, &GuestRoomsModel::leavingEndsRoomChanged,
+                     [&] { isAsked = isAsked && alice.leavingEndsRoom(); });
+    bob.join(group);
+    ASSERT_TRUE(eventually([&] { return !isAsked && bob.joinedGroupId() == group; }));
+    EXPECT_FALSE(alice.leavingEndsRoom());
+    EXPECT_FALSE(bob.leavingEndsRoom());
+    alice.leave();
+    ASSERT_TRUE(eventually([&] { return bob.leavingEndsRoom(); }));
+    EXPECT_FALSE(alice.leavingEndsRoom());
+    EXPECT_EQ(bob.joinedGroupId(), group);
+    ASSERT_EQ(members.alice.service->sentEvents().size(), 1u);
+
+    // A device taken out of the group only leaves.
+    members.bob.service->pushEvent(GroupEvent{"bob", group, GroupLeft{}});
+    EXPECT_TRUE(eventually([&] { return !bob.leavingEndsRoom(); }));
+    EXPECT_TRUE(members.bob.service->sentEvents().empty());
+
+    // Not before the group's room is this device's.
+    alice.rooms()->room()->join(GuestRoom::make(), GuestRoomCall::Role::host, "Alice", nullptr,
+                                true);
+    EXPECT_TRUE(alice.rooms()->room()->state().leavingEndsRoom);
+    alice.setMuted(true);
+    ASSERT_TRUE(eventually([&] { return alice.isMuted(); }));
+    EXPECT_FALSE(alice.leavingEndsRoom());
 }
 
 TEST(GuestRoomsModel, aRoomOnItsWayIsGivenUpWhenTheModelGoes) {

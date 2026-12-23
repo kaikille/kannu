@@ -51,6 +51,10 @@ public:
 
     void answer() { until_.reset(); }
 
+    std::chrono::milliseconds now() const { return clock_(); }
+    // The time of the newest look, or of the start.
+    std::chrono::milliseconds lastLook() const { return last_; }
+
 private:
     const std::chrono::milliseconds longest_;
     const Clock clock_;

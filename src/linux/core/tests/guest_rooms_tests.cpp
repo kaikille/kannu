@@ -795,10 +795,12 @@ TEST(GuestRooms, aDeviceOutOfTheGroupLeavesItsRoomToTheOthers) {
     alice.rooms->make(group);
     const auto room = alice.call->state().room;
     ASSERT_TRUE(room);
+    EXPECT_TRUE(alice.call->state().leavingEndsRoom);
     alice.service->pushEvent(GroupEvent{"alice", group, GroupLeft{}});
     EXPECT_FALSE(alice.rooms->state().joinedGroupId);
     EXPECT_FALSE(alice.open());
     EXPECT_TRUE(eventually([&] { return alice.isInNoRoom(); }));
+    EXPECT_FALSE(alice.call->state().leavingEndsRoom);
     alice.rooms->leave();
     const auto events = relay->events();
     EXPECT_EQ(events.size(), 2u);
