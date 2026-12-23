@@ -3,7 +3,6 @@ package app.kannu.android.views
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -71,7 +70,7 @@ private fun StepRow(step: SignInProgress.Step, isWorking: Boolean, perform: (Sig
         }
         step.problems.forEach { Footnote(stringResource(it.text)) }
         if (step.status == SignInProgress.Status.NeedsInput || step.status == SignInProgress.Status.Failed) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ButtonRow {
                 step.actions.forEach { action ->
                     OutlinedButton({ perform(action.command(step.kind)) }, enabled = !isWorking) {
                         Text(stringResource(action.text))
@@ -113,7 +112,7 @@ private fun Proposal(proposal: SignInProgress.Proposal, isWorking: Boolean, perf
     if (proposal.isInconclusive) {
         Text(stringResource(R.string.sign_in_inconclusive), color = MaterialTheme.colorScheme.error)
     }
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    ButtonRow {
         Button({ perform(SignInCommand.ApproveProposal) }, enabled = !isWorking) {
             Text(stringResource(R.string.sign_in_publish))
         }

@@ -228,9 +228,16 @@ Claude's, 2026-12-23, from that answer and from MDK's docs at 0.21.0:
 - A group's only admin cannot leave it. Where another member is an admin too, MDK takes the
   account off the admin list and then leaves. So the question names each group where the account is
   the only admin among other members, before anything is deleted, and says that the group would
-  stay without an admin anyone can act as.
+  stay without an admin anyone can act as. A group where another device of the account is listed is
+  named too, with that said: the other device goes on as its admin, but it may be one the person has
+  lost or erased, and a device can only see that it is listed.
 - It can take a minute: MDK waits up to about 30 seconds for the account's other devices, and
-  about 30 more for the groups it had to step down in first. The app shows that it is working.
+  about 30 more for the groups it had to step down in first. With a relay that takes the connection
+  and does not answer it is longer, measured on 2026-12-23 at 32 seconds for two groups and 168 for
+  six. The app shows that it is working, and says to keep it open.
+- With no relay reached, the library still counts each group as left, and only the KeyPackage as not
+  deleted. So when no relay took the KeyPackage's deletion, the notice also says that the groups may
+  still list the account.
 - What could not be done is shown afterwards: a group that was not left, a KeyPackage still on the
   relays, by which people could go on inviting a key this device no longer has, local data that was
   not deleted, and the account's other devices not reached in time, `siblingsNotReached`, which may
@@ -238,7 +245,7 @@ Claude's, 2026-12-23, from that answer and from MDK's docs at 0.21.0:
 
 Android has these, see [Accounts and storage on Android](#accounts-and-storage-on-android). The
 other apps do not yet. A review of Android's code on 2026-12-23, by reading, led to the rules below.
-They are Claude's too, and no app has them yet:
+They are Claude's too. Android follows them, and no other app does yet:
 
 - While signing out runs, the app shows that and nothing else of the account, with no way back to
   the chats: a group made meanwhile would be neither left nor named.
@@ -251,7 +258,17 @@ They are Claude's too, and no app has them yet:
   whether to finish it. With no account listed, it shows what could not be done. The mark goes once
   that is read.
 - A start that finds no account at all in a storage that is not new deletes the directory before
-  the welcome screen, unless `.pending-credential-cleanups` in it still lists a key to delete.
+  the welcome screen, unless `.pending-credential-cleanups` in it still lists a key to delete. No
+  account at all means that `accounts` in the storage holds no account's directory either: the
+  library's list leaves out an account whose record it cannot read and reports no error, so the list
+  alone would delete every chat of an account that is still there. Then nothing is deleted, and the
+  app says that the storage could not be opened. Run on 2026-12-23 with Marmot C 0.21.0, with a
+  record cut short and with one it may not read.
+- An app that ends while a new account's key is being written leaves a directory with
+  `.account-setup.json` alone, which the library neither lists nor removes. That one, and an empty
+  one, count as no account: the start removes them with their key, and where the key cannot be
+  deleted the storage stays. Anything else beside that file makes it an account. Run on 2026-12-23
+  with Marmot C 0.21.0.
 - An account the library lists as signed out or unlinked, such as one left by a cancelled sign-in,
   is removed at the start: Kannu never keeps one. If one still holds the directory in place after a
   sign-out, the notice says that not everything was deleted.
@@ -1306,10 +1323,11 @@ Started on 2026-12-23 under `src/android/`. The plan and every decision below: C
 unless a row names Akira. Akira has no working Android phone, so an emulator in a container is the
 test device.
 
-As of 2026-12-23 the build, the library's chat part and the chat views are written. The library's
-unit tests pass, and in the emulator its tests against the real MarmotKit pass: two throwaway
-accounts chat over a local relay. The app has not been started, in the emulator or on a phone, and
-the voice room is not built.
+As of 2026-12-23 the chat and the voice room are built, and guest rooms and watching a shared screen
+are not. The library's unit tests pass. In the emulator, on Android 17, its tests against the real
+MarmotKit and the real WebRTC pass: two throwaway accounts chat over a local relay, and two engines
+link over loopback. The app itself was used by hand there, on the test relay, a voice room with a
+second device in the same emulator included. No phone has run it, and nobody has listened to a call.
 
 | Part | Decision | Why |
 | --- | --- | --- |
@@ -1346,16 +1364,76 @@ the voice room is not built.
   outlive the screen it was joined on. So the session and the voice room belong to the process,
   `KannuApplication`, and an activity only shows them. The activity handles a rotation and a change
   of theme or font size itself, so no draft is lost to one.
-- Signing out follows [Signing out](#signing-out), which no other platform does yet. The question
-  waits until every chat's admins are read, and says so when some could not be read.
-- When a wipe did not finish, the storage's directory stays, as [Signing out](#signing-out) says:
-  MarmotKit has `.wipe-tombstones` and `.pending-credential-cleanups` in it, which by their names
-  finish the wipe at a later start. Its docs do not say so.
+- Signing out follows [Signing out](#signing-out), its later rules included. The question waits
+  until every chat's admins are read, and says so when some could not be read.
+- The mark of a sign-out is the file `marmot.sign-out` beside the storage's directory `marmot`, a
+  JSON object with what could not be done. It names no account and no chat. One that cannot be read
+  counts as a sign-out that was cut off. Where the first mark cannot be written, as on a full disk,
+  the sign-out does not begin, and Kannu says that nothing was changed.
+- The storage is erased in one place, where it is opened, and never by the sign-out itself: signing
+  out closes the storage and opens it again, so an app that is ended in between does the same at its
+  next start. A key MarmotKit could not delete has an entry in `.pending-credential-cleanups`
+  inside the storage, and MarmotKit deletes it at a later start. Until then the storage stays. Both
+  were seen in the emulator on 2026-12-23, with a key store that refuses to delete. A temporary file
+  MarmotKit left there, whose name starts with a dot, is no entry.
+- What counts as an account's directory, for the rule in [Signing out](#signing-out) on a start that
+  finds no account: every one under `accounts` that MarmotKit does not list, apart from an empty one
+  and one that holds the setup record of the next point alone. A plain file there is none. With such
+  a directory, or an `accounts` that cannot be read, Kannu deletes nothing, says that the account on
+  the device could not be read, and offers to try again. Listing the accounts, making one and
+  signing in refuse in the same way, so the welcome screen never stands for an account that is there.
+- MarmotKit takes a key in, or makes one, by writing `.account-setup.json`, then the key, then the
+  account's record. An app ended before the last leaves a key that no account names, beside that one
+  file. Kannu then writes the missing record itself, as that of an account that is signed out, and
+  has MarmotKit remove the account, which deletes the key with it. Where that fails, the storage
+  stays for the next start. All of it comes before MarmotKit's `start()`, which would go on by
+  itself with an account that was being made. Both cases, a key made and a key taken in, were run in
+  the emulator on 2026-12-23 with MarmotKit 0.21.0, and so was that a finished sign-out, a cancelled
+  sign-in and a removed account leave `accounts` empty.
+- A sign-in that was cancelled closes the storage and opens it again when no account is left, as
+  signing out does: the checks leave the key's id, npub and name in the cache that is not encrypted.
+- An OK on the notice of a sign-out counts also when the storage is not open at that moment. The
+  mark then goes when the storage opens, without the notice coming back.
+- MarmotKit counts a device's own group of one among the groups it could not leave. Kannu reads
+  every chat's members before the call and leaves such a group out of the count. A chat whose
+  members could not be read counts as not left.
+- MarmotKit reports a group that stays because of the account's other device where the account is an
+  admin, by the reasons in its library. Seen with two devices of one key over the test relay on
+  2026-12-23, after another admin made that account one. What it reports where the account is a
+  plain member was not tried.
+- A new group and an invitation keep their screen until it is known who could not be added, since
+  only that screen says so: Back waits while they run.
+- An open chat's model, with its draft and a message that is going out, stays with the chat list
+  after the chat is closed. A message that then fails is said by a dialog with the chat's name, and
+  its text is back in the chat's field.
+- Unread messages are counted from the moment a group is made or its invitation is accepted, which
+  Kannu tells MarmotKit then. Without that MarmotKit counts none until the chat is first marked as
+  read. A message the account itself sends marks everything before it as read, which is MarmotKit's.
+- A chat list that breaks says so in a line above the list, and is read again after a second.
 - The dialog that shows the key is left blank by screenshots and by the list of recent apps, and
   closes when Kannu leaves the screen. A copied key is marked as sensitive, so Android's own preview
   of the clipboard hides it.
 - A debug build started with the extra `KannuTestRelay` uses that relay alone, with a storage root
   and key names of its own, as on the Mac.
+
+### The voice room on Android
+
+The events and the rules are those of [The voice room](#the-voice-room). What Android adds, Claude,
+2026-12-23:
+
+| Part | Decision | Why |
+| --- | --- | --- |
+| Where it is | The rules in `VoiceRoomModel` and WebRTC in the one file `calls/WebRtcCallEngine.kt`, both in `core`, as on the Mac. One room model per account, beside the session | The rules are tested against a fake engine, and a call goes on whatever is on screen |
+| While Kannu is not on screen | A foreground service of the microphone type runs from the join until the leave is sent, or for 10 seconds when it cannot be. Its notification opens the chats, has a Leave button, and says what the others hear: that the microphone is on, muted or not working, that the room is on hold, or that nobody else is there yet | Android silences the microphone of an app that is off screen without one, and stops an app soon after its last service |
+| Permissions | The microphone and, from Android 13, notifications are asked for together at the first join. Only the microphone is needed to join. Refused, the device does not join and says why | The notification is where a person sees that the microphone is on and leaves the room from another app |
+| Swiping Kannu away from the recent apps | The device leaves the room | A microphone that stays on in an app someone closed is a surprise |
+| Leaving while a join is under way | Counts as soon as the step the join waits for ends: nothing is sent, and the microphone goes off again or never comes on | The Leave of the notification, a swipe and signing out can all come before the join is through |
+| Sound | Android's communication mode, on a headset when one is connected and on the loudspeaker otherwise. Other apps' sound pauses for the call | As on the iPhone: a room people drop into is used hands-free |
+| A phone call, or another app that takes the sound for a while | The room is on hold until the sound comes back: nothing of it is played, nothing from the microphone is sent, and the route is left alone. The room says so. It goes on where it was, muted or not | Android gives the sound to the phone call, and neither call's people should hear the other's |
+| Another app that takes the sound for good, such as music someone starts | The room goes on beside it | Android never gives the sound back after that, so a room on hold would stay so |
+| A microphone that does not open, or that Android gives to another app | The device stays in the room, and the room says that the others do not hear it | The person can still listen, and must not talk to nobody |
+| Video section | Offered and answered open both ways with VP8, rtx, red and ulpfec and nothing else | [Video format and quality](#video-format-and-quality) |
+| Signing out | The device leaves the room before the account is removed | The others see the leave, which needs the account's key |
 
 ## Big files
 

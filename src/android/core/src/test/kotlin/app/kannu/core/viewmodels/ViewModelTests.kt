@@ -3,6 +3,7 @@
 package app.kannu.core.viewmodels
 
 import androidx.compose.runtime.snapshots.Snapshot
+import app.kannu.core.calls.CallSignal
 import app.kannu.core.client.KannuError
 import app.kannu.core.models.AccountSetupState
 import app.kannu.core.models.ChatTitle
@@ -14,6 +15,7 @@ import app.kannu.core.models.OnlyAdminChats
 import app.kannu.core.models.SignInCommand
 import app.kannu.core.models.SignInProgress
 import app.kannu.core.models.SignOutResult
+import app.kannu.testing.FakeCallEngine
 import app.kannu.testing.FakeChatService
 import app.kannu.testing.testAccount
 import app.kannu.testing.testChat
@@ -38,7 +40,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SessionModelTests {
-    private fun TestScope.session(service: FakeChatService) = SessionModel(backgroundScope) { service }
+    private fun TestScope.session(service: FakeChatService) = SessionModel(backgroundScope, ::FakeCallEngine) { service }
 
     private val SessionModel.readyAccount get() = (phase as SessionModel.Phase.Ready).account.id
 
@@ -49,7 +51,7 @@ class SessionModelTests {
     }
 
     @Test fun aStorageRootAnotherProcessHoldsIsReported() = runTest {
-        val model = SessionModel(backgroundScope) { throw KannuError.StorageBusy }
+        val model = SessionModel(backgroundScope, ::FakeCallEngine) { throw KannuError.StorageBusy }
         model.load()
         assertEquals(SessionModel.Phase.Unavailable(KannuError.StorageBusy), model.phase)
     }
@@ -57,7 +59,7 @@ class SessionModelTests {
     /** Opens a service that [breaks] the first time, and none beside one that is still open. */
     private fun TestScope.reopening(breaks: FakeChatService.() -> Unit): SessionModel {
         val opened = mutableListOf<FakeChatService>()
-        return SessionModel(backgroundScope) {
+        return SessionModel(backgroundScope, ::FakeCallEngine) {
             if (opened.any { !it.isClosed }) throw KannuError.StorageBusy
             FakeChatService().also {
                 if (opened.isEmpty()) it.breaks()
@@ -147,25 +149,72 @@ class SessionModelTests {
         assertNull(model.incompleteSignOut)
     }
 
+    @Test fun signingOutLeavesTheVoiceRoomFirst() = runTest {
+        val service = FakeChatService()
+        service.storedAccounts = listOf(testAccount("alice"))
+        val engine = FakeCallEngine()
+        val model = SessionModel(backgroundScope, { engine }) { service }
+        model.load()
+        val voiceRoom = (model.phase as SessionModel.Phase.Ready).voiceRoom
+        service.setMembers("group", "alice")
+        voiceRoom.join("group")
+        assertEquals(1, engine.startCount)
+        var leftBeforeTheAccount = false
+        service.beforeSigningOut = {
+            leftBeforeTheAccount = service.sentEvents.last().kind == CallSignal.LEAVE_KIND && engine.stopCount == 1
+        }
+        model.signOut()
+        assertTrue(leftBeforeTheAccount)
+        assertNull(voiceRoom.joinedGroupId)
+    }
+
     @Test fun aSignOutThatCouldNotLeaveAChatSaysSo() = runTest {
         val service = FakeChatService()
         service.storedAccounts = listOf(testAccount("alice"))
-        service.signOutResult = SignOutResult(
-            groupsNotLeft = 2, isKeyPackageLeft = false, areDevicesNotReached = false, isRemoved = true)
+        service.signOutResult = SignOutResult(groupsNotLeft = 2)
         val model = session(service)
         model.load()
         model.signOut()
         assertEquals(SessionModel.Phase.Welcome, model.phase)
         assertEquals(2, model.incompleteSignOut?.groupsNotLeft)
+        model.signOutWasRead()
+        assertNull(model.incompleteSignOut)
+        assertNull(service.unreadSignOut)
     }
 
-    @Test fun aSignOutThatErasedTheStorageOpensANewOne() = runTest {
+    @Test fun everythingASignOutLeavesBehindIsSaidByItself() = runTest {
+        val results = listOf(
+            SignOutResult(groupsNotLeft = 1), SignOutResult(groupsOfOtherDevice = 1),
+            SignOutResult(isKeyPackageLeft = true), SignOutResult(areDevicesNotReached = true),
+            SignOutResult(isRemoved = false), SignOutResult(areGroupsUnsure = true))
+        for (result in results) {
+            val service = FakeChatService()
+            service.storedAccounts = listOf(testAccount("alice"))
+            service.signOutResult = result
+            val model = session(service)
+            model.load()
+            model.signOut()
+            assertEquals(result, model.incompleteSignOut)
+        }
+    }
+
+    @Test fun nothingElseIsShownWhileSigningOut() = runTest {
+        val service = FakeChatService()
+        service.storedAccounts = listOf(testAccount("alice"))
+        val model = session(service)
+        model.load()
+        var shown: SessionModel.Phase? = null
+        service.beforeSigningOut = { shown = model.phase }
+        model.signOut()
+        assertEquals(SessionModel.Phase.SigningOut, shown)
+    }
+
+    @Test fun aSignOutOpensTheStorageAgain() = runTest {
         val opened = mutableListOf<FakeChatService>()
-        val model = SessionModel(backgroundScope) {
+        val model = SessionModel(backgroundScope, ::FakeCallEngine) {
             if (opened.any { !it.isClosed }) throw KannuError.StorageBusy
             FakeChatService().also {
                 if (opened.isEmpty()) it.storedAccounts = listOf(testAccount("alice"))
-                it.signOutResult = it.signOutResult.copy(isStorageClosed = true)
                 opened += it
             }
         }
@@ -178,6 +227,111 @@ class SessionModelTests {
         assertEquals(listOf(true, false), opened.map { it.isClosed })
     }
 
+    @Test fun aSignOutIsReportedAlsoWhenTheStorageDoesNotCloseOrOpenAfterIt() = runTest {
+        val services = mutableListOf(FakeChatService())
+        services[0].storedAccounts = listOf(testAccount("alice"))
+        services[0].signOutResult = SignOutResult(isKeyPackageLeft = true)
+        services[0].closeFailure = KannuError.Other("not closed")
+        val model = SessionModel(backgroundScope, ::FakeCallEngine) {
+            services.removeFirstOrNull() ?: throw KannuError.StorageBusy
+        }
+        model.load()
+        model.signOut()
+        assertEquals(SessionModel.Phase.Unavailable(KannuError.StorageBusy), model.phase)
+        assertEquals(SignOutResult(isKeyPackageLeft = true), model.incompleteSignOut)
+    }
+
+    @Test fun comingBackWhileASignOutClosesTheStorageDoesNotOpenIt() = runTest {
+        val opened = mutableListOf<FakeChatService>()
+        val model = SessionModel(backgroundScope, ::FakeCallEngine) {
+            if (opened.any { !it.isClosed }) throw KannuError.StorageBusy
+            FakeChatService().also {
+                if (opened.isEmpty()) it.storedAccounts = listOf(testAccount("alice"))
+                it.beforeClosing = { delay(1.seconds) }
+                opened += it
+            }
+        }
+        model.load()
+        backgroundScope.launch { model.signOut() }
+        runCurrent()
+        model.load()
+        assertEquals(SessionModel.Phase.SigningOut, model.phase)
+        advanceTimeBy(1.seconds + 1.milliseconds)
+        assertEquals(SessionModel.Phase.Welcome, model.phase)
+        assertEquals(2, opened.size)
+    }
+
+    @Test fun aNoticeReadWhileTheStorageIsClosedDoesNotComeBack() = runTest {
+        val first = FakeChatService()
+        first.storedAccounts = listOf(testAccount("alice"))
+        first.signOutResult = SignOutResult(groupsNotLeft = 1)
+        val second = FakeChatService()
+        second.unreadSignOut = first.signOutResult
+        second.signOutResult = SignOutResult(groupsNotLeft = 2)
+        val services = mutableListOf<FakeChatService?>(first, null, second, null, null)
+        val model = SessionModel(backgroundScope, ::FakeCallEngine) {
+            services.removeAt(0) ?: throw KannuError.StorageBusy
+        }
+        model.load()
+        model.signOut()
+        assertEquals(1, model.incompleteSignOut?.groupsNotLeft)
+        model.signOutWasRead()
+        model.load()
+        assertEquals(SessionModel.Phase.Welcome, model.phase)
+        assertNull(model.incompleteSignOut)
+        assertNull(second.unreadSignOut)
+        // The next sign-out is told of again.
+        model.createAccount()
+        model.signOut()
+        assertEquals(2, model.incompleteSignOut?.groupsNotLeft)
+    }
+
+    @Test fun aSignOutWhoseMarkWasNotWrittenIsToldAllTheSame() = runTest {
+        val first = FakeChatService()
+        first.storedAccounts = listOf(testAccount("alice"))
+        first.signOutResult = SignOutResult(groupsNotLeft = 1)
+        val services = mutableListOf(first, FakeChatService())
+        val model = SessionModel(backgroundScope, ::FakeCallEngine) { services.removeAt(0) }
+        model.load()
+        model.signOut()
+        assertEquals(SessionModel.Phase.Welcome, model.phase)
+        assertEquals(1, model.incompleteSignOut?.groupsNotLeft)
+    }
+
+    @Test fun aCancelledSignInOpensTheStorageAgain() = runTest {
+        val opened = mutableListOf<FakeChatService>()
+        val model = SessionModel(backgroundScope, ::FakeCallEngine) {
+            if (opened.any { !it.isClosed }) throw KannuError.StorageBusy
+            FakeChatService().also {
+                it.signInResults = listOf(testSignIn(1))
+                opened += it
+            }
+        }
+        model.load()
+        model.signIn("nsec1abc")
+        (model.phase as SessionModel.Phase.SigningIn).model.cancel()
+        runCurrent()
+        assertEquals(SessionModel.Phase.Welcome, model.phase)
+        assertEquals(listOf(true, false), opened.map { it.isClosed })
+    }
+
+    @Test fun aSignInWhoseAccountCannotBeReadDoesNotEndOnTheWelcomeScreen() = runTest {
+        val first = FakeChatService()
+        first.signInResults = listOf(testSignIn(1, isReady = true))
+        val services = mutableListOf(first)
+        val model = SessionModel(backgroundScope, ::FakeCallEngine) {
+            services.removeFirstOrNull() ?: throw KannuError.AccountUnreadable
+        }
+        model.load()
+        model.signIn("nsec1abc")
+        first.accountsFailure = KannuError.AccountUnreadable
+        val signIn = (model.phase as SessionModel.Phase.SigningIn).model
+        signIn.cancel()
+        runCurrent()
+        assertTrue(first.isClosed)
+        assertEquals(SessionModel.Phase.Unavailable(KannuError.AccountUnreadable), model.phase)
+    }
+
     @Test fun aSignOutThatFailedKeepsTheAccount() = runTest {
         val service = FakeChatService()
         service.storedAccounts = listOf(testAccount("alice"))
@@ -188,6 +342,72 @@ class SessionModelTests {
         assertEquals("alice", model.readyAccount)
         assertEquals(KannuError.Other("offline"), model.error)
         assertFalse(model.isWorking)
+        assertFalse(service.isClosed)
+    }
+
+    @Test fun aSignOutThatFailedOnceTheAccountWasGoneLeavesItsScreens() = runTest {
+        val service = FakeChatService()
+        service.storedAccounts = listOf(testAccount("alice"))
+        val model = session(service)
+        model.load()
+        service.beforeSigningOut = {
+            service.storedAccounts = emptyList()
+            service.unreadSignOut = SignOutResult(areGroupsUnsure = true)
+            throw KannuError.Other("offline")
+        }
+        model.signOut()
+        assertEquals(SessionModel.Phase.Welcome, model.phase)
+        assertEquals(KannuError.Other("offline"), model.error)
+        assertEquals(true, model.incompleteSignOut?.areGroupsUnsure)
+    }
+
+    @Test fun aSignOutTheAppDidNotSurviveIsSaidAtTheNextStart() = runTest {
+        val service = FakeChatService()
+        service.unreadSignOut = SignOutResult(areGroupsUnsure = true)
+        val model = session(service)
+        model.load()
+        assertEquals(SessionModel.Phase.Welcome, model.phase)
+        assertEquals(SignOutResult(areGroupsUnsure = true), model.incompleteSignOut)
+        assertFalse(model.isSignOutUnfinished)
+    }
+
+    @Test fun aSignOutThatStoppedBeforeTheAccountWasGoneCanBeFinished() = runTest {
+        val service = FakeChatService()
+        service.storedAccounts = listOf(testAccount("alice"))
+        service.unreadSignOut = SignOutResult.interrupted
+        val model = session(service)
+        model.load()
+        assertEquals("alice", model.readyAccount)
+        assertTrue(model.isSignOutUnfinished)
+        assertNull(model.incompleteSignOut)
+        model.signOut()
+        assertEquals(listOf("alice"), service.signedOut)
+        assertEquals(SessionModel.Phase.Welcome, model.phase)
+        assertFalse(model.isSignOutUnfinished)
+    }
+
+    @Test fun stayingSignedInEndsTheQuestion() = runTest {
+        val service = FakeChatService()
+        service.storedAccounts = listOf(testAccount("alice"))
+        service.unreadSignOut = SignOutResult.interrupted
+        val model = session(service)
+        model.load()
+        model.signOutWasRead()
+        assertFalse(model.isSignOutUnfinished)
+        assertNull(service.unreadSignOut)
+        assertEquals("alice", model.readyAccount)
+    }
+
+    /** The mark of a finished sign-out that could not be deleted before a new account was made. */
+    @Test fun aNewAccountIsNotAskedToFinishAnOldSignOut() = runTest {
+        val service = FakeChatService()
+        service.storedAccounts = listOf(testAccount("new"))
+        service.unreadSignOut = SignOutResult(groupsNotLeft = 1)
+        val model = session(service)
+        model.load()
+        assertFalse(model.isSignOutUnfinished)
+        assertNull(model.incompleteSignOut)
+        assertNull(service.unreadSignOut)
     }
 }
 
@@ -266,19 +486,19 @@ class ChatListModelTests {
         assertNull(model.error)
     }
 
-    @Test fun aListThatBrokeIsFollowedAgainOnceTheErrorIsRead() = runTest {
+    @Test fun aListThatBreaksIsTriedAgainAndInterruptsNothing() = runTest {
         val service = FakeChatService()
-        service.failure = KannuError.Other("no")
+        service.chatListFailure = KannuError.Other("no")
+        service.chatFeed.emit(listOf(testChat("a")))
         val model = ChatListModel(testAccount("me"), service)
         backgroundScope.launch { model.observe() }
         runCurrent()
-        assertEquals(KannuError.Other("no"), model.error)
-        service.failure = null
-        advanceTimeBy(1.minutes)
-        assertEquals(0, service.chatFeed.subscriptionCount.value)
-        model.error = null
-        Snapshot.sendApplyNotifications()
+        assertEquals(KannuError.Other("no"), model.listError)
+        assertNull(model.error)
+        assertEquals(listOf("a"), model.chats.map { it.id })
+        service.chatListFailure = null
         advanceTimeBy(1.seconds + 1.milliseconds)
+        assertNull(model.listError)
         assertEquals(1, service.chatFeed.subscriptionCount.value)
     }
 
@@ -341,6 +561,36 @@ class ConversationModelTests {
         model.send()
         assertEquals("moi", model.draft)
         assertEquals(KannuError.Other("offline"), model.error)
+    }
+
+    @Test fun aFailedSendKeepsWhatWasTypedMeanwhile() = runTest {
+        val service = FakeChatService()
+        service.conversationFeed.emit(testConversation())
+        val model = observing(service)
+        service.beforeAnswering = { model.draft = "hei" }
+        service.failure = KannuError.Other("offline")
+        model.draft = "moi"
+        model.send()
+        assertEquals("moi\nhei", model.draft)
+    }
+
+    @Test fun aMessageThatFailsAfterItsChatWasClosedIsNotLost() = runTest {
+        val service = FakeChatService()
+        service.conversationFeed.emit(testConversation())
+        val chats = ConversationModels(testAccount("me"), service)
+        val opened = backgroundScope.launch { chats.of("g1").observe() }
+        runCurrent()
+        opened.cancel()
+        service.failure = KannuError.Other("offline")
+        chats.of("g1").draft = "moi"
+        chats.of("g1").send()
+        chats.of("g2").draft = ""
+        assertEquals("g1", chats.failed?.groupId)
+        assertEquals("moi", chats.of("g1").draft)
+        assertEquals(mapOf("g1" to "moi"), chats.drafts)
+        assertEquals("moi", ConversationModels(testAccount("me"), service, chats.drafts).of("g1").draft)
+        chats.failed?.error = null
+        assertNull(chats.failed)
     }
 
     @Test fun aChatThatBrokeIsFollowedAgainOnceTheErrorIsRead() = runTest {

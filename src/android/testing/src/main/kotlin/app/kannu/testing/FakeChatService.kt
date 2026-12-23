@@ -21,6 +21,7 @@ import java.util.UUID
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 
 /** A chat backend that answers from memory and records what it was asked. */
@@ -30,12 +31,17 @@ class FakeChatService : ChatService {
     var pending: SignInProgress? = null
     var signInResults = listOf<SignInProgress>()
     var memberOutcomes = listOf<MemberOutcome.Status>()
-    var signOutResult = SignOutResult(
-        groupsNotLeft = 0, isKeyPackageLeft = false, areDevicesNotReached = false, isRemoved = true)
+    var signOutResult = SignOutResult()
+    var unreadSignOut: SignOutResult? = null
     var onlyAdminChats = OnlyAdminChats(titles = emptyList(), isComplete = true)
     var groupMembers = mapOf<String, List<GroupMember>>()
     var failure: KannuError? = null
     var accountsFailure: KannuError? = null
+    var closeFailure: KannuError? = null
+
+    /** Breaks the chat list off after its first rows. */
+    var chatListFailure: KannuError? = null
+    var sendFailure: KannuError? = null
 
     /** Thrown by the first calls that open a chat list or a conversation. */
     var notReadyCount = 0
@@ -45,6 +51,10 @@ class FakeChatService : ChatService {
 
     /** The time a call takes, for a picture of the app while it waits. */
     var beforeAnswering: suspend () -> Unit = {}
+
+    var beforeSending: suspend () -> Unit = {}
+    var beforeSigningOut: () -> Unit = {}
+    var beforeClosing: suspend () -> Unit = {}
 
     val commands = mutableListOf<SignInCommand>()
     val cancelledSignIns = mutableListOf<String>()
@@ -80,7 +90,9 @@ class FakeChatService : ChatService {
 
     override suspend fun start() = answer()
     override suspend fun close() {
+        beforeClosing()
         isClosed = true
+        closeFailure?.let { throw it }
     }
 
     override suspend fun connectivityRestored() {
@@ -113,10 +125,17 @@ class FakeChatService : ChatService {
 
     override suspend fun signOut(account: Account): SignOutResult {
         answer()
+        beforeSigningOut()
         signedOut += account.id
         storedAccounts -= account
-        isClosed = signOutResult.isStorageClosed
+        unreadSignOut = signOutResult
         return signOutResult
+    }
+
+    override suspend fun unreadSignOut(): SignOutResult? = unreadSignOut
+
+    override suspend fun signOutWasRead() {
+        unreadSignOut = null
     }
 
     private fun nextSignIn() = signInResults.first().also { signInResults = signInResults.drop(1) }
@@ -187,7 +206,13 @@ class FakeChatService : ChatService {
         return groupMembers[groupId].orEmpty()
     }
 
-    override fun chats(account: Account): Flow<List<Chat>> = feed(chatFeed)
+    override fun chats(account: Account): Flow<List<Chat>> = flow {
+        chatListFailure?.let {
+            emit(chatFeed.first())
+            throw it
+        }
+        emitAll(feed(chatFeed))
+    }
 
     override fun conversation(groupId: String, account: Account): Flow<Conversation> = feed(conversationFeed)
 
@@ -213,6 +238,8 @@ class FakeChatService : ChatService {
         kind: Int, content: String, tags: List<List<String>>, groupId: String, account: Account,
     ) {
         answer()
+        beforeSending()
+        sendFailure?.let { throw it }
         sentEvents += SentEvent(kind, content, groupId)
         hub?.carry(kind, content, groupId, account.id)
     }

@@ -5,7 +5,6 @@ import app.kannu.core.calls.CallLog
 import app.kannu.core.models.Account
 import app.kannu.core.models.AccountSetupState
 import app.kannu.core.models.Chat
-import app.kannu.core.models.ChatTitle
 import app.kannu.core.models.Conversation
 import app.kannu.core.models.GroupCreation
 import app.kannu.core.models.GroupEvent
@@ -21,17 +20,18 @@ import dev.ipf.marmotkit.AttachmentAcquisitionModeFfi
 import dev.ipf.marmotkit.ChatListViewFfi
 import dev.ipf.marmotkit.ConversationOpenModeFfi
 import dev.ipf.marmotkit.EventsSubscription
+import dev.ipf.marmotkit.GroupMemberDetailsFfi
 import dev.ipf.marmotkit.Marmot
 import dev.ipf.marmotkit.MarmotAndroid
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.MarmotOptions
 import dev.ipf.marmotkit.OnboardingOptionsFfi
+import dev.ipf.marmotkit.PresentedChatRowFfi
 import dev.ipf.marmotkit.RelayPolicyFfi
 import dev.ipf.marmotkit.SecretStore
 import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.marmotkit.marmotDeploymentNeutral
 import dev.ipf.marmotkit.use
-import java.io.File
 import java.util.UUID
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CancellationException
@@ -60,6 +60,8 @@ class KannuClient private constructor(
 ) : ChatService {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var eventLoop: Job? = null
+    private val signOutMark = SignOutMark(configuration.rootPath)
+    private val files = StorageFiles(configuration.rootPath)
 
     // Never full, so a slow listener loses no event of the voice room.
     private val events = MutableSharedFlow<GroupEvent>(extraBufferCapacity = Int.MAX_VALUE)
@@ -96,7 +98,7 @@ class KannuClient private constructor(
     override suspend fun close() {
         eventLoop?.cancelAndJoin()
         eventLoop = null
-        command { if (!marmot.storageIsClosed()) marmot.shutdownAndClose() }
+        command { closeStorage(marmot) }
     }
 
     override suspend fun connectivityRestored() {
@@ -110,10 +112,19 @@ class KannuClient private constructor(
     // Accounts
 
     override suspend fun accounts(): List<Account> = mapped {
-        marmot.listAccounts().filter { !it.signedOut && !it.unlinked }.map(::account)
+        marmot.listAccounts().filter(::isSignedIn).map(::account).ifEmpty {
+            refuseUnlistedAccount()
+            emptyList()
+        }
+    }
+
+    /** An empty list is no word that nobody is signed in: it leaves out a record it cannot read. */
+    private fun refuseUnlistedAccount() {
+        if (files.holdsAccountBeside(marmot.listAccounts().map { it.label })) throw KannuError.AccountUnreadable
     }
 
     override suspend fun createAccount(): Account = command {
+        refuseUnlistedAccount()
         val existing = marmot.listAccounts().map { it.accountIdHex }.toSet()
         val created = marmot.createIdentityWithProfile(
             defaultRelays = configuration.relays, bootstrapRelays = configuration.relays,
@@ -133,31 +144,49 @@ class KannuClient private constructor(
     }
 
     override suspend fun onlyAdminChats(account: Account): OnlyAdminChats = mapped {
-        val chats = marmot.presentedChatList(account.reference, includeArchived = true).rows
-            .filter { it.row.selfMembership == SelfMembershipFfi.MEMBER }
-        val titles = mutableListOf<ChatTitle>()
-        var isComplete = true
-        for (chat in chats) {
-            try {
-                val members = marmot.groupDetails(account.reference, chat.row.groupIdHex).members
-                if (Mapping.isOnlyAdmin(members)) titles += Mapping.title(chat.presentation.title)
-            } catch (error: MarmotKitException) {
-                CallLog.note { "a chat's admins could not be read: $error" }
-                isComplete = false
-            }
-        }
-        OnlyAdminChats(titles, isComplete)
+        val chats = chatsWithMembers(account)
+        OnlyAdminChats(
+            titles = chats.filter { (_, members) -> members != null && Mapping.isOnlyAdmin(members) }
+                .map { (chat, _) -> Mapping.title(chat.presentation.title) },
+            isComplete = chats.none { (_, members) -> members == null })
     }
 
+    /** Every chat the account is in, with null for members that could not be read. */
+    private suspend fun chatsWithMembers(
+        account: Account,
+    ): List<Pair<PresentedChatRowFfi, List<GroupMemberDetailsFfi>?>> =
+        marmot.presentedChatList(account.reference, includeArchived = true).rows
+            .filter { it.row.selfMembership == SelfMembershipFfi.MEMBER }
+            .map { chat ->
+                chat to try {
+                    marmot.groupDetails(account.reference, chat.row.groupIdHex).members
+                } catch (error: MarmotKitException) {
+                    CallLog.note { "a chat's members could not be read: $error" }
+                    null
+                }
+            }
+
     override suspend fun signOut(account: Account): SignOutResult = command {
-        val result = Mapping.signOut(marmot.signOutAndWipe(account.reference))
-        if (!result.isRemoved || marmot.listAccounts().isNotEmpty()) return@command result
-        // MarmotKit leaves the account's id, npub and name in its cache of profiles, which is not
-        // encrypted and which no call of MarmotKit's clears.
-        close()
-        val isErased = File(configuration.rootPath).deleteRecursively()
-        result.copy(isRemoved = isErased, isStorageClosed = true)
+        val members = try {
+            chatsWithMembers(account).mapNotNull { (chat, members) -> members?.let { chat.row.groupIdHex to it } }.toMap()
+        } catch (error: MarmotKitException) {
+            CallLog.note { "the chats could not be read before signing out: $error" }
+            emptyMap()
+        }
+        signOutMark.begin()
+        val outcome = try {
+            marmot.signOutAndWipe(account.reference)
+        } catch (error: MarmotKitException) {
+            // The person sees the error with their chats still there, so nothing is left to tell.
+            if (runCatching { accounts() }.getOrNull().orEmpty().any { it.id == account.id }) signOutMark.clear()
+            throw error
+        }
+        Mapping.signOut(outcome, members).also(signOutMark::write)
     }
+
+    override suspend fun unreadSignOut(): SignOutResult? = mapped { signOutMark.read() }
+
+    override suspend fun signOutWasRead() = command { signOutMark.clear() }
 
     // Signing in with an existing key
 
@@ -171,6 +200,7 @@ class KannuClient private constructor(
             passDeviceNoticeWhenNoneFound = false,
         )
         return command {
+            refuseUnlistedAccount()
             try {
                 Mapping.signIn(marmot.beginOnboarding(key, options))
             } catch (_: MarmotKitException.InvalidIdentity) {
@@ -221,7 +251,7 @@ class KannuClient private constructor(
     override suspend fun cancelSignIn(accountId: String) = command {
         marmot.cancelOnboarding(accountId)
         // Cancelling only signs the key out. Nothing of a key the user backed out of should stay
-        // on the device.
+        // on the device. What the checks left in the cache goes when the storage is next opened.
         marmot.removeAccount(accountId)
     }
 
@@ -241,6 +271,7 @@ class KannuClient private constructor(
         name: String, members: List<Member>, account: Account,
     ): GroupCreation = command {
         val result = marmot.createGroup(account.reference, name, members.map { it.id }, null)
+        result.groupIdHex?.let { countUnread(it, account) }
         GroupCreation(result.groupIdHex, result.memberOutcomes.map(Mapping::outcome))
     }
 
@@ -252,7 +283,10 @@ class KannuClient private constructor(
     }
 
     override suspend fun acceptInvitation(groupId: String, account: Account) {
-        command { marmot.acceptGroupInvite(account.reference, groupId) }
+        command {
+            marmot.acceptGroupInvite(account.reference, groupId)
+            countUnread(groupId, account)
+        }
     }
 
     override suspend fun declineInvitation(groupId: String, account: Account) {
@@ -325,6 +359,15 @@ class KannuClient private constructor(
     /** For every call that changes something. A call that only reads takes [mapped]. */
     private suspend fun <T> command(body: suspend () -> T): T = scope.toTheEnd(body)
 
+    /** MarmotKit counts no message of a chat as unread before this, or before one was marked read. */
+    private fun countUnread(groupId: String, account: Account) {
+        try {
+            marmot.initializeChatReadState(account.reference, groupId)
+        } catch (error: MarmotKitException) {
+            CallLog.note { "a chat's unread messages are not counted yet: $error" }
+        }
+    }
+
     private fun account(summary: AccountSummaryFfi): Account {
         val id = summary.accountIdHex
         return Account(id, summary.label, marmot.npub(id) ?: id, name(id))
@@ -353,6 +396,55 @@ class KannuClient private constructor(
         suspend fun open(
             configuration: KannuConfiguration, secretStore: SecretStore? = null,
         ): KannuClient = mapped {
+            val files = StorageFiles(configuration.rootPath)
+            val isNew = files.isEmpty
+            var marmot = marmot(configuration, secretStore)
+            try {
+                files.recordHalfMadeAccounts()
+                for (account in marmot.listAccounts()) if (!isSignedIn(account)) remove(account, marmot)
+                val accounts = marmot.listAccounts()
+                if (accounts.none(::isSignedIn)) {
+                    if (files.holdsAccountBeside(accounts.map { it.label })) throw KannuError.AccountUnreadable
+                    // MarmotKit leaves the ids, npubs and names it met in its cache of profiles, which
+                    // is not encrypted and which no call of MarmotKit's clears.
+                    val isErasable = !isNew && accounts.isEmpty() && !files.hasKeyToDelete
+                    if (isErasable) closeStorage(marmot)
+                    val isErased = isNew || isErasable && files.erase()
+                    if (!isErased) CallLog.note { "a storage without an account could not be erased" }
+                    SignOutMark(configuration.rootPath).run { read()?.let { write(it.copy(isRemoved = isErased)) } }
+                    if (isErasable) marmot = marmot(configuration, secretStore)
+                }
+            } catch (error: Exception) {
+                // An open storage holds its lock, and the next try would find it busy.
+                withContext(NonCancellable) { runCatching { closeStorage(marmot) } }
+                throw error
+            }
+            KannuClient(marmot, configuration)
+        }
+
+        private fun isSignedIn(account: AccountSummaryFfi) = !account.signedOut && !account.unlinked
+
+        /** Kannu keeps no account that is signed out, such as one whose sign-in was cancelled. */
+        private suspend fun remove(account: AccountSummaryFfi, marmot: Marmot) {
+            try {
+                marmot.removeAccount(account.label)
+            } catch (error: MarmotKitException) {
+                CallLog.note { "an account that is signed out was not removed: $error" }
+            }
+        }
+
+        /** MarmotKit's databases are closed also after a close that failed. */
+        private suspend fun closeStorage(marmot: Marmot) {
+            if (marmot.storageIsClosed()) return
+            try {
+                marmot.shutdownAndClose()
+            } catch (error: MarmotKitException) {
+                if (!marmot.storageIsClosed()) throw error
+                CallLog.note { "the storage closed with an error: $error" }
+            }
+        }
+
+        private fun marmot(configuration: KannuConfiguration, secretStore: SecretStore?): Marmot {
             // Kannu draws no avatars or attachments yet, so MarmotKit fetches none: each fetch
             // would show the device's address to a server a group member chose.
             val options = MarmotOptions(
@@ -362,10 +454,7 @@ class KannuClient private constructor(
                 disablePublicAvatarAcquisition = true,
                 deployment = marmotDeploymentNeutral().copy(keychainService = configuration.keychainService),
             )
-            KannuClient(
-                Marmot.newWithConfiguration(configuration.rootPath, configuration.relays, options),
-                configuration,
-            )
+            return Marmot.newWithConfiguration(configuration.rootPath, configuration.relays, options)
         }
     }
 }

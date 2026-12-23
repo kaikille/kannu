@@ -223,18 +223,52 @@ class MappingTests {
             keyPackagesDeleted = 1u, keyPackageFailures = emptyList(),
             localCleanup = LocalCleanupReportFfi(completed = true, reason = null), groupsLeftToSiblings = 0u,
             siblingsNotReached = false)
-        assertEquals(
-            SignOutResult(groupsNotLeft = 1, isKeyPackageLeft = false, areDevicesNotReached = false, isRemoved = true),
-            Mapping.signOut(outcome))
+        assertEquals(SignOutResult(groupsNotLeft = 1), Mapping.signOut(outcome, emptyMap()))
         val refused = outcome.copy(keyPackageFailures = listOf(RelayFailureFfi("e1", "refused")))
-        assertTrue(Mapping.signOut(refused).isKeyPackageLeft)
-        assertTrue(Mapping.signOut(outcome.copy(siblingsNotReached = true)).areDevicesNotReached)
+        assertTrue(Mapping.signOut(refused, emptyMap()).isKeyPackageLeft)
+        assertTrue(Mapping.signOut(outcome.copy(siblingsNotReached = true), emptyMap()).areDevicesNotReached)
+        val kept = outcome.copy(localCleanup = LocalCleanupReportFfi(completed = false, reason = "busy"))
+        assertFalse(Mapping.signOut(kept, emptyMap()).isRemoved)
     }
 
+    @Test fun chatsMarmotKitCannotVouchForAreUnsure() {
+        val outcome = WipeOutcomeFfi(
+            groupsLeft = 2u, groupLeaveFailures = emptyList(), keyPackagesDeleted = 1u,
+            keyPackageFailures = emptyList(),
+            localCleanup = LocalCleanupReportFfi(completed = true, reason = null), groupsLeftToSiblings = 0u,
+            siblingsNotReached = false)
+        assertEquals(SignOutResult(), Mapping.signOut(outcome, emptyMap()))
+        val offline = outcome.copy(
+            keyPackagesDeleted = 0u, keyPackageFailures = listOf(RelayFailureFfi("e1", "no relay")))
+        assertEquals(
+            SignOutResult(isKeyPackageLeft = true, areGroupsUnsure = true), Mapping.signOut(offline, emptyMap()))
+        assertEquals(
+            SignOutResult(isKeyPackageLeft = true), Mapping.signOut(offline.copy(groupsLeft = 0u), emptyMap()))
+        val unread = outcome.copy(
+            groupsLeft = 0u, groupLeaveFailures = listOf(GroupLeaveFailureFfi("", "group discovery failed")))
+        assertEquals(SignOutResult(areGroupsUnsure = true), Mapping.signOut(unread, emptyMap()))
+    }
+
+    @Test fun aChatNotLeftCountsByWhoIsInIt() {
+        val outcome = WipeOutcomeFfi(
+            groupsLeft = 0u, groupLeaveFailures = listOf("alone", "others", "both").map { GroupLeaveFailureFfi(it, "no") },
+            keyPackagesDeleted = 1u, keyPackageFailures = emptyList(),
+            localCleanup = LocalCleanupReportFfi(completed = true, reason = null), groupsLeftToSiblings = 0u,
+            siblingsNotReached = false)
+        val me = member("me", isAdmin = true, isSelf = true)
+        val sam = member("sam", isAdmin = false)
+        val members = mapOf(
+            "alone" to listOf(me), "others" to listOf(me, sam), "both" to listOf(me.copy(deviceCount = 2u), sam))
+        assertEquals(SignOutResult(groupsNotLeft = 1, groupsOfOtherDevice = 1), Mapping.signOut(outcome, members))
+        assertEquals(
+            SignOutResult(), Mapping.signOut(outcome.copy(groupLeaveFailures = emptyList()), members))
+    }
+
+    private fun member(id: String, isAdmin: Boolean, isSelf: Boolean = false) = GroupMemberDetailsFfi(
+        memberIdHex = id, account = null, local = isSelf, isAdmin = isAdmin, isSelf = isSelf, npub = "npub$id",
+        displayName = null)
+
     @Test fun theOnlyAdminAmongOtherMembersCannotLeave() {
-        fun member(id: String, isAdmin: Boolean, isSelf: Boolean = false) = GroupMemberDetailsFfi(
-            memberIdHex = id, account = null, local = isSelf, isAdmin = isAdmin, isSelf = isSelf, npub = "npub$id",
-            displayName = null)
         val me = member("me", isAdmin = true, isSelf = true)
         assertTrue(Mapping.isOnlyAdmin(listOf(me, member("sam", isAdmin = false))))
         assertFalse(Mapping.isOnlyAdmin(listOf(me, member("sam", isAdmin = true))))

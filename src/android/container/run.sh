@@ -6,6 +6,7 @@
 #   run.sh icon             draw the app's icon from the one in src/apple
 #   run.sh start            start the emulator with no window, and the test relay beside it
 #   run.sh test             run the instrumented tests of the last build in the emulator
+#   run.sh shots DIR        picture every screen of the last debug build into DIR
 #   run.sh adb ARGS         run adb against the emulator
 #   run.sh stop             stop the emulator and the relay
 set -euo pipefail
@@ -48,6 +49,14 @@ start)
     adb wait-for-device &&
     until [ "$(adb shell getprop sys.boot_completed)" = 1 ]; do sleep 2; done &&
     adb root > /dev/null && adb wait-for-device && adb reverse tcp:7777 tcp:8080' > /dev/null
+  ;;
+shots)
+  # Every screen of ShotActivity, light, dark and at the largest font, with what TalkBack reads
+  # beside each picture.
+  mkdir -p "$2"
+  out="$(cd "$2" && pwd)"
+  docker exec -i "$emulator" sh -s < "$src/android/scripts/take-shots.sh"
+  docker exec "$emulator" tar -C /tmp/shots -c . | tar -C "$out" -x
   ;;
 adb)
   shift

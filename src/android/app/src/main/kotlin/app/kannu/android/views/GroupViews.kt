@@ -46,7 +46,10 @@ fun NewGroupView(account: Account, service: ChatService, onClose: () -> Unit, on
         if (created != null && model.notAdded.isEmpty()) onCreated(created)
     }
 
-    Page(stringResource(R.string.new_group), onClose) {
+    // What could not be done is said on this screen, so it stays until that is known.
+    BackHandler(model.isCreating) {}
+
+    Page(stringResource(R.string.new_group), onClose.takeUnless { model.isCreating }) {
         OutlinedTextField(
             model.name, { model.name = it }, Modifier.fillMaxWidth(), enabled = !model.isCreating,
             label = { Text(stringResource(R.string.group_name)) },
@@ -72,10 +75,10 @@ fun NewGroupView(account: Account, service: ChatService, onClose: () -> Unit, on
 fun InviteView(account: Account, groupId: String, service: ChatService, onClose: () -> Unit) {
     val model = remember { InviteModel(account, groupId, service) }
     val command = rememberCommands()
-    BackHandler { onClose() }
+    BackHandler { if (!model.isInviting) onClose() }
     LaunchedEffect(model.isDone) { if (model.isDone) onClose() }
 
-    Page(stringResource(R.string.invite), onClose) {
+    Page(stringResource(R.string.invite), onClose.takeUnless { model.isInviting }) {
         MemberEntrySection(model.entry, isEnabled = !model.isInviting)
         NotAddedSection(model.notAdded, model.entry.members)
         Button({ command { model.invite() } }, Modifier.fillMaxWidth(), enabled = model.canInvite) {

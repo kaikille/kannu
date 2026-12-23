@@ -1,6 +1,7 @@
 package app.kannu.android
 
 import android.app.Application
+import app.kannu.core.calls.WebRtcCallEngine
 import app.kannu.core.client.KannuClient
 import app.kannu.core.client.KannuConfiguration
 import app.kannu.core.viewmodels.SessionModel
@@ -10,7 +11,10 @@ import kotlinx.coroutines.MainScope
 /** Holds what outlives a screen: the open storage and the account's session. */
 class KannuApplication : Application() {
     val scope: CoroutineScope = MainScope()
-    private var session: SessionModel? = null
+
+    /** Null until the first activity has asked for it. */
+    var currentSession: SessionModel? = null
+        private set
 
     override fun onCreate() {
         super.onCreate()
@@ -18,7 +22,7 @@ class KannuApplication : Application() {
     }
 
     /** The one session of this process. The test relay of the first call stands. */
-    fun session(testRelay: String?): SessionModel = session ?: SessionModel(scope) {
+    fun session(testRelay: String?): SessionModel = currentSession ?: SessionModel(scope, { WebRtcCallEngine(this) }) {
         KannuClient.open(KannuConfiguration.standard(this, testRelay))
-    }.also { session = it }
+    }.also { currentSession = it }
 }

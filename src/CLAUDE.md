@@ -101,18 +101,26 @@ docs are given from the root.
     WinUI's styles.
   - `tools/`: `make-icon.cpp`, which packs the Mac app's icon pictures into `kannu.ico`, and
     `scale-picture.cpp`, which scales its 512-pixel picture to the MSIX package's logos.
-- `src/android/`: the Kotlin and Compose app, started on 2026-12-23. Its chat is written and
-  compiles, and the app has not been started yet; the voice room, screen sharing and guest rooms
-  are not built. It builds in a container: `container/run.sh` without an argument lists its
-  commands.
+- `src/android/`: the Kotlin and Compose app, started on 2026-12-23. It has the chat and the voice
+  room; guest rooms are not built. It builds in a container: `container/run.sh` without an
+  argument lists its commands, and
+  [Building and testing the Android app](#building-and-testing-the-android-app) has them in order.
   - `marmotkit/`: MarmotKit's Kotlin and libraries, unpacked from its release by the build.
   - `core/`: everything that is not a view, with the names of `KannuCore`: `client/` with
     `KannuClient` behind `ChatService`, `models/`, `calls/` and `viewmodels/`, and the unit tests.
-    `src/androidTest/` holds the tests against the real MarmotKit and the test relay, which
-    `container/run.sh test` runs in the emulator.
-  - `testing/`: `FakeChatService`, `MemorySecretStore` and the values the tests share.
-  - `app/`: the Compose views and the resources. `scripts/draw-icon.java` draws its icon from the
-    Mac app's.
+    Its voice room is `calls/CallSignal.kt` for the events, `calls/CallEngine.kt`, which
+    `calls/WebRtcCallEngine.kt` implements as the one file that imports WebRTC,
+    `calls/AudioRoute.kt` for the headset or loudspeaker, and `viewmodels/VoiceRoomModel.kt` for
+    the rules. `client/SignOutMark.kt` keeps what a sign-out left undone.
+    `src/androidTest/` holds the tests against the real MarmotKit, the test relay and the real
+    WebRTC, which `container/run.sh test` runs in the emulator.
+  - `testing/`: `FakeChatService`, `FakeCallEngine`, `MemorySecretStore` and the values the tests
+    share.
+  - `app/`: the Compose views, `KannuApplication`, which holds the session, `VoiceRoomService`,
+    which keeps the microphone while Kannu is not on screen, and the resources. `src/debug/` holds
+    `ShotActivity`, which shows any screen over the fakes for the pictures.
+  - `scripts/`: `draw-icon.java` draws the icon from the Mac app's, and `take-shots.sh` takes the
+    pictures inside the emulator's container.
 
 ## Building and testing the Apple app
 
@@ -642,6 +650,77 @@ desktop's session.
   refusal as `transport`, and an account made then stayed unpublished in a test, also after a
   restart. Windows in the container keeps UTC as its time zone for that, see the bullet The
   Windows app under [Open](docs/design.md#open).
+
+## Building and testing the Android app
+
+It builds and runs in containers from one image, which a person builds once as
+[src/docs/development.md](docs/development.md#android) says. The commands run from the repository
+root. Build the app and the instrumented tests; the first time downloads Gradle, the libraries,
+MarmotKit's archive and WebRTC:
+
+```bash
+src/android/container/run.sh gradle assembleDebug :core:assembleDebugAndroidTest
+```
+
+Unit tests of the library, the view models and the voice room's rules, the verify command. They
+run on the JVM against the fakes, with no emulator, network or microphone:
+
+```bash
+src/android/container/run.sh gradle testDebugUnitTest
+```
+
+Start the emulator, which has no window, no sound and no network but its own loopback, and the
+test relay beside it:
+
+```bash
+src/android/container/run.sh start
+```
+
+The instrumented tests of the last build, against the real MarmotKit over that relay and the real
+WebRTC over loopback, with a silent audio device. The command fails when a test fails and when the
+app crashes:
+
+```bash
+src/android/container/run.sh test
+```
+
+Pictures of every screen over the fakes, light, dark and at the largest font, each with the view
+tree TalkBack reads beside it, in about 12 minutes. Look at them after a change to a view:
+
+```bash
+src/android/container/run.sh shots src/android/build/shots
+```
+
+Start the app itself on the test relay, with a storage and keys of its own:
+
+```bash
+src/android/container/run.sh adb shell am start -W \
+  -n app.kannu.android/.MainActivity --es KannuTestRelay ws://127.0.0.1:7777
+```
+
+Stop the emulator and the relay, which hold 3 GB of memory:
+
+```bash
+src/android/container/run.sh stop
+```
+
+- Every download is checked against `gradle/verification-metadata.xml`. After a change of a
+  version, write the new checksums with the command below, compare those of MarmotKit and WebRTC
+  with the digests on their GitHub releases, and read the file's diff:
+
+  ```bash
+  src/android/container/run.sh gradle --write-verification-metadata sha256 \
+    assembleDebug testDebugUnitTest :core:assembleDebugAndroidTest
+  ```
+
+- A view starts what a person asked for with `rememberCommands()`, never with
+  `rememberCoroutineScope()`, whose coroutines end with the screen. In `KannuClient` a call that
+  changes something takes `command`, one that only reads takes `mapped`.
+- Every test's `WebRtcCallEngine` takes the options of `WebRtcCallEngineTests`: silent, loopback
+  only, no STUN server. A test's `KannuClient` takes a `MemorySecretStore`, apart from
+  `KeyStoreTests`, which is about the real one.
+- `am instrument` exits 0 whatever the tests did, so run them through `run.sh test`.
+- A new screen, or a state of one, gets an entry in `Shots.kt`.
 
 ## Testing the guests' page
 

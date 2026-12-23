@@ -2,10 +2,10 @@ package app.kannu.android.views
 
 import android.text.format.DateUtils
 import androidx.activity.compose.BackHandler
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -28,20 +28,26 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.kannu.android.R
 import app.kannu.core.models.Chat
 import app.kannu.core.viewmodels.ChatListModel
+import app.kannu.core.viewmodels.ConversationModels
 import app.kannu.core.viewmodels.SessionModel
+import app.kannu.core.viewmodels.VoiceRoomModel
 import java.time.Instant
 
 private enum class Screen { NewGroup, Profile }
@@ -51,7 +57,12 @@ private enum class Screen { NewGroup, Profile }
 fun ChatsView(session: SessionModel, ready: SessionModel.Phase.Ready) {
     val account = ready.account
     val service = ready.service
+    val voiceRoom = ready.voiceRoom
     val list = remember { ChatListModel(account, service) }
+    val conversations = rememberSaveable(
+        saver = Saver(
+            save = { HashMap(it.drafts) }, restore = { ConversationModels(account, service, it) }),
+    ) { ConversationModels(account, service) }
     var openChat: String? by rememberSaveable { mutableStateOf(null) }
     var screen: Screen? by rememberSaveable { mutableStateOf(null) }
     LaunchedEffect(list) { list.observe() }
@@ -68,20 +79,26 @@ fun ChatsView(session: SessionModel, ready: SessionModel.Phase.Ready) {
         }
         screen == Screen.Profile -> ProfileView(session, ready) { screen = null }
         chat != null -> key(chat) {
-            ConversationView(account, chat, service) { openChat = null }
+            ConversationView(remember { conversations.of(chat) }, service, voiceRoom) { openChat = null }
         }
         else -> ChatList(
-            list, session, onOpen = { openChat = it }, onProfile = { screen = Screen.Profile },
+            list, session, voiceRoom, onOpen = { openChat = it }, onProfile = { screen = Screen.Profile },
             onNewGroup = { screen = Screen.NewGroup })
     }
     ErrorDialog(list.error) { list.error = null }
+    conversations.failed?.let { failed ->
+        ErrorDialog(failed.error, failed.conversation?.title?.text ?: stringResource(R.string.app_name)) {
+            failed.error = null
+        }
+    }
+    ErrorDialog(voiceRoom.error) { voiceRoom.error = null }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ChatList(
-    list: ChatListModel, session: SessionModel, onOpen: (String) -> Unit, onProfile: () -> Unit,
-    onNewGroup: () -> Unit,
+    list: ChatListModel, session: SessionModel, voiceRoom: VoiceRoomModel, onOpen: (String) -> Unit,
+    onProfile: () -> Unit, onNewGroup: () -> Unit,
 ) = Scaffold(
     topBar = {
         TopAppBar(
@@ -96,19 +113,15 @@ private fun ChatList(
             },
         )
     },
+    bottomBar = {
+        voiceRoom.joinedGroupId?.let { groupId ->
+            JoinedRoomBar(voiceRoom, list.chats.firstOrNull { it.id == groupId }?.title?.text) { onOpen(groupId) }
+        }
+    },
 ) { padding ->
     Column(Modifier.fillMaxSize().padding(padding)) {
-        session.pendingSetup?.let {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Symbol(R.drawable.ic_sync)
-                Footnote(stringResource(it.text))
-            }
-            HorizontalDivider()
-        }
+        session.pendingSetup?.let { StatusRow(R.drawable.ic_sync, stringResource(it.text)) }
+        list.listError?.let { StatusRow(R.drawable.ic_error, stringResource(R.string.chats_not_read, it.text)) }
         when {
             !list.isLoaded -> Loading()
             list.chats.isEmpty() && list.invitations.isEmpty() -> Notice(
@@ -124,6 +137,21 @@ private fun ChatList(
             }
         }
     }
+}
+
+/** What the whole list waits for. TalkBack reads it when it comes. */
+@Composable
+private fun StatusRow(@DrawableRes icon: Int, text: String) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
+            .semantics { liveRegion = LiveRegionMode.Polite },
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Symbol(icon)
+        Footnote(text)
+    }
+    HorizontalDivider()
 }
 
 @Composable
@@ -165,9 +193,7 @@ private fun InvitationRow(invitation: Chat, list: ChatListModel) {
     val isFree = list.answering == null
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
         Text(invitation.title.text, style = MaterialTheme.typography.titleMedium)
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically,
-        ) {
+        ButtonRow {
             Button({ command { list.accept(invitation) } }, enabled = isFree) {
                 Text(stringResource(R.string.accept))
             }

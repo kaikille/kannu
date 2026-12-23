@@ -26,7 +26,12 @@ class ChatListModel(
     /** The invitation being accepted or declined. */
     var answering: String? by mutableStateOf(null)
         private set
+    /** Why an invitation could not be answered. */
     var error: KannuError? by mutableStateOf(null)
+
+    /** Why the list cannot be followed, until it can again. */
+    var listError: KannuError? by mutableStateOf(null)
+        private set
 
     /** Follows the account's chat list until the view goes away. */
     suspend fun observe() {
@@ -37,14 +42,15 @@ class ChatListModel(
                     this.invitations = invitations
                     this.chats = chats
                     isLoaded = true
+                    listError = null
                 }
                 return
             } catch (_: KannuError.NotReady) {
                 // MarmotKit is still preparing the list after a first start.
                 delay(retryInterval)
             } catch (error: KannuError) {
-                this.error = error
-                untilRead(retryInterval) { this.error }
+                listError = error
+                delay(retryInterval)
             }
         }
     }

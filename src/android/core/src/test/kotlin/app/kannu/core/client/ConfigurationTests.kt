@@ -10,5 +10,7 @@ class ConfigurationTests {
         assertTrue(KannuConfiguration.isOnThisDevice("ws://localhost:7777"))
         assertFalse(KannuConfiguration.isOnThisDevice("ws://192.168.0.101:7777"))
         assertFalse(KannuConfiguration.isOnThisDevice("wss://relay.primal.net"))
+        assertFalse(KannuConfiguration.isOnThisDevice("ws://127.0.0.1.example.org"))
+        assertFalse(KannuConfiguration.isOnThisDevice("ws://example.org/localhost"))
     }
 }

@@ -3,6 +3,7 @@ package app.kannu.core.viewmodels
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import app.kannu.core.calls.CallEngine
 import app.kannu.core.calls.CallLog
 import app.kannu.core.client.ChatService
 import app.kannu.core.client.KannuError
@@ -29,6 +30,7 @@ import kotlinx.coroutines.withContext
  */
 class SessionModel(
     private val scope: CoroutineScope,
+    private val makeEngine: () -> CallEngine,
     private val setupPollInterval: Duration = 1.seconds,
     private val makeService: suspend () -> ChatService,
 ) {
@@ -39,7 +41,10 @@ class SessionModel(
         data class Unavailable(val error: KannuError) : Phase
         data object Welcome : Phase
         data class SigningIn(val model: SignInModel) : Phase
-        data class Ready(val account: Account, val service: ChatService) : Phase
+        data class Ready(val account: Account, val service: ChatService, val voiceRoom: VoiceRoomModel) : Phase
+
+        /** Shown alone: a group made meanwhile would be neither left nor named. */
+        data object SigningOut : Phase
     }
 
     var phase: Phase by mutableStateOf(Phase.Loading)
@@ -51,22 +56,43 @@ class SessionModel(
     var isWorking by mutableStateOf(false)
         private set
 
-    /** What signing out could not do, until the person has read it. */
+    /** What signing out could not do, until [signOutWasRead]. */
     var incompleteSignOut: SignOutResult? by mutableStateOf(null)
+        private set
+
+    /** True when an earlier sign-out stopped before the account was gone, until [signOutWasRead]. */
+    var isSignOutUnfinished by mutableStateOf(false)
+        private set
     var error: KannuError? by mutableStateOf(null)
 
     private var service: ChatService? = null
     private var isLoading = false
+
+    /** True while a storage is closed to be opened again, which a second opening would find busy. */
+    private var isReopening = false
+
+    /** What the last sign-out returned, for when its mark could not be written or read again. */
+    private var signOutResult: SignOutResult? = null
+
+    /** True when a sign-out was read about while no storage was open to take its mark away. */
+    private var wasReadWhileClosed = false
     private var setupWatch: Job? = null
+    private var roomWatch: Job? = null
 
     suspend fun load() {
+        if (!isReopening) open()
+    }
+
+    private suspend fun open() {
         if (service != null || isLoading) return
         isLoading = true
+        if (phase is Phase.Unavailable) phase = Phase.Loading
         var opened: ChatService? = null
         try {
             opened = makeService()
             opened.start()
             showFirstAccount(opened)
+            showUnreadSignOut(opened)
             service = opened
         } catch (error: Exception) {
             // An open service holds the storage's lock, and the next try would find it busy.
@@ -75,6 +101,18 @@ class SessionModel(
             phase = Phase.Unavailable(KannuError.of(error))
         } finally {
             isLoading = false
+        }
+    }
+
+    /** Opening the storage again erases what an account that is gone left in it. */
+    private suspend fun reopen(service: ChatService) {
+        isReopening = true
+        try {
+            this.service = null
+            close(service)
+            open()
+        } finally {
+            isReopening = false
         }
     }
 
@@ -94,15 +132,51 @@ class SessionModel(
 
     /** Leaves the account's chats and removes it from this device. It can take a minute. */
     suspend fun signOut() = work { service ->
-        val account = (phase as? Phase.Ready)?.account ?: return@work
-        val result = service.signOut(account)
+        val ready = phase as? Phase.Ready ?: return@work
+        phase = Phase.SigningOut
+        isSignOutUnfinished = false
+        signOutResult = null
+        ready.voiceRoom.leave()
+        try {
+            signOutResult = service.signOut(ready.account)
+        } catch (error: KannuError) {
+            this.error = error
+            if (isListed(ready.account, service)) {
+                phase = ready
+                return@work
+            }
+        }
+        // Also a room whose join was on its way when the account went.
+        ready.voiceRoom.leave()
+        roomWatch?.cancel()
         setupWatch?.cancel()
         pendingSetup = null
-        if (!result.isComplete) incompleteSignOut = result
-        if (!result.isStorageClosed) return@work showFirstAccount(service)
-        this.service = null
-        phase = Phase.Loading
-        load()
+        reopen(service)
+        if (phase is Phase.Unavailable) incompleteSignOut = signOutResult?.takeUnless { it.isComplete }
+    }
+
+    private suspend fun isListed(account: Account, service: ChatService): Boolean = try {
+        service.accounts().any { it.id == account.id }
+    } catch (_: KannuError) {
+        false
+    }
+
+    /** Says what an earlier sign-out left behind, also one that ended with the app. */
+    private suspend fun showUnreadSignOut(service: ChatService) {
+        val wasRead = wasReadWhileClosed
+        wasReadWhileClosed = false
+        val unread = service.unreadSignOut() ?: signOutResult ?: return
+        signOutResult = null
+        isSignOutUnfinished = phase is Phase.Ready && !unread.isRemoved
+        incompleteSignOut = unread.takeIf { phase == Phase.Welcome && !it.isComplete && !wasRead }
+        if (!isSignOutUnfinished && incompleteSignOut == null) service.signOutWasRead()
+    }
+
+    suspend fun signOutWasRead() {
+        isSignOutUnfinished = false
+        incompleteSignOut = null
+        val service = service
+        if (service == null) wasReadWhileClosed = true else service.signOutWasRead()
     }
 
     suspend fun becameActive() {
@@ -127,15 +201,19 @@ class SessionModel(
 
     private suspend fun signInEnded(service: ChatService) {
         try {
-            showFirstAccount(service)
+            if (service.accounts().isNotEmpty()) return showFirstAccount(service)
         } catch (error: KannuError) {
-            this.error = error
-            phase = Phase.Welcome
+            CallLog.note { "the account of a sign-in could not be read: $error" }
         }
+        phase = Phase.Loading
+        reopen(service)
     }
 
     private fun enter(account: Account, service: ChatService) {
-        phase = Phase.Ready(account, service)
+        val voiceRoom = VoiceRoomModel(account, service, makeEngine(), scope)
+        roomWatch?.cancel()
+        roomWatch = scope.launch { voiceRoom.observe() }
+        phase = Phase.Ready(account, service, voiceRoom)
         CallLog.note { "signed in as ${account.npub}" }
         setupWatch?.cancel()
         setupWatch = scope.launch { watchSetup(account, service) }

@@ -33,7 +33,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -48,10 +47,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.kannu.android.R
 import app.kannu.core.client.ChatService
-import app.kannu.core.models.Account
 import app.kannu.core.models.ChatMessage
 import app.kannu.core.models.Conversation
 import app.kannu.core.viewmodels.ConversationModel
+import app.kannu.core.viewmodels.VoiceRoomModel
 import java.util.Date
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -60,18 +59,15 @@ private enum class Sheet { Invite, Members }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ConversationView(account: Account, groupId: String, service: ChatService, onClose: () -> Unit) {
-    val model = rememberSaveable(
-        saver = Saver(
-            save = { it.draft },
-            restore = { ConversationModel(account, groupId, service).apply { draft = it } }),
-    ) { ConversationModel(account, groupId, service) }
+fun ConversationView(
+    model: ConversationModel, service: ChatService, voiceRoom: VoiceRoomModel, onClose: () -> Unit,
+) {
     var sheet: Sheet? by rememberSaveable { mutableStateOf(null) }
     LaunchedEffect(model) { model.observe() }
 
     when (sheet) {
-        Sheet.Invite -> InviteView(account, groupId, service) { sheet = null }
-        Sheet.Members -> MembersView(account, groupId, service) { sheet = null }
+        Sheet.Invite -> InviteView(model.account, model.groupId, service) { sheet = null }
+        Sheet.Members -> MembersView(model.account, model.groupId, service) { sheet = null }
         null -> Scaffold(
             topBar = {
                 TopAppBar(
@@ -97,6 +93,7 @@ fun ConversationView(account: Account, groupId: String, service: ChatService, on
             },
         ) { padding ->
             Column(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding()) {
+                VoiceRoomBar(voiceRoom, model.groupId)
                 Box(Modifier.weight(1f)) {
                     model.conversation?.let { Messages(it, model) } ?: Loading()
                 }
@@ -104,7 +101,6 @@ fun ConversationView(account: Account, groupId: String, service: ChatService, on
             }
         }
     }
-    ErrorDialog(model.error) { model.error = null }
 }
 
 /** The newest message is the list's first item and lies at the bottom. */

@@ -4,6 +4,8 @@ import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import app.kannu.android.R
+import app.kannu.core.calls.CallAudioState
+import app.kannu.core.calls.CallLinkState
 import app.kannu.core.client.KannuError
 import app.kannu.core.models.AccountSetupState
 import app.kannu.core.models.Chat
@@ -13,10 +15,13 @@ import app.kannu.core.models.MemberOutcome
 import app.kannu.core.models.SignInCommand
 import app.kannu.core.models.SignInProgress
 import app.kannu.core.viewmodels.MemberEntry
+import app.kannu.core.viewmodels.VoiceRoomModel
 
 val KannuError.text: String
     @Composable get() = when (this) {
         KannuError.StorageBusy -> stringResource(R.string.error_storage_busy)
+        KannuError.AccountUnreadable -> stringResource(R.string.error_account_unreadable)
+        KannuError.StorageNotWritable -> stringResource(R.string.error_storage_not_writable)
         KannuError.InvalidMemberReference -> stringResource(R.string.error_member_reference)
         KannuError.InvalidSecretKey -> stringResource(R.string.error_secret_key)
         KannuError.AccountAlreadyOnDevice -> stringResource(R.string.error_account_exists)
@@ -91,6 +96,28 @@ val MemberEntry.Problem.text: Int
         MemberEntry.Problem.NotAKey -> R.string.error_member_reference
         MemberEntry.Problem.IsYourself -> R.string.entry_yourself
         MemberEntry.Problem.AlreadyListed -> R.string.entry_listed
+    }
+
+val VoiceRoomModel.Participant.displayName: String
+    @Composable get() =
+        if (isOwnAccount) stringResource(R.string.room_own_device) else name ?: stringResource(R.string.room_member)
+
+@get:StringRes
+val CallLinkState.text: Int
+    get() = when (this) {
+        CallLinkState.Connecting -> R.string.link_connecting
+        CallLinkState.Connected -> R.string.link_connected
+        CallLinkState.Failed -> R.string.link_failed
+    }
+
+/** Null while the sound works. */
+@get:StringRes
+val CallAudioState.text: Int?
+    get() = when (this) {
+        CallAudioState.Working -> null
+        CallAudioState.OnHold -> R.string.room_on_hold
+        CallAudioState.MicrophoneFailed -> R.string.room_microphone_failed
+        CallAudioState.MicrophoneTaken -> R.string.room_microphone_taken
     }
 
 @get:StringRes

@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.FlowRowScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.consumeWindowInsets
@@ -69,13 +71,13 @@ fun Symbol(@DrawableRes icon: Int, modifier: Modifier = Modifier, label: String?
     Icon(painterResource(icon), label, modifier)
 
 @Composable
-fun ErrorDialog(error: KannuError?, onDismiss: () -> Unit) {
+fun ErrorDialog(error: KannuError?, title: String = stringResource(R.string.app_name), onDismiss: () -> Unit) {
     if (error == null) return
     val context = LocalContext.current
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.app_name)) },
-        text = { Text(error.text) },
+        title = { Text(title) },
+        text = { DialogText(error.text) },
         confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.ok)) } },
         dismissButton = if (error != KannuError.MicrophoneDenied) null else {
             {
@@ -87,6 +89,16 @@ fun ErrorDialog(error: KannuError?, onDismiss: () -> Unit) {
         },
     )
 }
+
+/** Buttons side by side, or below each other where a large font leaves no room. */
+@Composable
+fun ButtonRow(content: @Composable FlowRowScope.() -> Unit) = FlowRow(
+    horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp),
+    itemVerticalAlignment = Alignment.CenterVertically, content = content)
+
+/** A dialog cuts off what does not fit, as with a large font, unless its text scrolls. */
+@Composable
+fun DialogText(text: String) = Text(text, Modifier.verticalScroll(rememberScrollState()))
 
 /** A screen over the chats: a title, a way back and a column of parts that scrolls. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -133,7 +145,10 @@ fun Footnote(text: String, modifier: Modifier = Modifier) = Text(
 
 /** What a list shows in place of its rows. */
 @Composable
-fun Notice(@DrawableRes icon: Int, title: String, text: String?, padding: PaddingValues = PaddingValues()) = Column(
+fun Notice(
+    @DrawableRes icon: Int, title: String, text: String?, padding: PaddingValues = PaddingValues(),
+    action: @Composable () -> Unit = {},
+) = Column(
     Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(32.dp),
     verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
     horizontalAlignment = Alignment.CenterHorizontally,
@@ -147,6 +162,7 @@ fun Notice(@DrawableRes icon: Int, title: String, text: String?, padding: Paddin
     if (text != null) Text(
         text, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
         style = MaterialTheme.typography.bodyMedium)
+    action()
 }
 
 @Composable

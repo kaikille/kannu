@@ -3,6 +3,7 @@ package app.kannu.core.client
 import android.system.Os
 import app.kannu.core.TestDevice
 import app.kannu.core.TestRoots
+import app.kannu.core.accountDirectories
 import java.io.File
 import java.security.KeyStore
 import java.util.Base64
@@ -45,12 +46,38 @@ class KeyStoreTests {
         aliases.forEach { assertNull("$it can be read out", keystore.getKey(it, null)?.encoded) }
 
         assertTrue(second.signOut(account).isRemoved)
-        assertEquals(emptyList<File>(), filesHolding(formsOf(nsec) + account.id + account.npub + account.displayName))
+        second.close()
+        assertEquals(emptyList<String>(), configuration.accountDirectories)
 
-        val third = KannuClient.open(roots.configuration("alice").copy(keychainService = service))
+        val third = KannuClient.open(configuration)
         third.start()
         assertTrue(third.accounts().isEmpty())
+        assertEquals(emptyList<File>(), filesHolding(formsOf(nsec) + account.id + account.npub + account.displayName))
         third.close()
+    }
+
+    /** As the app would be ended between MarmotKit's storing the key and its record of the account. */
+    @Test fun theKeyOfASignInThatWasCutOffIsDeletedAtTheStart() = runBlocking {
+        val other = KannuClient.open(roots.configuration("other").copy(keychainService = "$service.other"))
+        other.start()
+        val account = other.createAccount()
+        val nsec = other.secretKey(account)
+        assertTrue(other.signOut(account).isRemoved)
+        other.close()
+
+        val configuration = roots.configuration("alice").copy(keychainService = service)
+        val first = KannuClient.open(configuration)
+        first.start()
+        assertEquals(account.id, first.beginSignIn(nsec).accountId)
+        first.close()
+        File(configuration.rootPath, "accounts/${account.id}").listFiles().orEmpty()
+            .filter { it.name != ".account-setup.json" }.forEach(File::deleteRecursively)
+        assertTrue(preferences().any { account.id in it.readText() })
+
+        val second = KannuClient.open(configuration)
+        assertTrue(second.accounts().isEmpty())
+        assertEquals(emptyList<File>(), preferences().filter { account.id in it.readText() })
+        second.close()
     }
 
     @Test fun theStorageRootIsOutsideBackupsAndClosedToOthers() {

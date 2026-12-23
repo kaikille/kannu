@@ -49,7 +49,7 @@ class ConversationModel(
         try {
             service.sendText(text, groupId, account)
         } catch (error: KannuError) {
-            if (draft.isEmpty()) draft = text
+            draft = if (draft.isBlank()) text else "$text\n$draft"
             this.error = error
         }
     }

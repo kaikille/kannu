@@ -37,8 +37,15 @@ interface ChatService {
     /** The chats with other members whose only admin is the account. It cannot leave them. */
     suspend fun onlyAdminChats(account: Account): OnlyAdminChats
 
-    /** Leaves the account's chats and removes its key and its messages from this device. */
+    /**
+     * Leaves the account's chats and removes its key and its messages from this device. The next
+     * service opened on the storage erases what is left of it.
+     */
     suspend fun signOut(account: Account): SignOutResult
+
+    /** What the last sign-out left behind, kept over a restart of the app until it was read. */
+    suspend fun unreadSignOut(): SignOutResult?
+    suspend fun signOutWasRead()
 
     suspend fun beginSignIn(secretKey: String): SignInProgress
 
@@ -81,6 +88,12 @@ interface ChatService {
 sealed class KannuError(message: String? = null) : Exception(message, null, false, false) {
     /** Another process holds the storage root. */
     data object StorageBusy : KannuError()
+
+    /** The storage holds an account that MarmotKit does not list. Nothing of it is deleted. */
+    data object AccountUnreadable : KannuError()
+
+    /** A file could not be written, as on a full disk, so what was asked did not begin. */
+    data object StorageNotWritable : KannuError()
     data object InvalidMemberReference : KannuError()
     data object InvalidSecretKey : KannuError()
     data object AccountAlreadyOnDevice : KannuError()

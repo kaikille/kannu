@@ -42,6 +42,24 @@ sudo pacman -S --needed qqc2-desktop-style
 - Windows 11. The app was built in Windows 11 Pro in the dockur/windows container that
   [design.md](design.md#order-of-work) describes.
 
+### Android
+
+- Docker on Linux, for one image that holds the JDK, the Android SDK and the emulator, 7.9 GB.
+  Nothing else is installed. On Akira's desktop it is the rootless Docker of
+  [Docker on Linux](#docker-on-linux). Another machine with Docker builds the app too, and the
+  emulator needs Linux.
+- `/dev/kvm`, for the emulator, and 3 GB of free memory for a build and 3 GB for the emulator.
+- About 10 GB of free disk: the image, and 1.5 GB of downloads and build cache in
+  `~/.cache/claude-builds/kannu-android`, or the folder that `KANNU_ANDROID_CACHE` names.
+- Build the image once, from the repository root, which downloads the SDK from Google and accepts
+  its licences:
+
+  ```bash
+  src/android/container/run.sh image
+  ```
+
+Android Studio can open `src/android`, which was not tried.
+
 ## Docker on Linux
 
 The Linux relay test runs its local relay in rootless Docker, whose daemon runs as the user. The

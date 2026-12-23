@@ -15,6 +15,8 @@
     <!-- Errors -->
     <string name="error_storage_title">Kannu could not open its storage</string>
     <string name="error_storage_busy">Another copy of Kannu is using the same storage. Close it and try again.</string>
+    <string name="error_account_unreadable">Kannu could not read the account on this device. Nothing was deleted.</string>
+    <string name="error_storage_not_writable">Kannu could not write to this device\'s storage, so nothing was changed. Free up some space and try again.</string>
     <string name="error_member_reference">That is not a public key. Paste an npub.</string>
     <string name="error_secret_key">That is not a secret key. It starts with nsec1.</string>
     <string name="error_account_exists">This key is already on this device.</string>
@@ -70,6 +72,7 @@
     <string name="decline">Decline</string>
     <string name="no_chats_title">No chats yet</string>
     <string name="no_chats_text">Create a group, or give someone your public key so they can invite you.</string>
+    <string name="chats_not_read">Your chats are not up to date. Kannu keeps trying. %1$s</string>
     <string name="setup_publishing">Publishing your account to the relays. Others can invite you once this is done.</string>
     <string name="setup_failed">Kannu could not publish your account to the relays. Check the connection and restart Kannu.</string>
     <string name="title_group_of">Group of %1$d</string>
@@ -97,6 +100,27 @@
     <string name="event_renamed_to">The group is now called %1$s.</string>
     <string name="event_renamed">The group was renamed.</string>
     <string name="event_changed">The group changed.</string>
+
+    <!-- The voice room of a group -->
+    <string name="room">Voice room</string>
+    <string name="room_join">Join</string>
+    <string name="room_leave">Leave</string>
+    <string name="room_mute">Mute</string>
+    <string name="room_empty">Nobody else is here yet.</string>
+    <string name="room_seen">In the room: %1$s</string>
+    <string name="room_switch">Joining here leaves the voice room you are in.</string>
+    <string name="room_own_device">You, on another device</string>
+    <string name="room_member">A member</string>
+    <string name="room_joining">Joining the room.</string>
+    <string name="room_leaving">Leaving the room.</string>
+    <string name="room_microphone_on">Your microphone is on.</string>
+    <string name="room_muted">Your microphone is muted.</string>
+    <string name="room_on_hold">On hold while another call has the sound. You and the others do not hear each other.</string>
+    <string name="room_microphone_failed">Your microphone did not open, so the others do not hear you. Leave the room and join it again to try once more.</string>
+    <string name="room_microphone_taken">Another app is using the microphone, so the others do not hear you.</string>
+    <string name="link_connecting">Connecting</string>
+    <string name="link_connected">Connected</string>
+    <string name="link_failed">Could not connect</string>
 
     <!-- Groups and their members -->
     <string name="new_group">New group</string>
@@ -129,16 +153,24 @@
     <string name="secret_key_show">Show secret key</string>
     <string name="sign_out">Sign out</string>
     <string name="sign_out_title">Sign out of this device?</string>
-    <string name="sign_out_text">You leave your chats, and this device loses your messages and your secret key, which may be the only copy. To come back you need a saved copy of the key and a new invitation to each chat.</string>
-    <string name="sign_out_only_admin">You are the only admin of these chats, so you cannot leave them. Their members still see you there, and nobody can invite or remove people in them any more:</string>
+    <string name="sign_out_text">This device leaves your chats and loses your messages and your secret key, which may be the only copy. To come back you need a saved copy of the key and a new invitation to each chat.</string>
+    <string name="sign_out_only_admin">You are the only admin of these chats, so this device cannot leave them. Their members still see you there, and nobody can invite or remove people in them any more, unless another device of yours is there too:</string>
     <string name="sign_out_not_checked">Kannu could not check in every chat whether you are its only admin. Such a chat would stay without an admin anyone can act as.</string>
-    <string name="sign_out_duration">This can take a minute.</string>
+    <string name="sign_out_duration">This can take a few minutes. Keep Kannu open until it is done.</string>
     <string name="signing_out">Signing out</string>
     <plurals name="sign_out_not_left">
         <item quantity="one">%1$d chat still lists you as a member. You are its only admin, or Kannu could not reach it in time. Without an admin nobody can invite or remove people there.</item>
         <item quantity="other">%1$d chats still list you as a member. You are their only admin, or Kannu could not reach them in time. Without an admin nobody can invite or remove people there.</item>
     </plurals>
-    <string name="sign_out_key_left">A relay may still offer your key for invitations. People can go on inviting you, but no device of yours receives it.</string>
+    <plurals name="sign_out_other_device">
+        <item quantity="one">%1$d chat still lists you as a member, because another device of yours is in it.</item>
+        <item quantity="other">%1$d chats still list you as a member, because another device of yours is in them.</item>
+    </plurals>
+    <string name="sign_out_groups_unsure">Kannu does not know whether every chat heard that you left. Some may still list you as a member.</string>
+    <string name="sign_out_key_left">A relay may still offer your key for invitations to this device. People can go on inviting you, but this device no longer receives it.</string>
     <string name="sign_out_devices_not_reached">Kannu could not reach your other devices. They may still list this one until you remove it from one of them.</string>
+    <string name="sign_out_unfinished_title">Signing out did not finish</string>
+    <string name="sign_out_unfinished_text">It stopped before your key and your messages were deleted from this device. You may have left some of your chats already, and Kannu goes on leaving those it had begun to leave, also if you stay signed in. Do you want to finish signing out?</string>
+    <string name="sign_out_stay">Stay signed in</string>
     <string name="sign_out_not_removed">Some of your data may still be on this device. Remove Kannu to delete it.</string>
 </resources>

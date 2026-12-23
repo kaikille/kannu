@@ -2,7 +2,6 @@ package app.kannu.android.views
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -58,7 +57,7 @@ fun ProfileView(session: SessionModel, ready: SessionModel.Phase.Ready, onClose:
         SelectionContainer {
             Text(account.npub, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodyMedium)
         }
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        ButtonRow {
             OutlinedButton({ context.copy(account.npub) }) {
                 Symbol(R.drawable.ic_content_copy, Modifier.padding(end = 8.dp).size(18.dp))
                 Text(stringResource(R.string.copy))
@@ -80,10 +79,6 @@ fun ProfileView(session: SessionModel, ready: SessionModel.Phase.Ready, onClose:
             { asksToSignOut = true }, enabled = !session.isWorking,
             colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
         ) { Text(stringResource(R.string.sign_out)) }
-        if (session.isWorking) {
-            Footnote(stringResource(R.string.signing_out))
-            Progress(Modifier.align(Alignment.CenterHorizontally))
-        }
     }
 
     if (asksToSignOut) SignOutDialog(

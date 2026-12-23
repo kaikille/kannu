@@ -21,17 +21,27 @@ data class SignOutResult(
      * The chats whose other members still see the account in them: MarmotKit could not reach them in
      * time, or the account is their only admin, who cannot leave.
      */
-    val groupsNotLeft: Int,
-    /** True when a relay may still offer the account's KeyPackage to whoever invites it. */
-    val isKeyPackageLeft: Boolean,
+    val groupsNotLeft: Int = 0,
+    /** The chats that this device could not leave and that another device of the account is in. */
+    val groupsOfOtherDevice: Int = 0,
+    /** True when a relay may still offer this device's KeyPackage to whoever invites the account. */
+    val isKeyPackageLeft: Boolean = false,
     /** True when the account's other devices could not be told, so they may still list this one. */
-    val areDevicesNotReached: Boolean,
+    val areDevicesNotReached: Boolean = false,
     /** False when something of the account may still be on the device. */
-    val isRemoved: Boolean,
-    /** True when no account was left, so the whole storage went and the service is closed. */
-    val isStorageClosed: Boolean = false,
+    val isRemoved: Boolean = true,
+    /**
+     * True when chats may still list the account beyond those counted: the app was ended before
+     * MarmotKit's answer, no relay was reached, or MarmotKit could not read its chats.
+     */
+    val areGroupsUnsure: Boolean = false,
 ) {
-    val isComplete: Boolean get() = groupsNotLeft == 0 && !isKeyPackageLeft && !areDevicesNotReached && isRemoved
+    val isComplete: Boolean get() = this == SignOutResult()
+
+    companion object {
+        /** What is known while MarmotKit signs out. */
+        val interrupted = SignOutResult(isKeyPackageLeft = true, isRemoved = false, areGroupsUnsure = true)
+    }
 }
 
 /** The chats that signing out would leave with an admin nobody can act as. */

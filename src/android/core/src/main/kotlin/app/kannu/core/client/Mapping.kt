@@ -35,7 +35,10 @@ import java.time.Instant
 
 /** MarmotKit's records turned into Kannu's models. No call here touches MarmotKit's runtime. */
 internal object Mapping {
-    fun date(unixSeconds: ULong): Instant = Instant.ofEpochSecond(unixSeconds.toLong())
+    /** The last second of the year 9999. The time is the sender's word, and Java's dates end. */
+    private const val LATEST_SECOND = 253_402_300_799uL
+
+    fun date(unixSeconds: ULong): Instant = Instant.ofEpochSecond(minOf(unixSeconds, LATEST_SECOND).toLong())
 
     fun title(text: PresentationTextFfi): ChatTitle = when (text) {
         is PresentationTextFfi.Literal -> ChatTitle.Named(text.text)
@@ -58,10 +61,24 @@ internal object Mapping {
     fun isOnlyAdmin(members: List<GroupMemberDetailsFfi>): Boolean =
         members.size > 1 && members.any { it.isSelf && it.isAdmin } && members.none { !it.isSelf && it.isAdmin }
 
-    fun signOut(outcome: WipeOutcomeFfi) = SignOutResult(
-        groupsNotLeft = outcome.groupLeaveFailures.size, isKeyPackageLeft = outcome.keyPackageFailures.isNotEmpty(),
-        areDevicesNotReached = outcome.siblingsNotReached, isRemoved = outcome.localCleanup.completed,
-    )
+    /**
+     * [members] are those of each chat before the sign-out, by its id. A chat that nobody else is in
+     * is no failure, and one whose members could not be read counts as not left. MarmotKit names no
+     * chat when it could not read them, and counts one as left also when no relay heard of it, which
+     * then took no deletion of the KeyPackage either.
+     */
+    fun signOut(outcome: WipeOutcomeFfi, members: Map<String, List<GroupMemberDetailsFfi>>): SignOutResult {
+        val (named, unnamed) = outcome.groupLeaveFailures.partition { it.groupIdHex.isNotEmpty() }
+        val (withOtherDevice, notLeft) = named.map { members[it.groupIdHex] }
+            .filter { it == null || it.any { member -> !member.isSelf } }
+            .partition { it != null && it.any { member -> member.isSelf && member.deviceCount > 1u } }
+        return SignOutResult(
+            groupsNotLeft = notLeft.size, groupsOfOtherDevice = withOtherDevice.size,
+            isKeyPackageLeft = outcome.keyPackageFailures.isNotEmpty(),
+            areDevicesNotReached = outcome.siblingsNotReached, isRemoved = outcome.localCleanup.completed,
+            areGroupsUnsure = unnamed.isNotEmpty() || outcome.groupsLeft > 0u && outcome.keyPackagesDeleted == 0u,
+        )
+    }
 
     fun outcome(outcome: MemberResolutionOutcomeFfi): MemberOutcome {
         val status = when (outcome.status) {

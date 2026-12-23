@@ -4,17 +4,25 @@ import app.kannu.core.Collected
 import app.kannu.core.StageLog
 import app.kannu.core.TestDevice
 import app.kannu.core.TestRoots
+import app.kannu.core.accountDirectories
+import app.kannu.core.filesHolding
+import app.kannu.core.models.Account
 import app.kannu.core.models.AccountSetupState
+import app.kannu.core.models.Chat
 import app.kannu.core.models.ChatMessage
 import app.kannu.core.models.ChatTitle
+import app.kannu.core.models.Conversation
 import app.kannu.core.models.GroupEvent
 import app.kannu.core.models.GroupMessage
 import app.kannu.core.models.MemberOutcome
 import app.kannu.core.models.OnlyAdminChats
 import app.kannu.core.models.SignInCommand
 import app.kannu.core.models.SignInProgress
+import app.kannu.core.models.SignOutResult
+import app.kannu.core.openMarmot
 import app.kannu.core.waitUntil
 import app.kannu.testing.MemorySecretStore
+import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.cancelAndJoin
@@ -68,6 +76,7 @@ class RelayTests {
         waitUntil("Bob's account is published") { bob.setupState(bobAccount) == AccountSetupState.NetworkReady }
         log.stage("both accounts published their relay lists and KeyPackage")
 
+        val aliceChats = Collected(alice.chats(aliceAccount), scope)
         val bobChats = Collected(bob.chats(bobAccount), scope)
         val bobEvents = Collected(bob.groupEvents, scope)
         val groupId = alice.createGroup("Kannu relay test", emptyList(), aliceAccount).groupId!!
@@ -95,6 +104,8 @@ class RelayTests {
                 it.content == ChatMessage.Content.Text("Moi Bob") && it.senderId == aliceAccount.id && !it.isOwn
             }
         }
+        // Before he answers, which MarmotKit takes for having read the chat.
+        readTheNewest(bob, bobAccount, bobChats, bobView)
         bob.sendText("Moi Alice", groupId, bobAccount)
         waitUntil("Alice reads Bob's message") {
             aliceView.last?.messages.orEmpty().any {
@@ -111,6 +122,7 @@ class RelayTests {
         }
         log.stage("a text went each way")
 
+        readTheNewest(alice, aliceAccount, aliceChats, aliceView)
         alice.sendGroupEvent(4242, """{"probe":true}""", listOf(listOf("t", "kannu-test")), groupId, aliceAccount)
         waitUntil("Bob's event stream delivers the app-defined event") {
             messages(bobEvents).any {
@@ -129,12 +141,26 @@ class RelayTests {
         assertEquals(OnlyAdminChats(emptyList(), isComplete = true), bob.onlyAdminChats(bobAccount))
 
         val result = bob.signOut(bobAccount)
-        assertEquals(0, result.groupsNotLeft)
-        assertTrue(result.isRemoved)
+        assertEquals(SignOutResult(), result)
         waitUntil("Alice's group is without Bob") {
             alice.members(groupId, aliceAccount).map { it.id } == listOf(aliceAccount.id)
         }
         log.stage("Bob signed out and left the group")
+
+        assertEquals(OnlyAdminChats(emptyList(), isComplete = true), alice.onlyAdminChats(aliceAccount))
+        assertEquals(SignOutResult(), alice.signOut(aliceAccount))
+        log.stage("Alice signed out of a group she was alone in")
+    }
+
+    /** The first message anyone else wrote in a chat counts as unread until it is marked. */
+    private suspend fun readTheNewest(
+        client: KannuClient, account: Account, chats: Collected<List<Chat>>, view: Collected<Conversation>,
+    ) {
+        val message = view.last!!.messages.last { !it.isOwn }
+        fun unread() = chats.last.orEmpty().single().unreadCount
+        waitUntil("one message is unread", found = ::unread) { unread() == 1 }
+        client.markRead(message.id, chats.last!!.single().id, account)
+        waitUntil("nothing is unread", found = ::unread) { unread() == 0 }
     }
 
     @Test fun aGroupKeepsTheOnlyAdminWhoSignedOut() = runBlocking {
@@ -152,12 +178,48 @@ class RelayTests {
         waitUntil("Bob is invited") { bob.chats(bobAccount).first().any { it.id == groupId } }
         bob.acceptInvitation(groupId, bobAccount)
 
-        val result = alice.signOut(aliceAccount)
-        assertEquals(1, result.groupsNotLeft)
-        assertTrue(result.isRemoved)
+        assertEquals(SignOutResult(groupsNotLeft = 1), alice.signOut(aliceAccount))
         assertEquals(setOf(aliceAccount.id, bobAccount.id), bob.members(groupId, bobAccount).map { it.id }.toSet())
         alice.close()
         bob.close()
+    }
+
+    @Test fun anotherDeviceWithTheKeyKeepsTheAccountInTheChat() = runBlocking {
+        assumeNotNull(TestDevice.relay)
+        val phone = open("phone")
+        val account = phone.createAccount()
+        waitUntil("the account is published") { phone.setupState(account) == AccountSetupState.NetworkReady }
+        val tablet = open("tablet")
+        signIn(tablet, phone.secretKey(account))
+        waitUntil("the second device is published") { tablet.setupState(account) == AccountSetupState.NetworkReady }
+
+        val bobStore = MemorySecretStore()
+        val bobRoot = roots.configuration("bob", TestDevice.relay!!)
+        val bob = KannuClient.open(bobRoot, bobStore).also { it.start() }
+        val bobAccount = bob.createAccount()
+        waitUntil("Bob is published") { bob.setupState(bobAccount) == AccountSetupState.NetworkReady }
+        val creation = bob.createGroup("Kannu relay test", listOf(bob.resolveMember(account.npub)), bobAccount)
+        val groupId = creation.groupId!!
+        for (device in listOf(phone, tablet)) {
+            waitUntil("a device is invited") { device.chats(account).first().any { it.id == groupId } }
+            device.acceptInvitation(groupId, account)
+        }
+        bob.close()
+
+        // Kannu has no way to make an admin, and MarmotKit reports this case for an admin alone.
+        val marmot = openMarmot(bobRoot, bobStore)
+        marmot.start()
+        val details = marmot.groupDetails(bobAccount.reference, groupId)
+        assertEquals(2u, details.members.single { it.memberIdHex == account.id }.deviceCount)
+        marmot.promoteAdmin(bobAccount.reference, groupId, account.id)
+        log.stage("both devices are in the group and the account is an admin")
+
+        val result = phone.signOut(account)
+        assertEquals(SignOutResult(groupsOfOtherDevice = 1), result)
+        assertTrue(tablet.members(groupId, account).any { it.id == account.id })
+        marmot.shutdownAndClose()
+        phone.close()
+        tablet.close()
     }
 
     @Test fun aGroupIsMadeAlsoWhenItsScreenGoesAway() = runBlocking {
@@ -186,21 +248,36 @@ class RelayTests {
         log.stage("a throwaway key exists on the relay")
 
         val store = MemorySecretStore()
-        val cancelled = KannuClient.open(roots.configuration("cancelled", TestDevice.relay!!), store)
+        val configuration = roots.configuration("cancelled", TestDevice.relay!!)
+        val cancelled = KannuClient.open(configuration, store)
         cancelled.start()
         assertEquals(account.id, cancelled.beginSignIn(nsec).accountId)
         assertTrue(store.hasSecretForAccountId(account.id))
+        cancelled.continueSignIn(account.id)
         cancelled.cancelSignIn(account.id)
         assertTrue(cancelled.accounts().isEmpty())
         assertFalse(store.hasSecretForAccountId(account.id))
         cancelled.close()
-        log.stage("a cancelled sign-in left no account and no key")
+        assertEquals(emptyList<String>(), configuration.accountDirectories)
+        val names = arrayOf(account.id, account.npub, account.displayName)
+        assertTrue("the checks left nothing, so this test proves nothing", configuration.filesHolding(*names).isNotEmpty())
+        KannuClient.open(configuration, store).close()
+        assertEquals(emptyList<File>(), configuration.filesHolding(*names))
+        log.stage("a cancelled sign-in left no account, no key and no name")
 
         val second = open("second")
-        var progress = second.beginSignIn(nsec)
+        assertTrue(SignInCommand.AcknowledgeDeviceNotice in signIn(second, nsec))
+        assertEquals(listOf(account.id), second.accounts().map { it.id })
+        assertNull(second.pendingSignIn(account.id))
+        second.close()
+    }
+
+    /** Signs in with what a person would answer, and returns the answers. */
+    private suspend fun signIn(client: KannuClient, nsec: String): List<SignInCommand> {
+        var progress = client.beginSignIn(nsec)
         val answers = mutableListOf<SignInCommand>()
         while (!progress.isReady && answers.size < 12) {
-            progress = second.continueSignIn(progress.accountId)
+            progress = client.continueSignIn(progress.accountId)
             val step = progress.steps.firstOrNull {
                 it.status == SignInProgress.Status.NeedsInput || it.status == SignInProgress.Status.Failed
             } ?: continue
@@ -211,12 +288,9 @@ class RelayTests {
             }
             log.stage("stopped at ${step.kind}, ${step.status}, answered $answer")
             answers += answer
-            progress = second.performSignIn(answer, progress)
+            progress = client.performSignIn(answer, progress)
         }
         assertTrue(progress.isReady)
-        assertTrue(SignInCommand.AcknowledgeDeviceNotice in answers)
-        assertEquals(listOf(account.id), second.accounts().map { it.id })
-        assertNull(second.pendingSignIn(account.id))
-        second.close()
+        return answers
     }
 }
