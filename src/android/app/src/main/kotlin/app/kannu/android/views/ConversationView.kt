@@ -34,6 +34,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -54,13 +55,16 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import app.kannu.android.R
 import app.kannu.core.client.ChatService
@@ -81,6 +85,11 @@ fun ConversationView(
 ) {
     var sheet: Sheet? by rememberSaveable { mutableStateOf(null) }
     LaunchedEffect(model) { model.observe() }
+    val isHere = voiceRoom.joinedGroupId == model.groupId
+    val sharer = voiceRoom.shownSharer.takeIf { isHere }
+    if (sharer != null && voiceRoom.isScreenFull) FullScreen(voiceRoom, sharer) { voiceRoom.isScreenFull = false }
+    // A picture that comes back after a gap fills the display only while the chat stayed open.
+    DisposableEffect(voiceRoom) { onDispose { voiceRoom.isScreenFull = false } }
     val messages = remember { FocusRequester() }
     val composer = remember { FocusRequester() }
 
@@ -111,16 +120,63 @@ fun ConversationView(
                 )
             },
         ) { padding ->
-            Column(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding()) {
-                VoiceRoomBar(voiceRoom, model)
-                Box(Modifier.weight(1f)) {
-                    model.conversation?.let { Messages(it, model, messages, composer) } ?: Loading()
-                }
-                Composer(model, Modifier.focusRequester(composer).focusProperties {
-                    if (model.conversation?.messages?.isNotEmpty() == true) previous = messages
+            RoomLayout(
+                isHere, isWindowLowAndWide(),
+                Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding(),
+                bar = { VoiceRoomBar(voiceRoom, model) },
+                screen = {
+                    if (sharer != null && !voiceRoom.isScreenFull) {
+                        SharedScreen(voiceRoom, sharer) { voiceRoom.isScreenFull = true }
+                    }
+                },
+                messages = {
+                    Box { model.conversation?.let { Messages(it, model, messages, composer) } ?: Loading() }
+                },
+                field = {
+                    Composer(model, Modifier.focusRequester(composer).focusProperties {
+                        if (model.conversation?.messages?.isNotEmpty() == true) previous = messages
+                    })
                 })
-            }
         }
+    }
+}
+
+/** A phone on its side, where the room goes beside the messages. */
+@Composable
+private fun isWindowLowAndWide() = with(LocalWindowInfo.current.containerDpSize) { height < 480.dp && width >= 600.dp }
+
+/**
+ * The parts below each other, or in a low window the room's two beside the chat's two. One layout places
+ * them both ways, since a part that moved to another would lose the field's focus and the place in the
+ * messages.
+ */
+@Composable
+private fun RoomLayout(
+    isHere: Boolean, isLowAndWide: Boolean, modifier: Modifier, bar: @Composable () -> Unit,
+    screen: @Composable () -> Unit, messages: @Composable () -> Unit, field: @Composable () -> Unit,
+) = Layout(listOf(bar, screen, messages, field), modifier) { (bar, screen, messages, field), constraints ->
+    val width = constraints.maxWidth
+    val height = constraints.maxHeight
+    // Over an open keyboard there is no room for the bar above the field, in the voice room or not.
+    val isBeside = isLowAndWide && (isHere || height < 160.dp.roundToPx())
+    val roomWidth = if (isBeside) width / 2 else width
+    val chatWidth = if (isBeside) width - roomWidth else width
+    // Measured first, so that it keeps its height in a low window.
+    val fieldPart = field.single().measure(Constraints(chatWidth, chatWidth, maxHeight = height))
+    val roomHeight = if (isBeside) height else height - fieldPart.height
+    val barPart = bar.single().measure(Constraints(roomWidth, roomWidth, maxHeight = roomHeight))
+    val rest = roomHeight - barPart.height
+    val screenHeight = (if (isBeside) rest else minOf(roomWidth * 9 / 16, 360.dp.roundToPx(), rest / 2))
+        .takeIf { it >= 48.dp.roundToPx() } ?: 0
+    val screenPart = screen.singleOrNull()?.measure(Constraints.fixed(roomWidth, screenHeight))
+    val messagesTop = if (isBeside) 0 else barPart.height + (screenPart?.height ?: 0)
+    val messagesPart = messages.single()
+        .measure(Constraints.fixed(chatWidth, height - fieldPart.height - messagesTop))
+    layout(width, height) {
+        barPart.placeRelative(0, 0)
+        if (screenHeight > 0) screenPart?.placeRelative(0, barPart.height)
+        messagesPart.placeRelative(width - chatWidth, messagesTop)
+        fieldPart.placeRelative(width - chatWidth, height - fieldPart.height)
     }
 }
 

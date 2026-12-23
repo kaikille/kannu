@@ -1,10 +1,17 @@
 package app.kannu.android
 
+import android.graphics.Color
+import android.graphics.Paint
+import android.view.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import app.kannu.android.views.ConversationView
+import app.kannu.android.views.FullScreen
 import app.kannu.android.views.InviteView
 import app.kannu.android.views.LocalNetworkReason
 import app.kannu.android.views.MembersView
@@ -15,6 +22,7 @@ import app.kannu.android.views.SignOutDialog
 import app.kannu.core.calls.CallAudioState
 import app.kannu.core.calls.CallLinkState
 import app.kannu.core.calls.CallSignal
+import app.kannu.core.calls.ScreenSize
 import app.kannu.core.client.KannuError
 import app.kannu.core.models.Account
 import app.kannu.core.models.AccountSetupState
@@ -43,8 +51,8 @@ import java.time.Duration
 import java.time.Instant
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.yield
 
 // The npubs of NIP-19's own examples.
 private val sam = Account(
@@ -148,32 +156,73 @@ private class RoomScript(val engine: FakeCallEngine, private val service: FakeCh
             account + signal.kind, account, signal.kind, signal.content(CallSignal.randomId()), emptyList(), Instant.now())
         service.groupEvents.tryEmit(GroupEvent(sam.id, "hiking", GroupEvent.Payload.Message(message)))
     }
+
+    fun shareAScreen() {
+        engine.draw = ::drawPage
+        engine.emit(ScreenSize(1470, 956), engine.offered[0])
+    }
 }
 
 /** Every state a link can be in, and the account's other device, with the microphone muted. */
-private suspend fun VoiceRoomModel.fill(script: RoomScript) {
+private suspend fun VoiceRoomModel.fill(
+    script: RoomScript, others: List<String> = listOf("leo", "mia", "noor", sam.id),
+) {
     join("hiking")
-    listOf("leo", "mia", "noor", sam.id).forEach {
+    others.forEach {
         script.receive(CallSignal.Join, it)
         delay(50)
     }
+    while (script.engine.offered.size < others.size) delay(50)
     script.engine.emit(CallLinkState.Connected, script.engine.offered[0])
     script.engine.emit(CallLinkState.Failed, script.engine.offered[1])
     setMuted(true)
 }
 
+/** A room in which the first member shares a screen of the size a laptop has. */
+private suspend fun VoiceRoomModel.fillWithAScreen(script: RoomScript) {
+    fill(script)
+    script.shareAScreen()
+}
+
+private fun drawPage(surface: Surface) {
+    val canvas = surface.lockHardwareCanvas()
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    canvas.drawColor(Color.WHITE)
+    paint.color = Color.rgb(40, 60, 110)
+    canvas.drawRect(0f, 0f, canvas.width.toFloat(), canvas.height * 0.12f, paint)
+    paint.textSize = canvas.height * 0.07f
+    canvas.drawText("Route for Saturday", canvas.width * 0.06f, canvas.height * 0.3f, paint)
+    paint.color = Color.LTGRAY
+    for (line in 0..4) {
+        val top = canvas.height * (0.42f + line * 0.1f)
+        canvas.drawRect(canvas.width * 0.06f, top, canvas.width * 0.94f, top + canvas.height * 0.04f, paint)
+    }
+    surface.unlockCanvasAndPost(canvas)
+}
+
 @Composable
-private fun OpenChat(service: FakeChatService, script: suspend VoiceRoomModel.(RoomScript) -> Unit = {}) {
+private fun rememberRoom(
+    service: FakeChatService, script: suspend VoiceRoomModel.(RoomScript) -> Unit,
+): VoiceRoomModel {
     val application = LocalContext.current.applicationContext as KannuApplication
     val engine = remember { FakeCallEngine() }
     val voiceRoom = remember { VoiceRoomModel(sam, service, engine, application.scope) }
     LaunchedEffect(voiceRoom) {
         launch { voiceRoom.observe() }
-        yield()
+        // The last of the flows it reads.
+        engine.audioState.subscriptionCount.first { it > 0 }
         voiceRoom.script(RoomScript(engine, service))
     }
-    ConversationView(remember { ConversationModel(sam, "hiking", service) }, service, voiceRoom) {}
+    return voiceRoom
 }
+
+@Composable
+private fun OpenChat(service: FakeChatService, script: suspend VoiceRoomModel.(RoomScript) -> Unit = {}) =
+    ConversationView(
+        remember { ConversationModel(sam, "hiking", service) }, service, rememberRoom(service, script)) {}
+
+/** From nowhere, the message field is the last stop. */
+private fun FocusManager.focusTheField() = moveFocus(FocusDirection.Previous)
 
 @Composable
 private fun SigningIn(progress: SignInProgress) = Root(FakeChatService().apply {
@@ -208,8 +257,28 @@ val shots: Map<String, @Composable () -> Unit> = mapOf(
         Root(signedIn().apply { chatListFailure = KannuError.Other("the relay closed the connection") })
     },
     "conversation" to { OpenChat(signedIn()) },
+    "conversation-keyboard" to {
+        val focus = LocalFocusManager.current
+        OpenChat(signedIn()) {
+            delay(500)
+            focus.focusTheField()
+        }
+    },
     "room-empty" to { OpenChat(signedIn()) { join("hiking") } },
     "room" to { OpenChat(signedIn()) { fill(it) } },
+    "room-screen" to { OpenChat(signedIn()) { fillWithAScreen(it) } },
+    "room-screen-keyboard" to {
+        val focus = LocalFocusManager.current
+        OpenChat(signedIn()) {
+            fill(it, listOf("leo", "mia"))
+            it.shareAScreen()
+            focus.focusTheField()
+        }
+    },
+    "room-screen-full" to {
+        val voiceRoom = rememberRoom(signedIn()) { fillWithAScreen(it) }
+        voiceRoom.shownSharer?.let { FullScreen(voiceRoom, it) {} }
+    },
     "room-on-hold" to {
         OpenChat(signedIn()) {
             fill(it)

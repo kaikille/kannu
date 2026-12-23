@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.keepScreenOn
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.kannu.android.R
 import app.kannu.core.models.SignOutResult
@@ -56,7 +57,7 @@ private fun SigningOut(modifier: Modifier = Modifier) = Column(
     Text(stringResource(R.string.signing_out), style = MaterialTheme.typography.titleLarge)
     Text(
         stringResource(R.string.sign_out_duration), color = MaterialTheme.colorScheme.onSurfaceVariant,
-        style = MaterialTheme.typography.bodyMedium)
+        textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyMedium)
 }
 
 /** Only its two answers close it: what the storage holds hangs on them. */

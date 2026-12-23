@@ -2,10 +2,13 @@
 
 package app.kannu.core.viewmodels
 
+import android.graphics.SurfaceTexture
+import android.view.Surface
 import app.kannu.core.calls.CallAudioState
 import app.kannu.core.calls.CallLinkState
 import app.kannu.core.calls.CallPeer
 import app.kannu.core.calls.CallSignal
+import app.kannu.core.calls.ScreenSize
 import app.kannu.core.client.KannuError
 import app.kannu.core.models.GroupEvent
 import app.kannu.core.models.GroupMessage
@@ -383,6 +386,115 @@ class VoiceRoomTests {
         assertEquals(room.engine.offered, room.engine.closed)
     }
 
+    @Test fun theFirstSharingDeviceInTheListIsShown() = runTest {
+        val room = Room(this).joined()
+        room.receive(CallSignal.Join, bob)
+        room.receive(CallSignal.Join, carol)
+        val (toBob, toCarol) = room.engine.offered
+        assertEquals(listOf(null, null), room.screens)
+        assertNull(room.model.shownSharer)
+
+        val size = ScreenSize(1920, 1080)
+        room.screen(size, toCarol)
+        assertEquals(carol, room.model.shownSharer?.id)
+        assertEquals(listOf(null, size), room.screens)
+
+        room.screen(size, toBob)
+        assertEquals(bob, room.model.shownSharer?.id)
+        assertEquals(listOf(size, size), room.screens)
+
+        room.screen(null, toBob)
+        assertEquals(carol, room.model.shownSharer?.id)
+        room.screen(ScreenSize(960, 540), toCarol)
+        assertEquals(listOf(null, ScreenSize(960, 540)), room.screens)
+
+        // A screen of a link the room does not have changes nothing.
+        room.screen(size, "no such link")
+        assertEquals(listOf(null, ScreenSize(960, 540)), room.screens)
+
+        room.receive(CallSignal.Leave, carol)
+        assertNull(room.model.shownSharer)
+        assertEquals(listOf(bob), room.model.participants.map { it.id })
+    }
+
+    @Test fun aLinkThatFailsShowsNoScreen() = runTest {
+        val room = Room(this).joined()
+        room.receive(CallSignal.Join, bob)
+        val toBob = room.engine.offered.single()
+        room.screen(ScreenSize(1920, 1080), toBob)
+        assertEquals(bob, room.model.shownSharer?.id)
+
+        room.engine.acceptFailure = KannuError.Other("no such answer")
+        val link = room.sent<CallSignal.Offer>().single().second.link
+        room.receive(CallSignal.Answer(room.me, link, "bob's answer"), bob)
+        assertEquals(listOf(CallLinkState.Failed), room.links)
+        assertEquals(listOf(null), room.screens)
+
+        // The news of its screen may come after the failure.
+        room.screen(ScreenSize(1920, 1080), toBob)
+        assertEquals(listOf(null), room.screens)
+    }
+
+    @Test fun aDevicesScreenIsDrawnUntilTheViewIsDone() = runTest {
+        val room = Room(this).joined()
+        room.receive(CallSignal.Join, bob)
+        val surface = Surface(SurfaceTexture(0))
+        val drawing = room.model.show(bob, surface)
+        assertEquals(room.engine.offered, room.engine.shown)
+        drawing.close()
+        assertTrue(room.engine.shown.isEmpty())
+        room.model.show(carol, surface).close()
+    }
+
+    @Test fun aSurfaceOfAnotherSizeIsDrawnAnew() = runTest {
+        val room = Room(this).joined()
+        room.receive(CallSignal.Join, bob)
+        val surface = Surface(SurfaceTexture(0))
+        var drawn = 0
+        room.engine.draw = {
+            drawn += 1
+            // The old drawing has to be over before the next begins.
+            assertEquals(1, room.engine.shown.size)
+        }
+        val drawing = room.model.show(bob, surface)
+        drawing.redraw()
+        assertEquals(2, drawn)
+        assertEquals(room.engine.offered, room.engine.shown)
+        drawing.close()
+        assertTrue(room.engine.shown.isEmpty())
+    }
+
+    @Test fun aScreenOnTheWholeDisplayComesBackAfterAGap() = runTest {
+        val room = Room(this).joined()
+        val toBob = room.linkedTo(bob)
+        val size = ScreenSize(1920, 1080)
+        room.screen(size, toBob)
+        room.model.isScreenFull = true
+
+        repeat(2) {
+            room.screen(null, toBob)
+            advanceTimeBy(9.seconds)
+            room.screen(size, toBob)
+            assertTrue(room.model.isScreenFull)
+        }
+
+        room.screen(null, toBob)
+        advanceTimeBy(10.seconds)
+        assertTrue(room.model.isScreenFull)
+        runCurrent()
+        assertFalse(room.model.isScreenFull)
+        room.screen(size, toBob)
+        assertFalse(room.model.isScreenFull)
+    }
+
+    @Test fun theNextRoomDoesNotFillTheDisplay() = runTest {
+        val room = Room(this).joined()
+        room.screen(ScreenSize(1920, 1080), room.linkedTo(bob))
+        room.model.isScreenFull = true
+        room.model.leave()
+        assertFalse(room.model.isScreenFull)
+    }
+
     @Test fun theRoomSaysWhatKeepsTheSoundAway() = runTest {
         val room = Room(this).joined()
         assertEquals(CallAudioState.Working, room.model.audioState)
@@ -406,6 +518,10 @@ class VoiceRoomTests {
         assertEquals(1, room.engine.stopCount)
         assertFalse(room.model.isLeaving)
         assertTrue(room.sent<CallSignal.Leave>().isEmpty())
+
+        // MarmotKit can say it once more, such as at the next start.
+        room.groupLeft()
+        assertEquals(1, room.engine.stopCount)
     }
 
     @Test fun aDeviceTakenOutOfTheGroupNoLongerShowsWhoIsInItsRoom() = runTest {
@@ -571,6 +687,7 @@ private class Room(private val test: TestScope, account: String = "alice") {
         clock = { test.testScheduler.currentTime.milliseconds + paused }, makeId = { "%016x".format(nextId++) })
 
     val links get() = model.participants.map { it.link }
+    val screens get() = model.participants.map { it.screen }
 
     init {
         service.setMembers(GROUP, "alice", "bob", "carol")
@@ -605,6 +722,11 @@ private class Room(private val test: TestScope, account: String = "alice") {
         GroupEvent.Payload.Message(GroupMessage(
             UUID.randomUUID().toString(), peer.accountId, signal.kind, signal.content(peer.sessionId),
             emptyList(), now - age.toJavaDuration())))
+
+    fun screen(size: ScreenSize?, link: String) {
+        engine.emit(size, link)
+        test.runCurrent()
+    }
 
     fun groupChanged() = push(GroupEvent.Payload.StateChanged)
 

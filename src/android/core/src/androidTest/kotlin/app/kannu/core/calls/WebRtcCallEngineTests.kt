@@ -10,6 +10,7 @@ import app.kannu.core.waitUntil
 import app.kannu.testing.FakeChatService
 import app.kannu.testing.FakeGroupHub
 import app.kannu.testing.testAccount
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -27,7 +28,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-private val silent = WebRtcCallEngine.Options(
+internal val silent = WebRtcCallEngine.Options(
     stunServers = emptyList(), audio = WebRtcCallEngine.Audio.Silent, isLoopbackOnly = true,
     gatheringTimeout = 5.seconds)
 
@@ -190,13 +191,23 @@ class WebRtcCallEngineTests {
         assertEquals(refused, refusal { alice.accept(answer.withItsAudioTwice(), TO_BOB) })
     }
 
-    /** Each engine starts WebRTC's watch over the networks anew, and it knows none at first. */
-    @Test fun theFirstOfferOfACallHoldsAnAddress() = runBlocking {
+    /**
+     * Each engine starts WebRTC's watch over the networks anew, and it knows none at first. The
+     * delay stands for this device's own join, which goes over a relay before the first answer to it.
+     */
+    @Test fun theFirstOfferOfACallHoldsAnAddress() = offersHoldAnAddress(30.seconds) { delay(300) }
+
+    /** Another device's join can come right after the start, before WebRTC knows a network. */
+    @Test fun anOfferRightAfterTheStartHoldsAnAddress() =
+        offersHoldAnAddress(WebRtcCallEngine.Options().gatheringTimeout) {}
+
+    private fun offersHoldAnAddress(gatheringTimeout: Duration, beforeOffering: suspend () -> Unit) = runBlocking {
         repeat(5) {
             val engine = WebRtcCallEngine(
-                TestDevice.context, silent.copy(isLoopbackOnly = false, gatheringTimeout = 30.seconds))
+                TestDevice.context, silent.copy(isLoopbackOnly = false, gatheringTimeout = gatheringTimeout))
             try {
                 engine.start()
+                beforeOffering()
                 val offer = withTimeout(10.seconds) { engine.offer(TO_BOB) }
                 assertTrue(offer.contains("a=candidate:"))
             } finally {

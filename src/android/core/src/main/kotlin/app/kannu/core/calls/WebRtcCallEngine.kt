@@ -4,16 +4,19 @@ import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.SystemClock
+import android.view.Surface
 import app.kannu.core.BuildConfig
 import app.kannu.core.client.KannuConfiguration
 import app.kannu.core.client.KannuError
 import java.nio.ByteBuffer
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -25,6 +28,9 @@ import org.webrtc.AudioSource
 import org.webrtc.AudioTrack
 import org.webrtc.DataChannel
 import org.webrtc.DefaultVideoDecoderFactory
+import org.webrtc.EglBase
+import org.webrtc.EglRenderer
+import org.webrtc.GlRectDrawer
 import org.webrtc.IceCandidate
 import org.webrtc.Logging
 import org.webrtc.MediaConstraints
@@ -37,6 +43,9 @@ import org.webrtc.RtpTransceiver
 import org.webrtc.SdpObserver
 import org.webrtc.SessionDescription
 import org.webrtc.SoftwareVideoEncoderFactory
+import org.webrtc.VideoFrame
+import org.webrtc.VideoSink
+import org.webrtc.VideoTrack
 import org.webrtc.audio.JavaAudioDeviceModule
 
 /**
@@ -74,7 +83,7 @@ class WebRtcCallEngine(context: Context, private val options: Options = Options(
         val track: AudioTrack,
     )
 
-    private class Link(val connection: PeerConnection, val observer: LinkObserver)
+    private class Link(val connection: PeerConnection, val observer: LinkObserver, val screen: LinkScreen)
 
     private val context = context.applicationContext
 
@@ -85,10 +94,14 @@ class WebRtcCallEngine(context: Context, private val options: Options = Options(
         this.context, onHold = { report { copy(isOnHold = it) } }, onTaken = { report { copy(isTaken = it) } })
     private var trouble = AudioTrouble()
     private var media: Media? = null
-    private val links = mutableMapOf<String, Link>()
+
+    /** [show] reads it too, on its caller's thread. */
+    private val links = ConcurrentHashMap<String, Link>()
     private val reports = Channel<CallLinkUpdate>(Channel.UNLIMITED)
+    private val screenReports = Channel<CallScreenUpdate>(Channel.UNLIMITED)
 
     override val updates: Flow<CallLinkUpdate> = reports.receiveAsFlow()
+    override val screenUpdates: Flow<CallScreenUpdate> = screenReports.receiveAsFlow()
     override val audioState = MutableStateFlow(CallAudioState.Working)
 
     override suspend fun start() = withContext(turn) {
@@ -151,6 +164,7 @@ class WebRtcCallEngine(context: Context, private val options: Options = Options(
             MediaType.MEDIA_TYPE_VIDEO,
             RtpTransceiver.RtpTransceiverInit(RtpTransceiver.RtpTransceiverDirection.SEND_RECV))
         limitCodecs(section)
+        opened.watch(section)
         val offer = created { opened.connection.createOffer(it, MediaConstraints()) }
         describe(link, opened, offer)
     }
@@ -166,6 +180,7 @@ class WebRtcCallEngine(context: Context, private val options: Options = Options(
             ?.let {
                 it.setDirection(RtpTransceiver.RtpTransceiverDirection.SEND_RECV)
                 limitCodecs(it)
+                opened.watch(it)
             }
         val answer = created { opened.connection.createAnswer(it, MediaConstraints()) }
         describe(link, opened, answer)
@@ -178,6 +193,9 @@ class WebRtcCallEngine(context: Context, private val options: Options = Options(
     }
 
     override suspend fun close(link: String) = withContext(turn) { drop(link) }
+
+    override fun show(link: String, surface: Surface): AutoCloseable =
+        links[link]?.screen?.show(surface) ?: AutoCloseable {}
 
     internal suspend fun audioCounters(link: String): AudioCounters? = withContext(turn) {
         val opened = links[link] ?: return@withContext null
@@ -227,11 +245,17 @@ class WebRtcCallEngine(context: Context, private val options: Options = Options(
         // link the offer's audio section takes it over.
         connection.addTrack(media.track, listOf("kannu"))
         connection.setBitrate(null, ASSUMED_BITRATE, null)
-        return Link(connection, observer).also { links[id] = it }
+        return Link(connection, observer, LinkScreen(id, screenReports, scope)).also { links[id] = it }
+    }
+
+    private fun Link.watch(section: RtpTransceiver) {
+        (section.receiver.track() as? VideoTrack)?.addSink(screen)
     }
 
     private fun drop(id: String) {
-        links.remove(id)?.connection?.dispose()
+        val link = links.remove(id) ?: return
+        link.connection.dispose()
+        link.screen.close()
     }
 
     /** A closed link's connection is freed memory, so each wait is followed by this. */
@@ -286,7 +310,7 @@ class WebRtcCallEngine(context: Context, private val options: Options = Options(
 }
 
 /** WebRTC calls this on a thread of its own, which the two hand-overs never hold up. */
-private class LinkObserver(private val link: String, private val reports: Channel<CallLinkUpdate>) :
+internal class LinkObserver(private val link: String, private val reports: Channel<CallLinkUpdate>) :
     PeerConnection.Observer {
     /** Not when WebRTC has gathered nothing, which it also reports while it knows no network yet. */
     val gathered = CompletableDeferred<Unit>()
@@ -322,7 +346,81 @@ private class LinkObserver(private val link: String, private val reports: Channe
     override fun onRenegotiationNeeded() {}
 }
 
-private class DescriptionObserver : SdpObserver {
+/** The screen that arrives on a link. WebRTC hands its pictures over on a thread of its own. */
+internal class LinkScreen(
+    private val link: String, private val reports: Channel<CallScreenUpdate>, private val scope: CoroutineScope,
+    /** In milliseconds. */
+    private val clock: () -> Long = SystemClock::elapsedRealtime,
+) : VideoSink, AutoCloseable {
+    private var newest: VideoFrame? = null
+    private var newestAt = 0L
+    private var size: ScreenSize? = null
+    private var isClosed = false
+    private val renderers = mutableSetOf<EglRenderer>()
+
+    @Synchronized
+    override fun onFrame(frame: VideoFrame) {
+        if (isClosed) return
+        frame.retain()
+        newest?.release()
+        newest = frame
+        newestAt = clock()
+        if (size == null) scope.launch {
+            while (true) delay(timeLeft() ?: break)
+        }
+        report(ScreenSize(frame.rotatedWidth, frame.rotatedHeight))
+        renderers.forEach { it.onFrame(frame) }
+    }
+
+    fun show(surface: Surface): AutoCloseable {
+        val renderer = EglRenderer("screen")
+        renderer.init(null as EglBase.Context?, EglBase.CONFIG_PLAIN, GlRectDrawer())
+        renderer.createEglSurface(surface)
+        synchronized(this) {
+            renderers += renderer
+            newest?.let(renderer::onFrame)
+        }
+        return AutoCloseable {
+            synchronized(this) { renderers -= renderer }
+            // Waits for the renderer's thread.
+            renderer.release()
+        }
+    }
+
+    @Synchronized
+    override fun close() {
+        isClosed = true
+        end()
+    }
+
+    /** Milliseconds until the screen counts as off without another picture, or null once it does. */
+    @Synchronized
+    private fun timeLeft(): Long? {
+        if (size == null) return null
+        val left = newestAt + PICTURE_TIMEOUT - clock()
+        if (left > 0) return left
+        end()
+        return null
+    }
+
+    private fun end() {
+        newest?.release()
+        newest = null
+        report(null)
+    }
+
+    private fun report(size: ScreenSize?) {
+        if (size == this.size) return
+        this.size = size
+        reports.trySend(CallScreenUpdate(link, size))
+    }
+
+    private companion object {
+        const val PICTURE_TIMEOUT = 3_000L
+    }
+}
+
+internal class DescriptionObserver : SdpObserver {
     /** The description WebRTC created, or null when it was asked to set one. */
     val result = CompletableDeferred<SessionDescription?>()
 

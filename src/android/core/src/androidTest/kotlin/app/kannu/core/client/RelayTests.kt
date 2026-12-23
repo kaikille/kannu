@@ -25,6 +25,7 @@ import app.kannu.core.waitUntil
 import app.kannu.testing.FakeCallEngine
 import app.kannu.testing.MemorySecretStore
 import java.io.File
+import java.time.Instant
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -109,6 +110,10 @@ class RelayTests {
         }
         // Before he answers, which MarmotKit takes for having read the chat.
         readTheNewest(bob, bobAccount, bobChats, bobView)
+        // MarmotKit orders the messages of one second by their ids, so an answer in the second of
+        // Alice's own message could stand before it, which counts as read.
+        val askedAt = bobView.last!!.messages.last { !it.isOwn }.sentAt.epochSecond
+        waitUntil("the next second") { Instant.now().epochSecond > askedAt }
         bob.sendText("Moi Alice", groupId, bobAccount)
         waitUntil("Alice reads Bob's message") {
             aliceView.last?.messages.orEmpty().any {
@@ -287,6 +292,52 @@ class RelayTests {
         }
         bob.close()
         carol.close()
+    }
+
+    @Test fun aDisbandedGroupsVoiceRoomEnds() = runBlocking {
+        assumeNotNull(TestDevice.relay)
+        val aliceStore = MemorySecretStore()
+        val aliceRoot = roots.configuration("alice", TestDevice.relay!!)
+        val alice = KannuClient.open(aliceRoot, aliceStore).also { it.start() }
+        val bob = open("bob")
+        val aliceAccount = alice.createAccount()
+        val bobAccount = bob.createAccount()
+        waitUntil("both accounts are published") {
+            alice.setupState(aliceAccount) == AccountSetupState.NetworkReady &&
+                bob.setupState(bobAccount) == AccountSetupState.NetworkReady
+        }
+        val invitee = alice.resolveMember(bobAccount.npub)
+        val groupId = alice.createGroup("Kannu relay test", listOf(invitee), aliceAccount).groupId!!
+        waitUntil("Bob is invited") { bob.chats(bobAccount).first().any { it.id == groupId } }
+        bob.acceptInvitation(groupId, bobAccount)
+        alice.close()
+
+        coroutineScope {
+            val engine = FakeCallEngine()
+            val room = VoiceRoomModel(bobAccount, bob, engine, this)
+            launch(start = CoroutineStart.UNDISPATCHED) { room.observe() }
+            val chat = Collected(bob.conversation(groupId, bobAccount), this)
+            room.join(groupId)
+            assertEquals(groupId, room.joinedGroupId)
+            waitUntil("Bob may send") { chat.last?.canSend == true }
+
+            // Kannu has no way to disband a group.
+            val marmot = openMarmot(aliceRoot, aliceStore)
+            marmot.start()
+            marmot.enableGroupDisbanding(aliceAccount.reference, groupId)
+            marmot.disbandGroup(aliceAccount.reference, groupId)
+            log.stage("Alice asked to disband the group")
+            waitUntil("Bob is out of the room", 30.seconds) { room.joinedGroupId == null && engine.stopCount == 1 }
+            waitUntil("Bob may not send", 10.seconds) { chat.last?.canSend == false }
+            log.stage("the members are still ${bob.members(groupId, bobAccount).size}")
+
+            room.join(groupId)
+            assertNull(room.joinedGroupId)
+            log.stage("Bob cannot join again: ${room.error}")
+            marmot.shutdownAndClose()
+            coroutineContext.cancelChildren()
+        }
+        bob.close()
     }
 
     @Test fun aGroupIsMadeAlsoWhenItsScreenGoesAway() = runBlocking {

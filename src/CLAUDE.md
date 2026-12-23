@@ -122,9 +122,9 @@ docs are given from the root.
     texts on Windows, and `build-installer.sh` makes the setup of them on Linux, in Docker, from
     `kannu.nsi` and `terms.txt`, its first page, with the licences of Marmot C that
     `marmot-licences.sh` gathers.
-- `src/android/`: the Kotlin and Compose app, started on 2026-12-23. It has the chat and the voice
-  room; guest rooms are not built. It builds in a container: `container/run.sh` without an
-  argument lists its commands, and
+- `src/android/`: the Kotlin and Compose app, started on 2026-12-23. Chat, the voice room and
+  watching a shared screen are built; sharing the phone's own screen and guest rooms are not. It
+  builds in a container: `container/run.sh` without an argument lists its commands, and
   [Building and testing the Android app](#building-and-testing-the-android-app) has them in order.
   - `marmotkit/`: MarmotKit's Kotlin and libraries, unpacked from its release by the build.
   - `core/`: everything that is not a view, with the names of `KannuCore`: `client/` with
@@ -133,7 +133,8 @@ docs are given from the root.
     `calls/WebRtcCallEngine.kt` implements as the one file that imports WebRTC,
     `calls/RemoteDescription.kt` for what is taken out of another device's description before
     WebRTC gets it, `calls/AudioRoute.kt` for the headset or loudspeaker and for sound another app
-    takes, and `viewmodels/VoiceRoomModel.kt` for the rules. `client/SignOutMark.kt` keeps what a
+    takes, and `viewmodels/VoiceRoomModel.kt` for the rules, with `viewmodels/PauseWatch.kt`, which
+    tells it that the app did not run for a while. `client/SignOutMark.kt` keeps what a
     sign-out left undone, and `client/StorageFiles.kt` tells from MarmotKit's files whether an
     account is there.
     `src/androidTest/` holds the tests against the real MarmotKit, the test relay and the real
@@ -762,9 +763,10 @@ app crashes:
 src/android/container/run.sh test
 ```
 
-Pictures of every screen over the fakes, light, dark and at the largest font, each with the view
-tree TalkBack reads beside it, in about 10 minutes. The command replaces the folders of its last run
-and fails when a screen crashed or shows nothing of Kannu. Look at them after a change to a view:
+Pictures of every screen over the fakes, light, dark, at the largest font and with the phone on its
+side, each with the view tree TalkBack reads beside it, in about 18 minutes. The command replaces
+the folders of its last run and fails when a screen crashed, shows nothing of Kannu or lacks the
+keyboard it should have. Look at them after a change to a view:
 
 ```bash
 src/android/container/run.sh shots src/android/build/shots
@@ -796,11 +798,12 @@ src/android/container/run.sh stop
   `rememberCoroutineScope()`, whose coroutines end with the screen. In `KannuClient` a call that
   changes something takes `command`, one that only reads takes `mapped`.
 - Every test's `WebRtcCallEngine` takes the options of `WebRtcCallEngineTests`: silent, loopback
-  only, no STUN server but one that never answers on 127.0.0.1. Two differ:
+  only, no STUN server but one that never answers on 127.0.0.1. Three differ:
   `withoutThePermissionTheMicrophoneIsDenied` names the microphone and never opens it, and
-  `theFirstOfferOfACallHoldsAnAddress` gathers the emulator's own addresses and links to nobody. A
-  test's `KannuClient` takes a `MemorySecretStore`, apart from `KeyStoreTests`, which is about the
-  real one.
+  `theFirstOfferOfACallHoldsAnAddress` and `anOfferRightAfterTheStartHoldsAnAddress` gather the
+  emulator's own addresses and link to nobody. The device that shares in `SharedScreenTests` is
+  plain WebRTC, as silent and as local. A test's `KannuClient` takes a `MemorySecretStore`, apart
+  from `KeyStoreTests`, which is about the real one.
 - `am instrument` exits 0 whatever the tests did, so run them through `run.sh test`.
 - A new screen, or a state of one, gets an entry in `Shots.kt`.
 

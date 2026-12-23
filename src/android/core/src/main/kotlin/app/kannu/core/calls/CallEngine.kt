@@ -1,5 +1,6 @@
 package app.kannu.core.calls
 
+import android.view.Surface
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -20,6 +21,11 @@ enum class CallAudioState {
 }
 
 data class CallLinkUpdate(val link: String, val state: CallLinkState)
+
+data class ScreenSize(val width: Int, val height: Int)
+
+/** The size of the pictures of the other device's screen, or null once it shares none. */
+data class CallScreenUpdate(val link: String, val size: ScreenSize?)
 
 /**
  * The media side of a voice room: one direct link per other device. `VoiceRoomModel` decides which
@@ -42,7 +48,16 @@ interface CallEngine {
     suspend fun accept(answer: String, link: String)
     suspend fun close(link: String)
 
+    /**
+     * Draws the screen that arrives on a link on [surface], stretched to it and from its newest picture
+     * on, until the result is closed. The surface may go once the close returns.
+     */
+    fun show(link: String, surface: Surface): AutoCloseable
+
     /** Every change of a link's state, for one reader. */
     val updates: Flow<CallLinkUpdate>
+
+    /** Every change of a link's screen, for one reader. */
+    val screenUpdates: Flow<CallScreenUpdate>
     val audioState: StateFlow<CallAudioState>
 }

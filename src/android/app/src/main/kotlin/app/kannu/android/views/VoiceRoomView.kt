@@ -151,6 +151,9 @@ private fun Participants(participants: List<VoiceRoomModel.Participant>) {
                 horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(participant.displayName, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                if (participant.screen != null) {
+                    Symbol(R.drawable.ic_screen_share, Modifier.size(16.dp), stringResource(R.string.room_sharing))
+                }
                 participant.link?.let { LinkState(it) }
             }
         }

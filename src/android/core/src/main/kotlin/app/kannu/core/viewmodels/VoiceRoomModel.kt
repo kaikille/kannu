@@ -1,6 +1,7 @@
 package app.kannu.core.viewmodels
 
 import android.os.SystemClock
+import android.view.Surface
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -11,7 +12,9 @@ import app.kannu.core.calls.CallLinkState
 import app.kannu.core.calls.CallLinkUpdate
 import app.kannu.core.calls.CallLog
 import app.kannu.core.calls.CallPeer
+import app.kannu.core.calls.CallScreenUpdate
 import app.kannu.core.calls.CallSignal
+import app.kannu.core.calls.ScreenSize
 import app.kannu.core.client.ChatService
 import app.kannu.core.client.KannuError
 import app.kannu.core.models.Account
@@ -24,6 +27,7 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.toKotlinDuration
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -53,6 +57,8 @@ class VoiceRoomModel(
         val isOwnAccount: Boolean,
         /** Null for a device seen in a room this device is not in. */
         val link: CallLinkState?,
+        /** The size of its screen's pictures, or null when it shares none. */
+        val screen: ScreenSize? = null,
     )
 
     data class Timing(
@@ -67,6 +73,8 @@ class VoiceRoomModel(
         val leaveTimeout: Duration = 10.seconds,
         /** How often a device in the room checks whether the app was paused. */
         val pauseCheck: Duration = 5.seconds,
+        /** A screen that filled the display fills it again when it is back within this time. */
+        val fullScreenGap: Duration = 10.seconds,
     )
 
     var joinedGroupId: String? by mutableStateOf(null)
@@ -84,6 +92,12 @@ class VoiceRoomModel(
     /** The other devices in the joined room. */
     var participants: List<Participant> by mutableStateOf(emptyList())
         private set
+
+    /** The device whose screen is shown: the first in the list that shares one. */
+    val shownSharer: Participant? get() = participants.firstOrNull { it.screen != null }
+
+    /** Whether the person wants the shown screen on the whole display. */
+    var isScreenFull by mutableStateOf(false)
 
     /**
      * By group, the devices seen joining a room this device is not in. Only a hint: a device that
@@ -104,6 +118,7 @@ class VoiceRoomModel(
         val engineId: String = UUID.randomUUID().toString()
         var state = CallLinkState.Connecting
         var hasConnected = false
+        var screen: ScreenSize? = null
 
         /** Whether it carries sound or is being opened. One that lost its packets does not count. */
         val isAlive: Boolean
@@ -115,6 +130,7 @@ class VoiceRoomModel(
     /** True once the person wants out of the room whose join is under way. */
     private var isJoinUnwanted = false
     private var session: String? = null
+    private var fullScreenEnd: Job? = null
     private val pauseWatch = PauseWatch(scope, timing.pauseCheck, timing.maxEventAge, clock)
     private val ownSessions = mutableSetOf<String>()
     private val links = mutableMapOf<CallPeer, Link>()
@@ -128,6 +144,7 @@ class VoiceRoomModel(
     suspend fun observe() = coroutineScope {
         launch { service.groupEvents.collect(::handle) }
         launch { engine.updates.collect(::apply) }
+        launch { engine.screenUpdates.collect(::apply) }
         launch { engine.audioState.collect { audioState = it } }
         Unit
     }
@@ -212,6 +229,13 @@ class VoiceRoomModel(
         this.isMuted = isMuted
         engine.setMuted(isMuted)
     }
+
+    /**
+     * Draws the device's screen on [surface] until the result is closed, which comes before the
+     * surface goes.
+     */
+    fun show(sharer: CallPeer, surface: Surface) =
+        ScreenDrawing { links[sharer]?.let { engine.show(it.engineId, surface) } }
 
     // Events from the group
 
@@ -355,9 +379,20 @@ class VoiceRoomModel(
         publish()
     }
 
+    private fun apply(update: CallScreenUpdate) {
+        val (peer, link) = links.entries.firstOrNull { it.value.engineId == update.link } ?: return
+        if (link.state == CallLinkState.Failed) return
+        if ((link.screen == null) != (update.size == null)) {
+            CallLog.note { "the screen of ${peer.short} is ${if (update.size == null) "off" else "on"}" }
+        }
+        link.screen = update.size
+        publish()
+    }
+
     private fun fail(link: Link, peer: CallPeer) {
         if (links[peer] !== link) return
         link.state = CallLinkState.Failed
+        link.screen = null
         CallLog.note { "link to ${peer.short} failed" }
         publish()
         scope.launch { engine.close(link.engineId) }
@@ -374,6 +409,7 @@ class VoiceRoomModel(
         session = null
         links.clear()
         isMuted = false
+        isScreenFull = false
     }
 
     // Members
@@ -424,14 +460,26 @@ class VoiceRoomModel(
     }
 
     private fun publish() {
-        participants = links.map { (peer, link) -> participant(peer, joinedGroupId, link.state) }.sortedWith(inOrder)
+        participants = links.map { (peer, link) -> participant(peer, joinedGroupId, link.state, link.screen) }
+            .sortedWith(inOrder)
         seen = hints.filterValues { it.isNotEmpty() }.mapValues { (groupId, peers) ->
             peers.map { participant(it, groupId, link = null) }.sortedWith(inOrder)
         }
+        if (shownSharer != null) {
+            fullScreenEnd?.cancel()
+            fullScreenEnd = null
+        } else if (isScreenFull && fullScreenEnd == null) fullScreenEnd = scope.launch {
+            delay(timing.fullScreenGap)
+            isScreenFull = false
+            fullScreenEnd = null
+        }
     }
 
-    private fun participant(peer: CallPeer, groupId: String?, link: CallLinkState?) = Participant(
-        peer, members[groupId]?.get(peer.accountId)?.displayName, isOwnAccount = peer.accountId == account.id, link)
+    private fun participant(
+        peer: CallPeer, groupId: String?, link: CallLinkState?, screen: ScreenSize? = null,
+    ) = Participant(
+        peer, members[groupId]?.get(peer.accountId)?.displayName, isOwnAccount = peer.accountId == account.id, link,
+        screen)
 
     private fun age(sentAt: Instant): Duration = java.time.Duration.between(sentAt, now()).toKotlinDuration()
 
@@ -439,5 +487,24 @@ class VoiceRoomModel(
 
     private companion object {
         val inOrder = compareBy<Participant>({ it.name.orEmpty() }, { it.id })
+    }
+}
+
+/** A screen on a surface, as long as it is not closed. */
+class ScreenDrawing(private val draw: () -> AutoCloseable?) : AutoCloseable {
+    private var drawing = draw()
+
+    /**
+     * For a surface that has another size: in the emulator WebRTC goes on drawing at the size it
+     * had first.
+     */
+    fun redraw() {
+        drawing?.close()
+        drawing = draw()
+    }
+
+    override fun close() {
+        drawing?.close()
+        drawing = null
     }
 }

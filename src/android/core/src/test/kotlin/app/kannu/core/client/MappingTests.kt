@@ -178,9 +178,10 @@ class MappingTests {
             GroupEventKindFfi.CommitRolledBack("c1"),
             GroupEventKindFfi.LocalGroupCopyRestored,
         )) assertEquals(GroupEvent("me", "g1", GroupEvent.Payload.StateChanged), event(kind))
-        assertEquals(
-            GroupEvent("me", "g1", GroupEvent.Payload.Left),
-            event(GroupEventKindFfi.LocalGroupCopyTerminated(voluntary = false)))
+        for (kind in listOf(
+            GroupEventKindFfi.LocalGroupCopyTerminated(voluntary = false),
+            GroupEventKindFfi.GroupStateChanged(4u, "alice", "group_disbanded", "c1"),
+        )) assertEquals(GroupEvent("me", "g1", GroupEvent.Payload.Left), event(kind))
         // A message comes as MessageReceived too.
         assertNull(event(GroupEventKindFfi.MessageReceived("bob", 4u)))
     }

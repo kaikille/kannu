@@ -1475,6 +1475,12 @@ On 2026-12-12, on the same desktop.
   Marmot orders a chat by whole seconds, and two messages of one second can show in either
   order, which a fast relay makes likely. The test now sends Bob's reply in the next second;
   after that both tests passed 12 runs out of 12 through the tunnel.
+  For a person this is a known limit of Marmot, on every platform, with no fix in Kannu: a message
+  one sends marks everything before it as read, so a friend's message that carries the second of
+  one's own and an id that sorts before it stays without an unread mark. On 2026-12-23, in the
+  Android emulator over the local test relay with MarmotKit 0.21.0, that happened to the answer in
+  11 of 30 rounds that answered as fast as the test could, and in 0 of 30 that answered in the next
+  second. Counted on Android alone.
 - Both relay tests passed six runs out of six on nostr-rs-relay 0.10.0 in rootless Docker on
   the desktop at `ws://127.0.0.1:7777`: the chat test with the voice room in 7.8 to 7.9 seconds,
   the sign-in test in 1.7 to 1.8.
@@ -1592,11 +1598,13 @@ Started on 2026-12-23 under `src/android/`. The plan and every decision below: C
 unless a row names Akira. Akira has no working Android phone, so an emulator in a container is the
 test device.
 
-As of 2026-12-23 the chat and the voice room are built, and guest rooms and watching a shared screen
+As of 2026-12-23 the chat, the voice room and watching a shared screen are built, and guest rooms
 are not. The library's unit tests pass. In the emulator, on Android 17, its tests against the real
-MarmotKit and the real WebRTC pass: two throwaway accounts chat over a local relay, and two engines
-link over loopback. The app itself was used by hand there, on the test relay, a voice room with a
-second device in the same emulator included. No phone has run it, and nobody has listened to a call.
+MarmotKit and the real WebRTC pass: two throwaway accounts chat over a local relay, two engines link
+over loopback, and a screen of generated pictures arrives. The app itself was used by hand there, on
+the test relay, with a second device in the same emulator that joined the voice room and shared such
+a screen. No phone has run it, nobody has listened to a call, and no other platform's app has shared
+its screen with it.
 
 | Part | Decision | Why |
 | --- | --- | --- |
@@ -1709,7 +1717,15 @@ The events and the rules are those of [The voice room](#the-voice-room). What An
 | The addresses in the first offer or answer | WebRTC's watch over the device's networks starts with the join, before the first link. A gathering that ends without any address counts as not ended, so the device waits the whole 2 seconds of [Events](#events), since WebRTC reports the end only once | WebRTC starts that watch with the first link otherwise, knows no network for some 70 milliseconds, and calls the gathering complete with nothing gathered. In the emulator on 2026-12-23, 5 of 7 first links of a started app did not connect for it |
 | Video section | Offered and answered open both ways with VP8, rtx, red and ulpfec and nothing else. Not built yet, Claude, 2026-12-23: H.264 after VP8, without the mark, on a phone whose decoder takes level 5.1, once a phone has drawn a card's share of 1920 by 1080. The app's own two factories then name that one entry, with no encoder behind it, read in the library's source and not run | [Video format and quality](#video-format-and-quality). A card's share then reaches the phone in H.264, and a Mac still sends it VP8, by [Which format goes which way](#which-format-goes-which-way) |
 | A pause | `PauseWatch`, as on the Mac, on Android's `SystemClock.elapsedRealtime()`, which goes on while the phone sleeps and which nobody can set | In the emulator on 2026-12-23 Android did not pause the app: 5 minutes with the screen off, on battery and in Doze, it ran on beside its foreground service, the link stayed connected on both devices, and Android's sound system held a wake lock. With the process stopped by hand for 75 seconds the link failed on both, and 5 seconds after it ran again it sent its join and the two were linked anew. Not seen on a phone, whose maker may stop apps by rules of its own |
+| Who shares a screen | Nobody. Android watches only, as the iPhone does | Round one. Sharing a phone's screen is not built |
+| Drawing a shared screen | The engine keeps the newest picture of each link and draws it on the surfaces the view gives it, with WebRTC's own `EglRenderer`. A surface has as many pixels as the picture, and Android scales it to the view, which has the picture's shape, so the keyboard changes nothing for the renderer. In an upright window the view lies in a black band as wide as the window, 16:9, at most 360 dp high and at most half of the height the messages have, between the room's bar and the messages. A surface that comes later, as when the screen fills the display, shows the newest picture at once, and one that gets another size, since the shared picture did, is drawn anew | WebRTC stays in the one file that imports it. A still screen sends one picture a second, which a new surface would otherwise wait for. `EglRenderer`, given no aspect ratio, stretches a picture to its surface. In the emulator on 2026-12-23 it also went on drawing at the size its surface had first, which cut the picture off |
+| Which screen | The first sharing device in the room's list, as on the Mac. Its row says that it shares | Choosing between two shares is not built |
+| A phone on its side | In a window under 480 dp high and at least 600 dp wide, the room's bar and the shared screen stand beside the messages and the message field while this device is in the room, and the bar does outside of it too once the keyboard leaves under 160 dp. The screen gets half of the width and the height that the bar leaves. In every window the message field keeps its height, and what stands above it gives way: a screen left with less than 48 dp, as with the keyboard open, is not shown until there is room again | One above the other, the bar and the screen left nothing for the messages and pressed the field to a line |
+| Filling the display | A tap on the screen fills the display with it, without the system's bars, and a tap there or Back closes it. Only one finger that stays where it came down is a tap, so a drag or a pinch does nothing. After 3 seconds without a picture the chat is back, and a picture within the next 10 seconds fills the display again, unless the person left the chat meanwhile. The phone turns when Android's auto-rotate is on, and stays awake while it shows a screen | As on the iPhone. A computer's screen is wide, and a watcher does not touch the phone. At 400 kbit/s a page at rest left up to 4 seconds between two pictures, see [Video format and quality](#video-format-and-quality) |
 | Signing out | The sign-out's mark is written first, then the device leaves the room, then the account is removed. A mark that cannot be written leaves the device in the room, its microphone and its notification as they were | The others see the leave, which needs the account's key. An app ended in between asks at its next start whether to finish. The text says that nothing was changed |
+
+Not built on Android: sharing the phone's screen, choosing between two shares, and zooming into a
+screen.
 
 ## Big files
 

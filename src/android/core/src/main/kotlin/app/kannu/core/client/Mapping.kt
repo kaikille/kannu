@@ -190,9 +190,12 @@ internal object Mapping {
     private fun groupChange(kind: GroupEventKindFfi): GroupEvent.Payload? = when (kind) {
         // What another member changed comes as these alone, never as GroupStateUpdated.
         is GroupEventKindFfi.EpochChanged,
-        is GroupEventKindFfi.GroupStateChanged,
         is GroupEventKindFfi.CommitRolledBack,
         GroupEventKindFfi.LocalGroupCopyRestored -> GroupEvent.Payload.StateChanged
+        // An admin of another Marmot app can disband a group. No LocalGroupCopyTerminated comes then,
+        // and the group keeps its members, but nothing can be sent to it any more.
+        is GroupEventKindFfi.GroupStateChanged ->
+            if (kind.change == "group_disbanded") GroupEvent.Payload.Left else GroupEvent.Payload.StateChanged
         is GroupEventKindFfi.LocalGroupCopyTerminated -> GroupEvent.Payload.Left
         else -> null
     }

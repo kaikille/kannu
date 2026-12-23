@@ -1,9 +1,12 @@
 package app.kannu.testing
 
+import android.view.Surface
 import app.kannu.core.calls.CallAudioState
 import app.kannu.core.calls.CallEngine
 import app.kannu.core.calls.CallLinkState
 import app.kannu.core.calls.CallLinkUpdate
+import app.kannu.core.calls.CallScreenUpdate
+import app.kannu.core.calls.ScreenSize
 import app.kannu.core.client.KannuError
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -17,6 +20,7 @@ class FakeCallEngine : CallEngine {
     data class Accepted(val link: String, val answer: String)
 
     var startFailure: KannuError? = null
+    var acceptFailure: KannuError? = null
 
     /** The time the microphone takes to open. */
     var beforeStarting: suspend () -> Unit = {}
@@ -31,10 +35,18 @@ class FakeCallEngine : CallEngine {
     val accepted = mutableListOf<Accepted>()
     val closed = mutableListOf<String>()
 
+    /** The links whose screens are drawn now. */
+    val shown = mutableListOf<String>()
+
+    /** What a screen looks like. */
+    var draw: (Surface) -> Unit = {}
+
     override val updates = MutableSharedFlow<CallLinkUpdate>(extraBufferCapacity = 64)
+    override val screenUpdates = MutableSharedFlow<CallScreenUpdate>(extraBufferCapacity = 64)
     override val audioState = MutableStateFlow(CallAudioState.Working)
 
     fun emit(state: CallLinkState, link: String) = check(updates.tryEmit(CallLinkUpdate(link, state)))
+    fun emit(size: ScreenSize?, link: String) = check(screenUpdates.tryEmit(CallScreenUpdate(link, size)))
 
     override suspend fun start() {
         beforeStarting()
@@ -61,10 +73,17 @@ class FakeCallEngine : CallEngine {
     }
 
     override suspend fun accept(answer: String, link: String) {
+        acceptFailure?.let { throw it }
         accepted += Accepted(link, answer)
     }
 
     override suspend fun close(link: String) {
         closed += link
+    }
+
+    override fun show(link: String, surface: Surface): AutoCloseable {
+        shown += link
+        draw(surface)
+        return AutoCloseable { shown -= link }
     }
 }
