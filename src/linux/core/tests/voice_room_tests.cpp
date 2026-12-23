@@ -558,6 +558,50 @@ TEST(VoiceRoom, theFirstSharingDeviceInTheListIsShown) {
     EXPECT_EQ(room.participants(), std::vector<CallPeer>{bob});
 }
 
+TEST(VoiceRoom, aPickedScreenIsShownWhileItsShareGoesOn) {
+    Room room;
+    room.receive(CallSignal::join(), bob);
+    room.receive(CallSignal::join(), carol);
+    const auto toBob = room.engineLink(bob);
+    const auto toCarol = room.engineLink(carol);
+    ASSERT_TRUE(toBob && toCarol);
+    const auto shown = [&] { return room.model->state().shownScreen; };
+    const auto marked = [&] {
+        std::vector<CallPeer> all;
+        for (const auto& participant : room.model->state().participants)
+            if (participant.isShown) all.push_back(participant.id);
+        return all;
+    };
+    // A device that shares nothing cannot be picked, not even ahead of its share.
+    room.engine->reportScreen(true, *toBob);
+    room.model->showScreen(carol);
+    room.engine->reportScreen(true, *toCarol);
+    EXPECT_EQ(shown(), bob);
+    EXPECT_EQ(marked(), std::vector<CallPeer>{bob});
+
+    room.model->showScreen(carol);
+    EXPECT_EQ(shown(), carol);
+    EXPECT_EQ(marked(), std::vector<CallPeer>{carol});
+    room.engine->reportScreen(false, *toBob);
+    room.engine->reportScreen(true, *toBob);
+    room.engine->report(CallLinkState::connected, *toBob);
+    EXPECT_EQ(shown(), carol);
+
+    // The pick ends with the share: a share the same device starts later has to be picked anew.
+    room.engine->reportScreen(false, *toCarol);
+    EXPECT_EQ(shown(), bob);
+    room.engine->reportScreen(true, *toCarol);
+    EXPECT_EQ(shown(), bob);
+
+    room.model->showScreen(carol);
+    EXPECT_EQ(shown(), carol);
+    room.receive(CallSignal::leave(), carol);
+    EXPECT_TRUE(eventually([&] { return shown() == bob; }));
+    room.model->leave();
+    EXPECT_FALSE(shown());
+    EXPECT_EQ(marked(), std::vector<CallPeer>{});
+}
+
 TEST(VoiceRoom, aLinkThatFailsShowsNoScreen) {
     Room room("alice", true, 300ms);
     room.receive(CallSignal::join(), bob);

@@ -18,13 +18,28 @@ ToolButton {
     icon.name: "audio-headset-symbolic"
     icon.color: isMissing ? "#f67400" : "transparent"
     down: pressed || choices.visible
-    ToolTip.visible: hovered && !choices.visible
-    ToolTip.text: isMissing ? Texts.missingDevices(devices.missingMicrophone,
-                                                   devices.missingSpeaker) : text
     onClicked: {
+        if (choices.visible) {
+            choices.close()
+            return
+        }
         const isLow = mapToItem(null, 0, 0).y > windowHeight / 2
         choices.y = isLow ? -choices.height : height
         choices.open()
+    }
+
+    ToolTip {
+        id: hint
+
+        visible: button.hovered && !choices.visible
+        width: Math.min(implicitWidth, 300)
+        text: button.isMissing ? Texts.missingDevices(button.devices.missingMicrophone,
+                                                      button.devices.missingSpeaker) : button.text
+        contentItem: Label {
+            text: hint.text
+            textFormat: Text.PlainText
+            wrapMode: Text.Wrap
+        }
     }
 
     Popup {
@@ -35,7 +50,10 @@ ToolButton {
         padding: 12
         width: Math.min(340, button.windowWidth - 16)
         height: Math.min(implicitHeight, button.windowHeight - 16)
-        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+        // Without it the keyboard stays with what is behind the popup.
+        focus: true
+        // A press on the button is left to its click, which closes the popup.
+        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent
         onOpened: button.devices.isShown = true
         onClosed: button.devices.isShown = false
         Component.onDestruction: if (visible) button.devices.isShown = false

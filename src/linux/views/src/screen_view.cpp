@@ -47,9 +47,11 @@ void ScreenView::takePicture() {
     update();
 }
 
-void ScreenView::geometryChange(const QRectF& newGeometry, const QRectF& oldGeometry) {
-    QQuickItem::geometryChange(newGeometry, oldGeometry);
+void ScreenView::setPictureRect(const QRectF& rect) {
+    if (rect == pictureRect_) return;
+    pictureRect_ = rect;
     update();
+    emit pictureRectChanged();
 }
 
 QSGNode* ScreenView::updatePaintNode(QSGNode* old, UpdatePaintNodeData*) {
@@ -72,10 +74,7 @@ QSGNode* ScreenView::updatePaintNode(QSGNode* old, UpdatePaintNodeData*) {
         node->texture = made;
         isNewPicture_ = false;
     }
-    const QSizeF fitted = QSizeF(picture_.size()).scaled(size(), Qt::KeepAspectRatio);
-    node->image->setRect(QRectF(QPointF((width() - fitted.width()) / 2,
-                                        (height() - fitted.height()) / 2),
-                                fitted));
+    node->image->setRect(pictureRect_);
     return node;
 }
 

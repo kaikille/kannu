@@ -6,6 +6,8 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
+option(KANNU_BUILD_TESTS "Build the tests" ON)
+
 find_package(Threads REQUIRED)
 
 # Marmot C from the MDK release the Apple app's MarmotKit comes from, pinned by the checksum of
@@ -70,7 +72,7 @@ ExternalProject_Add(kannu_webrtc_build
   BINARY_DIR "${_webrtc_build}"
   CMAKE_GENERATOR "${CMAKE_GENERATOR}"
   CMAKE_ARGS -DCMAKE_CXX_COMPILER=${KANNU_CLANGXX} -DCMAKE_BUILD_TYPE=Release
-    -DKANNU_WEBRTC_DIR=${KANNU_WEBRTC_DIR}
+    -DKANNU_WEBRTC_DIR=${KANNU_WEBRTC_DIR} -DKANNU_BUILD_TESTS=${KANNU_BUILD_TESTS}
   BUILD_ALWAYS ON
   INSTALL_COMMAND ""
   BUILD_BYPRODUCTS "${_webrtc_build}/libkannu_webrtc.so")
@@ -159,6 +161,7 @@ if(KANNU_BUILD_APP)
     models/src/guest_rooms_model.cpp
     models/src/relay_guest_room_transport.cpp
     models/src/rows.cpp
+    models/src/screen_zoom.cpp
     models/src/session_model.cpp
     models/src/sign_in_model.cpp
     models/src/view_model.cpp
@@ -171,6 +174,7 @@ if(KANNU_BUILD_APP)
     models/include/kannu/models/guest_rooms_model.h
     models/include/kannu/models/relay_guest_room_transport.h
     models/include/kannu/models/rows.h
+    models/include/kannu/models/screen_zoom.h
     models/include/kannu/models/session_model.h
     models/include/kannu/models/sign_in_model.h
     models/include/kannu/models/view_model.h
@@ -242,7 +246,6 @@ if(KANNU_BUILD_APP)
   endforeach()
 endif()
 
-option(KANNU_BUILD_TESTS "Build the tests of kannu_core" ON)
 if(KANNU_BUILD_TESTS)
   enable_testing()
   find_package(GTest 1.14 REQUIRED)
@@ -268,9 +271,11 @@ if(KANNU_BUILD_TESTS)
 
   # Real WebRTC between engines in one process: no sound device, loopback addresses only, no
   # STUN server.
-  add_executable(kannu_call_tests core/tests/webrtc_call_engine_tests.cpp)
+  add_executable(kannu_call_tests core/tests/webrtc_call_engine_tests.cpp
+    core/tests/silent_sound_server_tests.cpp)
   target_link_libraries(kannu_call_tests PRIVATE kannu_core kannu_testing GTest::gtest_main)
   gtest_discover_tests(kannu_call_tests PROPERTIES ENVIRONMENT "${_no_keyring}" TIMEOUT 120)
+  add_test(NAME ChosenDevices COMMAND "${_webrtc_build}/chosen_devices_tests")
 
   # Runs only with KANNU_RELAY_TESTS=1; skipped otherwise.
   add_executable(kannu_relay_tests core/tests/relay_tests.cpp)
@@ -287,12 +292,36 @@ if(KANNU_BUILD_TESTS)
       models/tests/chat_tests.cpp
       models/tests/group_tests.cpp
       models/tests/voice_room_tests.cpp
+      models/tests/screen_zoom_tests.cpp
       models/tests/guest_rooms_tests.cpp)
     target_link_libraries(kannu_models_tests PRIVATE kannu_models kannu_testing GTest::gtest
       Qt6::WebSockets)
     target_include_directories(kannu_models_tests PRIVATE core/tests)
     gtest_discover_tests(kannu_models_tests
       PROPERTIES ENVIRONMENT "${_no_keyring};QT_QPA_PLATFORM=offscreen")
+
+    # What input does to the views, in windows of the offscreen platform.
+    find_package(Qt6 6.8 REQUIRED COMPONENTS Test)
+    add_executable(kannu_views_tests
+      views/tests/main.cpp
+      views/tests/audio_devices_button_tests.cpp
+      views/tests/shared_screen_tests.cpp)
+    target_link_libraries(kannu_views_tests PRIVATE kannu_models kannu_modelsplugin kannu_views
+      kannu_viewsplugin kannu_testing GTest::gtest Qt6::Quick Qt6::QuickControls2 Qt6::Test
+      Qt6::Widgets)
+    target_include_directories(kannu_views_tests PRIVATE models/tests)
+    gtest_discover_tests(kannu_views_tests TEST_FILTER "-AudioDevicesButton.*"
+      PROPERTIES ENVIRONMENT "${_no_keyring};QT_QPA_PLATFORM=offscreen")
+    set(_styles Fusion)
+    if(EXISTS "${QT6_INSTALL_PREFIX}/${QT6_INSTALL_QML}/org/kde/desktop/qmldir")
+      list(APPEND _styles org.kde.desktop)
+    endif()
+    foreach(_style ${_styles})
+      gtest_discover_tests(kannu_views_tests TEST_FILTER "AudioDevicesButton.*"
+        TEST_PREFIX "${_style}/" TEST_LIST "kannu_views_tests_${_style}"
+        PROPERTIES ENVIRONMENT
+          "${_no_keyring};QT_QPA_PLATFORM=offscreen;QT_QUICK_CONTROLS_STYLE=${_style}")
+    endforeach()
 
     # A guest room through real relays. Skips itself without KANNU_RELAY_TESTS=1.
     add_executable(kannu_guest_relay_tests

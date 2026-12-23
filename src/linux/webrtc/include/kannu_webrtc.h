@@ -142,14 +142,16 @@ typedef enum {
 
 /* Names each microphone and speaker of the system through on_device before it returns, the
  * system's default left out. id is the sound system's own stable name for the device, name what
- * it calls it for people, both UTF-8 and valid only while the callback runs. Opens no device. */
+ * it calls it for people, both UTF-8 and valid only while the callback runs. Opens no device.
+ * Fails when the sound server does not answer within 2 seconds, and so does starting a call. */
 KANNU_CALL_API
 KannuCallStatus kannu_call_devices_list(void (*on_device)(void* context, KannuCallDeviceKind kind,
                                                           const char* id, const char* name),
                                         void* context, char** error);
 /* The devices to record from and play through, by their ids, for the call that runs and for
- * later ones. Null, empty and the id of a device that is not there are the system's default;
- * an id set again is looked for again. */
+ * later ones. A device is looked for each time the ids are set and each time a link opens it.
+ * Null, empty and the id of a device that is not there or does not open are the system's default.
+ * One that did not open is tried again once the devices or the ids have changed. */
 KANNU_CALL_API
 void kannu_call_engine_set_devices(KannuCallEngine* engine, const char* microphone,
                                    const char* speaker);

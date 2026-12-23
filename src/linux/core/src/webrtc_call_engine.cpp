@@ -123,7 +123,10 @@ std::string taken(char* text) {
     return out;
 }
 
-void check(KannuCallStatus status, char* error) {
+// Runs a call that may leave an error text, and throws what it reports.
+void check(const std::function<KannuCallStatus(char** error)>& call) {
+    char* error = nullptr;
+    const KannuCallStatus status = call(&error);
     std::string detail = taken(error);
     switch (status) {
     case KANNU_CALL_OK:
@@ -185,8 +188,7 @@ private:
 
 AudioDeviceList WebRTCAudioDeviceSource::devices() {
     AudioDeviceList list;
-    char* error = nullptr;
-    check(kannu_call_devices_list(&addDevice, &list, &error), error);
+    check([&](char** error) { return kannu_call_devices_list(&addDevice, &list, error); });
     return list;
 }
 
@@ -230,8 +232,7 @@ WebRTCCallEngine::~WebRTCCallEngine() {
 
 void WebRTCCallEngine::start() {
     useDevices();
-    char* error = nullptr;
-    check(kannu_call_engine_start(handle_->engine, &error), error);
+    check([&](char** error) { return kannu_call_engine_start(handle_->engine, error); });
     std::lock_guard lock(mutex_);
     isStarted_ = true;
 }
@@ -258,8 +259,9 @@ void WebRTCCallEngine::setPlaying(bool playing, const std::string& link) {
 
 std::string WebRTCCallEngine::offer(const std::string& link) {
     char* sdp = nullptr;
-    char* error = nullptr;
-    check(kannu_call_engine_offer(handle_->engine, link.c_str(), &sdp, &error), error);
+    check([&](char** error) {
+        return kannu_call_engine_offer(handle_->engine, link.c_str(), &sdp, error);
+    });
     std::lock_guard lock(mutex_);
     open_.insert(link);
     return taken(sdp);
@@ -267,17 +269,18 @@ std::string WebRTCCallEngine::offer(const std::string& link) {
 
 std::string WebRTCCallEngine::answer(const std::string& link, const std::string& offer) {
     char* sdp = nullptr;
-    char* error = nullptr;
-    check(kannu_call_engine_answer(handle_->engine, link.c_str(), offer.c_str(), &sdp, &error),
-          error);
+    check([&](char** error) {
+        return kannu_call_engine_answer(handle_->engine, link.c_str(), offer.c_str(), &sdp, error);
+    });
     std::lock_guard lock(mutex_);
     open_.insert(link);
     return taken(sdp);
 }
 
 void WebRTCCallEngine::accept(const std::string& answer, const std::string& link) {
-    char* error = nullptr;
-    check(kannu_call_engine_accept(handle_->engine, link.c_str(), answer.c_str(), &error), error);
+    check([&](char** error) {
+        return kannu_call_engine_accept(handle_->engine, link.c_str(), answer.c_str(), error);
+    });
 }
 
 void WebRTCCallEngine::close(const std::string& link) {

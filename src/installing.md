@@ -108,6 +108,8 @@ What the app keeps:
 - `~/.local/share/kannu/marmot`, or `$XDG_DATA_HOME/kannu/marmot`, mode 700: Marmot C's
   databases. A debug build started with `--test-relay` keeps its accounts in
   `~/.local/share/kannu/marmot-test` instead.
+- `~/.config/Kannu/settings.ini`, or `$XDG_CONFIG_HOME/Kannu/settings.ini`: the microphone and the
+  speaker picked in the app, by the sound system's names for them. There from the first pick on.
 - Each account's key in the desktop's keyring through the Secret Service, under the service
   `app.kannu`, or `app.kannu.test` for the test relay. On KDE Plasma, KWallet holds them.
 
@@ -121,6 +123,6 @@ xargs -d '\n' rm -v -- < src/linux/build-release/install_manifest.txt && \
   rmdir ~/.local/lib/kannu
 ```
 
-Then delete `~/.local/share/kannu`, and each account's key from the keyring. Not checked: a
+Then delete `~/.local/share/kannu` and `~/.config/Kannu`, and each account's key from the keyring. Not checked: a
 command that deletes the keys, since the keyring was not read here. An account whose key is saved
 nowhere else is gone for good once its key is deleted.

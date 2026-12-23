@@ -70,10 +70,13 @@ ToolBar {
             delegate: RowLayout {
                 id: participant
 
+                required property string accountId
+                required property string sessionId
                 required property string name
                 required property bool isOwnAccount
                 required property int link
                 required property bool isSharingScreen
+                required property bool isShown
 
                 Layout.fillWidth: true
 
@@ -85,8 +88,15 @@ ToolBar {
                     textFormat: Text.PlainText
                     elide: Text.ElideRight
                 }
+                RadioButton {
+                    visible: participant.isSharingScreen && bar.voice.canPickScreen
+                    text: qsTr("Show screen")
+                    checked: participant.isShown
+                    onClicked: bar.voice.showScreen(participant.accountId,
+                                                    participant.sessionId)
+                }
                 Label {
-                    visible: participant.isSharingScreen
+                    visible: participant.isSharingScreen && !bar.voice.canPickScreen
                     text: qsTr("Sharing a screen")
                     opacity: 0.6
                     font.pointSize: Application.font.pointSize * 0.9

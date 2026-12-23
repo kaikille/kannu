@@ -178,6 +178,53 @@ TEST(VoiceRoomModel, aSharedScreenIsShownWithItsPictures) {
     screen->unwatch();
 }
 
+TEST(VoiceRoomModel, withMoreThanOneShareTheShownScreenIsPicked) {
+    Room room;
+    room.service->setMembers({"alice", "mia", "noa"}, group);
+    room.model.join(group);
+    ASSERT_TRUE(eventually([&] { return room.model.joinedGroupId() == group; }));
+    push(*room.service, CallSignal::join(), "mia", "00000000000000b0");
+    ASSERT_TRUE(eventually([&] { return room.engine->offered().size() == 1; }));
+    push(*room.service, CallSignal::join(), "noa", "00000000000000c0");
+    ASSERT_TRUE(eventually([&] { return room.engine->offered().size() == 2; }));
+    const std::string toMia = room.engine->offered().front();
+    const std::string toNoa = room.engine->offered().back();
+    ASSERT_TRUE(eventually([&] { return room.model.participants()->count() == 2; }));
+    const auto isShown = [&](int row) {
+        return room.model.participants()->index(row).data(ParticipantRows::IsShown).toBool();
+    };
+    ScreenFeed* screen = room.model.screen();
+    screen->watch();
+
+    room.engine->reportScreen(true, toMia);
+    ASSERT_TRUE(eventually([&] { return room.model.showsScreen(); }));
+    EXPECT_FALSE(room.model.canPickScreen());
+    EXPECT_TRUE(isShown(0));
+    room.engine->sendPicture(
+        {32, 16, std::make_shared<std::vector<std::uint8_t>>(32 * 16 * 4, 0xff)}, toMia);
+    ASSERT_TRUE(eventually([&] { return screen->pictureSize() == QSizeF(32, 16); }));
+
+    room.engine->reportScreen(true, toNoa);
+    ASSERT_TRUE(eventually([&] { return room.model.canPickScreen(); }));
+    EXPECT_TRUE(isShown(0));
+    // The picture goes at once, so nothing of one screen is taken for the next.
+    int sizes = 0;
+    QObject::connect(screen, &ScreenFeed::pictureSizeChanged, [&] { ++sizes; });
+    room.model.showScreen("noa", "00000000000000c0");
+    ASSERT_TRUE(eventually([&] { return isShown(1); }));
+    EXPECT_FALSE(isShown(0));
+    EXPECT_TRUE(screen->pictureSize().isEmpty());
+    EXPECT_EQ(sizes, 1);
+    EXPECT_EQ(room.engine->pictureReaders(toMia), 0);
+    EXPECT_EQ(room.engine->pictureReaders(toNoa), 1);
+
+    room.engine->reportScreen(false, toNoa);
+    ASSERT_TRUE(eventually([&] { return !room.model.canPickScreen(); }));
+    EXPECT_TRUE(isShown(0));
+    EXPECT_TRUE(room.model.showsScreen());
+    screen->unwatch();
+}
+
 TEST(VoiceRoomModel, theRoomLeavesWhenTheModelGoes) {
     auto service = std::make_shared<FakeChatService>();
     service->setMembers({"alice", "mia"}, group);

@@ -68,7 +68,7 @@ target_include_directories(kannu_webrtc SYSTEM PRIVATE "${_include}"
   "${_include}/third_party/libyuv/include")
 set_target_properties(kannu_webrtc PROPERTIES MSVC_RUNTIME_LIBRARY MultiThreaded)
 # The defines that change the layout of WebRTC's types are its own, from webrtc.ninja.
-target_compile_definitions(kannu_webrtc PRIVATE KANNU_WEBRTC_BUILD WEBRTC_WIN WEBRTC_USE_H264
+target_compile_definitions(kannu_webrtc PRIVATE KANNU_WEBRTC_BUILD WEBRTC_WIN
   RTC_ENABLE_WIN_WGC NDEBUG _HAS_EXCEPTIONS=0 ABSL_ALLOCATOR_NOTHROW=1
   _ENABLE_EXTENDED_ALIGNED_STORAGE)
 target_compile_options(kannu_webrtc PRIVATE /W3 /wd4100 /EHs-c-)

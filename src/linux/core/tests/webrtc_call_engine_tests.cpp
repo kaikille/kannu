@@ -294,7 +294,7 @@ INSTANTIATE_TEST_SUITE_P(WebRTCCallEngine, ForgedFingerprint, testing::Values(tr
                          });
 
 // The rules of src/docs/design.md for a share: every description carries the video section,
-// open both ways, with the Mac's codecs, and the sound works beside it.
+// open both ways, with VP8 alone, and the sound works beside it.
 TEST(WebRTCCallEngine, everyDescriptionCarriesTheVideoSectionOpenBothWays) {
     WebRTCCallEngine alice(testOptions());
     WebRTCCallEngine bob(testOptions());
@@ -309,10 +309,9 @@ TEST(WebRTCCallEngine, everyDescriptionCarriesTheVideoSectionOpenBothWays) {
         EXPECT_NE(video.find("a=sendrecv"), std::string::npos);
         const auto codecs = codecNames(video);
         ASSERT_FALSE(codecs.empty());
-        EXPECT_EQ(codecs.front(), "H264");
-        EXPECT_NE(std::find(codecs.begin(), codecs.end(), "VP8"), codecs.end());
+        EXPECT_EQ(codecs.front(), "VP8");
         for (const auto& codec : codecs)
-            EXPECT_TRUE(std::set<std::string>({"H264", "VP8", "rtx", "red", "ulpfec"}).contains(codec))
+            EXPECT_TRUE(std::set<std::string>({"VP8", "rtx", "red", "ulpfec"}).contains(codec))
                 << codec;
         std::string named;
         for (const auto& codec : codecs) named += (named.empty() ? "" : " ") + codec;
@@ -397,6 +396,39 @@ TEST(WebRTCCallEngine, anOfferWithoutAVideoSectionIsAnsweredWithSoundAlone) {
     const std::string answer = bob.answer("to-alice", audioOnly);
     EXPECT_NE(answer.find("m=audio"), std::string::npos);
     EXPECT_EQ(answer.find("m=video"), std::string::npos);
+
+    alice.stop();
+    bob.stop();
+}
+
+// The Mac offers H.264 first and VP8 after it.
+TEST(WebRTCCallEngine, anOfferWithH264FirstIsAnsweredWithVP8AndCarriesTheScreen) {
+    WebRTCCallEngine alice(testOptions());
+    WebRTCCallEngine bob(
+        testOptions(std::make_shared<test::GeneratedScreenSource>(Script::moving)));
+    Screens aliceScreens(alice);
+    alice.start();
+    bob.start();
+    EXPECT_TRUE(bob.startScreenShare());
+
+    std::string offer = alice.offer("to-bob");
+    const std::string formats = " UDP/TLS/RTP/SAVPF";
+    const auto at = offer.find(formats, offer.find("m=video")) + formats.size();
+    offer.insert(offer.find("a=rtpmap:", at),
+                 "a=rtpmap:35 H264/90000\r\n"
+                 "a=fmtp:35 level-asymmetry-allowed=1;packetization-mode=1;"
+                 "profile-level-id=42e01f\r\n");
+    offer.insert(at, " 35");
+    ASSERT_EQ(codecNames(section(offer, "video")).front(), "H264");
+    const std::string answer = bob.answer("to-alice", offer);
+    const auto codecs = codecNames(section(answer, "video"));
+    ASSERT_FALSE(codecs.empty());
+    EXPECT_EQ(codecs.front(), "VP8");
+    EXPECT_EQ(std::find(codecs.begin(), codecs.end(), "H264"), codecs.end());
+
+    alice.accept(answer, "to-bob");
+    EXPECT_TRUE(until([&] { return aliceScreens.all() == std::vector{screen("to-bob", true)}; }));
+    EXPECT_TRUE(firstPicture(alice, "to-bob").has_value());
 
     alice.stop();
     bob.stop();
@@ -606,6 +638,18 @@ TEST(WebRTCCallEngine, aCallWithoutStartOrAfterStopIsRefused) {
 }
 
 // A guest room's mute: a link plays nothing of what it receives, and stays.
+TEST(WebRTCCallEngine, aRefusalSaysWhy) {
+    WebRTCCallEngine alice(testOptions());
+    alice.start();
+    alice.offer("to-bob");
+    try {
+        alice.accept("hello", "to-bob");
+        FAIL() << "the answer was taken";
+    } catch (const Error& error) {
+        EXPECT_STREQ(error.what(), "not a session description");
+    }
+}
+
 TEST(WebRTCCallEngine, aLinkThatPlaysNothingKeepsReceiving) {
     WebRTCCallEngine alice(testOptions());
     WebRTCCallEngine bob(testOptions());

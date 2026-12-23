@@ -72,19 +72,24 @@ void addSink(pa_context*, const pa_sink_info* sink, int end, void* list) {
 
 }  // namespace
 
-std::optional<PulseDevices> pulseDevices() {
+PulseAnswer pulseDevices(PulseDevices& found) {
     static const Pulse pulse;
-    if (!pulse.isLoaded) return std::nullopt;
+    if (!pulse.isLoaded) return PulseAnswer::noServer;
     pa_mainloop* loop = pulse.mainloop_new();
-    if (!loop) return std::nullopt;
+    if (!loop) return PulseAnswer::noServer;
     pa_context* context = pulse.context_new(pulse.mainloop_get_api(loop), "Kannu");
 
     const auto deadline = std::chrono::steady_clock::now() + answerTimeout;
+    auto answer = PulseAnswer::noServer;
     const auto waitFor = [&](const auto& isDone) {
         while (!isDone()) {
             const auto left = std::chrono::duration_cast<std::chrono::microseconds>(
                 deadline - std::chrono::steady_clock::now());
-            if (left.count() <= 0 || pulse.mainloop_prepare(loop, int(left.count())) < 0 ||
+            if (left.count() <= 0) {
+                answer = PulseAnswer::noAnswer;
+                return false;
+            }
+            if (pulse.mainloop_prepare(loop, int(left.count())) < 0 ||
                 pulse.mainloop_poll(loop) < 0 || pulse.mainloop_dispatch(loop) < 0)
                 return false;
         }
@@ -101,7 +106,6 @@ std::optional<PulseDevices> pulseDevices() {
         return done && isUp();
     };
 
-    std::optional<PulseDevices> found;
     if (context && pulse.context_connect(context, nullptr, PA_CONTEXT_NOAUTOSPAWN, nullptr) == 0 &&
         waitFor([&] {
             return isUp() || !PA_CONTEXT_IS_GOOD(pulse.context_get_state(context));
@@ -109,15 +113,17 @@ std::optional<PulseDevices> pulseDevices() {
         isUp()) {
         PulseDevices all;
         if (finish(pulse.context_get_source_info_list(context, addSource, &all.sources)) &&
-            finish(pulse.context_get_sink_info_list(context, addSink, &all.sinks)))
+            finish(pulse.context_get_sink_info_list(context, addSink, &all.sinks))) {
             found = std::move(all);
+            answer = PulseAnswer::devices;
+        }
     }
     if (context) {
         pulse.context_disconnect(context);
         pulse.context_unref(context);
     }
     pulse.mainloop_free(loop);
-    return found;
+    return answer;
 }
 
 }  // namespace kannu_webrtc

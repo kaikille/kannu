@@ -33,6 +33,7 @@
 #include "kannu/models/audio_devices_model.h"
 #include "kannu/models/chat_list_model.h"
 #include "kannu/models/group_models.h"
+#include "kannu/models/screen_zoom.h"
 #include "kannu/models/session_model.h"
 #include "kannu/models/sign_in_model.h"
 
@@ -307,10 +308,16 @@ private:
     int failures_ = 0;
 };
 
-QQuickItem* findView(QQuickWindow& window, const char* type) {
-    for (auto* item : window.findChildren<QQuickItem*>())
-        if (QString::fromLatin1(item->metaObject()->className()).startsWith(type)) return item;
+// By the items' tree: what a Loader made is not among the window's QObject children.
+QQuickItem* findView(QQuickItem* in, const char* type) {
+    if (QString::fromLatin1(in->metaObject()->className()).startsWith(type)) return in;
+    for (auto* item : in->childItems())
+        if (auto* found = findView(item, type)) return found;
     return nullptr;
+}
+
+QQuickItem* findView(QQuickWindow& window, const char* type) {
+    return findView(window.contentItem(), type);
 }
 
 void pick(QQuickWindow& window, const char* chatId) {
@@ -492,6 +499,19 @@ int main(int argc, char* argv[]) {
         eventually([&] { return voice->showsScreen() && voice->isSharingScreen(); });
         shots.window("voice-room-screen", {{"session", QVariant::fromValue(sample.model.get())}},
                      [](QQuickWindow& window) { pick(window, "hiking"); });
+        // Mia shares too, and Leo's screen is picked and zoomed into.
+        sample.engine->reportScreen(true, toMia);
+        eventually([&] { return voice->canPickScreen(); });
+        voice->showScreen("leo", leoSession);
+        shots.window("voice-room-screen-zoomed",
+                     {{"session", QVariant::fromValue(sample.model.get())}},
+                     [](QQuickWindow& window) {
+                         pick(window, "hiking");
+                         auto* shared = findView(window, "SharedScreen");
+                         if (auto* zoom = shared ? shared->findChild<kannu::models::ScreenZoom*>()
+                                                 : nullptr)
+                             zoom->zoomBy(3, {200, 100});
+                     });
     }
     {
         VoiceSample sample;

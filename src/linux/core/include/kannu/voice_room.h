@@ -43,6 +43,8 @@ public:
         std::optional<CallLinkState> link;
         // Whether pictures of the device's screen arrive.
         bool isSharingScreen = false;
+        // Whether its screen is the one shown.
+        bool isShown = false;
 
         bool operator==(const Participant&) const = default;
     };
@@ -55,7 +57,8 @@ public:
         bool isSharingScreen = false;
         // The other devices in the joined room.
         std::vector<Participant> participants;
-        // The device whose screen is shown: the first in participants that shares one.
+        // The device whose screen is shown: the one picked with showScreen while it shares one,
+        // else the first in participants that does.
         std::optional<CallPeer> shownScreen;
         // By group, the devices seen joining a room this device is not in. Only a hint: a device
         // that dropped out without leaving stays listed.
@@ -102,6 +105,8 @@ public:
     // Blocks while the person picks what to share. Throws Error, screenNotPicked among them.
     void startScreenShare();
     void stopScreenShare();
+    // Shows this device's screen until its share ends. Nothing for a device that shares none.
+    void showScreen(const CallPeer& peer);
     // The pictures of a device's screen, for a view to draw; nothing for a device with no link.
     // Never called under a lock that a handler takes.
     std::unique_ptr<Subscription> screenFrames(const CallPeer& peer,
@@ -174,6 +179,7 @@ private:
     std::optional<std::string> session_;
     std::set<std::string> ownSessions_;
     std::map<CallPeer, Link> links_;
+    std::optional<CallPeer> pickedScreen_;
     std::map<std::string, std::set<CallPeer>> hints_;
     // Devices that said they left. A join of theirs that arrives late is not acted on.
     std::set<CallPeer> gone_;

@@ -2,6 +2,8 @@
 
 #include <QThreadPool>
 
+#include <algorithm>
+
 #include "background.h"
 
 namespace kannu::models {
@@ -22,6 +24,8 @@ QVariant ParticipantRows::data(const QModelIndex& index, int role) const {
         return QVariant::fromValue(linkState(participant.link));
     case IsSharingScreen:
         return participant.isSharingScreen;
+    case IsShown:
+        return participant.isShown;
     }
     return {};
 }
@@ -32,7 +36,8 @@ QHash<int, QByteArray> ParticipantRows::roleNames() const {
             {Name, "name"},
             {IsOwnAccount, "isOwnAccount"},
             {Link, "link"},
-            {IsSharingScreen, "isSharingScreen"}};
+            {IsSharingScreen, "isSharingScreen"},
+            {IsShown, "isShown"}};
 }
 
 // Pictures arrive on the engine's threads, up to 30 a second. Only the newest waits for the
@@ -69,10 +74,7 @@ void ScreenFeed::read() {
         std::lock_guard lock(inbox_->mutex);
         inbox_->newest.reset();
     }
-    if (!picture_.isNull()) {
-        picture_ = QImage();
-        emit pictureChanged();
-    }
+    if (!picture_.isNull()) setPicture(QImage());
     if (!reader_ || watchers_ == 0) return;
     QPointer<QObject> guard(this);
     reading_ = reader_([this, guard, inbox = inbox_](const ScreenFrame& frame) {
@@ -96,10 +98,16 @@ void ScreenFeed::take() {
     // The image borrows the frame's pixels and keeps them alive while it or a copy of it lives.
     using Pixels = std::shared_ptr<const std::vector<std::uint8_t>>;
     auto* kept = new Pixels(frame->pixels);
-    picture_ = QImage((*kept)->data(), frame->width, frame->height, frame->width * 4,
+    setPicture(QImage((*kept)->data(), frame->width, frame->height, frame->width * 4,
                       QImage::Format_RGB32,
-                      [](void* pixels) { delete static_cast<Pixels*>(pixels); }, kept);
+                      [](void* pixels) { delete static_cast<Pixels*>(pixels); }, kept));
+}
+
+void ScreenFeed::setPicture(QImage picture) {
+    const bool isResized = picture.size() != picture_.size();
+    picture_ = std::move(picture);
     emit pictureChanged();
+    if (isResized) emit pictureSizeChanged();
 }
 
 VoiceRoomModel::VoiceRoomModel(Account account, std::shared_ptr<ChatService> service,
@@ -150,6 +158,10 @@ void VoiceRoomModel::stopScreenShare() {
         [this](const Error& error) { fail(error); });
 }
 
+void VoiceRoomModel::showScreen(const QString& accountId, const QString& sessionId) {
+    room_->showScreen({accountId.toStdString(), sessionId.toStdString()});
+}
+
 void VoiceRoomModel::install(const VoiceRoom::State& state) {
     const QString joined = QString::fromStdString(state.joinedGroupId.value_or(""));
     if (joined != joinedGroupId_) {
@@ -179,6 +191,12 @@ void VoiceRoomModel::install(const VoiceRoom::State& state) {
         if (showed != shownScreen_.has_value()) emit showsScreenChanged();
     }
     participants_.replace(state.participants);
+    const bool canPick = std::count_if(state.participants.begin(), state.participants.end(),
+                                       [](const auto& each) { return each.isSharingScreen; }) > 1;
+    if (canPick != canPickScreen_) {
+        canPickScreen_ = canPick;
+        emit canPickScreenChanged();
+    }
     QVariantMap seen;
     for (const auto& [groupId, participants] : state.seen) {
         QVariantList list;

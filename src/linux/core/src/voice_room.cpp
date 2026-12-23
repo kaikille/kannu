@@ -217,6 +217,13 @@ void VoiceRoom::stopScreenShare() {
     engine_->stopScreenShare();
 }
 
+void VoiceRoom::showScreen(const CallPeer& peer) {
+    std::lock_guard lock(mutex_);
+    // publish drops it again when the device shares nothing.
+    pickedScreen_ = peer;
+    publish();
+}
+
 std::unique_ptr<Subscription> VoiceRoom::screenFrames(
     const CallPeer& peer, std::function<void(const ScreenFrame&)> onFrame) {
     std::string engineId;
@@ -522,12 +529,16 @@ void VoiceRoom::publish() {
         participants.back().isSharingScreen = link.screenIsOn;
     }
     std::sort(participants.begin(), participants.end(), inOrder);
-    state_.shownScreen.reset();
-    for (const auto& each : participants)
-        if (each.isSharingScreen) {
-            state_.shownScreen = each.id;
-            break;
-        }
+    const auto sharing = [&](const CallPeer& peer) {
+        auto found = links_.find(peer);
+        return found != links_.end() && found->second.screenIsOn;
+    };
+    if (pickedScreen_ && !sharing(*pickedScreen_)) pickedScreen_.reset();
+    state_.shownScreen = pickedScreen_;
+    for (auto& each : participants) {
+        if (!state_.shownScreen && each.isSharingScreen) state_.shownScreen = each.id;
+        each.isShown = state_.shownScreen == each.id;
+    }
     std::map<std::string, std::vector<Participant>> seen;
     for (const auto& [groupId, peers] : hints_) {
         if (peers.empty()) continue;

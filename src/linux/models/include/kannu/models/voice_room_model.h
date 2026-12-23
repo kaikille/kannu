@@ -26,6 +26,7 @@ public:
         IsOwnAccount,
         Link,
         IsSharingScreen,
+        IsShown,
     };
 
     using Rows::Rows;
@@ -44,6 +45,8 @@ class ScreenFeed final : public QObject {
     Q_OBJECT
     QML_ELEMENT
     QML_UNCREATABLE("The voice room model makes it")
+    // Empty before the first picture of the shown screen.
+    Q_PROPERTY(QSizeF pictureSize READ pictureSize NOTIFY pictureSizeChanged)
 
 public:
     using Reader = std::function<std::unique_ptr<Subscription>(
@@ -54,6 +57,7 @@ public:
 
     // The newest picture, null before the first of the shown screen.
     QImage picture() const { return picture_; }
+    QSizeF pictureSize() const { return picture_.size(); }
     void watch();
     void unwatch();
     // Where the pictures of the shown screen come from; null while none is shown.
@@ -61,12 +65,14 @@ public:
 
 signals:
     void pictureChanged();
+    void pictureSizeChanged();
 
 private:
     struct Inbox;
 
     void read();
     void take();
+    void setPicture(QImage picture);
 
     Reader reader_;
     std::unique_ptr<Subscription> reading_;
@@ -92,8 +98,10 @@ class VoiceRoomModel final : public ViewModel {
     Q_PROPERTY(QVariantMap seen READ seen NOTIFY seenChanged)
     Q_PROPERTY(bool canShareScreen READ canShareScreen CONSTANT)
     Q_PROPERTY(bool isSharingScreen READ isSharingScreen NOTIFY isSharingScreenChanged)
-    // Whether the joined room shows a screen: the first participant's that shares one.
+    // Whether the joined room shows a screen: the picked one, else the first participant's.
     Q_PROPERTY(bool showsScreen READ showsScreen NOTIFY showsScreenChanged)
+    // Whether more than one participant shares a screen, so there is one to pick.
+    Q_PROPERTY(bool canPickScreen READ canPickScreen NOTIFY canPickScreenChanged)
     Q_PROPERTY(kannu::models::ScreenFeed* screen READ screen CONSTANT)
 
 public:
@@ -110,6 +118,7 @@ public:
     bool canShareScreen() const { return canShareScreen_; }
     bool isSharingScreen() const { return isSharingScreen_; }
     bool showsScreen() const { return shownScreen_.has_value(); }
+    bool canPickScreen() const { return canPickScreen_; }
     ScreenFeed* screen() { return &screen_; }
     const std::shared_ptr<VoiceRoom>& room() const { return room_; }
 
@@ -119,6 +128,8 @@ public:
     // Brings up the desktop's picker; an error says when the person picked nothing.
     Q_INVOKABLE void startScreenShare();
     Q_INVOKABLE void stopScreenShare();
+    // Shows a participant's screen while it is shared.
+    Q_INVOKABLE void showScreen(const QString& accountId, const QString& sessionId);
 
 signals:
     void joinedGroupIdChanged();
@@ -127,6 +138,7 @@ signals:
     void seenChanged();
     void isSharingScreenChanged();
     void showsScreenChanged();
+    void canPickScreenChanged();
 
 private:
     void install(const VoiceRoom::State& state);
@@ -141,6 +153,7 @@ private:
     const bool canShareScreen_;
     bool isSharingScreen_ = false;
     std::optional<CallPeer> shownScreen_;
+    bool canPickScreen_ = false;
     ScreenFeed screen_{this};
 };
 
