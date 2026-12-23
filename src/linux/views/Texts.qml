@@ -62,6 +62,23 @@ QtObject {
         return qsTr("In the room: %1").arg(listed)
     }
 
+    // A microphone or a speaker to pick: {id, name, isMissing}.
+    function audioDevice(device) {
+        if (device.id === "") return qsTr("System default")
+        return device.isMissing ? qsTr("%1 (not connected)").arg(device.name) : device.name
+    }
+
+    // The names of the picked devices that are gone, empty for one that is there.
+    function missingDevices(microphone, speaker) {
+        if (microphone !== "" && speaker !== "")
+            return qsTr("%1 and %2 are not connected. The system's default microphone and speaker are used until they are back.").arg(microphone).arg(speaker)
+        if (microphone !== "")
+            return qsTr("%1 is not connected. The system's default microphone is used until it is back.").arg(microphone)
+        if (speaker !== "")
+            return qsTr("%1 is not connected. The system's default speaker is used until it is back.").arg(speaker)
+        return ""
+    }
+
     function title(kind, name, memberCount) {
         switch (kind) {
         case Kannu.TitleKind.Named:

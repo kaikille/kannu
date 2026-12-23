@@ -10,6 +10,7 @@
 
 #include "kannu/call_engine.h"
 #include "kannu/chat_service.h"
+#include "kannu/models/audio_devices_model.h"
 #include "kannu/models/chat_list_model.h"
 #include "kannu/models/conversation_model.h"
 #include "kannu/models/group_models.h"
@@ -42,6 +43,8 @@ class SessionModel final : public ViewModel {
     // The guest rooms of the account's groups, for as long as it is signed in. Null without the
     // factory, and without an engine for the voice room.
     Q_PROPERTY(kannu::models::GuestRoomsModel* guestRooms READ guestRooms NOTIFY phaseChanged)
+    // The microphone and the speaker of both kinds of room. Null where the app gave none.
+    Q_PROPERTY(kannu::models::AudioDevicesModel* audioDevices READ audioDevices CONSTANT)
 
 public:
     using ServiceFactory = std::function<std::shared_ptr<ChatService>()>;
@@ -50,11 +53,11 @@ public:
         const Account&, std::shared_ptr<ChatService>, std::shared_ptr<VoiceRoom>)>;
 
     // Without makeEngine the session has no voice room, and without makeGuestRooms no guest
-    // rooms.
+    // rooms. audioDevices outlives the session.
     explicit SessionModel(ServiceFactory makeService,
                           std::chrono::milliseconds setupPollInterval = std::chrono::seconds(1),
                           EngineFactory makeEngine = {}, GuestRoomsFactory makeGuestRooms = {},
-                          QObject* parent = nullptr);
+                          AudioDevicesModel* audioDevices = nullptr, QObject* parent = nullptr);
     ~SessionModel() override;
 
     KannuEnums::Phase phase() const { return phase_; }
@@ -68,6 +71,7 @@ public:
     bool isWorking() const { return isWorking_; }
     VoiceRoomModel* voiceRoom() const { return voiceRoom_; }
     GuestRoomsModel* guestRooms() const { return guestRooms_; }
+    AudioDevicesModel* audioDevices() const { return audioDevices_; }
     const std::optional<Account>& account() const { return account_; }
     const std::shared_ptr<ChatService>& service() const { return service_; }
 
@@ -101,6 +105,7 @@ private:
     void showSignIn(const SignInProgress& progress);
     void enter(const Account& account);
     void watchSetup();
+    void followCall();
     void setPhase(KannuEnums::Phase phase);
     void setWorking(bool working);
     template <typename Work, typename Done>
@@ -111,6 +116,7 @@ private:
     VoiceRoomModel* voiceRoom_ = nullptr;
     GuestRoomsFactory makeGuestRooms_;
     GuestRoomsModel* guestRooms_ = nullptr;
+    AudioDevicesModel* audioDevices_ = nullptr;
     std::shared_ptr<ChatService> service_;
     bool isLoading_ = false;
     KannuEnums::Phase phase_ = KannuEnums::Phase::Loading;

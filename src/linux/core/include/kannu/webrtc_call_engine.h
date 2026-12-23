@@ -10,6 +10,7 @@
 #include <string>
 #include <vector>
 
+#include "kannu/audio_devices.h"
 #include "kannu/call_engine.h"
 #include "kannu/configuration.h"
 #include "kannu/screen_source.h"
@@ -42,6 +43,15 @@ struct WebRTCCallEngineOptions {
     std::chrono::milliseconds screenRefresh{1000};
     // A link's screen is off once no picture arrived on it for this long.
     std::chrono::milliseconds screenTimeout{3000};
+    // Which microphone and speaker a call uses, followed while it runs. Null for the system's
+    // default.
+    std::shared_ptr<AudioDevices> audioDevices;
+};
+
+// The system's devices as WebRTC's own audio device code lists them.
+class WebRTCAudioDeviceSource final : public AudioDeviceSource {
+public:
+    AudioDeviceList devices() override;
 };
 
 // The call engine on WebRTC, through the C functions of libkannu_webrtc.so, as
@@ -88,6 +98,15 @@ public:
     // The links offered or answered and not closed since, in name order.
     std::vector<std::string> openLinks();
 
+    // The ids of the devices the running call uses, empty for the system's default.
+    struct UsedDevices {
+        std::string microphone;
+        std::string speaker;
+
+        bool operator==(const UsedDevices&) const = default;
+    };
+    UsedDevices usedDevices();
+
     struct Listeners;
     struct Share;
 
@@ -95,6 +114,7 @@ private:
     struct Handle;
     class Worker;
 
+    void useDevices();
     bool endShare();
     void sourceEnded(const std::shared_ptr<Share>& share);
 
@@ -108,8 +128,14 @@ private:
     // Counts the engine's stops, so a pick that outlived the call is not shared.
     int generation_ = 0;
     std::shared_ptr<Share> share_;
-    // Where a source's end is handled, since the source's own thread may not stop it.
+    const std::shared_ptr<AudioDevices> audioDevices_;
+    // Held from reading the choice to the engine's answer, so the newest choice is the last one
+    // the engine hears.
+    std::mutex devicesMutex_;
+    // Where a source's end is handled, since the source's own thread may not stop it, and where
+    // a call changes its devices.
     std::unique_ptr<Worker> worker_;
+    std::unique_ptr<Subscription> deviceChanges_;
 };
 
 }  // namespace kannu

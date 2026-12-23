@@ -48,6 +48,7 @@ Page {
                 voice: page.session.voiceRoom
                 groupId: page.model.groupId
                 guests: page.session.guestRooms
+                devices: page.session.audioDevices
             }
         }
         Loader {
@@ -72,6 +73,7 @@ Page {
                 groupId: page.model.groupId
                 isInVoiceRoom: page.session.voiceRoom !== null
                                && page.session.voiceRoom.joinedGroupId !== ""
+                devices: page.session.audioDevices
             }
         }
     }

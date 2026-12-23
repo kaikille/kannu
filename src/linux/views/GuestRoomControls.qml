@@ -1,13 +1,16 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import Kannu.Models
 
-// Mute, leave and end, wherever the guest room the device is in is shown.
+// Mute, the devices, leave and end, wherever the guest room the device is in is shown.
 RowLayout {
     id: controls
 
     required property GuestRoomsModel guests
+    // Null where the devices cannot be picked.
+    property AudioDevicesModel devices: null
 
     ToolButton {
         text: controls.guests.isMuted ? qsTr("Unmute") : qsTr("Mute")
@@ -18,6 +21,14 @@ RowLayout {
         ToolTip.visible: hovered
         ToolTip.text: text
         onClicked: controls.guests.setMuted(!controls.guests.isMuted)
+    }
+    Loader {
+        active: controls.devices !== null
+        visible: active
+
+        sourceComponent: AudioDevicesButton {
+            devices: controls.devices
+        }
     }
     Button {
         text: qsTr("Leave")

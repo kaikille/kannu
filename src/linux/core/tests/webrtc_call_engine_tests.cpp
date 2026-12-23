@@ -15,6 +15,7 @@
 #include <thread>
 #include <vector>
 
+#include "fake_audio_device_source.h"
 #include "fake_chat_service.h"
 #include "generated_screen_source.h"
 #include "kannu/voice_room.h"
@@ -322,6 +323,58 @@ TEST(WebRTCCallEngine, everyDescriptionCarriesTheVideoSectionOpenBothWays) {
     EXPECT_TRUE(until([&] { return received(bob, "to-alice") > 20; }));
     EXPECT_TRUE(until([&] { return received(alice, "to-bob") > 20; }));
 
+    alice.stop();
+    bob.stop();
+}
+
+// The silent device lists silent-1 and silent-2 of each kind and, like the real ones, takes
+// another only while it is stopped.
+TEST(WebRTCCallEngine, aCallFollowsTheChosenDevicesWhileItRuns) {
+    const AudioDevice first{"silent-1", "Silent device 1"};
+    const AudioDevice second{"silent-2", "Silent device 2"};
+    const AudioDeviceList both{{first, second}, {first, second}};
+    auto source = std::make_shared<test::FakeAudioDeviceSource>(both);
+    auto devices = std::make_shared<AudioDevices>(source, second);
+    auto options = testOptions();
+    options.audioDevices = devices;
+    WebRTCCallEngine alice(options);
+    WebRTCCallEngine bob(testOptions());
+    using Used = WebRTCCallEngine::UsedDevices;
+    EXPECT_EQ(alice.usedDevices(), Used());
+    alice.start();
+    bob.start();
+    // The remembered choice holds from the start of a call.
+    EXPECT_EQ(alice.usedDevices(), (Used{"silent-2", ""}));
+    link(alice, "to-bob", bob, "to-alice");
+
+    const auto goesOn = [&] {
+        const auto atBob = received(bob, "to-alice");
+        const auto atAlice = received(alice, "to-bob");
+        return until([&] {
+            return received(bob, "to-alice") > atBob + 20 && received(alice, "to-bob") > atAlice + 20;
+        });
+    };
+    devices->choose(AudioDevices::Kind::speaker, first);
+    EXPECT_TRUE(until([&] { return alice.usedDevices() == Used{"silent-2", "silent-1"}; }));
+    EXPECT_TRUE(goesOn());
+
+    source->plug(AudioDeviceList{{first}, {first}});
+    devices->refresh();
+    EXPECT_TRUE(until([&] { return alice.usedDevices() == Used{"", "silent-1"}; }));
+    EXPECT_TRUE(goesOn());
+
+    source->plug(both);
+    devices->refresh();
+    EXPECT_TRUE(until([&] { return alice.usedDevices() == Used{"silent-2", "silent-1"}; }));
+    EXPECT_TRUE(goesOn());
+
+    // A later call uses them too, and a device WebRTC does not find is the system's default.
+    alice.stop();
+    EXPECT_EQ(alice.usedDevices(), Used());
+    devices->choose(AudioDevices::Kind::microphone, {"silent-3", "Unplugged"});
+    alice.start();
+    EXPECT_EQ(alice.usedDevices(), (Used{"", "silent-1"}));
+    EXPECT_EQ(soundLibraries(), std::set<std::string>());
     alice.stop();
     bob.stop();
 }

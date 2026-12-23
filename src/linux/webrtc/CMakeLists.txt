@@ -15,11 +15,13 @@ find_package(X11 REQUIRED)
 # through GBM and DRM. It loads libpipewire itself, through the stubs in libwebrtc.a.
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(KANNU_CAPTURE REQUIRED IMPORTED_TARGET gio-2.0 gbm libdrm)
+# Headers alone: pulse_devices.cc loads libpulse when it is first needed, as WebRTC does.
+pkg_check_modules(KANNU_PULSE REQUIRED libpulse)
 
 set(_include "${KANNU_WEBRTC_DIR}/include")
-add_library(kannu_webrtc SHARED src/call_engine.cc src/portal_screen_source.cc src/screen.cc
-  src/silent_audio_device.cc)
-target_include_directories(kannu_webrtc PRIVATE include src)
+add_library(kannu_webrtc SHARED src/call_engine.cc src/portal_screen_source.cc
+  src/pulse_devices.cc src/screen.cc src/silent_audio_device.cc)
+target_include_directories(kannu_webrtc PRIVATE include src ${KANNU_PULSE_INCLUDE_DIRS})
 target_include_directories(kannu_webrtc SYSTEM BEFORE PRIVATE
   "${_include}/third_party/libc++/src/include" "${_include}/third_party/libc++abi/src/include"
   "${_include}/buildtools/third_party/libc++" "${_include}" "${_include}/out-x64-release/gen"

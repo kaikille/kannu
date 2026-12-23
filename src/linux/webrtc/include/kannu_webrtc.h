@@ -135,6 +135,29 @@ KANNU_CALL_API
 KannuCallStatus kannu_call_engine_audio_counters(KannuCallEngine* engine, const char* link,
                                                  uint64_t* sent, uint64_t* received);
 
+typedef enum {
+    KANNU_CALL_MICROPHONE = 0,
+    KANNU_CALL_SPEAKER = 1,
+} KannuCallDeviceKind;
+
+/* Names each microphone and speaker of the system through on_device before it returns, the
+ * system's default left out. id is the sound system's own stable name for the device, name what
+ * it calls it for people, both UTF-8 and valid only while the callback runs. Opens no device. */
+KANNU_CALL_API
+KannuCallStatus kannu_call_devices_list(void (*on_device)(void* context, KannuCallDeviceKind kind,
+                                                          const char* id, const char* name),
+                                        void* context, char** error);
+/* The devices to record from and play through, by their ids, for the call that runs and for
+ * later ones. Null, empty and the id of a device that is not there are the system's default;
+ * an id set again is looked for again. */
+KANNU_CALL_API
+void kannu_call_engine_set_devices(KannuCallEngine* engine, const char* microphone,
+                                   const char* speaker);
+/* The ids of the devices the running call uses, empty for the system's default and while no
+ * call runs. */
+KANNU_CALL_API
+void kannu_call_engine_devices(KannuCallEngine* engine, char** microphone, char** speaker);
+
 /* Puts a screen's video track on every link, and on every link opened or answered until
  * kannu_call_engine_share_stop. */
 KANNU_CALL_API

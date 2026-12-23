@@ -1,13 +1,16 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import Kannu.Models
 
-// Mute, share and leave, wherever the room the device is in is shown.
+// Mute, the devices, share and leave, wherever the room the device is in is shown.
 RowLayout {
     id: controls
 
     required property VoiceRoomModel voice
+    // Null where the devices cannot be picked.
+    property AudioDevicesModel devices: null
 
     ToolButton {
         text: controls.voice.isMuted ? qsTr("Unmute") : qsTr("Mute")
@@ -18,6 +21,14 @@ RowLayout {
         ToolTip.visible: hovered
         ToolTip.text: text
         onClicked: controls.voice.setMuted(!controls.voice.isMuted)
+    }
+    Loader {
+        active: controls.devices !== null
+        visible: active
+
+        sourceComponent: AudioDevicesButton {
+            devices: controls.devices
+        }
     }
     ToolButton {
         visible: controls.voice.canShareScreen

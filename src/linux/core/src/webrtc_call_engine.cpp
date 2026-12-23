@@ -144,6 +144,11 @@ void check(KannuCallStatus status, char* error) {
     throw Error(Error::Code::other, detail.empty() ? "WebRTC failed" : detail);
 }
 
+void addDevice(void* context, KannuCallDeviceKind kind, const char* id, const char* name) {
+    auto* list = static_cast<AudioDeviceList*>(context);
+    (kind == KANNU_CALL_MICROPHONE ? list->microphones : list->speakers).push_back({id, name});
+}
+
 void send(KannuCallEngine* engine, int width, int height, int stride, const std::uint8_t* pixels) {
     const KannuCallPicture picture{std::uint32_t(width), std::uint32_t(height),
                                    std::uint32_t(stride), pixels};
@@ -178,10 +183,18 @@ private:
 
 }  // namespace
 
+AudioDeviceList WebRTCAudioDeviceSource::devices() {
+    AudioDeviceList list;
+    char* error = nullptr;
+    check(kannu_call_devices_list(&addDevice, &list, &error), error);
+    return list;
+}
+
 WebRTCCallEngine::WebRTCCallEngine(Options options)
     : screen_(std::move(options.screen)),
       listeners_(std::make_shared<Listeners>()),
       handle_(std::make_unique<Handle>()),
+      audioDevices_(std::move(options.audioDevices)),
       worker_(std::make_unique<Worker>()) {
     std::vector<const char*> stun;
     for (const auto& server : options.stunServers) stun.push_back(server.c_str());
@@ -199,11 +212,16 @@ WebRTCCallEngine::WebRTCCallEngine(Options options)
     handle_->engine = kannu_call_engine_new(&made, &callbacks, listeners_.get());
     if (!handle_->engine) throw Error(Error::Code::other, "WebRTC's threads did not start");
     listeners_->engine = handle_->engine;
+    if (audioDevices_)
+        deviceChanges_ = audioDevices_->changes([this](const AudioDevices::State&) {
+            worker_->post([this] { useDevices(); });
+        });
 }
 
 WebRTCCallEngine::WebRTCCallEngine() : WebRTCCallEngine(Options()) {}
 
 WebRTCCallEngine::~WebRTCCallEngine() {
+    deviceChanges_.reset();
     if (endShare()) screen_->stop();
     worker_.reset();
     std::lock_guard lock(listeners_->engineMutex);
@@ -211,6 +229,7 @@ WebRTCCallEngine::~WebRTCCallEngine() {
 }
 
 void WebRTCCallEngine::start() {
+    useDevices();
     char* error = nullptr;
     check(kannu_call_engine_start(handle_->engine, &error), error);
     std::lock_guard lock(mutex_);
@@ -265,6 +284,21 @@ void WebRTCCallEngine::close(const std::string& link) {
     kannu_call_engine_close(handle_->engine, link.c_str());
     std::lock_guard lock(mutex_);
     open_.erase(link);
+}
+
+void WebRTCCallEngine::useDevices() {
+    if (!audioDevices_) return;
+    std::lock_guard lock(devicesMutex_);
+    const auto state = audioDevices_->state();
+    kannu_call_engine_set_devices(handle_->engine, state.microphone.used().c_str(),
+                                  state.speaker.used().c_str());
+}
+
+WebRTCCallEngine::UsedDevices WebRTCCallEngine::usedDevices() {
+    char* microphone = nullptr;
+    char* speaker = nullptr;
+    kannu_call_engine_devices(handle_->engine, &microphone, &speaker);
+    return {taken(microphone), taken(speaker)};
 }
 
 std::unique_ptr<Subscription> WebRTCCallEngine::updates(

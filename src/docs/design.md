@@ -1075,6 +1075,10 @@ All rows: Claude, 2026-12-08, apart from those that name another day. What a row
 | Call engine | 2026-12-10: `CallEngine` in `kannu_core`, the interface the room uses, and `WebRTCCallEngine` over the C API, as `CallEngine` and `WebRTCCallEngine` are on the Mac. Options: STUN servers, sound from the devices or silent, loopback addresses only, and how long a description waits for candidates. Since 2026-12-13 also the screen source, `PortalScreenSource` by default and none or a generated one in the tests, how often a still share is sent again and when a link's screen counts as off | The room's rules are tested against a fake engine, as on the Mac |
 | Silent sound | 2026-12-10: with silent sound the engine uses an audio device of Kannu's own that hands WebRTC 10 ms of silence at 48 kHz every 10 ms and drops what it is given to play. WebRTC's audio processing runs only with the real devices | WebRTC's `AudioDeviceModuleDefault`, the base of its dummy device, does nothing in each of its methods (its header), so no audio packet would leave a test's link and the tests could not count them as the Mac's do. Echo cancellation and noise suppression act on a microphone, which a test never opens |
 | Microphone | 2026-12-10: starting the engine with the devices fails with `microphoneUnavailable` when WebRTC finds no device to record from, and the room is not joined. The view says so | As on the Mac, nobody sits in a room unheard without knowing. Linux asks no permission, so the one case is a missing device. Not checked on a machine without a microphone |
+| Choosing devices | Claude, 2026-12-23: the controls of the voice room and of a guest room list the system's microphones and speakers, each list led by the system's default, which holds until the person picks another. A choice holds for a call that runs and for every later one, the voice room's and the guest room's alike. It is kept by the sound system's own name for the device, such as PulseAudio's `alsa_input.usb-...`, with the words people know it by beside it | A place in the list changes when a device comes or goes, the name does not. One choice, since a person has one headset on, whichever room they talk in |
+| A chosen device that is gone | Claude, 2026-12-23: the call goes on with the system's default, the controls name the device that is missing, and the choice stays. Once the device is back the call returns to it by itself | A headset that runs out of battery in a game must not end the call or need a second choice after charging |
+| Listing devices | Claude, 2026-12-23: the PulseAudio server, or PipeWire in its place, is asked for its sources and sinks through libpulse, loaded when first needed as WebRTC loads it, every 2 seconds while a call runs or the menu is open and never otherwise. No reading opens a device. With no such server WebRTC's own list is used, on ALSA with the name people see as the id | WebRTC's PulseAudio list gives a device's description and no stable name. Its order is the server's, so a pick is found by the place its name has at that moment, with the description checked beside it. A reading took 1.3 ms, 0.2 ms of it processor time, on a private PipeWire with made-up devices on 2026-12-23 |
+| Where the choice is kept | Claude, 2026-12-23: `~/.config/Kannu/settings.ini`, or under `$XDG_CONFIG_HOME`, Qt's `QSettings` in its INI format, the app's first settings | The place the XDG Base Directory spec gives a person's settings. It is no secret, so it needs no keyring |
 | Candidates | 2026-12-10: as on the Mac: UDP only, gathered once, and a description goes out when gathering is done or after 2 seconds. The STUN server is `Configuration::defaultStunServers()`, Cloudflare's, as the Mac's. With loopback only, the engine gathers on the loopback interface and keeps only candidates on 127.0.0.1 or ::1 in its descriptions; the tests also pass no STUN server | Two platforms that gather alike link alike. The tests stay off the network |
 | Video section | 2026-12-10: every offer has a video section open both ways with H.264 first, then VP8 and their rtx, red and ulpfec entries, as the Mac's; the answer keeps it. Since 2026-12-13 a share goes out on it and a shared screen is drawn from it, see [Screen sharing on Linux](#screen-sharing-on-linux) | The rules of [Screen sharing](#screen-sharing) |
 | Events and rules | 2026-12-10: `CallSignal` writes and reads the four events of [Events](#events) as the Swift `CallSignal` does, with sorted keys. `VoiceRoom` holds the rules of [Rules](#rules), as `VoiceRoomModel` does on the Mac, and since 2026-12-13 those of the screen. A small JSON reader and writer of its own, `core/src/json.cpp`, strict to RFC 8259 and at most 32 levels deep, reads the events | `kannu_core` had no JSON library, and the events are small. A reader that refuses what Swift's `JSONDecoder` refuses keeps the two platforms' rules alike |
@@ -1326,10 +1330,19 @@ capture.
   Kannu. The app quit on SIGTERM at 14:23:29 and the dialog closed with it. The microphone was on
   from 14:20:51.8 to 14:23:21.6, 2.5 minutes.
 
-Not built: a narrow layout, translations, a package for other people, the map, a choice of
-microphone and speaker, the voice room's log in the app, the test in which an account of the
-Linux library chats with the Mac app, and the one in which a Linux device and the Mac link in
-a voice room. Not checked: the app's microphone and speakers, and its main account outside the
+The choice of a microphone and a speaker, 2026-12-23, on a private PipeWire server of the test's
+own with two made-up devices of each kind, and no window or real device:
+
+- 20 readings of the devices opened no stream, and a started engine with no link had none open.
+- Between two engines in one process, a call moved to a picked microphone and speaker and back to
+  the default while it ran, with 50 packets in the second after each switch.
+- The picked microphone was taken away: the call went on with the default one. It came back, and
+  the call returned to it.
+
+Not built: a narrow layout, translations, a package for other people, the map, the voice room's
+log in the app, the test in which an account of the Linux library chats with the Mac app, and the
+one in which a Linux device and the Mac link in a voice room. Not checked: the app's microphone
+and speakers, a choice among real ones, and its main account outside the
 test relay; that the link to the Mac works with its DTLS key exchange, see the WebRTC row above;
 in KDE's picker, a picker closed with nothing chosen, the pointer in the pictures, a screen or
 another app's window shared, a share stopped from the desktop and whether a still screen sends

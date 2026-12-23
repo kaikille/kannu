@@ -18,9 +18,11 @@
 #include <QQuickStyle>
 #include <QQuickView>
 #include <QQuickWindow>
+#include <QTemporaryDir>
 #include <QThread>
 
 #include "eventually.h"
+#include "fake_audio_device_source.h"
 #include "fake_call_engine.h"
 #include "fake_chat_service.h"
 #include "fake_guest_room_transport.h"
@@ -28,6 +30,7 @@
 #include "kannu/guest_room_call.h"
 #include "kannu/guest_rooms.h"
 #include "kannu/guest_signal.h"
+#include "kannu/models/audio_devices_model.h"
 #include "kannu/models/chat_list_model.h"
 #include "kannu/models/group_models.h"
 #include "kannu/models/session_model.h"
@@ -195,7 +198,8 @@ std::unique_ptr<SessionModel> session(
     std::shared_ptr<FakeChatService> service, Phase until,
     std::shared_ptr<test::FakeCallEngine> engine = nullptr,
     std::shared_ptr<test::FakeGuestRelay> relay = std::make_shared<test::FakeGuestRelay>(),
-    std::shared_ptr<test::FakeCallEngine> guestEngine = std::make_shared<test::FakeCallEngine>()) {
+    std::shared_ptr<test::FakeCallEngine> guestEngine = std::make_shared<test::FakeCallEngine>(),
+    kannu::models::AudioDevicesModel* devices = nullptr) {
     if (!engine) engine = std::make_shared<test::FakeCallEngine>();
     auto model = std::make_unique<SessionModel>(
         [service] { return service; }, std::chrono::milliseconds(50), [engine] { return engine; },
@@ -206,7 +210,8 @@ std::unique_ptr<SessionModel> session(
             });
             return std::make_shared<GuestRooms>(account, std::move(chats), std::move(call),
                                                 std::move(voice));
-        });
+        },
+        devices);
     model->load();
     if (!eventually([&] { return model->phase() == until; }))
         std::fprintf(stderr, "the session never reached phase %d\n", int(until));
@@ -327,13 +332,22 @@ struct VoiceSample {
         service->setConversation("family", family);
         for (const char* group : {"hiking", "family"})
             service->setMembers({"5a3e", "mia", "leo"}, group);
-        model = session(service, Phase::Ready, engine, relay, guestEngine);
+        model = session(service, Phase::Ready, engine, relay, guestEngine, &devices);
     }
 
     std::shared_ptr<FakeChatService> service = std::make_shared<FakeChatService>();
     std::shared_ptr<test::FakeCallEngine> engine = std::make_shared<test::FakeCallEngine>();
     std::shared_ptr<test::FakeGuestRelay> relay = std::make_shared<test::FakeGuestRelay>();
     std::shared_ptr<test::FakeCallEngine> guestEngine = std::make_shared<test::FakeCallEngine>();
+    std::shared_ptr<test::FakeAudioDeviceSource> sound =
+        std::make_shared<test::FakeAudioDeviceSource>(AudioDeviceList{
+            {{"in.pci", "Family 17h/19h HD Audio Controller Analog Stereo"},
+             {"in.usb", "Arctis Nova 7 Mono"}},
+            {{"out.pci", "Family 17h/19h HD Audio Controller Analog Stereo"},
+             {"out.usb", "Arctis Nova 7 Analog Stereo"}}});
+    QTemporaryDir settings;
+    kannu::models::AudioDevicesModel devices{sound, settings.filePath("settings.ini"),
+                                             std::chrono::milliseconds(50)};
     std::unique_ptr<SessionModel> model;
 };
 
@@ -414,6 +428,26 @@ int main(int argc, char* argv[]) {
         eventually([&] { return voice->isMuted() && voice->participants()->count() == 3; });
         shots.window("voice-room-joined", {{"session", QVariant::fromValue(sample.model.get())}},
                      [](QQuickWindow& window) { pick(window, "hiking"); });
+    }
+    {
+        // In the room with a picked headset whose microphone is gone, choosing among the devices.
+        VoiceSample sample;
+        auto* voice = sample.model->voiceRoom();
+        voice->join("hiking");
+        eventually([&] { return sample.devices.speakers().size() == 3; });
+        sample.devices.chooseMicrophone("in.usb");
+        sample.devices.chooseSpeaker("out.usb");
+        eventually([&] { return sample.devices.microphone() == "in.usb"; });
+        auto left = sample.sound->devices();
+        left.microphones.pop_back();
+        sample.sound->plug(left);
+        eventually([&] { return !sample.devices.missingMicrophone().isEmpty(); });
+        shots.window("voice-room-devices", {{"session", QVariant::fromValue(sample.model.get())}},
+                     [](QQuickWindow& window) {
+                         pick(window, "hiking");
+                         if (auto* button = findView(window, "AudioDevicesButton"))
+                             QMetaObject::invokeMethod(button, "click");
+                     });
     }
     {
         // In the family's room alone, looking at it.

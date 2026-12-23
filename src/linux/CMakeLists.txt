@@ -151,6 +151,7 @@ if(KANNU_BUILD_APP)
 
   # One QObject view model per screen, as the Swift ones in KannuCore's ViewModels.
   qt_add_library(kannu_models STATIC
+    models/src/audio_devices_model.cpp
     models/src/background.h
     models/src/chat_list_model.cpp
     models/src/conversation_model.cpp
@@ -162,6 +163,7 @@ if(KANNU_BUILD_APP)
     models/src/sign_in_model.cpp
     models/src/view_model.cpp
     models/src/voice_room_model.cpp
+    models/include/kannu/models/audio_devices_model.h
     models/include/kannu/models/chat_list_model.h
     models/include/kannu/models/conversation_model.h
     models/include/kannu/models/enums.h
@@ -200,6 +202,9 @@ if(KANNU_BUILD_APP)
       views/ErrorDialog.qml
       views/VoiceRoomBar.qml
       views/VoiceRoomControls.qml
+      views/AudioDevicesButton.qml
+      views/AudioDeviceChoice.qml
+      views/MissingDevices.qml
       views/SharedScreen.qml
       views/GuestRoomBar.qml
       views/GuestRoomControls.qml
@@ -248,6 +253,7 @@ if(KANNU_BUILD_TESTS)
   set(_no_keyring "DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent/kannu-tests-use-no-keyring")
 
   add_executable(kannu_core_tests
+    core/tests/audio_devices_tests.cpp
     core/tests/client_tests.cpp
     core/tests/configuration_tests.cpp
     core/tests/guest_room_call_tests.cpp
@@ -276,6 +282,7 @@ if(KANNU_BUILD_TESTS)
     # The view models against the fake service. No window, keyring or network.
     add_executable(kannu_models_tests
       models/tests/main.cpp
+      models/tests/audio_devices_tests.cpp
       models/tests/session_tests.cpp
       models/tests/chat_tests.cpp
       models/tests/group_tests.cpp

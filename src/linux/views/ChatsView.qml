@@ -85,6 +85,7 @@ Page {
 
                         sourceComponent: VoiceRoomControls {
                             voice: roomBar.voice
+                            devices: page.session.audioDevices
                         }
                     }
                     Loader {
@@ -93,6 +94,7 @@ Page {
 
                         sourceComponent: GuestRoomControls {
                             guests: roomBar.guests
+                            devices: page.session.audioDevices
                         }
                     }
                 }

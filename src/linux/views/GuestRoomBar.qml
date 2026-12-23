@@ -13,6 +13,7 @@ ToolBar {
     required property string groupId
     // Whether this device is in a voice room, which making or joining a guest room leaves.
     property bool isInVoiceRoom: false
+    property AudioDevicesModel devices: null
     readonly property bool isHere: guests.joinedGroupId === groupId
     readonly property string link: guests.links[groupId] ?? ""
 
@@ -37,6 +38,7 @@ ToolBar {
             GuestRoomControls {
                 visible: bar.isHere
                 guests: bar.guests
+                devices: bar.devices
             }
             Button {
                 visible: !bar.isHere && bar.link !== ""
@@ -55,6 +57,15 @@ ToolBar {
             }
         }
 
+        Loader {
+            Layout.fillWidth: true
+            active: bar.isHere && bar.devices !== null
+            visible: ((item as MissingDevices)?.text ?? "") !== ""
+
+            sourceComponent: MissingDevices {
+                devices: bar.devices
+            }
+        }
         RowLayout {
             visible: bar.link !== ""
 

@@ -2,6 +2,7 @@
 
 #include <chrono>
 #include <cstdint>
+#include <cstdio>
 
 namespace kannu_webrtc {
 
@@ -9,6 +10,14 @@ namespace {
 
 constexpr uint32_t sampleRate = 48000;
 constexpr size_t samplesPerTick = sampleRate / 100;
+
+int32_t describe(uint16_t index, int16_t count, char* name, char* guid) {
+    if (index >= count) return -1;
+    const int number = index - firstDevice + 1;
+    std::snprintf(name, webrtc::kAdmMaxDeviceNameSize, "Silent device %d", number);
+    std::snprintf(guid, webrtc::kAdmMaxGuidSize, "silent-%d", number);
+    return 0;
+}
 
 }  // namespace
 
@@ -27,8 +36,34 @@ int32_t SilentAudioDevice::RegisterAudioCallback(webrtc::AudioTransport* transpo
 int32_t SilentAudioDevice::Terminate() {
     playing_ = false;
     recording_ = false;
+    playoutReady_ = false;
+    recordingReady_ = false;
     stopTickingIfIdle();
     return 0;
+}
+
+int32_t SilentAudioDevice::PlayoutDeviceName(uint16_t index, char* name, char* guid) {
+    return describe(index, deviceCount, name, guid);
+}
+
+int32_t SilentAudioDevice::RecordingDeviceName(uint16_t index, char* name, char* guid) {
+    return describe(index, deviceCount, name, guid);
+}
+
+int32_t SilentAudioDevice::SetPlayoutDevice(uint16_t index) {
+    return playoutReady_ || index >= deviceCount ? -1 : 0;
+}
+
+int32_t SilentAudioDevice::SetPlayoutDevice(webrtc::AudioDeviceModule::WindowsDeviceType) {
+    return playoutReady_ ? -1 : 0;
+}
+
+int32_t SilentAudioDevice::SetRecordingDevice(uint16_t index) {
+    return recordingReady_ || index >= deviceCount ? -1 : 0;
+}
+
+int32_t SilentAudioDevice::SetRecordingDevice(webrtc::AudioDeviceModule::WindowsDeviceType) {
+    return recordingReady_ ? -1 : 0;
 }
 
 int32_t SilentAudioDevice::PlayoutIsAvailable(bool* available) {
@@ -41,25 +76,39 @@ int32_t SilentAudioDevice::RecordingIsAvailable(bool* available) {
     return 0;
 }
 
+int32_t SilentAudioDevice::InitPlayout() {
+    playoutReady_ = true;
+    return 0;
+}
+
+int32_t SilentAudioDevice::InitRecording() {
+    recordingReady_ = true;
+    return 0;
+}
+
 int32_t SilentAudioDevice::StartPlayout() {
+    if (!playoutReady_) return -1;
     playing_ = true;
     startTicking();
     return 0;
 }
 
 int32_t SilentAudioDevice::StopPlayout() {
+    playoutReady_ = false;
     playing_ = false;
     stopTickingIfIdle();
     return 0;
 }
 
 int32_t SilentAudioDevice::StartRecording() {
+    if (!recordingReady_) return -1;
     recording_ = true;
     startTicking();
     return 0;
 }
 
 int32_t SilentAudioDevice::StopRecording() {
+    recordingReady_ = false;
     recording_ = false;
     stopTickingIfIdle();
     return 0;

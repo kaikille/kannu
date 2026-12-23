@@ -23,7 +23,8 @@ The packages the Linux app builds with, from Arch's repositories:
 
 ```bash
 sudo pacman -S --needed cmake ninja gcc clang gtest openssl pkgconf \
-  glib2 mesa libdrm libx11 qt6-base qt6-declarative qt6-websockets
+  glib2 mesa libdrm libpulse libx11 qt6-base qt6-declarative \
+  qt6-websockets
 ```
 
 On KDE Plasma also the desktop's own style:

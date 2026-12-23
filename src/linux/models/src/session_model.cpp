@@ -30,11 +30,13 @@ KannuEnums::SetupState setupState(AccountSetupState state) {
 
 SessionModel::SessionModel(ServiceFactory makeService,
                            std::chrono::milliseconds setupPollInterval, EngineFactory makeEngine,
-                           GuestRoomsFactory makeGuestRooms, QObject* parent)
+                           GuestRoomsFactory makeGuestRooms, AudioDevicesModel* audioDevices,
+                           QObject* parent)
     : ViewModel(parent),
       makeService_(std::move(makeService)),
       makeEngine_(std::move(makeEngine)),
-      makeGuestRooms_(std::move(makeGuestRooms)) {
+      makeGuestRooms_(std::move(makeGuestRooms)),
+      audioDevices_(audioDevices) {
     setupWatch_.setSingleShot(true);
     setupWatch_.setInterval(setupPollInterval);
     connect(&setupWatch_, &QTimer::timeout, this, &SessionModel::watchSetup);
@@ -176,13 +178,24 @@ void SessionModel::enter(const Account& account) {
         signIn_->deleteLater();
         signIn_ = nullptr;
     }
-    if (makeEngine_ && !voiceRoom_)
+    if (makeEngine_ && !voiceRoom_) {
         voiceRoom_ = new VoiceRoomModel(account, service_, makeEngine_(), this);
-    if (voiceRoom_ && makeGuestRooms_ && !guestRooms_)
+        connect(voiceRoom_, &VoiceRoomModel::joinedGroupIdChanged, this, &SessionModel::followCall);
+    }
+    if (voiceRoom_ && makeGuestRooms_ && !guestRooms_) {
         guestRooms_ =
             new GuestRoomsModel(makeGuestRooms_(account, service_, voiceRoom_->room()), this);
+        connect(guestRooms_, &GuestRoomsModel::joinedGroupIdChanged, this,
+                &SessionModel::followCall);
+    }
     setPhase(KannuEnums::Phase::Ready);
     watchSetup();
+}
+
+void SessionModel::followCall() {
+    if (!audioDevices_) return;
+    audioDevices_->setInCall((voiceRoom_ && !voiceRoom_->joinedGroupId().isEmpty()) ||
+                             (guestRooms_ && !guestRooms_->joinedGroupId().isEmpty()));
 }
 
 void SessionModel::watchSetup() {

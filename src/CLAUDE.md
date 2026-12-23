@@ -52,18 +52,22 @@ docs are given from the root.
   - `webrtc/`: `libkannu_webrtc.so`, a CMake project of its own built with clang, which seals
     WebRTC behind the C functions of `include/kannu_webrtc.h`; `src/` the engine, `screen.cc`
     with what sends and receives a screen's pictures, `portal_screen_source.cc` with the
-    desktop portal's picker and capture, and the silent audio device the tests use.
+    desktop portal's picker and capture, `devices.h`, which switches the microphone or the
+    speaker of a running call, `pulse_devices.cc`, which asks PulseAudio for their stable
+    names, and the silent audio device the tests use.
   - `core/`: `kannu_core`, everything that is not a view. `include/kannu/` holds the models,
     `ChatService` and `KannuClient`, the one class that calls Marmot C, `CallEngine` and
     `WebRTCCallEngine`, the classes that call `libkannu_webrtc.so` with `PortalScreenSource`
-    behind `ScreenSource`, `CallSignal` and `VoiceRoom` with the room's rules; a guest room's
+    behind `ScreenSource`, `AudioDevices` with the picked microphone and speaker and the rules
+    for one that is gone, `CallSignal` and `VoiceRoom` with the room's rules; a guest room's
     code, keys and events in `GuestRoom` and `GuestSignal`, its rules in `GuestRoomCall` over
     `GuestRoomTransport`, and what a group knows of its guest room in `GuestRooms`;
     `src/guest_room.cpp` is the one file that includes secp256k1, and `src/mapping.cpp` turns
     Marmot C's records into the models; `testing/` the fake `ChatService`, the fake
-    `CallEngine`, the fake `GuestRoomTransport` and `GeneratedScreenSource`, which the tests and
-    the pictures use; `tests/` the GoogleTest tests, `relay_tests.cpp` among them, and
-    `relay_test_support.h` with what the relay tests share.
+    `CallEngine`, the fake `GuestRoomTransport`, the fake `AudioDeviceSource` and
+    `GeneratedScreenSource`, which the tests and the pictures use; `tests/` the GoogleTest
+    tests, `relay_tests.cpp` among them, and `relay_test_support.h` with what the relay tests
+    share.
   - `models/`: `kannu_models`, the QML module `Kannu.Models`, one QObject view model per screen
     over `ChatService`, giving typed values only, `VoiceRoomModel` with its `ScreenFeed` and
     `GuestRoomsModel` among them, and `RelayGuestRoomTransport`, which talks to a guest room's
@@ -375,10 +379,10 @@ docker stop kannu-test-relay
 The packages it needs, which a person installs once, are in
 [src/docs/development.md](docs/development.md#linux). clang builds only `libkannu_webrtc.so`,
 which also links `glib2`, `mesa`'s gbm and `libdrm`, found through `pkgconf`, for screen
-sharing. The commands run from the repository root. Configure once; the first time downloads
-Marmot C 0.21.0, 233 MB, WebRTC, 156 MB, 520 MB of headers unpacked, and the source of
-libsecp256k1 0.7.1, 2 MB, which the build compiles in. Add `-DKANNU_BUILD_APP=OFF` to build the
-library and its tests without Qt:
+sharing, and reads `libpulse`'s headers. The commands run from the repository root. Configure
+once; the first time downloads Marmot C 0.21.0, 233 MB, WebRTC, 156 MB, 520 MB of headers
+unpacked, and the source of libsecp256k1 0.7.1, 2 MB, which the build compiles in. Add
+`-DKANNU_BUILD_APP=OFF` to build the library and its tests without Qt:
 
 ```bash
 cmake -S src/linux -B src/linux/build -G Ninja

@@ -12,6 +12,7 @@ ToolBar {
     required property string groupId
     // The guest rooms, whose room joining this one leaves. Null without them.
     property GuestRoomsModel guests: null
+    property AudioDevicesModel devices: null
     readonly property bool isHere: voice.joinedGroupId === groupId
     readonly property var seen: voice.seen[groupId] ?? []
 
@@ -36,6 +37,7 @@ ToolBar {
             VoiceRoomControls {
                 visible: bar.isHere
                 voice: bar.voice
+                devices: bar.devices
             }
             Button {
                 visible: !bar.isHere
@@ -47,6 +49,15 @@ ToolBar {
             }
         }
 
+        Loader {
+            Layout.fillWidth: true
+            active: bar.isHere && bar.devices !== null
+            visible: ((item as MissingDevices)?.text ?? "") !== ""
+
+            sourceComponent: MissingDevices {
+                devices: bar.devices
+            }
+        }
         Label {
             visible: bar.isHere && bar.voice.participants.count === 0
             text: qsTr("Nobody else is here yet.")
