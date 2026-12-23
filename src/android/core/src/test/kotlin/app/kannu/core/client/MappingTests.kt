@@ -6,6 +6,7 @@ import app.kannu.core.models.MemberOutcome
 import app.kannu.core.models.SignInProgress
 import app.kannu.core.models.SignOutResult
 import dev.ipf.marmotkit.DeletionSourceFfi
+import dev.ipf.marmotkit.GroupEventKindFfi
 import dev.ipf.marmotkit.GroupLeaveFailureFfi
 import dev.ipf.marmotkit.GroupMemberDetailsFfi
 import dev.ipf.marmotkit.GroupSystemEventFfi
@@ -167,6 +168,21 @@ class MappingTests {
         assertEquals("{\"k\":1}", message.content)
         assertEquals(listOf(listOf("call", "c1")), message.tags)
         assertNull(Mapping.groupEvent(MarmotEventFfi.RelayHealthChanged("me", "me")))
+    }
+
+    @Test fun whatAnotherMemberChangedArrivesAndSoDoesTheEndOfTheGroupHere() {
+        fun event(kind: GroupEventKindFfi) = Mapping.groupEvent(MarmotEventFfi.GroupEvent("me", "me", "g1", kind))
+        for (kind in listOf(
+            GroupEventKindFfi.EpochChanged(3u, 4u),
+            GroupEventKindFfi.GroupStateChanged(4u, "alice", "member_removed", "c1"),
+            GroupEventKindFfi.CommitRolledBack("c1"),
+            GroupEventKindFfi.LocalGroupCopyRestored,
+        )) assertEquals(GroupEvent("me", "g1", GroupEvent.Payload.StateChanged), event(kind))
+        assertEquals(
+            GroupEvent("me", "g1", GroupEvent.Payload.Left),
+            event(GroupEventKindFfi.LocalGroupCopyTerminated(voluntary = false)))
+        // A message comes as MessageReceived too.
+        assertNull(event(GroupEventKindFfi.MessageReceived("bob", 4u)))
     }
 
     @Test fun signInOffersOnlyTheActionsKannuBuilt() {

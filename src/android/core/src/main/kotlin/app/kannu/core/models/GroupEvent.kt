@@ -11,6 +11,9 @@ data class GroupEvent(val accountId: String, val groupId: String, val payload: P
         data class Message(val message: GroupMessage) : Payload
         data object Joined : Payload
         data object StateChanged : Payload
+
+        /** This device is in the group no more: a member took it out, or its account left. */
+        data object Left : Payload
     }
 }
 

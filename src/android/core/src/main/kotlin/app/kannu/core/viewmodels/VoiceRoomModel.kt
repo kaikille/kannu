@@ -199,6 +199,18 @@ class VoiceRoomModel(
                 members[groupId] = memberListOrNull(groupId) ?: return
                 dropNonMembers(groupId)
             }
+            GroupEvent.Payload.Left -> {
+                val wasInRoom = groupId == joinedGroupId
+                members -= groupId
+                hints -= groupId
+                if (wasInRoom) endRoom()
+                publish()
+                // Nothing this device sends would reach the group any more.
+                if (wasInRoom) {
+                    engine.stop()
+                    CallLog.note { "the room ended: this device is in the group no more" }
+                }
+            }
             is GroupEvent.Payload.Message -> {
                 val message = payload.message
                 val (sessionId, signal) = CallSignal.parse(message.kind, message.content) ?: return
@@ -343,7 +355,8 @@ class VoiceRoomModel(
 
     private suspend fun memberListOrNull(groupId: String): Map<String, GroupMember>? = try {
         memberList(groupId)
-    } catch (_: KannuError) {
+    } catch (error: KannuError) {
+        CallLog.note { "the members could not be read: $error" }
         null
     }
 

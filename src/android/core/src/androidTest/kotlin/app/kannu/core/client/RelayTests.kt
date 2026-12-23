@@ -20,9 +20,12 @@ import app.kannu.core.models.SignInCommand
 import app.kannu.core.models.SignInProgress
 import app.kannu.core.models.SignOutResult
 import app.kannu.core.openMarmot
+import app.kannu.core.viewmodels.VoiceRoomModel
 import app.kannu.core.waitUntil
+import app.kannu.testing.FakeCallEngine
 import app.kannu.testing.MemorySecretStore
 import java.io.File
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.cancelAndJoin
@@ -220,6 +223,70 @@ class RelayTests {
         marmot.shutdownAndClose()
         phone.close()
         tablet.close()
+    }
+
+    @Test fun aMemberTakenOutOfTheGroupIsOutOfItsVoiceRoom() = runBlocking {
+        assumeNotNull(TestDevice.relay)
+        val aliceStore = MemorySecretStore()
+        val aliceRoot = roots.configuration("alice", TestDevice.relay!!)
+        val alice = KannuClient.open(aliceRoot, aliceStore).also { it.start() }
+        val bob = open("bob")
+        val carol = open("carol")
+        val aliceAccount = alice.createAccount()
+        val bobAccount = bob.createAccount()
+        val carolAccount = carol.createAccount()
+        for ((device, account) in listOf(alice to aliceAccount, bob to bobAccount, carol to carolAccount)) {
+            waitUntil("an account is published") { device.setupState(account) == AccountSetupState.NetworkReady }
+        }
+        val invitees = listOf(bobAccount, carolAccount).map { alice.resolveMember(it.npub) }
+        val groupId = alice.createGroup("Kannu relay test", invitees, aliceAccount).groupId!!
+        for ((device, account) in listOf(bob to bobAccount, carol to carolAccount)) {
+            waitUntil("a member is invited") { device.chats(account).first().any { it.id == groupId } }
+            device.acceptInvitation(groupId, account)
+        }
+        alice.close()
+
+        coroutineScope {
+            val bobEngine = FakeCallEngine()
+            val carolEngine = FakeCallEngine()
+            val bobRoom = VoiceRoomModel(bobAccount, bob, bobEngine, this)
+            val carolRoom = VoiceRoomModel(carolAccount, carol, carolEngine, this)
+            for (room in listOf(bobRoom, carolRoom)) {
+                launch(start = CoroutineStart.UNDISPATCHED) { room.observe() }
+                room.join(groupId)
+            }
+            waitUntil("one device has the other's answer") {
+                bobEngine.accepted.isNotEmpty() || carolEngine.accepted.isNotEmpty()
+            }
+            assertEquals(listOf(carolAccount.id), bobRoom.participants.map { it.id.accountId })
+            assertEquals(listOf(bobAccount.id), carolRoom.participants.map { it.id.accountId })
+            log.stage("Bob and Carol are in the voice room")
+
+            // Kannu has no way to take a member out.
+            val marmot = openMarmot(aliceRoot, aliceStore)
+            marmot.start()
+            marmot.removeMembers(aliceAccount.reference, groupId, listOf(bobAccount.id))
+            log.stage("Alice took Bob out of the group")
+            fun state() = "Carol linked to ${carolRoom.participants.size}, " +
+                "Bob in the room: ${bobRoom.joinedGroupId != null}, his engine stopped: ${bobEngine.stopCount}"
+            waitUntil("Bob is out of the room on both devices", 20.seconds, ::state) {
+                carolRoom.participants.isEmpty() && bobRoom.joinedGroupId == null && bobEngine.stopCount == 1
+            }
+            assertTrue(carolEngine.closed.isNotEmpty())
+            assertEquals(groupId, carolRoom.joinedGroupId)
+            assertEquals(0, carolEngine.stopCount)
+            assertEquals(
+                setOf(aliceAccount.id, carolAccount.id), bob.members(groupId, bobAccount).map { it.id }.toSet())
+
+            bobRoom.join(groupId)
+            assertNull(bobRoom.joinedGroupId)
+            assertEquals(2, bobEngine.stopCount)
+            log.stage("Bob cannot join again: ${bobRoom.error}")
+            marmot.shutdownAndClose()
+            coroutineContext.cancelChildren()
+        }
+        bob.close()
+        carol.close()
     }
 
     @Test fun aGroupIsMadeAlsoWhenItsScreenGoesAway() = runBlocking {

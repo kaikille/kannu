@@ -391,6 +391,48 @@ class VoiceRoomTests {
         assertEquals(CallAudioState.OnHold, room.model.audioState)
     }
 
+    @Test fun aDeviceTakenOutOfTheGroupEndsItsRoomWithoutAskingForTheMembers() = runTest {
+        val room = Room(this).joined()
+        room.receive(CallSignal.Join, bob)
+        room.service.failure = KannuError.Other("no such group")
+        room.groupLeft("another group")
+        assertEquals(GROUP, room.model.joinedGroupId)
+        assertEquals(0, room.engine.stopCount)
+
+        room.groupLeft()
+        assertNull(room.model.joinedGroupId)
+        assertTrue(room.model.participants.isEmpty())
+        assertTrue(room.model.seen.isEmpty())
+        assertEquals(1, room.engine.stopCount)
+        assertFalse(room.model.isLeaving)
+        assertTrue(room.sent<CallSignal.Leave>().isEmpty())
+    }
+
+    @Test fun aDeviceTakenOutOfTheGroupNoLongerShowsWhoIsInItsRoom() = runTest {
+        val room = Room(this)
+        room.receive(CallSignal.Join, bob)
+        assertEquals(listOf(bob), room.model.seen[GROUP]?.map { it.id })
+        room.groupLeft()
+        assertTrue(room.model.seen.isEmpty())
+        assertEquals(0, room.engine.stopCount)
+    }
+
+    @Test fun aMemberListThatCannotBeReadLeavesTheRoomAsItIs() = runTest {
+        val room = Room(this).joined()
+        room.receive(CallSignal.Join, bob)
+        room.service.setMembers(GROUP, "alice", "carol")
+        room.service.failure = KannuError.Other("busy")
+        room.groupChanged()
+        assertEquals(listOf(bob), room.model.participants.map { it.id })
+        assertEquals(0, room.engine.stopCount)
+
+        // The next change that can be read is taken whole.
+        room.service.failure = null
+        room.groupChanged()
+        assertTrue(room.model.participants.isEmpty())
+        assertEquals(GROUP, room.model.joinedGroupId)
+    }
+
     @Test fun withoutTheMicrophoneNobodyJoins() = runTest {
         val room = Room(this)
         room.engine.startFailure = KannuError.MicrophoneDenied
@@ -448,8 +490,10 @@ private class Room(private val test: TestScope, account: String = "alice") {
 
     fun groupChanged() = push(GroupEvent.Payload.StateChanged)
 
-    private fun push(payload: GroupEvent.Payload) {
-        check(service.groupEvents.tryEmit(GroupEvent(me.accountId, GROUP, payload)))
+    fun groupLeft(groupId: String = GROUP) = push(GroupEvent.Payload.Left, groupId)
+
+    private fun push(payload: GroupEvent.Payload, groupId: String = GROUP) {
+        check(service.groupEvents.tryEmit(GroupEvent(me.accountId, groupId, payload)))
         test.runCurrent()
     }
 

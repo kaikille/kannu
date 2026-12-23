@@ -13,6 +13,7 @@ import app.kannu.core.models.SignOutResult
 import dev.ipf.marmotkit.AccountSetupReadinessFfi
 import dev.ipf.marmotkit.ChatListWindowSnapshotFfi
 import dev.ipf.marmotkit.ConversationWindowSnapshotFfi
+import dev.ipf.marmotkit.GroupEventKindFfi
 import dev.ipf.marmotkit.GroupMemberDetailsFfi
 import dev.ipf.marmotkit.GroupSystemEventFfi
 import dev.ipf.marmotkit.MarmotEventFfi
@@ -181,6 +182,18 @@ internal object Mapping {
             GroupEvent(event.accountIdHex, event.groupIdHex, GroupEvent.Payload.Joined)
         is MarmotEventFfi.GroupStateUpdated ->
             GroupEvent(event.accountIdHex, event.groupIdHex, GroupEvent.Payload.StateChanged)
+        is MarmotEventFfi.GroupEvent ->
+            groupChange(event.event)?.let { GroupEvent(event.accountIdHex, event.groupIdHex, it) }
+        else -> null
+    }
+
+    private fun groupChange(kind: GroupEventKindFfi): GroupEvent.Payload? = when (kind) {
+        // What another member changed comes as these alone, never as GroupStateUpdated.
+        is GroupEventKindFfi.EpochChanged,
+        is GroupEventKindFfi.GroupStateChanged,
+        is GroupEventKindFfi.CommitRolledBack,
+        GroupEventKindFfi.LocalGroupCopyRestored -> GroupEvent.Payload.StateChanged
+        is GroupEventKindFfi.LocalGroupCopyTerminated -> GroupEvent.Payload.Left
         else -> null
     }
 
