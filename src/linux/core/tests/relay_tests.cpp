@@ -12,9 +12,11 @@
 #include "kannu/kannu_client.h"
 #include "kannu/voice_room.h"
 #include "kannu/webrtc_call_engine.h"
+#include "marmot_client.h"
 #include "memory_secret_store.h"
 #include "nsec.h"
 #include "relay_test_support.h"
+#include "storage_files.h"
 #include "temporary_folder.h"
 
 // Talks to the public relays in Configuration::defaultRelays(), so it runs only when
@@ -341,6 +343,45 @@ std::string describe(const SignInProgress::Step& step, const SignInProgress& pro
     return text;
 }
 
+// Signs in with the key, answers each step that stops it and gives back the answers.
+std::vector<SignInCommand> signIn(KannuClient& client, const std::string& key,
+                                  const StageLog& log) {
+    SignInProgress progress = client.beginSignIn(key);
+    std::vector<SignInCommand> answers;
+    for (int round = 0; round < 12 && !progress.isReady; ++round) {
+        progress = client.continueSignIn(progress.accountId);
+        if (progress.isReady) break;
+        const SignInProgress::Step* stopped = nullptr;
+        for (const auto& step : progress.steps)
+            if (step.status == SignInProgress::Status::needsInput ||
+                step.status == SignInProgress::Status::failed) {
+                stopped = &step;
+                break;
+            }
+        if (!stopped) continue;
+        log.stage(describe(*stopped, progress));
+        auto offers = [&](SignInProgress::Action action) {
+            return std::find(stopped->actions.begin(), stopped->actions.end(), action) !=
+                   stopped->actions.end();
+        };
+        SignInCommand answer;
+        if (offers(SignInProgress::Action::continueAnyway))
+            answer = {SignInCommand::Kind::acknowledgeDeviceNotice, stopped->kind};
+        else if (offers(SignInProgress::Action::continueWithout))
+            answer = {SignInCommand::Kind::continueWithout, stopped->kind};
+        else if (offers(SignInProgress::Action::retry))
+            answer = {SignInCommand::Kind::retry, stopped->kind};
+        else {
+            ADD_FAILURE() << "no action Kannu supports at this step";
+            break;
+        }
+        answers.push_back(answer);
+        progress = client.performSignIn(answer, progress);
+    }
+    EXPECT_TRUE(progress.isReady);
+    return answers;
+}
+
 TEST(RelayIntegration, anExistingKeySignsInAndACancelledSignInLeavesNothing) {
     const char* enabled = std::getenv("KANNU_RELAY_TESTS");
     if (!enabled || std::string(enabled) != "1") GTEST_SKIP() << "set KANNU_RELAY_TESTS=1";
@@ -383,39 +424,7 @@ TEST(RelayIntegration, anExistingKeySignsInAndACancelledSignInLeavesNothing) {
     KannuClient client(configuration(folder, "second"), std::make_shared<test::MemorySecretStore>());
     client.setLog([&](const std::string& line) { log.stage("second device's Marmot: " + line); });
     client.start();
-    SignInProgress progress = client.beginSignIn(secretKey);
-    std::vector<SignInCommand> answers;
-    for (int round = 0; round < 12 && !progress.isReady; ++round) {
-        progress = client.continueSignIn(progress.accountId);
-        if (progress.isReady) break;
-        const SignInProgress::Step* stopped = nullptr;
-        for (const auto& step : progress.steps)
-            if (step.status == SignInProgress::Status::needsInput ||
-                step.status == SignInProgress::Status::failed) {
-                stopped = &step;
-                break;
-            }
-        if (!stopped) continue;
-        log.stage(describe(*stopped, progress));
-        auto offers = [&](SignInProgress::Action action) {
-            return std::find(stopped->actions.begin(), stopped->actions.end(), action) !=
-                   stopped->actions.end();
-        };
-        SignInCommand answer;
-        if (offers(SignInProgress::Action::continueAnyway))
-            answer = {SignInCommand::Kind::acknowledgeDeviceNotice, stopped->kind};
-        else if (offers(SignInProgress::Action::continueWithout))
-            answer = {SignInCommand::Kind::continueWithout, stopped->kind};
-        else if (offers(SignInProgress::Action::retry))
-            answer = {SignInCommand::Kind::retry, stopped->kind};
-        else {
-            ADD_FAILURE() << "no action Kannu supports at this step";
-            break;
-        }
-        answers.push_back(answer);
-        progress = client.performSignIn(answer, progress);
-    }
-    EXPECT_TRUE(progress.isReady);
+    const std::vector<SignInCommand> answers = signIn(client, secretKey, log);
     EXPECT_NE(std::find(answers.begin(), answers.end(),
                         SignInCommand{SignInCommand::Kind::acknowledgeDeviceNotice,
                                       SignInProgress::StepKind::deviceNotice}),
@@ -427,6 +436,210 @@ TEST(RelayIntegration, anExistingKeySignsInAndACancelledSignInLeavesNothing) {
     log.stage("the key signed in on a second root after " + std::to_string(answers.size()) +
               " answers");
     client.close();
+}
+
+// A client with a storage and a key store of its own, which a test can close and open again.
+struct Device {
+    Device(const test::TemporaryFolder& folder, const std::string& name)
+        : configuration(test::configuration(folder, name)),
+          store(std::make_shared<test::MemorySecretStore>()) {
+        open();
+    }
+
+    void open() {
+        client = std::make_unique<KannuClient>(configuration, store);
+        client->start();
+    }
+    void close() {
+        feed.reset();
+        client->close();
+        client.reset();
+    }
+
+    // Marmot's first answer can be an empty list, so the feed stays open as in the app.
+    bool lists(const std::string& groupId, const Account& account, bool asInvitation) {
+        if (!feed)
+            feed = client->chats(
+                account, [this](std::vector<Chat> next) { chats.set(std::move(next)); }, {});
+        for (const auto& chat : chats.get().value_or(std::vector<Chat>()))
+            if (chat.id == groupId && chat.isInvitation == asInvitation) return true;
+        return false;
+    }
+
+    std::set<std::string> memberIds(const std::string& groupId, const Account& account) {
+        std::set<std::string> ids;
+        for (const auto& member : client->members(groupId, account)) ids.insert(member.id);
+        return ids;
+    }
+
+    Configuration configuration;
+    std::shared_ptr<test::MemorySecretStore> store;
+    std::unique_ptr<KannuClient> client;
+    Latest<std::vector<Chat>> chats;
+    std::unique_ptr<Subscription> feed;
+};
+
+// A group of the first device's account that the others were invited to and accepted.
+std::string groupOf(Device& creator, const Account& account,
+                    const std::vector<std::pair<Device*, Account>>& others) {
+    const auto creation = creator.client->createGroup("Kannu relay test", {}, account);
+    const std::string groupId = creation.groupId.value();
+    std::set<std::string> invited;
+    for (const auto& [device, other] : others) {
+        if (invited.insert(other.id).second)
+            EXPECT_EQ(creator.client->invite({creator.client->resolveMember(other.npub)}, groupId,
+                                             account),
+                      (std::vector<MemberOutcome>{{other.id, MemberOutcome::Status::added}}));
+        waitUntil("an invitation arrives",
+                  [&, d = device, a = other] { return d->lists(groupId, a, true); });
+        device->client->acceptInvitation(groupId, other);
+        waitUntil("an invitation is accepted",
+                  [&, d = device, a = other] { return d->lists(groupId, a, false); });
+    }
+    return groupId;
+}
+
+// Kannu has no way to make an admin, so Marmot C does it while the device's client is closed.
+void promote(Device& admin, const Account& account, const std::string& groupId,
+             const Account& member, std::uint32_t devices) {
+    admin.close();
+    {
+        test::MarmotCClient marmot(admin.configuration, admin.store);
+        marmot.check(marmot_client_start(marmot.get()));
+        MarmotGroupDetails* details = nullptr;
+        marmot.check(marmot_group_details(marmot.get(), account.reference.c_str(),
+                                          groupId.c_str(), &details));
+        for (std::size_t i = 0; i < details->members_len; ++i)
+            if (member.id == details->members[i].member_id_hex)
+                EXPECT_EQ(details->members[i].device_count, devices);
+        marmot_group_details_free(details);
+        MarmotSendSummary* summary = nullptr;
+        marmot.check(marmot_promote_admin(marmot.get(), account.reference.c_str(),
+                                          groupId.c_str(), member.id.c_str(), &summary));
+        marmot_send_summary_free(summary);
+    }
+    admin.open();
+}
+
+TEST(RelayIntegration, signingOutLeavesTheGroupAndNothingOnTheDevice) {
+    const char* enabled = std::getenv("KANNU_RELAY_TESTS");
+    if (!enabled || std::string(enabled) != "1") GTEST_SKIP() << "set KANNU_RELAY_TESTS=1";
+
+    test::TemporaryFolder folder;
+    test::TemporaryFolder bobFolder;
+    StageLog log;
+    Device alice(folder, "alice");
+    Device bob(bobFolder, "bob");
+    const Account aliceAccount = alice.client->createAccount();
+    const Account bobAccount = bob.client->createAccount();
+    published(log, *alice.client, aliceAccount, "Alice");
+    published(log, *bob.client, bobAccount, "Bob");
+    const std::string groupId = groupOf(alice, aliceAccount, {{&bob, bobAccount}});
+    EXPECT_EQ(alice.client->onlyAdminChats(aliceAccount).titles.size(), 1u);
+    EXPECT_EQ(bob.client->onlyAdminChats(bobAccount), OnlyAdminChats());
+    log.stage("Alice is the only admin of a group that Bob is in");
+
+    const std::string key = bob.client->secretKey(bobAccount);
+    const std::vector<std::string> texts{bobAccount.id,
+                                         bobAccount.npub,
+                                         bobAccount.displayName,
+                                         aliceAccount.id,
+                                         aliceAccount.displayName,
+                                         bob.store->secretKeyHex(bobAccount.id).value(),
+                                         key};
+    EXPECT_EQ(bob.client->signOut(bobAccount), SignOutResult());
+    EXPECT_EQ(bob.store->count(), 0u);
+    bob.close();
+    EXPECT_FALSE(test::filesNaming(bobFolder.path(), texts).empty());
+    bob.open();
+    EXPECT_EQ(test::filesNaming(bobFolder.path(), texts), std::vector<std::string>());
+    EXPECT_EQ(bob.client->unreadSignOut(), SignOutResult());
+    waitUntil("Alice's group is without Bob", [&] {
+        return alice.memberIds(groupId, aliceAccount) == std::set<std::string>{aliceAccount.id};
+    });
+    log.stage("Bob signed out: his device holds nothing and the group is without him");
+
+    signIn(*bob.client, key, log);
+    ASSERT_EQ(bob.client->accounts().size(), 1u);
+    EXPECT_EQ(bob.client->accounts().front().id, bobAccount.id);
+    EXPECT_FALSE(bob.client->unreadSignOut());
+    log.stage("the same key signed in on the same storage");
+
+    EXPECT_EQ(alice.client->onlyAdminChats(aliceAccount), OnlyAdminChats());
+    EXPECT_EQ(alice.client->signOut(aliceAccount), SignOutResult());
+    log.stage("Alice signed out of a group she was alone in");
+}
+
+TEST(RelayIntegration, aGroupKeepsTheOnlyAdminWhoSignedOut) {
+    const char* enabled = std::getenv("KANNU_RELAY_TESTS");
+    if (!enabled || std::string(enabled) != "1") GTEST_SKIP() << "set KANNU_RELAY_TESTS=1";
+
+    test::TemporaryFolder folder;
+    StageLog log;
+    Device alice(folder, "alice");
+    Device bob(folder, "bob");
+    const Account aliceAccount = alice.client->createAccount();
+    const Account bobAccount = bob.client->createAccount();
+    published(log, *alice.client, aliceAccount, "Alice");
+    published(log, *bob.client, bobAccount, "Bob");
+    const std::string groupId = groupOf(alice, aliceAccount, {{&bob, bobAccount}});
+
+    SignOutResult expected;
+    expected.groupsNotLeft = 1;
+    EXPECT_EQ(alice.client->signOut(aliceAccount), expected);
+    EXPECT_EQ(bob.memberIds(groupId, bobAccount),
+              (std::set<std::string>{aliceAccount.id, bobAccount.id}));
+}
+
+TEST(RelayIntegration, anAdminWhoSignsOutLeavesTheGroupToTheOther) {
+    const char* enabled = std::getenv("KANNU_RELAY_TESTS");
+    if (!enabled || std::string(enabled) != "1") GTEST_SKIP() << "set KANNU_RELAY_TESTS=1";
+
+    test::TemporaryFolder folder;
+    StageLog log;
+    Device alice(folder, "alice");
+    Device bob(folder, "bob");
+    const Account aliceAccount = alice.client->createAccount();
+    const Account bobAccount = bob.client->createAccount();
+    published(log, *alice.client, aliceAccount, "Alice");
+    published(log, *bob.client, bobAccount, "Bob");
+    const std::string groupId = groupOf(alice, aliceAccount, {{&bob, bobAccount}});
+    promote(alice, aliceAccount, groupId, bobAccount, 1);
+    EXPECT_EQ(alice.client->onlyAdminChats(aliceAccount), OnlyAdminChats());
+    log.stage("Bob is an admin beside Alice");
+
+    EXPECT_EQ(alice.client->signOut(aliceAccount), SignOutResult());
+    waitUntil("the group is without Alice", [&] {
+        return bob.memberIds(groupId, bobAccount) == std::set<std::string>{bobAccount.id};
+    });
+}
+
+TEST(RelayIntegration, anotherDeviceWithTheKeyKeepsTheAccountInTheGroup) {
+    const char* enabled = std::getenv("KANNU_RELAY_TESTS");
+    if (!enabled || std::string(enabled) != "1") GTEST_SKIP() << "set KANNU_RELAY_TESTS=1";
+
+    test::TemporaryFolder folder;
+    StageLog log;
+    Device first(folder, "first");
+    const Account account = first.client->createAccount();
+    published(log, *first.client, account, "the first device");
+    Device second(folder, "second");
+    signIn(*second.client, first.client->secretKey(account), log);
+    const Account sameAccount = second.client->accounts().front();
+    published(log, *second.client, sameAccount, "the second device");
+    Device bob(folder, "bob");
+    const Account bobAccount = bob.client->createAccount();
+    published(log, *bob.client, bobAccount, "Bob");
+    const std::string groupId =
+        groupOf(bob, bobAccount, {{&first, account}, {&second, sameAccount}});
+    // Marmot C reports this case for an admin alone.
+    promote(bob, bobAccount, groupId, account, 2);
+    log.stage("both devices are in the group and the account is an admin");
+
+    SignOutResult expected;
+    expected.groupsOfOtherDevice = 1;
+    EXPECT_EQ(first.client->signOut(account), expected);
+    EXPECT_TRUE(second.memberIds(groupId, sameAccount).contains(account.id));
 }
 
 }  // namespace

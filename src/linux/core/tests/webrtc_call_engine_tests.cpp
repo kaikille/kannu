@@ -342,9 +342,10 @@ TEST(WebRTCCallEngine, aCallFollowsTheChosenDevicesWhileItRuns) {
     EXPECT_EQ(alice.usedDevices(), Used());
     alice.start();
     bob.start();
-    // The remembered choice holds from the start of a call.
-    EXPECT_EQ(alice.usedDevices(), (Used{"silent-2", ""}));
+    EXPECT_EQ(alice.usedDevices(), Used());
     link(alice, "to-bob", bob, "to-alice");
+    // The remembered choice holds from the first link.
+    EXPECT_TRUE(until([&] { return alice.usedDevices() == Used{"silent-2", ""}; }));
 
     const auto goesOn = [&] {
         const auto atBob = received(bob, "to-alice");
@@ -369,10 +370,13 @@ TEST(WebRTCCallEngine, aCallFollowsTheChosenDevicesWhileItRuns) {
 
     // A later call uses them too, and a device WebRTC does not find is the system's default.
     alice.stop();
+    bob.stop();
     EXPECT_EQ(alice.usedDevices(), Used());
     devices->choose(AudioDevices::Kind::microphone, {"silent-3", "Unplugged"});
     alice.start();
-    EXPECT_EQ(alice.usedDevices(), (Used{"", "silent-1"}));
+    bob.start();
+    link(alice, "to-bob", bob, "to-alice");
+    EXPECT_TRUE(until([&] { return alice.usedDevices() == Used{"", "silent-1"}; }));
     EXPECT_EQ(soundLibraries(), std::set<std::string>());
     alice.stop();
     bob.stop();
@@ -626,6 +630,127 @@ TEST(WebRTCCallEngine, aLargeScreenIsSentAtMost1920PixelsWide) {
 
     alice.stop();
     bob.stop();
+}
+
+// The quality changes a share that runs, on the link as it is, also of a screen that stands still.
+TEST(WebRTCCallEngine, aShareFollowsTheChosenQualityWithoutANewOffer) {
+    using Quality = ShareSettings::Quality;
+    // Sharpness, so a busy machine does not make the pictures smaller.
+    const auto sharp = ShareSettings::Priority::sharpness;
+    auto source = std::make_shared<test::GeneratedScreenSource>(Script::still, 2560, 1440);
+    WebRTCCallEngine alice(testOptions(source));
+    WebRTCCallEngine bob(testOptions());
+    alice.start();
+    bob.start();
+    link(alice, "to-bob", bob, "to-alice");
+    alice.setShareSettings({Quality::normal, sharp});
+    EXPECT_TRUE(alice.startScreenShare());
+    std::atomic<int> width = 0;
+    auto watching = bob.screenFrames("to-alice", [&](const ScreenFrame& f) { width = f.width; });
+    EXPECT_TRUE(until([&] { return width == 1920; }));
+    EXPECT_EQ(source->rate(), 30);
+
+    alice.setShareSettings({Quality::lighter, sharp});
+    EXPECT_TRUE(until([&] { return width == 1280; }));
+    EXPECT_EQ(source->rate(), 30);
+    EXPECT_TRUE(until([&] {
+        const auto sent = alice.shareCounters("to-bob");
+        return sent && sent->width == 1280 && sent->height == 720 && sent->bitsPerSecond > 0 &&
+               sent->bitsPerSecond <= 1500000;
+    }));
+
+    alice.setShareSettings({Quality::higher, sharp});
+    EXPECT_TRUE(until([&] { return width == 1920; }));
+    EXPECT_EQ(source->rate(), 60);
+    EXPECT_EQ(alice.openLinks(), std::vector<std::string>{"to-bob"});
+
+    // What was picked holds for the next share too.
+    alice.stopScreenShare();
+    alice.setShareSettings({Quality::lighter, sharp});
+    EXPECT_TRUE(alice.startScreenShare());
+    EXPECT_TRUE(until([&] { return width == 1280; }));
+
+    watching.reset();
+    alice.stop();
+    bob.stop();
+}
+
+TEST(WebRTCCallEngine, aShareFavoursMovementUntilSharpnessIsChosen) {
+    using Priority = ShareSettings::Priority;
+    WebRTCCallEngine alice(
+        testOptions(std::make_shared<test::GeneratedScreenSource>(Script::moving)));
+    WebRTCCallEngine bob(testOptions());
+    WebRTCCallEngine carol(testOptions());
+    alice.start();
+    bob.start();
+    carol.start();
+    link(alice, "to-bob", bob, "to-alice");
+    const auto favours = [&](Priority priority, const std::string& link) {
+        return until([&] {
+            const auto sent = alice.shareCounters(link);
+            return sent && sent->pictures > 0 && sent->priority == priority;
+        });
+    };
+    EXPECT_TRUE(alice.startScreenShare());
+    EXPECT_TRUE(favours(Priority::movement, "to-bob"));
+
+    alice.setShareSettings({ShareSettings::Quality::normal, Priority::sharpness});
+    EXPECT_TRUE(favours(Priority::sharpness, "to-bob"));
+    link(carol, "to-alice", alice, "to-carol");
+    EXPECT_TRUE(favours(Priority::sharpness, "to-carol"));
+
+    alice.setShareSettings({});
+    EXPECT_TRUE(favours(Priority::movement, "to-bob"));
+    EXPECT_TRUE(favours(Priority::movement, "to-carol"));
+
+    alice.stop();
+    bob.stop();
+    carol.stop();
+}
+
+TEST(WebRTCCallEngine, aSlowLinkMakesNoOtherLinksPictureSmallerAndGetsAScreenAtRestWhole) {
+    auto source = std::make_shared<test::GeneratedScreenSource>(Script::scrolling);
+    WebRTCCallEngine alice(testOptions(source));
+    WebRTCCallEngine bob(testOptions());
+    WebRTCCallEngine carol(testOptions());
+    alice.start();
+    bob.start();
+    carol.start();
+    link(alice, "to-bob", bob, "to-alice");
+    // Carol's answer allows 100 kilobits a second for the screen.
+    std::string answer = carol.answer("to-alice", alice.offer("to-carol"));
+    const auto address = answer.find("c=IN", answer.find("m=video"));
+    ASSERT_NE(address, std::string::npos);
+    answer.insert(answer.find("\r\n", address) + 2, "b=AS:100\r\n");
+    alice.accept(answer, "to-carol");
+
+    std::atomic<int> bobsNarrowest = 1000;
+    std::atomic<int> carolsNarrowest = 1000;
+    std::atomic<int> carols = 0;
+    auto bobWatches = bob.screenFrames("to-alice", [&](const ScreenFrame& f) {
+        bobsNarrowest = std::min(bobsNarrowest.load(), f.width);
+    });
+    auto carolWatches = carol.screenFrames("to-alice", [&](const ScreenFrame& f) {
+        carols = f.width;
+        carolsNarrowest = std::min(carolsNarrowest.load(), f.width);
+    });
+    EXPECT_TRUE(alice.startScreenShare());
+    EXPECT_TRUE(until([&] { return bobsNarrowest <= 640 && carolsNarrowest < 640; }, 60s))
+        << bobsNarrowest << " and " << carolsNarrowest << " pixels wide";
+
+    source->rest();
+    const auto stood = std::chrono::steady_clock::now();
+    EXPECT_TRUE(until([&] { return carols == 640; }));
+    std::printf("[webrtc test] over a slow link a scrolled page was whole %lld ms after it stood "
+                "still\n",
+                millisecondsSince(stood));
+    EXPECT_EQ(bobsNarrowest, 640);
+
+    bobWatches.reset();
+    carolWatches.reset();
+    alice.stop();
+    bob.stop();
+    carol.stop();
 }
 
 TEST(WebRTCCallEngine, aCallWithoutStartOrAfterStopIsRefused) {

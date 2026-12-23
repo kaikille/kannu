@@ -11,7 +11,7 @@ Q_NAMESPACE
 QML_NAMED_ELEMENT(Kannu)
 Q_CLASSINFO("RegisterEnumClassesUnscoped", "false")
 
-enum class Phase { Loading, Unavailable, Welcome, SigningIn, Ready };
+enum class Phase { Loading, Unavailable, Welcome, SigningIn, Ready, SigningOut };
 Q_ENUM_NS(Phase)
 
 enum class ErrorCode {
@@ -67,6 +67,12 @@ Q_ENUM_NS(OtherDevices)
 
 enum class LinkState { None, Connecting, Connected, Failed };
 Q_ENUM_NS(LinkState)
+
+enum class ShareQuality { Lighter, Normal, Higher };
+Q_ENUM_NS(ShareQuality)
+
+enum class SharePriority { Movement, Sharpness };
+Q_ENUM_NS(SharePriority)
 
 enum class SignInCommand {
     Retry,

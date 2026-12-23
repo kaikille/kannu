@@ -4,6 +4,8 @@
 #include <filesystem>
 #include <stdexcept>
 
+#include "storage.h"
+
 namespace kannu {
 
 std::vector<std::string> Configuration::defaultRelays() {
@@ -28,16 +30,8 @@ std::vector<std::string> Configuration::defaultGuestRelays() {
 namespace {
 
 namespace fs = std::filesystem;
-
-// Marmot C reads paths as UTF-8, which on Windows is not the narrow encoding of fs::path.
-std::string utf8(const fs::path& path) {
-    const std::u8string text = path.u8string();
-    return std::string(text.begin(), text.end());
-}
-
-fs::path fromUtf8(const std::string& text) {
-    return fs::path(std::u8string(text.begin(), text.end()));
-}
+using storage::fromUtf8;
+using storage::utf8;
 
 }  // namespace
 

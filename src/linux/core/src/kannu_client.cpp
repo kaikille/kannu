@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
 #include <map>
 #include <mutex>
 #include <random>
@@ -17,6 +18,7 @@
 
 #include "kannu/listeners.h"
 #include "mapping.h"
+#include "storage.h"
 #include "wipe.h"
 
 namespace kannu {
@@ -266,17 +268,35 @@ void readUpdates(Handle* handle,
 
 }  // namespace
 
-KannuClient::KannuClient(Configuration configuration, std::shared_ptr<SecretStore> secretStore)
-    : configuration_(std::move(configuration)), runtime_(std::make_shared<Runtime>()) {
+namespace {
+
+// Kannu keeps no account that is signed out, such as one whose sign-in was cancelled.
+bool isSignedIn(const MarmotAccountSummary& account) {
+    return !account.signed_out && !account.unlinked;
+}
+
+using OwnedAccounts = Owned<MarmotAccountSummaryList, marmot_account_summary_list_free>;
+
+storage::AccountFolders accountFolders(const std::filesystem::path& root) {
+    try {
+        return storage::accountFolders(root);
+    } catch (const std::filesystem::filesystem_error& error) {
+        throw Error(Error::Code::other,
+                    "the accounts in the storage cannot be read: " + error.code().message());
+    }
+}
+
+MarmotClient* openClient(const Configuration& configuration,
+                         const std::shared_ptr<SecretStore>& secretStore) {
     Owned<MarmotDeployment, marmot_deployment_free> deployment;
     check(marmot_deployment_neutral(deployment.out()));
     check(marmot_deployment_set_keychain_service(deployment.get(),
-                                                 configuration_.keychainService.c_str()));
+                                                 configuration.keychainService.c_str()));
 
     MarmotSecretStore store{};
     StoreBox* box = nullptr;
     if (secretStore) {
-        box = new StoreBox{std::move(secretStore)};
+        box = new StoreBox{secretStore};
         store.user_data = box;
         store.has_secret_for_label = hasSecretForLabel;
         store.has_secret_for_account_id = hasSecretForAccountId;
@@ -293,18 +313,100 @@ KannuClient::KannuClient(Configuration configuration, std::shared_ptr<SecretStor
     options.store = box ? &store : nullptr;
     options.attachment_acquisition_mode = MARMOT_ATTACHMENT_ACQUISITION_MODE_HOST_MANAGED;
     options.disable_public_avatar_acquisition = 1;
-    options.relay_policy = configuration_.allowsLoopbackRelays ? MARMOT_RELAY_POLICY_ALLOW_LOOPBACK
-                                                               : MARMOT_RELAY_POLICY_PUBLIC_ONLY;
+    options.relay_policy = configuration.allowsLoopbackRelays ? MARMOT_RELAY_POLICY_ALLOW_LOOPBACK
+                                                              : MARMOT_RELAY_POLICY_PUBLIC_ONLY;
 
-    const CStrings relays(configuration_.relays);
+    const CStrings relays(configuration.relays);
+    MarmotClient* client = nullptr;
     const MarmotStatus status = marmot_client_new_with_configuration(
-        configuration_.rootPath.c_str(), relays.data(), relays.size(), &options, deployment.get(),
-        &runtime_->client);
+        configuration.rootPath.c_str(), relays.data(), relays.size(), &options, deployment.get(),
+        &client);
     if (status != MARMOT_STATUS_OK) {
         // A constructor that fails never calls destroy: the box is still ours.
         delete box;
         throw mapping::error(status, lastError());
     }
+    return client;
+}
+
+}  // namespace
+
+KannuClient::KannuClient(Configuration configuration, std::shared_ptr<SecretStore> secretStore,
+                         std::function<void(const std::string&)> log)
+    : configuration_(std::move(configuration)), runtime_(std::make_shared<Runtime>()) {
+    runtime_->log = std::move(log);
+    const bool isNew = storage::entries(storage::fromUtf8(configuration_.rootPath)).empty();
+    runtime_->client = openClient(configuration_, secretStore);
+    try {
+        clean(isNew, secretStore);
+    } catch (...) {
+        // An open storage holds its lock, and the next try would find it busy.
+        if (runtime_->client) marmot_client_shutdown_and_close(runtime_->client);
+        throw;
+    }
+}
+
+void KannuClient::clean(bool isNew, const std::shared_ptr<SecretStore>& secretStore) {
+    const auto root = storage::fromUtf8(configuration_.rootPath);
+    const auto halfMade = accountFolders(root).halfMade;
+    for (const auto& id : halfMade) storage::writeSignedOutRecord(root, id);
+    OwnedAccounts accounts;
+    check(marmot_list_accounts(runtime_->client, accounts.out()));
+    bool hasAccount = false;
+    bool isEmpty = true;
+    for (std::size_t i = 0; accounts && i < accounts->len; ++i) {
+        const MarmotAccountSummary& account = accounts->items[i];
+        if (isSignedIn(account)) {
+            hasAccount = true;
+        } else if (marmot_remove_account(runtime_->client, account.label) != MARMOT_STATUS_OK) {
+            isEmpty = false;
+            runtime_->note("an account that is signed out was not removed: " + lastError());
+        }
+    }
+    for (const auto& id : halfMade) {
+        if (!storage::removeRecord(root, id)) continue;
+        isEmpty = false;
+        runtime_->note("an account that was never whole was not removed");
+    }
+    if (hasAccount) return;
+    refuseUnlistedAccounts();
+
+    bool isErased = isNew;
+    if (!isNew && isEmpty && !storage::hasKeyToDelete(root)) {
+        check(marmot_client_shutdown_and_close(runtime_->client));
+        marmot_client_free(runtime_->client);
+        runtime_->client = nullptr;
+        const std::size_t left = storage::erase(root);
+        isErased = left == 0;
+        if (left) runtime_->note(std::to_string(left) + " files of a storage were not deleted");
+        runtime_->client = openClient(configuration_, secretStore);
+    }
+    const storage::SignOutMark mark(configuration_.rootPath);
+    if (auto result = mark.read()) {
+        result->isRemoved = isErased;
+        mark.write(*result);
+    }
+}
+
+// Throws when the storage holds an account that Marmot does not list. Taken for none, its chats
+// would be erased, or another account would be made beside it.
+void KannuClient::refuseUnlistedAccounts() const {
+    const auto root = storage::fromUtf8(configuration_.rootPath);
+    // Before the list, since an account that is being made is listed before it has messages.
+    auto folders = accountFolders(root).whole;
+    if (folders.empty()) return;
+    OwnedAccounts list;
+    check(marmot_list_accounts(runtime_->client, list.out()));
+    for (std::size_t i = 0; list && i < list->len; ++i) {
+        folders.erase(mapping::text(list->items[i].label));
+        folders.erase(mapping::text(list->items[i].account_id_hex));
+    }
+    if (folders.empty()) return;
+    // One removed meanwhile is gone by now.
+    const auto now = accountFolders(root).whole;
+    for (const auto& folder : folders)
+        if (now.contains(folder))
+            throw Error(Error::Code::other, "the storage holds an account that cannot be read");
 }
 
 KannuClient::~KannuClient() {
@@ -361,22 +463,24 @@ Account KannuClient::account(const std::string& label, const std::string& id) co
 }
 
 std::vector<Account> KannuClient::accounts() {
-    Owned<MarmotAccountSummaryList, marmot_account_summary_list_free> list;
+    OwnedAccounts list;
     check(marmot_list_accounts(runtime_->client, list.out()));
     std::vector<Account> result;
     for (std::size_t i = 0; list && i < list->len; ++i) {
         const MarmotAccountSummary& summary = list->items[i];
-        if (summary.signed_out || summary.unlinked) continue;
+        if (!isSignedIn(summary)) continue;
         result.push_back(
             account(mapping::text(summary.label), mapping::text(summary.account_id_hex)));
     }
+    if (result.empty()) refuseUnlistedAccounts();
     return result;
 }
 
 Account KannuClient::createAccount() {
+    refuseUnlistedAccounts();
     std::set<std::string> existing;
     {
-        Owned<MarmotAccountSummaryList, marmot_account_summary_list_free> list;
+        OwnedAccounts list;
         check(marmot_list_accounts(runtime_->client, list.out()));
         for (std::size_t i = 0; list && i < list->len; ++i)
             existing.insert(mapping::text(list->items[i].account_id_hex));
@@ -391,6 +495,8 @@ Account KannuClient::createAccount() {
     // Marmot joins a second call to one still publishing and answers with that account.
     if (existing.contains(id))
         throw Error(Error::Code::accountAlreadyOnDevice, "an account is already being created");
+    // It speaks of another account, and would read as a sign-out of this one that broke off.
+    signOutWasRead();
     return account(mapping::text(created->account.label), id);
 }
 
@@ -398,6 +504,109 @@ AccountSetupState KannuClient::setupState(const Account& account) {
     MarmotAccountSetupReadiness readiness{};
     check(marmot_account_setup_readiness(runtime_->client, account.reference.c_str(), &readiness));
     return mapping::setupState(readiness);
+}
+
+// Signing out
+
+std::string KannuClient::secretKey(const Account& account) {
+    OwnedString key;
+    check(marmot_reveal_nsec(runtime_->client, account.reference.c_str(), key.out()));
+    std::string copy = mapping::text(key.get());
+    if (key) wipe(key.get(), std::strlen(key.get()));
+    return copy;
+}
+
+namespace {
+
+struct Place {
+    std::string groupId;
+    ChatTitle title;
+    // Empty when the group could not be read.
+    std::optional<mapping::GroupPlace> place;
+};
+
+// Every group the account is in.
+std::vector<Place> places(KannuClient::Runtime& runtime, const Account& account) {
+    Owned<MarmotPresentedChatListSnapshot, marmot_presented_chat_list_snapshot_free> list;
+    check(marmot_presented_chat_list(runtime.client, account.reference.c_str(), 1, list.out()));
+    std::vector<Place> result;
+    for (std::size_t i = 0; list && i < list->rows_len; ++i) {
+        const MarmotPresentedChatRow& chat = list->rows[i];
+        if (chat.row.self_membership != MARMOT_SELF_MEMBERSHIP_MEMBER) continue;
+        Place found{mapping::text(chat.row.group_id_hex),
+                    mapping::title(chat.presentation.title), std::nullopt};
+        Owned<MarmotGroupDetails, marmot_group_details_free> details;
+        if (marmot_group_details(runtime.client, account.reference.c_str(),
+                                 found.groupId.c_str(), details.out()) == MARMOT_STATUS_OK &&
+            details)
+            found.place = mapping::place(*details);
+        else
+            runtime.note("a group's members could not be read: " + lastError());
+        result.push_back(std::move(found));
+    }
+    return result;
+}
+
+}  // namespace
+
+OnlyAdminChats KannuClient::onlyAdminChats(const Account& account) {
+    OnlyAdminChats result;
+    for (auto& chat : places(*runtime_, account)) {
+        if (!chat.place)
+            result.isComplete = false;
+        else if (chat.place->isOnlyAdmin)
+            result.titles.push_back(std::move(chat.title));
+    }
+    return result;
+}
+
+SignOutResult KannuClient::signOut(const Account& account) {
+    std::map<std::string, mapping::GroupPlace> before;
+    try {
+        for (const auto& chat : places(*runtime_, account))
+            if (chat.place) before.emplace(chat.groupId, *chat.place);
+    } catch (const Error& error) {
+        runtime_->note(std::string("the groups could not be read: ") + error.what());
+    }
+
+    const storage::SignOutMark mark(configuration_.rootPath);
+    if (!mark.write(SignOutResult::interrupted()))
+        runtime_->note("the mark of a sign-out was not written");
+    Owned<MarmotWipeOutcome, marmot_wipe_outcome_free> outcome;
+    const MarmotStatus status =
+        marmot_sign_out_and_wipe(runtime_->client, account.reference.c_str(), outcome.out());
+    if (status != MARMOT_STATUS_OK || !outcome) {
+        const Error error = mapping::error(status, lastError());
+        runtime_->note(std::string("signing out failed: ") + error.what());
+        bool isListed = false;
+        try {
+            for (const auto& each : accounts()) isListed = isListed || each.id == account.id;
+        } catch (const Error&) {
+        }
+        if (!isListed) return SignOutResult::interrupted();
+        mark.clear();
+        throw error;
+    }
+    for (std::size_t i = 0; i < outcome->group_leave_failures_len; ++i)
+        runtime_->note("a group was not left: " +
+                       mapping::text(outcome->group_leave_failures[i].reason));
+    for (std::size_t i = 0; i < outcome->key_package_failures_len; ++i)
+        runtime_->note("a KeyPackage was not deleted: " +
+                       mapping::text(outcome->key_package_failures[i].reason));
+    if (!outcome->local_cleanup.completed)
+        runtime_->note("not everything was deleted: " +
+                       mapping::text(outcome->local_cleanup.reason));
+    const SignOutResult result = mapping::signOut(*outcome, before);
+    if (!mark.write(result)) runtime_->note("the mark of a sign-out was not written");
+    return result;
+}
+
+std::optional<SignOutResult> KannuClient::unreadSignOut() {
+    return storage::SignOutMark(configuration_.rootPath).read();
+}
+
+void KannuClient::signOutWasRead() {
+    storage::SignOutMark(configuration_.rootPath).clear();
 }
 
 // Signing in with an existing key
@@ -450,6 +659,12 @@ SignInProgress KannuClient::beginSignIn(const std::string& secretKey) {
         wipe(key.data(), key.size());
         throw Error(Error::Code::invalidSecretKey, "not an nsec");
     }
+    try {
+        refuseUnlistedAccounts();
+    } catch (...) {
+        wipe(key.data(), key.size());
+        throw;
+    }
     const CStrings relays(configuration_.relays);
     const CStrings discovery(configuration_.discoveryRelays);
     const CStrings inbox(configuration_.inboxRelays);
@@ -461,6 +676,7 @@ SignInProgress KannuClient::beginSignIn(const std::string& secretKey) {
     if (status == MARMOT_STATUS_INVALID_IDENTITY)
         throw Error(Error::Code::invalidSecretKey, lastError());
     check(status);
+    signOutWasRead();
     return signedIn(snapshot);
 }
 

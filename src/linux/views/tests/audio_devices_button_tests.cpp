@@ -9,6 +9,8 @@
 #include <QtTest/qtestkeyboard.h>
 #include <QtTest/qtestmouse.h>
 
+#include <chrono>
+
 #include "eventually.h"
 #include "fake_audio_device_source.h"
 #include "kannu/models/audio_devices_model.h"
@@ -63,7 +65,9 @@ protected:
     // The microphone or the speaker of that name, the first in the window's order.
     QQuickItem* radio(const QString& name) const { return radio(window.contentItem(), name); }
     static QQuickItem* radio(QQuickItem* item, const QString& name) {
-        if (item->inherits("QQuickRadioButton") && item->property("name") == name) return item;
+        if (item->inherits("QQuickRadioButton") &&
+            item->property("contentItem").value<QQuickItem*>()->property("text") == name)
+            return item;
         for (QQuickItem* child : item->childItems())
             if (QQuickItem* found = radio(child, name)) return found;
         return nullptr;
@@ -73,7 +77,8 @@ protected:
         std::make_shared<test::FakeAudioDeviceSource>(
             AudioDeviceList{{{"one", "One"}, {"two", "Two <b>& Co</b>"}}, {{"loud", "Loud"}}});
     QTemporaryDir folder;
-    models::AudioDevicesModel devices{source, folder.filePath("settings.ini")};
+    models::AudioDevicesModel devices{source, folder.filePath("settings.ini"),
+                                      std::chrono::milliseconds(50)};
     QQmlEngine qml;
     QQuickWindow window;
     std::unique_ptr<QQuickItem> scene;
@@ -109,6 +114,29 @@ TEST_F(AudioDevicesButton, aSecondClickOnTheButtonCloses) {
     EXPECT_TRUE(eventually([&] { return !isOpen(); }));
     clickButton();
     EXPECT_TRUE(eventually([&] { return isOpen(); }));
+}
+
+// Near the bottom, as in the room's controls, the menu opens upwards.
+TEST_F(AudioDevicesButton, theMenuNeverCoversALowButton) {
+    button->parentItem()->setY(window.height() - button->parentItem()->height());
+    const auto isClear = [&] {
+        QQuickItem* loud = radio("Loud");
+        if (!isOpen() || !loud || loud->height() == 0) return false;
+        QQuickItem* menu = loud;
+        while (menu->parentItem() && !menu->inherits("QQuickPopupItem")) menu = menu->parentItem();
+        return menu->inherits("QQuickPopupItem") &&
+               menu->mapRectToScene({0, 0, menu->width(), menu->height()}).bottom() <=
+                   button->mapToScene({0, 0}).y() + 0.5;
+    };
+    clickButton();
+    EXPECT_TRUE(eventually(isClear));
+    source->plug(AudioDeviceList{
+        {{"one", "One"}, {"two", "Two <b>& Co</b>"}, {"three", "Three"}},
+        {{"loud", "Loud"}, {"quiet", "Quiet"}}});
+    EXPECT_TRUE(eventually([&] { return radio("Three") != nullptr && isClear(); }));
+    clickButton();
+    EXPECT_TRUE(eventually([&] { return !isOpen(); }));
+    EXPECT_EQ(devices.speaker(), "");
 }
 
 TEST_F(AudioDevicesButton, aDevicesNameIsShownAndReadAsItIs) {

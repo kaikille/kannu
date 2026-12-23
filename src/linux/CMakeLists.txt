@@ -164,6 +164,7 @@ if(KANNU_BUILD_APP)
     models/src/screen_zoom.cpp
     models/src/session_model.cpp
     models/src/sign_in_model.cpp
+    models/src/sign_out_models.cpp
     models/src/view_model.cpp
     models/src/voice_room_model.cpp
     models/include/kannu/models/audio_devices_model.h
@@ -177,6 +178,7 @@ if(KANNU_BUILD_APP)
     models/include/kannu/models/screen_zoom.h
     models/include/kannu/models/session_model.h
     models/include/kannu/models/sign_in_model.h
+    models/include/kannu/models/sign_out_models.h
     models/include/kannu/models/view_model.h
     models/include/kannu/models/voice_room_model.h)
   qt_add_qml_module(kannu_models URI Kannu.Models VERSION 1.0)
@@ -206,6 +208,9 @@ if(KANNU_BUILD_APP)
       views/ErrorDialog.qml
       views/VoiceRoomBar.qml
       views/VoiceRoomControls.qml
+      views/PopupButton.qml
+      views/ChoiceList.qml
+      views/ShareSettingsButton.qml
       views/AudioDevicesButton.qml
       views/AudioDeviceChoice.qml
       views/MissingDevices.qml
@@ -276,11 +281,14 @@ if(KANNU_BUILD_TESTS)
   target_link_libraries(kannu_call_tests PRIVATE kannu_core kannu_testing GTest::gtest_main)
   gtest_discover_tests(kannu_call_tests PROPERTIES ENVIRONMENT "${_no_keyring}" TIMEOUT 120)
   add_test(NAME ChosenDevices COMMAND "${_webrtc_build}/chosen_devices_tests")
+  add_test(NAME Vp8Encoder COMMAND "${_webrtc_build}/vp8_encoder_tests")
+  add_test(NAME Screen COMMAND "${_webrtc_build}/screen_tests")
 
   # Runs only with KANNU_RELAY_TESTS=1; skipped otherwise.
   add_executable(kannu_relay_tests core/tests/relay_tests.cpp)
   target_include_directories(kannu_relay_tests PRIVATE core/tests)
-  target_link_libraries(kannu_relay_tests PRIVATE kannu_core kannu_testing GTest::gtest_main)
+  target_link_libraries(kannu_relay_tests PRIVATE kannu_core kannu_testing marmot_c
+    GTest::gtest_main)
   gtest_discover_tests(kannu_relay_tests PROPERTIES ENVIRONMENT "${_no_keyring}" TIMEOUT 300)
 
   if(KANNU_BUILD_APP)
@@ -289,6 +297,7 @@ if(KANNU_BUILD_TESTS)
       models/tests/main.cpp
       models/tests/audio_devices_tests.cpp
       models/tests/session_tests.cpp
+      models/tests/sign_out_tests.cpp
       models/tests/chat_tests.cpp
       models/tests/group_tests.cpp
       models/tests/voice_room_tests.cpp
@@ -305,19 +314,20 @@ if(KANNU_BUILD_TESTS)
     add_executable(kannu_views_tests
       views/tests/main.cpp
       views/tests/audio_devices_button_tests.cpp
+      views/tests/share_settings_button_tests.cpp
       views/tests/shared_screen_tests.cpp)
     target_link_libraries(kannu_views_tests PRIVATE kannu_models kannu_modelsplugin kannu_views
       kannu_viewsplugin kannu_testing GTest::gtest Qt6::Quick Qt6::QuickControls2 Qt6::Test
       Qt6::Widgets)
     target_include_directories(kannu_views_tests PRIVATE models/tests)
-    gtest_discover_tests(kannu_views_tests TEST_FILTER "-AudioDevicesButton.*"
+    gtest_discover_tests(kannu_views_tests TEST_FILTER "-*Button.*"
       PROPERTIES ENVIRONMENT "${_no_keyring};QT_QPA_PLATFORM=offscreen")
     set(_styles Fusion)
     if(EXISTS "${QT6_INSTALL_PREFIX}/${QT6_INSTALL_QML}/org/kde/desktop/qmldir")
       list(APPEND _styles org.kde.desktop)
     endif()
     foreach(_style ${_styles})
-      gtest_discover_tests(kannu_views_tests TEST_FILTER "AudioDevicesButton.*"
+      gtest_discover_tests(kannu_views_tests TEST_FILTER "*Button.*"
         TEST_PREFIX "${_style}/" TEST_LIST "kannu_views_tests_${_style}"
         PROPERTIES ENVIRONMENT
           "${_no_keyring};QT_QPA_PLATFORM=offscreen;QT_QUICK_CONTROLS_STYLE=${_style}")

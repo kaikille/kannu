@@ -45,6 +45,43 @@ AccountSetupState setupState(MarmotAccountSetupReadiness readiness) {
     return AccountSetupState::initializing;
 }
 
+GroupPlace place(const MarmotGroupDetails& details) {
+    GroupPlace place;
+    bool isAdmin = false;
+    bool hasOtherAdmin = false;
+    for (std::size_t i = 0; i < details.members_len; ++i) {
+        const auto& member = details.members[i];
+        if (member.is_self) {
+            isAdmin = member.is_admin;
+            place.hasOtherDevice = member.device_count > 1;
+        } else {
+            place.hasOthers = true;
+            hasOtherAdmin = hasOtherAdmin || member.is_admin;
+        }
+    }
+    place.isOnlyAdmin =
+        isAdmin && place.hasOthers && !hasOtherAdmin && !place.hasOtherDevice;
+    return place;
+}
+
+SignOutResult signOut(const MarmotWipeOutcome& outcome,
+                      const std::map<std::string, GroupPlace>& places) {
+    SignOutResult result;
+    for (std::size_t i = 0; i < outcome.group_leave_failures_len; ++i) {
+        const auto found = places.find(text(outcome.group_leave_failures[i].group_id_hex));
+        if (found == places.end())
+            ++result.groupsNotLeft;
+        else if (found->second.hasOtherDevice)
+            ++result.groupsOfOtherDevice;
+        else if (found->second.hasOthers)
+            ++result.groupsNotLeft;
+    }
+    result.isKeyPackageLeft = outcome.key_package_failures_len > 0;
+    result.areDevicesNotReached = outcome.siblings_not_reached;
+    result.isRemoved = outcome.local_cleanup.completed;
+    return result;
+}
+
 MemberOutcome outcome(const MarmotMemberResolutionOutcome& outcome) {
     using Status = MemberOutcome::Status;
     Status status = Status::lookupIncomplete;

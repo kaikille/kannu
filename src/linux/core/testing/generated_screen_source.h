@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <chrono>
 #include <condition_variable>
 #include <cstdint>
@@ -47,6 +48,8 @@ public:
         moving,
         // One picture, then nothing: a screen that stands still.
         still,
+        // The whole picture moves up as a scrolled page does, until rest().
+        scrolling,
         // So many pictures, then the capture ends by itself.
         ending,
         // The person closes the picker.
@@ -82,6 +85,22 @@ public:
         halt();
     }
 
+    void setRate(int picturesPerSecond) override {
+        std::lock_guard lock(mutex_);
+        rate_ = picturesPerSecond;
+    }
+
+    // Ends the scrolling: nothing new comes from here on, and the share goes on.
+    void rest() {
+        std::lock_guard lock(mutex_);
+        isResting_ = true;
+    }
+
+    // The most pictures a second the engine asked for. This source draws 20 whatever it is.
+    int rate() {
+        std::lock_guard lock(mutex_);
+        return rate_;
+    }
     int startCount() {
         std::lock_guard lock(mutex_);
         return startCount_;
@@ -95,12 +114,16 @@ private:
     void draw(const std::function<void(const ScreenPicture&)>& onPicture,
               const std::function<void()>& onEnded) {
         for (int count = 0;; ++count) {
-            const auto pixels = generatedPicture(count, width_, height_);
+            auto pixels = generatedPicture(count, width_, height_);
+            if (script_ == Script::scrolling)
+                std::rotate(pixels.begin(),
+                            pixels.begin() + std::ptrdiff_t(count * 12 % height_) * width_ * 4,
+                            pixels.end());
             onPicture({width_, height_, width_ * 4, pixels.data()});
             if (script_ == Script::ending && count + 1 == endAfter_) return onEnded();
             std::unique_lock lock(mutex_);
             const auto stopping = [this] { return isStopping_; };
-            if (script_ == Script::still) return stopped_.wait(lock, stopping);
+            if (script_ == Script::still || isResting_) return stopped_.wait(lock, stopping);
             if (stopped_.wait_for(lock, std::chrono::milliseconds(50), stopping)) return;
         }
     }
@@ -123,8 +146,10 @@ private:
     std::mutex mutex_;
     std::condition_variable stopped_;
     bool isStopping_ = false;
+    bool isResting_ = false;
     int startCount_ = 0;
     int stopCount_ = 0;
+    int rate_ = 30;
     std::thread thread_;
 };
 

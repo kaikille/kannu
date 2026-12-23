@@ -1,5 +1,7 @@
 #include "kannu/models/audio_devices_model.h"
 
+#include <QFile>
+
 #include <algorithm>
 
 #include "background.h"
@@ -73,6 +75,14 @@ void AudioDevicesModel::setInCall(bool isInCall) {
     if (isInCall == isInCall_) return;
     isInCall_ = isInCall;
     follow();
+}
+
+void AudioDevicesModel::forget() {
+    devices_->choose(AudioDevices::Kind::microphone, {});
+    devices_->choose(AudioDevices::Kind::speaker, {});
+    settings_.clear();
+    settings_.sync();
+    QFile::remove(settings_.fileName());
 }
 
 void AudioDevicesModel::follow() {

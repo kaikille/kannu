@@ -602,6 +602,27 @@ TEST(VoiceRoom, aPickedScreenIsShownWhileItsShareGoesOn) {
     EXPECT_EQ(marked(), std::vector<CallPeer>{});
 }
 
+TEST(VoiceRoom, theShareSettingsReachTheEngineAndOutliveTheRoom) {
+    using Quality = ShareSettings::Quality;
+    const ShareSettings lighter{Quality::lighter, ShareSettings::Priority::sharpness};
+    Room room;
+    EXPECT_EQ(room.model->state().shareSettings, ShareSettings());
+    EXPECT_EQ(room.model->state().shareSettings.priority, ShareSettings::Priority::movement);
+    room.model->setShareSettings(lighter);
+    EXPECT_EQ(room.model->state().shareSettings, lighter);
+    EXPECT_TRUE(eventually([&] { return room.engine->shareSettings() == lighter; }));
+
+    room.model->leave();
+    EXPECT_EQ(room.model->state().shareSettings, lighter);
+
+    // The engine ends with the last of many picks, whichever thread was the slowest.
+    for (int i = 0; i < 40; ++i)
+        room.model->setShareSettings({i % 2 ? Quality::higher : Quality::lighter});
+    room.model->setShareSettings({Quality::normal});
+    room.model.reset();
+    EXPECT_EQ(room.engine->shareSettings(), ShareSettings{Quality::normal});
+}
+
 TEST(VoiceRoom, aLinkThatFailsShowsNoScreen) {
     Room room("alice", true, 300ms);
     room.receive(CallSignal::join(), bob);

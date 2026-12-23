@@ -45,6 +45,10 @@ RowLayout {
                 controls.voice.startScreenShare()
         }
     }
+    ShareSettingsButton {
+        visible: controls.voice.isSharingScreen
+        voice: controls.voice
+    }
     Button {
         text: qsTr("Leave")
         icon.name: "call-stop"

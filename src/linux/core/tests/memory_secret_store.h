@@ -10,7 +10,7 @@ namespace kannu::test {
 
 // Keeps account keys in memory, so no test touches the desktop's keyring. Marmot calls it from
 // its own threads, hence the lock.
-class MemorySecretStore final : public SecretStore {
+class MemorySecretStore : public SecretStore {
 public:
     std::size_t count() {
         std::lock_guard lock(mutex_);

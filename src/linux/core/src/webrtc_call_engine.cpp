@@ -152,6 +152,18 @@ void addDevice(void* context, KannuCallDeviceKind kind, const char* id, const ch
     (kind == KANNU_CALL_MICROPHONE ? list->microphones : list->speakers).push_back({id, name});
 }
 
+KannuCallShareQuality engineQuality(ShareSettings::Quality quality) {
+    switch (quality) {
+    case ShareSettings::Quality::lighter:
+        return KANNU_CALL_SHARE_LIGHTER;
+    case ShareSettings::Quality::higher:
+        return KANNU_CALL_SHARE_HIGHER;
+    case ShareSettings::Quality::normal:
+        break;
+    }
+    return KANNU_CALL_SHARE_NORMAL;
+}
+
 void send(KannuCallEngine* engine, int width, int height, int stride, const std::uint8_t* pixels) {
     const KannuCallPicture picture{std::uint32_t(width), std::uint32_t(height),
                                    std::uint32_t(stride), pixels};
@@ -301,7 +313,10 @@ WebRTCCallEngine::UsedDevices WebRTCCallEngine::usedDevices() {
     char* microphone = nullptr;
     char* speaker = nullptr;
     kannu_call_engine_devices(handle_->engine, &microphone, &speaker);
-    return {taken(microphone), taken(speaker)};
+    UsedDevices used;
+    if (microphone) used.microphone = taken(microphone);
+    if (speaker) used.speaker = taken(speaker);
+    return used;
 }
 
 std::unique_ptr<Subscription> WebRTCCallEngine::updates(
@@ -387,6 +402,16 @@ void WebRTCCallEngine::stopScreenShare() {
     if (endShare()) screen_->stop();
 }
 
+void WebRTCCallEngine::setShareSettings(const ShareSettings& settings) {
+    const auto quality = engineQuality(settings.quality);
+    std::lock_guard lock(settingsMutex_);
+    kannu_call_engine_set_share(handle_->engine, quality,
+                                settings.priority == ShareSettings::Priority::sharpness
+                                    ? KANNU_CALL_SHARE_SHARPNESS
+                                    : KANNU_CALL_SHARE_MOVEMENT);
+    if (screen_) screen_->setRate(int(kannu_call_share_limits(quality).pictures_per_second));
+}
+
 bool WebRTCCallEngine::endShare() {
     std::shared_ptr<Share> ended;
     {
@@ -450,6 +475,18 @@ std::optional<WebRTCCallEngine::AudioCounters> WebRTCCallEngine::audioCounters(
                                          &counters.packetsReceived) != KANNU_CALL_OK)
         return std::nullopt;
     return counters;
+}
+
+std::optional<WebRTCCallEngine::ShareCounters> WebRTCCallEngine::shareCounters(
+    const std::string& link) {
+    KannuCallShareCounters counted{};
+    if (kannu_call_engine_share_counters(handle_->engine, link.c_str(), &counted) != KANNU_CALL_OK)
+        return std::nullopt;
+    return ShareCounters{counted.pictures, int(counted.width), int(counted.height),
+                         int(counted.bits_per_second),
+                         counted.priority == KANNU_CALL_SHARE_SHARPNESS
+                             ? ShareSettings::Priority::sharpness
+                             : ShareSettings::Priority::movement};
 }
 
 std::optional<bool> WebRTCCallEngine::isPlaying(const std::string& link) {

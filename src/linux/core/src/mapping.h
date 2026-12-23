@@ -17,6 +17,19 @@ std::optional<std::string> optionalText(const char* value);
 
 ChatTitle title(const MarmotPresentationText& text);
 AccountSetupState setupState(MarmotAccountSetupReadiness readiness);
+
+// How the account stands in a group.
+struct GroupPlace {
+    bool hasOthers = false;
+    // Never with another device of the account there, which goes on as the admin.
+    bool isOnlyAdmin = false;
+    bool hasOtherDevice = false;
+};
+GroupPlace place(const MarmotGroupDetails& details);
+// places are those before the sign-out, by group id. A group nobody else is in is no failure, and
+// one that has no place here, since it could not be read, counts as not left.
+SignOutResult signOut(const MarmotWipeOutcome& outcome,
+                      const std::map<std::string, GroupPlace>& places);
 MemberOutcome outcome(const MarmotMemberResolutionOutcome& outcome);
 
 SignInProgress signIn(const MarmotOnboardingSnapshot& snapshot);

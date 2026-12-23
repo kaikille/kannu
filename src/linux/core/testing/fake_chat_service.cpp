@@ -56,6 +56,92 @@ void FakeChatService::setFailure(std::optional<Error> failure) {
     failure_ = std::move(failure);
 }
 
+void FakeChatService::setSecretKey(std::string secretKey) {
+    std::lock_guard lock(mutex_);
+    secretKey_ = std::move(secretKey);
+}
+
+void FakeChatService::setOnlyAdminChats(OnlyAdminChats chats) {
+    std::lock_guard lock(mutex_);
+    onlyAdminChats_ = std::move(chats);
+}
+
+void FakeChatService::setSignOutResult(SignOutResult result) {
+    std::lock_guard lock(mutex_);
+    signOutResult_ = result;
+}
+
+void FakeChatService::setUnreadSignOut(std::optional<SignOutResult> result) {
+    std::lock_guard lock(mutex_);
+    unreadSignOut_ = result;
+}
+
+void FakeChatService::setSignOutFailure(std::optional<Error> failure) {
+    std::lock_guard lock(mutex_);
+    signOutFailure_ = std::move(failure);
+}
+
+void FakeChatService::onSignOut(std::function<void()> during) {
+    std::lock_guard lock(mutex_);
+    duringSignOut_ = std::move(during);
+}
+
+std::vector<std::string> FakeChatService::signedOut() {
+    std::lock_guard lock(mutex_);
+    return signedOut_;
+}
+
+int FakeChatService::closeCount() {
+    std::lock_guard lock(mutex_);
+    return closeCount_;
+}
+
+void FakeChatService::close() {
+    std::lock_guard lock(mutex_);
+    ++closeCount_;
+}
+
+std::string FakeChatService::secretKey(const Account&) {
+    std::lock_guard lock(mutex_);
+    failIfAsked();
+    return secretKey_;
+}
+
+OnlyAdminChats FakeChatService::onlyAdminChats(const Account&) {
+    std::lock_guard lock(mutex_);
+    failIfAsked();
+    return onlyAdminChats_;
+}
+
+SignOutResult FakeChatService::signOut(const Account& account) {
+    std::function<void()> during;
+    {
+        std::lock_guard lock(mutex_);
+        unreadSignOut_ = SignOutResult::interrupted();
+        during = duringSignOut_;
+    }
+    if (during) during();
+    std::lock_guard lock(mutex_);
+    if (signOutFailure_) {
+        unreadSignOut_.reset();
+        throw *signOutFailure_;
+    }
+    std::erase_if(accounts_, [&](const Account& each) { return each.id == account.id; });
+    signedOut_.push_back(account.id);
+    unreadSignOut_ = signOutResult_;
+    return signOutResult_;
+}
+
+std::optional<SignOutResult> FakeChatService::unreadSignOut() {
+    std::lock_guard lock(mutex_);
+    return unreadSignOut_;
+}
+
+void FakeChatService::signOutWasRead() {
+    std::lock_guard lock(mutex_);
+    unreadSignOut_.reset();
+}
+
 void FakeChatService::setNotReadyCount(int count) {
     std::lock_guard lock(mutex_);
     notReadyCount_ = count;

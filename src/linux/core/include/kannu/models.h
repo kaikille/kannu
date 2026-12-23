@@ -168,6 +168,44 @@ struct ChatTitle {
     bool operator==(const ChatTitle&) const = default;
 };
 
+// What signing out left behind.
+struct SignOutResult {
+    // The chats whose other members still see the account in them: Marmot could not reach them in
+    // time, or the account is their only admin, who cannot leave.
+    int groupsNotLeft = 0;
+    // The chats that this device could not leave and that another device of the account is in.
+    int groupsOfOtherDevice = 0;
+    // True when a relay may still offer this device's KeyPackage to whoever invites the account.
+    bool isKeyPackageLeft = false;
+    // True when the account's other devices could not be told, so they may still list this one.
+    bool areDevicesNotReached = false;
+    // False when something of the account may still be on the device.
+    bool isRemoved = true;
+    // True when Marmot's answer never came, as when the app was ended, so the chats left are not
+    // known.
+    bool isInterrupted = false;
+
+    bool operator==(const SignOutResult&) const = default;
+    bool isComplete() const { return *this == SignOutResult(); }
+
+    // What is known while Marmot signs out.
+    static SignOutResult interrupted() {
+        SignOutResult result;
+        result.isRemoved = false;
+        result.isInterrupted = true;
+        return result;
+    }
+};
+
+// The chats that signing out would leave with an admin nobody can act as.
+struct OnlyAdminChats {
+    std::vector<ChatTitle> titles;
+    // False when some chat could not be read, so the list may lack one.
+    bool isComplete = true;
+
+    bool operator==(const OnlyAdminChats&) const = default;
+};
+
 struct SystemEvent {
     enum class Kind { memberAdded, memberRemoved, memberLeft, groupRenamed, other };
 

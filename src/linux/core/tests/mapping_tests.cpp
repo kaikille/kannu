@@ -384,6 +384,60 @@ TEST(Mapping, theDeviceNoticeSaysWhatTheSearchFound) {
     EXPECT_FALSE(mapping::signIn(snapshot).otherDevices);
 }
 
+MarmotGroupMemberDetails member(bool isSelf, bool isAdmin, std::uint32_t devices = 1) {
+    MarmotGroupMemberDetails member{};
+    member.is_self = isSelf;
+    member.is_admin = isAdmin;
+    member.device_count = devices;
+    return member;
+}
+
+mapping::GroupPlace placeAmong(std::vector<MarmotGroupMemberDetails> members) {
+    MarmotGroupDetails details{};
+    details.members = members.data();
+    details.members_len = members.size();
+    return mapping::place(details);
+}
+
+TEST(Mapping, theOnlyAdminIsTheOneWhoLeavesOthersWithoutOne) {
+    EXPECT_TRUE(placeAmong({member(true, true), member(false, false)}).isOnlyAdmin);
+    EXPECT_FALSE(placeAmong({member(true, true), member(false, true)}).isOnlyAdmin);
+    EXPECT_FALSE(placeAmong({member(true, false), member(false, true)}).isOnlyAdmin);
+    // Nobody is left behind in a group of one, and another device goes on as the admin.
+    EXPECT_FALSE(placeAmong({member(true, true)}).isOnlyAdmin);
+    EXPECT_FALSE(placeAmong({member(true, true, 2), member(false, false)}).isOnlyAdmin);
+}
+
+TEST(Mapping, aSignOutCountsTheGroupsThatOthersStillSee) {
+    std::vector<MarmotGroupLeaveFailure> failures;
+    for (const char* id : {"alone", "others", "unread", "second device"})
+        failures.push_back({c(id), c("queued")});
+    MarmotWipeOutcome outcome{};
+    outcome.group_leave_failures = failures.data();
+    outcome.group_leave_failures_len = failures.size();
+    outcome.local_cleanup.completed = true;
+    const std::map<std::string, mapping::GroupPlace> places{
+        {"alone", {false, false, false}},
+        {"others", {true, true, false}},
+        {"second device", {true, false, true}},
+        {"left", {true, false, false}}};
+    EXPECT_EQ(mapping::signOut(outcome, places), (SignOutResult{2, 1, false, false, true, false}));
+
+    MarmotRelayFailure keyPackage{};
+    outcome.group_leave_failures_len = 0;
+    outcome.key_package_failures = &keyPackage;
+    outcome.key_package_failures_len = 1;
+    EXPECT_EQ(mapping::signOut(outcome, places), (SignOutResult{0, 0, true, false, true, false}));
+    outcome.key_package_failures_len = 0;
+    outcome.siblings_not_reached = true;
+    EXPECT_EQ(mapping::signOut(outcome, places), (SignOutResult{0, 0, false, true, true, false}));
+    outcome.siblings_not_reached = false;
+    outcome.local_cleanup.completed = false;
+    EXPECT_EQ(mapping::signOut(outcome, places), (SignOutResult{0, 0, false, false, false, false}));
+    outcome.local_cleanup.completed = true;
+    EXPECT_TRUE(mapping::signOut(outcome, places).isComplete());
+}
+
 TEST(Mapping, everyActionStandsForACommandOnItsStep) {
     using Progress = SignInProgress;
     using Kind = SignInCommand::Kind;

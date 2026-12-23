@@ -31,6 +31,9 @@ public:
                        std::function<void()> onEnded) = 0;
     // Ends the capture. No handler runs after it returns; never called from one.
     virtual void stop() = 0;
+    // The most pictures a second to capture, 30 until set, for the capture that runs and for
+    // later ones. From any thread, also while the person picks.
+    virtual void setRate(int picturesPerSecond) = 0;
 };
 
 // The desktop's own picker and capture: xdg-desktop-portal's ScreenCast, a screen or a window,
@@ -46,6 +49,7 @@ public:
     bool start(std::function<void(const ScreenPicture&)> onPicture,
                std::function<void()> onEnded) override;
     void stop() override;
+    void setRate(int picturesPerSecond) override;
 
     struct Handlers;
 

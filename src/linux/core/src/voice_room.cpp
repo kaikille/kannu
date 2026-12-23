@@ -217,6 +217,19 @@ void VoiceRoom::stopScreenShare() {
     engine_->stopScreenShare();
 }
 
+void VoiceRoom::setShareSettings(const ShareSettings& settings) {
+    {
+        std::lock_guard lock(mutex_);
+        if (state_.shareSettings == settings) return;
+        state_.shareSettings = settings;
+        publish();
+    }
+    spawn([this] {
+        std::lock_guard lock(shareSettingsMutex_);
+        engine_->setShareSettings(state().shareSettings);
+    });
+}
+
 void VoiceRoom::showScreen(const CallPeer& peer) {
     std::lock_guard lock(mutex_);
     // publish drops it again when the device shares nothing.

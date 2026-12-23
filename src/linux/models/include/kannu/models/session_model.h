@@ -16,6 +16,7 @@
 #include "kannu/models/group_models.h"
 #include "kannu/models/guest_rooms_model.h"
 #include "kannu/models/sign_in_model.h"
+#include "kannu/models/sign_out_models.h"
 #include "kannu/models/view_model.h"
 #include "kannu/models/voice_room_model.h"
 
@@ -38,6 +39,11 @@ class SessionModel final : public ViewModel {
     // None once the account's relay lists and KeyPackage are published.
     Q_PROPERTY(KannuEnums::SetupState pendingSetup READ pendingSetup NOTIFY pendingSetupChanged)
     Q_PROPERTY(bool isWorking READ isWorking NOTIFY isWorkingChanged)
+    // True when an earlier sign-out stopped before the account was gone, until signOutWasRead.
+    Q_PROPERTY(bool isSignOutUnfinished READ isSignOutUnfinished NOTIFY signOutChanged)
+    // Whether signOutNotice holds what signing out could not do, until signOutWasRead.
+    Q_PROPERTY(bool hasSignOutNotice READ hasSignOutNotice NOTIFY signOutChanged)
+    Q_PROPERTY(kannu::models::SignOutNotice signOutNotice READ signOutNotice NOTIFY signOutChanged)
     // The account's voice rooms, for as long as it is signed in. Null without an engine.
     Q_PROPERTY(kannu::models::VoiceRoomModel* voiceRoom READ voiceRoom NOTIFY phaseChanged)
     // The guest rooms of the account's groups, for as long as it is signed in. Null without the
@@ -69,6 +75,9 @@ public:
     QString displayName() const;
     KannuEnums::SetupState pendingSetup() const { return pendingSetup_; }
     bool isWorking() const { return isWorking_; }
+    bool isSignOutUnfinished() const { return isSignOutUnfinished_; }
+    bool hasSignOutNotice() const { return signOutNotice_.has_value(); }
+    SignOutNotice signOutNotice() const { return signOutNotice_.value_or(SignOutNotice()); }
     VoiceRoomModel* voiceRoom() const { return voiceRoom_; }
     GuestRoomsModel* guestRooms() const { return guestRooms_; }
     AudioDevicesModel* audioDevices() const { return audioDevices_; }
@@ -78,6 +87,9 @@ public:
     Q_INVOKABLE void load();
     Q_INVOKABLE void createAccount();
     Q_INVOKABLE void signInWithKey(const QString& secretKey);
+    // Leaves the account's chats and removes it from this device. It can take a minute.
+    Q_INVOKABLE void signOut();
+    Q_INVOKABLE void signOutWasRead();
     // Call when the app comes back to the front or the network returns.
     Q_INVOKABLE void becameActive();
 
@@ -88,28 +100,40 @@ public:
     Q_INVOKABLE kannu::models::ConversationModel* conversation(const QString& groupId);
     Q_INVOKABLE kannu::models::NewGroupModel* newGroup();
     Q_INVOKABLE kannu::models::InviteModel* invite(const QString& groupId);
+    Q_INVOKABLE kannu::models::SignOutModel* signOutQuestion();
+    Q_INVOKABLE kannu::models::SecretKeyModel* secretKey();
 
 signals:
     void phaseChanged();
     void pendingSetupChanged();
     void isWorkingChanged();
+    void signOutChanged();
 
 private:
     struct FirstAccount {
         std::optional<Account> account;
         std::optional<SignInProgress> pending;
     };
+    struct Loaded {
+        std::shared_ptr<ChatService> service;
+        FirstAccount first;
+        std::optional<SignOutResult> unreadSignOut;
+    };
 
+    static FirstAccount firstAccount(ChatService& service);
     void showFirstAccount(bool onFailureWelcome);
     void show(const FirstAccount& first);
     void showSignIn(const SignInProgress& progress);
     void enter(const Account& account);
+    void leaveAccount(const SignOutResult& result);
+    void showUnreadSignOut(const SignOutResult& unread);
+    void setSignOut(bool isUnfinished, const SignOutResult& result);
     void watchSetup();
     void followCall();
     void setPhase(KannuEnums::Phase phase);
     void setWorking(bool working);
     template <typename Work, typename Done>
-    void work(Work body, Done done);
+    void work(Work body, Done done, std::function<void()> failed = {});
 
     ServiceFactory makeService_;
     EngineFactory makeEngine_;
@@ -126,11 +150,15 @@ private:
     std::optional<Account> account_;
     KannuEnums::SetupState pendingSetup_ = KannuEnums::SetupState::None;
     bool isWorking_ = false;
+    bool isSignOutUnfinished_ = false;
+    std::optional<SignOutNotice> signOutNotice_;
     QTimer setupWatch_;
     QPointer<ChatListModel> chatList_;
     QPointer<ConversationModel> conversation_;
     QPointer<NewGroupModel> newGroup_;
     QPointer<InviteModel> invite_;
+    QPointer<SignOutModel> signOutQuestion_;
+    QPointer<SecretKeyModel> secretKey_;
 };
 
 }  // namespace kannu::models

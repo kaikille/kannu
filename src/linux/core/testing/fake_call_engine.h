@@ -60,6 +60,7 @@ public:
     }
     int shareStartCount() { return locked(shareStartCount_); }
     int shareStopCount() { return locked(shareStopCount_); }
+    ShareSettings shareSettings() { return locked(shareSettings_); }
     bool isSharing() { return locked(isSharing_); }
     int pictureReaders(const std::string& link) {
         std::shared_ptr<Listeners<ScreenFrame>> readers;
@@ -137,6 +138,10 @@ public:
         ++shareStopCount_;
         isSharing_ = false;
     }
+    void setShareSettings(const ShareSettings& settings) override {
+        std::lock_guard lock(mutex_);
+        shareSettings_ = settings;
+    }
     std::unique_ptr<Subscription> screenUpdates(
         std::function<void(const CallScreenUpdate&)> onUpdate) override {
         return screenFeeds_->add(std::move(onUpdate));
@@ -182,6 +187,7 @@ private:
     std::optional<Error> shareFailure_;
     int shareStartCount_ = 0;
     int shareStopCount_ = 0;
+    ShareSettings shareSettings_;
     bool isSharing_ = false;
     std::map<std::string, ScreenFrame> newest_;
     std::map<std::string, std::shared_ptr<Listeners<ScreenFrame>>> pictureFeeds_;

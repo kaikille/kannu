@@ -499,6 +499,13 @@ int main(int argc, char* argv[]) {
         eventually([&] { return voice->showsScreen() && voice->isSharingScreen(); });
         shots.window("voice-room-screen", {{"session", QVariant::fromValue(sample.model.get())}},
                      [](QQuickWindow& window) { pick(window, "hiking"); });
+        shots.window("voice-room-share-settings",
+                     {{"session", QVariant::fromValue(sample.model.get())}},
+                     [](QQuickWindow& window) {
+                         pick(window, "hiking");
+                         if (auto* button = findView(window, "ShareSettingsButton"))
+                             QMetaObject::invokeMethod(button, "click");
+                     });
         // Mia shares too, and Leo's screen is picked and zoomed into.
         sample.engine->reportScreen(true, toMia);
         eventually([&] { return voice->canPickScreen(); });

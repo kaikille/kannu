@@ -1,5 +1,6 @@
 #pragma once
 
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -28,9 +29,14 @@ public:
 // incoming group events.
 class KannuClient final : public ChatService {
 public:
+    // Opens the storage. Accounts that Marmot lists as signed out are removed first, and a
+    // storage without an account is erased and made anew: Marmot leaves the ids, npubs and names
+    // it met there, not encrypted. Throws, and deletes nothing, when the storage holds an account
+    // Marmot cannot read. So do accounts(), createAccount() and beginSignIn().
     // secretStore replaces the desktop's keyring. Only tests pass one.
     explicit KannuClient(Configuration configuration,
-                         std::shared_ptr<SecretStore> secretStore = nullptr);
+                         std::shared_ptr<SecretStore> secretStore = nullptr,
+                         std::function<void(const std::string&)> log = {});
     ~KannuClient() override;
 
     KannuClient(const KannuClient&) = delete;
@@ -47,6 +53,11 @@ public:
     std::vector<Account> accounts() override;
     Account createAccount() override;
     AccountSetupState setupState(const Account& account) override;
+    std::string secretKey(const Account& account) override;
+    OnlyAdminChats onlyAdminChats(const Account& account) override;
+    SignOutResult signOut(const Account& account) override;
+    std::optional<SignOutResult> unreadSignOut() override;
+    void signOutWasRead() override;
 
     SignInProgress beginSignIn(const std::string& secretKey) override;
     std::optional<SignInProgress> pendingSignIn(const std::string& accountId) override;
@@ -88,6 +99,8 @@ public:
     struct Runtime;
 
 private:
+    void clean(bool isNew, const std::shared_ptr<SecretStore>& secretStore);
+    void refuseUnlistedAccounts() const;
     Account account(const std::string& label, const std::string& id) const;
 
     Configuration configuration_;

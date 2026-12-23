@@ -28,7 +28,6 @@ namespace {
 using webrtc::DesktopCapturer;
 using webrtc::xdg_portal::RequestResponse;
 
-constexpr uint32_t maxFramerate = 30;
 
 enum class Answer { none, picked, nothingPicked, failed };
 
@@ -43,6 +42,7 @@ struct KannuCallPortal final : DesktopCapturer::Callback {
 
     KannuCallStatus start(char** error);
     void stop();
+    void setRate(uint32_t rate);
     void close();
 
     // On the portal's thread.
@@ -60,12 +60,13 @@ private:
     bool probeFailed();
     static gboolean probeEnd(gpointer self);
 
-    // Guards answer_, detail_ and hasEnded_.
+    // Guards answer_, detail_, hasEnded_ and rate_.
     std::mutex mutex_;
     std::condition_variable answeredCondition_;
     Answer answer_ = Answer::none;
     std::string detail_;
     bool hasEnded_ = false;
+    uint32_t rate_ = 30;
 
     // The portal's thread runs a GLib loop of its own, so the portal's D-Bus answers arrive
     // whatever the app's main loop is. It runs from the first start to close.
@@ -149,6 +150,17 @@ KannuCallStatus KannuCallPortal::start(char** error) {
 
 void KannuCallPortal::stop() {
     if (thread_.joinable()) onThread([this] { teardown(); });
+}
+
+void KannuCallPortal::setRate(uint32_t rate) {
+    {
+        std::lock_guard lock(mutex_);
+        rate_ = rate;
+        if (answer_ != Answer::picked) return;
+    }
+    onThread([this, rate] {
+        if (capturer_) capturer_->SetMaxFrameRate(rate);
+    });
 }
 
 void KannuCallPortal::close() {
@@ -236,7 +248,6 @@ void KannuCallPortal::answered(RequestResponse result) {
             detail = "the screen cast's PipeWire stream did not start";
         } else {
             answer = Answer::picked;
-            capturer_->SetMaxFrameRate(maxFramerate);
             // The capturer tells of a closed session but not of a stream that failed, which a
             // capture it makes shows.
             watchdog_ = g_timeout_source_new_seconds(1);
@@ -250,6 +261,7 @@ void KannuCallPortal::answered(RequestResponse result) {
     if (answer_ != Answer::none) return;
     answer_ = answer;
     detail_ = detail;
+    if (answer == Answer::picked) capturer_->SetMaxFrameRate(rate_);
     answeredCondition_.notify_all();
 }
 
@@ -308,6 +320,11 @@ KANNU_EXPORT KannuCallStatus kannu_call_portal_start(KannuCallPortal* portal, ch
 
 KANNU_EXPORT void kannu_call_portal_stop(KannuCallPortal* portal) {
     portal->stop();
+}
+
+KANNU_EXPORT void kannu_call_portal_set_rate(KannuCallPortal* portal,
+                                             uint32_t pictures_per_second) {
+    portal->setRate(pictures_per_second);
 }
 
 KANNU_EXPORT void kannu_call_portal_free(KannuCallPortal* portal) {

@@ -8,6 +8,10 @@
 
 namespace kannu::models {
 
+static_assert(int(KannuEnums::ShareQuality::Higher) == int(ShareSettings::Quality::higher));
+static_assert(int(KannuEnums::SharePriority::Sharpness) ==
+              int(ShareSettings::Priority::sharpness));
+
 QVariant ParticipantRows::data(const QModelIndex& index, int role) const {
     if (!index.isValid() || index.row() >= rowCount()) return {};
     const auto& participant = rows_[std::size_t(index.row())];
@@ -158,6 +162,19 @@ void VoiceRoomModel::stopScreenShare() {
         [this](const Error& error) { fail(error); });
 }
 
+// From the room's own state, since shareSettings_ follows it only after a turn of the event loop.
+void VoiceRoomModel::setShareQuality(KannuEnums::ShareQuality quality) {
+    auto settings = room_->state().shareSettings;
+    settings.quality = ShareSettings::Quality(quality);
+    room_->setShareSettings(settings);
+}
+
+void VoiceRoomModel::setSharePriority(KannuEnums::SharePriority priority) {
+    auto settings = room_->state().shareSettings;
+    settings.priority = ShareSettings::Priority(priority);
+    room_->setShareSettings(settings);
+}
+
 void VoiceRoomModel::showScreen(const QString& accountId, const QString& sessionId) {
     room_->showScreen({accountId.toStdString(), sessionId.toStdString()});
 }
@@ -179,6 +196,10 @@ void VoiceRoomModel::install(const VoiceRoom::State& state) {
     if (state.isSharingScreen != isSharingScreen_) {
         isSharingScreen_ = state.isSharingScreen;
         emit isSharingScreenChanged();
+    }
+    if (state.shareSettings != shareSettings_) {
+        shareSettings_ = state.shareSettings;
+        emit shareSettingsChanged();
     }
     if (state.shownScreen != shownScreen_) {
         const bool showed = shownScreen_.has_value();

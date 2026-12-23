@@ -98,6 +98,10 @@ class VoiceRoomModel final : public ViewModel {
     Q_PROPERTY(QVariantMap seen READ seen NOTIFY seenChanged)
     Q_PROPERTY(bool canShareScreen READ canShareScreen CONSTANT)
     Q_PROPERTY(bool isSharingScreen READ isSharingScreen NOTIFY isSharingScreenChanged)
+    // What goes out of this device's screen, now and in later shares.
+    Q_PROPERTY(KannuEnums::ShareQuality shareQuality READ shareQuality NOTIFY shareSettingsChanged)
+    Q_PROPERTY(
+        KannuEnums::SharePriority sharePriority READ sharePriority NOTIFY shareSettingsChanged)
     // Whether the joined room shows a screen: the picked one, else the first participant's.
     Q_PROPERTY(bool showsScreen READ showsScreen NOTIFY showsScreenChanged)
     // Whether more than one participant shares a screen, so there is one to pick.
@@ -117,6 +121,12 @@ public:
     QVariantMap seen() const { return seen_; }
     bool canShareScreen() const { return canShareScreen_; }
     bool isSharingScreen() const { return isSharingScreen_; }
+    KannuEnums::ShareQuality shareQuality() const {
+        return KannuEnums::ShareQuality(shareSettings_.quality);
+    }
+    KannuEnums::SharePriority sharePriority() const {
+        return KannuEnums::SharePriority(shareSettings_.priority);
+    }
     bool showsScreen() const { return shownScreen_.has_value(); }
     bool canPickScreen() const { return canPickScreen_; }
     ScreenFeed* screen() { return &screen_; }
@@ -128,6 +138,8 @@ public:
     // Brings up the desktop's picker; an error says when the person picked nothing.
     Q_INVOKABLE void startScreenShare();
     Q_INVOKABLE void stopScreenShare();
+    Q_INVOKABLE void setShareQuality(KannuEnums::ShareQuality quality);
+    Q_INVOKABLE void setSharePriority(KannuEnums::SharePriority priority);
     // Shows a participant's screen while it is shared.
     Q_INVOKABLE void showScreen(const QString& accountId, const QString& sessionId);
 
@@ -137,6 +149,7 @@ signals:
     void isMutedChanged();
     void seenChanged();
     void isSharingScreenChanged();
+    void shareSettingsChanged();
     void showsScreenChanged();
     void canPickScreenChanged();
 
@@ -152,6 +165,7 @@ private:
     QVariantMap seen_;
     const bool canShareScreen_;
     bool isSharingScreen_ = false;
+    ShareSettings shareSettings_;
     std::optional<CallPeer> shownScreen_;
     bool canPickScreen_ = false;
     ScreenFeed screen_{this};

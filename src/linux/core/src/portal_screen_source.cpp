@@ -66,4 +66,8 @@ void PortalScreenSource::stop() {
     handlers_->onEnded = nullptr;
 }
 
+void PortalScreenSource::setRate(int picturesPerSecond) {
+    kannu_call_portal_set_rate(portal_, std::uint32_t(picturesPerSecond));
+}
+
 }  // namespace kannu

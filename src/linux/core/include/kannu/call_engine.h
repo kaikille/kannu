@@ -35,6 +35,19 @@ struct CallScreenUpdate {
     bool operator==(const CallScreenUpdate&) const = default;
 };
 
+// What this device sends of its screen. The person picks both, before or during a share.
+struct ShareSettings {
+    enum class Quality { lighter, normal, higher };
+    // What stays when the device or a connection cannot keep up: the picture rate, for which the
+    // picture gets coarser and smaller, or its sharpness, for which pictures are left out.
+    enum class Priority { movement, sharpness };
+
+    Quality quality = Quality::normal;
+    Priority priority = Priority::movement;
+
+    bool operator==(const ShareSettings&) const = default;
+};
+
 // One picture of a screen as it arrived: 4 bytes a pixel, blue, green, red and one unused, row
 // after row with no gap, which is Qt's QImage::Format_RGB32 on this machine.
 struct ScreenFrame {
@@ -77,6 +90,8 @@ public:
     // desktop offers no screen sharing.
     virtual bool startScreenShare() = 0;
     virtual void stopScreenShare() = 0;
+    // For the share that runs, on its links as they are, and for later ones.
+    virtual void setShareSettings(const ShareSettings& settings) = 0;
     // Whose screen is on and the end of this device's own share, on threads of the engine's own.
     virtual std::unique_ptr<Subscription> screenUpdates(
         std::function<void(const CallScreenUpdate&)> onUpdate) = 0;

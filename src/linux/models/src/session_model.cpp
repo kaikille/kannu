@@ -26,6 +26,14 @@ KannuEnums::SetupState setupState(AccountSetupState state) {
     return State::RecoveryRequired;
 }
 
+void close(ChatService& service) {
+    try {
+        service.close();
+    } catch (const std::exception&) {
+        // Opening the storage again says what is wrong with it.
+    }
+}
+
 }  // namespace
 
 SessionModel::SessionModel(ServiceFactory makeService,
@@ -62,20 +70,23 @@ void SessionModel::load() {
     inBackground(
         this,
         [make = makeService_] {
-            std::shared_ptr<ChatService> service = make();
-            service->start();
-            FirstAccount first;
-            const auto accounts = service->accounts();
-            if (!accounts.empty()) {
-                first.account = accounts.front();
-                first.pending = service->pendingSignIn(accounts.front().id);
+            Loaded loaded{.service = make(), .first = {}, .unreadSignOut = {}};
+            try {
+                loaded.service->start();
+                loaded.first = firstAccount(*loaded.service);
+                loaded.unreadSignOut = loaded.service->unreadSignOut();
+            } catch (...) {
+                // An open service holds the storage's lock, and the next try would find it busy.
+                close(*loaded.service);
+                throw;
             }
-            return std::make_pair(service, first);
+            return loaded;
         },
-        [this](std::pair<std::shared_ptr<ChatService>, FirstAccount> loaded) {
+        [this](Loaded loaded) {
             isLoading_ = false;
-            service_ = std::move(loaded.first);
-            show(loaded.second);
+            service_ = std::move(loaded.service);
+            show(loaded.first);
+            if (loaded.unreadSignOut) showUnreadSignOut(*loaded.unreadSignOut);
         },
         [this](const Error& error) {
             isLoading_ = false;
@@ -97,6 +108,84 @@ void SessionModel::signInWithKey(const QString& secretKey) {
          [this](SignInProgress progress) { showSignIn(progress); });
 }
 
+void SessionModel::signOut() {
+    if (phase_ != KannuEnums::Phase::Ready || isWorking_) return;
+    // The screens go before their models, since a group made meanwhile would be neither left nor
+    // named.
+    setPhase(KannuEnums::Phase::SigningOut);
+    const auto drop = [](auto& slot) {
+        if (slot) slot->deleteLater();
+        slot.clear();
+    };
+    drop(chatList_);
+    drop(conversation_);
+    drop(newGroup_);
+    drop(invite_);
+    drop(signOutQuestion_);
+    drop(secretKey_);
+    setSignOut(false, {});
+
+    const auto leaveRooms = [voice = voiceRoom_ ? voiceRoom_->room() : nullptr,
+                             guests = guestRooms_ ? guestRooms_->rooms() : nullptr] {
+        try {
+            if (guests) guests->leave();
+            if (voice) voice->leave();
+        } catch (const Error&) {
+            // The account goes also when the others could not be told.
+        }
+    };
+    work(
+        [service = service_, account = *account_, leaveRooms] {
+            leaveRooms();
+            const SignOutResult result = service->signOut(account);
+            // Also a room whose join was on its way when the account went.
+            leaveRooms();
+            return result;
+        },
+        [this](SignOutResult result) { leaveAccount(result); },
+        [this] { setPhase(KannuEnums::Phase::Ready); });
+}
+
+void SessionModel::leaveAccount(const SignOutResult& result) {
+    setSignOut(false, result);
+    setupWatch_.stop();
+    pendingSetup_ = KannuEnums::SetupState::None;
+    emit pendingSetupChanged();
+    if (voiceRoom_) voiceRoom_->deleteLater();
+    voiceRoom_ = nullptr;
+    if (guestRooms_) guestRooms_->deleteLater();
+    guestRooms_ = nullptr;
+    followCall();
+    if (audioDevices_) audioDevices_->forget();
+    account_.reset();
+    emit phaseChanged();
+    // Opening the storage again erases what is left of the account in it.
+    inBackground(
+        this, [service = std::exchange(service_, nullptr)] { close(*service); },
+        [this] { load(); }, [this](const Error&) { load(); });
+}
+
+// Says what an earlier sign-out left behind, also one that ended with the app.
+void SessionModel::showUnreadSignOut(const SignOutResult& unread) {
+    const bool isUnfinished = phase_ == KannuEnums::Phase::Ready && !unread.isRemoved;
+    setSignOut(isUnfinished, phase_ == KannuEnums::Phase::Welcome ? unread : SignOutResult());
+    if (!isUnfinished && !signOutNotice_) signOutWasRead();
+}
+
+void SessionModel::setSignOut(bool isUnfinished, const SignOutResult& result) {
+    isSignOutUnfinished_ = isUnfinished;
+    signOutNotice_.reset();
+    if (!result.isComplete()) signOutNotice_ = SignOutNotice(result);
+    emit signOutChanged();
+}
+
+void SessionModel::signOutWasRead() {
+    setSignOut(false, {});
+    if (!service_) return;
+    inBackground(
+        this, [service = service_] { service->signOutWasRead(); }, [] {}, [](const Error&) {});
+}
+
 void SessionModel::becameActive() {
     if (!service_) return;
     inBackground(
@@ -116,38 +205,49 @@ Model* replace(QPointer<Model>& slot, Model* next) {
 }  // namespace
 
 ChatListModel* SessionModel::chatList() {
-    if (!service_ || !account_) return nullptr;
+    if (phase_ != KannuEnums::Phase::Ready) return nullptr;
     return replace(chatList_, new ChatListModel(*account_, service_, std::chrono::seconds(1), this));
 }
 
 ConversationModel* SessionModel::conversation(const QString& groupId) {
-    if (!service_ || !account_ || groupId.isEmpty()) return nullptr;
+    if (phase_ != KannuEnums::Phase::Ready || groupId.isEmpty()) return nullptr;
     return replace(conversation_, new ConversationModel(*account_, groupId.toStdString(), service_,
                                                         std::chrono::seconds(1), this));
 }
 
 NewGroupModel* SessionModel::newGroup() {
-    if (!service_ || !account_) return nullptr;
+    if (phase_ != KannuEnums::Phase::Ready) return nullptr;
     return replace(newGroup_, new NewGroupModel(*account_, service_, this));
 }
 
 InviteModel* SessionModel::invite(const QString& groupId) {
-    if (!service_ || !account_ || groupId.isEmpty()) return nullptr;
+    if (phase_ != KannuEnums::Phase::Ready || groupId.isEmpty()) return nullptr;
     return replace(invite_, new InviteModel(*account_, groupId.toStdString(), service_, this));
+}
+
+SignOutModel* SessionModel::signOutQuestion() {
+    if (phase_ != KannuEnums::Phase::Ready) return nullptr;
+    return replace(signOutQuestion_, new SignOutModel(*account_, service_, this));
+}
+
+SecretKeyModel* SessionModel::secretKey() {
+    if (phase_ != KannuEnums::Phase::Ready) return nullptr;
+    return replace(secretKey_, new SecretKeyModel(*account_, service_, this));
+}
+
+SessionModel::FirstAccount SessionModel::firstAccount(ChatService& service) {
+    FirstAccount first;
+    const auto accounts = service.accounts();
+    if (!accounts.empty()) {
+        first.account = accounts.front();
+        first.pending = service.pendingSignIn(accounts.front().id);
+    }
+    return first;
 }
 
 void SessionModel::showFirstAccount(bool onFailureWelcome) {
     inBackground(
-        this,
-        [service = service_] {
-            FirstAccount first;
-            const auto accounts = service->accounts();
-            if (!accounts.empty()) {
-                first.account = accounts.front();
-                first.pending = service->pendingSignIn(accounts.front().id);
-            }
-            return first;
-        },
+        this, [service = service_] { return firstAccount(*service); },
         [this](FirstAccount first) { show(first); },
         [this, onFailureWelcome](const Error& error) {
             fail(error);
@@ -203,7 +303,8 @@ void SessionModel::watchSetup() {
     if (!service_ || !account_) return;
     inBackground(
         this, [service = service_, account = *account_] { return service->setupState(account); },
-        [this](AccountSetupState state) {
+        [this, id = account_->id](AccountSetupState state) {
+            if (!account_ || account_->id != id) return;
             const auto pending = state == AccountSetupState::networkReady
                                      ? KannuEnums::SetupState::None
                                      : setupState(state);
@@ -230,7 +331,7 @@ void SessionModel::setWorking(bool working) {
 }
 
 template <typename Work, typename Done>
-void SessionModel::work(Work body, Done done) {
+void SessionModel::work(Work body, Done done, std::function<void()> failed) {
     if (!service_ || isWorking_) return;
     setWorking(true);
     inBackground(
@@ -239,9 +340,10 @@ void SessionModel::work(Work body, Done done) {
             setWorking(false);
             done(std::move(result));
         },
-        [this](const Error& error) {
+        [this, failed = std::move(failed)](const Error& error) {
             setWorking(false);
             fail(error);
+            if (failed) failed();
         });
 }
 

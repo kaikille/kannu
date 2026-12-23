@@ -60,6 +60,8 @@ public:
         // The device whose screen is shown: the one picked with showScreen while it shares one,
         // else the first in participants that does.
         std::optional<CallPeer> shownScreen;
+        // What this device sends of its screen, kept from one room to the next.
+        ShareSettings shareSettings;
         // By group, the devices seen joining a room this device is not in. Only a hint: a device
         // that dropped out without leaving stays listed.
         std::map<std::string, std::vector<Participant>> seen;
@@ -105,6 +107,8 @@ public:
     // Blocks while the person picks what to share. Throws Error, screenNotPicked among them.
     void startScreenShare();
     void stopScreenShare();
+    // For the share that runs and for later ones. Does not wait for the engine.
+    void setShareSettings(const ShareSettings& settings);
     // Shows this device's screen until its share ends. Nothing for a device that shares none.
     void showScreen(const CallPeer& peer);
     // The pictures of a device's screen, for a view to draw; nothing for a device with no link.
@@ -174,6 +178,9 @@ private:
     std::mutex beforeJoiningMutex_;
     std::function<void()> beforeJoining_;
 
+    // Held while the engine takes the share settings, so it ends with the newest. Taken before
+    // mutex_, never after it.
+    std::mutex shareSettingsMutex_;
     std::mutex mutex_;
     State state_;
     std::optional<std::string> session_;

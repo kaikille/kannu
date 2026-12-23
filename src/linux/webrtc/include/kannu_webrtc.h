@@ -149,14 +149,16 @@ KannuCallStatus kannu_call_devices_list(void (*on_device)(void* context, KannuCa
                                                           const char* id, const char* name),
                                         void* context, char** error);
 /* The devices to record from and play through, by their ids, for the call that runs and for
- * later ones. A device is looked for each time the ids are set and each time a link opens it.
+ * later ones. A device is looked for each time the ids are set and each time a link opens it, so
+ * they are set again whenever the devices were read, also when they are the same.
  * Null, empty and the id of a device that is not there or does not open are the system's default.
- * One that did not open is tried again once the devices or the ids have changed. */
+ * What did not open, the default included, is tried again once the devices or the ids have
+ * changed. */
 KANNU_CALL_API
 void kannu_call_engine_set_devices(KannuCallEngine* engine, const char* microphone,
                                    const char* speaker);
-/* The ids of the devices the running call uses, empty for the system's default and while no
- * call runs. */
+/* The ids of the devices that record and play, empty for the system's default and null while none
+ * does, as before the first link and where none opened. */
 KANNU_CALL_API
 void kannu_call_engine_devices(KannuCallEngine* engine, char** microphone, char** speaker);
 
@@ -164,9 +166,50 @@ void kannu_call_engine_devices(KannuCallEngine* engine, char** microphone, char*
  * kannu_call_engine_share_stop. */
 KANNU_CALL_API
 KannuCallStatus kannu_call_engine_share_start(KannuCallEngine* engine);
-/* Sends a picture of the share, with its sides made even and the longer one 1920 pixels at
- * most, and again while no newer one comes: every 100 ms for 3 seconds, then at the refresh
- * interval. Dropped while nothing is shared. */
+/* How much of a share goes out. A better picture costs this device more. */
+typedef enum {
+    KANNU_CALL_SHARE_NORMAL = 0,
+    KANNU_CALL_SHARE_LIGHTER = 1,
+    KANNU_CALL_SHARE_HIGHER = 2,
+} KannuCallShareQuality;
+
+/* What stays when the device or the connection cannot keep up: the picture rate, for which the
+ * picture gets coarser and smaller, or its sharpness and size, for which pictures are left out. */
+typedef enum {
+    KANNU_CALL_SHARE_MOVEMENT = 0,
+    KANNU_CALL_SHARE_SHARPNESS = 1,
+} KannuCallSharePriority;
+
+/* The most a quality sends on each link. */
+typedef struct {
+    uint32_t longest_side;
+    uint32_t pictures_per_second;
+    uint32_t bits_per_second;
+} KannuCallShareLimits;
+
+KANNU_CALL_API
+KannuCallShareLimits kannu_call_share_limits(KannuCallShareQuality quality);
+/* For the share that runs, on its links as they are, and for later ones. */
+KANNU_CALL_API
+void kannu_call_engine_set_share(KannuCallEngine* engine, KannuCallShareQuality quality,
+                                 KannuCallSharePriority priority);
+
+/* What goes out of a share on one link, as WebRTC's statistics count it. */
+typedef struct {
+    uint64_t pictures;
+    uint32_t width;
+    uint32_t height;
+    /* What WebRTC plans to spend, within the limit and what the link carries. */
+    uint32_t bits_per_second;
+    KannuCallSharePriority priority;
+} KannuCallShareCounters;
+
+KANNU_CALL_API
+KannuCallStatus kannu_call_engine_share_counters(KannuCallEngine* engine, const char* link,
+                                                 KannuCallShareCounters* counters);
+/* Sends a picture of the share, with its sides made even and as large as the quality allows,
+ * and again while no newer one comes: every 100 ms for 3 seconds, then at the refresh interval.
+ * Dropped while nothing is shared. */
 KANNU_CALL_API
 void kannu_call_engine_share_picture(KannuCallEngine* engine, const KannuCallPicture* picture);
 KANNU_CALL_API
@@ -190,6 +233,10 @@ KannuCallPortal* kannu_call_portal_new(void (*on_picture)(void* context,
  * stopped first. */
 KANNU_CALL_API
 KannuCallStatus kannu_call_portal_start(KannuCallPortal* portal, char** error);
+/* The most pictures a second to capture, 30 until set, for the capture that runs and for later
+ * ones. */
+KANNU_CALL_API
+void kannu_call_portal_set_rate(KannuCallPortal* portal, uint32_t pictures_per_second);
 /* Ends the capture and closes the portal's session. No callback runs after it returns. */
 KANNU_CALL_API
 void kannu_call_portal_stop(KannuCallPortal* portal);

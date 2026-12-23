@@ -43,6 +43,28 @@ QtObject {
         return ""
     }
 
+    function shareQuality(quality) {
+        switch (quality) {
+        case Kannu.ShareQuality.Lighter:
+            return qsTr("Lighter: a smaller picture, for a game or a slow computer")
+        case Kannu.ShareQuality.Normal:
+            return qsTr("Normal")
+        case Kannu.ShareQuality.Higher:
+            return qsTr("Higher: smoother, and heavier for this computer")
+        }
+        return ""
+    }
+
+    function sharePriority(priority) {
+        switch (priority) {
+        case Kannu.SharePriority.Movement:
+            return qsTr("Smooth movement, for a game or a video")
+        case Kannu.SharePriority.Sharpness:
+            return qsTr("Sharp text, for a page or code")
+        }
+        return ""
+    }
+
     function participant(name, isOwnAccount) {
         if (isOwnAccount) return qsTr("You, on another device")
         return name || qsTr("A member")

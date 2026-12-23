@@ -87,21 +87,33 @@ public:
     bool canShareScreen() override;
     bool startScreenShare() override;
     void stopScreenShare() override;
+    void setShareSettings(const ShareSettings& settings) override;
     std::unique_ptr<Subscription> screenUpdates(
         std::function<void(const CallScreenUpdate&)> onUpdate) override;
     std::unique_ptr<Subscription> screenFrames(
         const std::string& link, std::function<void(const ScreenFrame&)> onFrame) override;
 
+    // What goes out of this device's share on a link, as WebRTC's statistics count it.
+    struct ShareCounters {
+        std::uint64_t pictures = 0;
+        int width = 0;
+        int height = 0;
+        int bitsPerSecond = 0;
+        ShareSettings::Priority priority = ShareSettings::Priority::movement;
+    };
+
     std::optional<AudioCounters> audioCounters(const std::string& link);
+    std::optional<ShareCounters> shareCounters(const std::string& link);
     // Whether the link plays the sound that arrives on it. Empty for a link it does not have.
     std::optional<bool> isPlaying(const std::string& link);
     // The links offered or answered and not closed since, in name order.
     std::vector<std::string> openLinks();
 
-    // The ids of the devices the running call uses, empty for the system's default.
+    // The ids of the devices that record and play, empty for the system's default. Nothing where
+    // none does, as before the first link opens.
     struct UsedDevices {
-        std::string microphone;
-        std::string speaker;
+        std::optional<std::string> microphone;
+        std::optional<std::string> speaker;
 
         bool operator==(const UsedDevices&) const = default;
     };
@@ -128,6 +140,8 @@ private:
     // Counts the engine's stops, so a pick that outlived the call is not shared.
     int generation_ = 0;
     std::shared_ptr<Share> share_;
+    // Held while settings reach the engine and the source, so both end with the newest.
+    std::mutex settingsMutex_;
     const std::shared_ptr<AudioDevices> audioDevices_;
     // Held from reading the choice to the engine's answer, so the newest choice is the last one
     // the engine hears.

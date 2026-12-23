@@ -54,6 +54,9 @@ public:
     Q_INVOKABLE void chooseSpeaker(const QString& id);
     void setShown(bool isShown);
     void setInCall(bool isInCall);
+    // Goes back to the system's devices and deletes the settings file: a headset is often named
+    // after its owner.
+    void forget();
 
 signals:
     void changed();

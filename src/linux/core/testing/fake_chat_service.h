@@ -52,6 +52,17 @@ public:
     void setSignInResults(std::vector<SignInProgress> results);
     void setMemberOutcomes(std::vector<MemberOutcome::Status> outcomes);
     void setFailure(std::optional<Error> failure);
+    void setSecretKey(std::string secretKey);
+    void setOnlyAdminChats(OnlyAdminChats chats);
+    // What signOut answers, with the account gone, and what unreadSignOut says after it.
+    void setSignOutResult(SignOutResult result);
+    void setUnreadSignOut(std::optional<SignOutResult> result);
+    // Fails signOut alone, with the account still there.
+    void setSignOutFailure(std::optional<Error> failure);
+    // Runs inside signOut on the calling thread, before it answers.
+    void onSignOut(std::function<void()> during);
+    std::vector<std::string> signedOut();
+    int closeCount();
     // Thrown by the first calls that open a chat list or a conversation.
     void setNotReadyCount(int count);
     // What a chat list or conversation shows the moment it opens, as Marmot's first snapshot.
@@ -85,12 +96,17 @@ public:
     int restoredConnectivity();
 
     void start() override;
-    void close() override {}
+    void close() override;
     void connectivityRestored() override;
 
     std::vector<Account> accounts() override;
     Account createAccount() override;
     AccountSetupState setupState(const Account& account) override;
+    std::string secretKey(const Account& account) override;
+    OnlyAdminChats onlyAdminChats(const Account& account) override;
+    SignOutResult signOut(const Account& account) override;
+    std::optional<SignOutResult> unreadSignOut() override;
+    void signOutWasRead() override;
 
     SignInProgress beginSignIn(const std::string& secretKey) override;
     std::optional<SignInProgress> pendingSignIn(const std::string& accountId) override;
@@ -142,6 +158,14 @@ private:
     std::recursive_mutex mutex_;
     std::vector<Account> accounts_;
     std::vector<AccountSetupState> setupStates_{AccountSetupState::networkReady};
+    std::string secretKey_ = "nsec1test";
+    OnlyAdminChats onlyAdminChats_;
+    SignOutResult signOutResult_;
+    std::optional<SignOutResult> unreadSignOut_;
+    std::optional<Error> signOutFailure_;
+    std::function<void()> duringSignOut_;
+    std::vector<std::string> signedOut_;
+    int closeCount_ = 0;
     std::optional<SignInProgress> pending_;
     std::vector<SignInProgress> signInResults_;
     std::vector<MemberOutcome::Status> memberOutcomes_;

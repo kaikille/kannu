@@ -119,6 +119,24 @@ TEST(VoiceRoomModel, aShareStartsAndStops) {
     EXPECT_FALSE(cannot.canShareScreen());
 }
 
+TEST(VoiceRoomModel, whatIsSentOfTheScreenIsChosen) {
+    using KannuEnums::SharePriority;
+    using KannuEnums::ShareQuality;
+    Room room;
+    EXPECT_EQ(room.model.shareQuality(), ShareQuality::Normal);
+    EXPECT_EQ(room.model.sharePriority(), SharePriority::Movement);
+
+    // Both before the event loop has run once.
+    room.model.setShareQuality(ShareQuality::Higher);
+    room.model.setSharePriority(SharePriority::Sharpness);
+    EXPECT_TRUE(eventually([&] {
+        return room.model.shareQuality() == ShareQuality::Higher &&
+               room.model.sharePriority() == SharePriority::Sharpness;
+    }));
+    const ShareSettings chosen{ShareSettings::Quality::higher, ShareSettings::Priority::sharpness};
+    EXPECT_TRUE(eventually([&] { return room.engine->shareSettings() == chosen; }));
+}
+
 TEST(VoiceRoomModel, aPickerClosedWithNothingChosenSaysSo) {
     Room room;
     room.model.join(group);

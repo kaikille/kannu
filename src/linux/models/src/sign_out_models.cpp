@@ -1,0 +1,90 @@
+#include "kannu/models/sign_out_models.h"
+
+#include <QClipboard>
+#include <QGuiApplication>
+#include <QMimeData>
+
+#include "background.h"
+
+namespace kannu::models {
+
+SignOutNotice::SignOutNotice(const SignOutResult& result)
+    : groupsNotLeft(result.groupsNotLeft),
+      groupsOfOtherDevice(result.groupsOfOtherDevice),
+      isKeyPackageLeft(result.isKeyPackageLeft),
+      areDevicesNotReached(result.areDevicesNotReached),
+      isRemoved(result.isRemoved),
+      isInterrupted(result.isInterrupted) {}
+
+SignOutModel::SignOutModel(const Account& account, std::shared_ptr<ChatService> service,
+                           QObject* parent)
+    : ViewModel(parent) {
+    inBackground(
+        this, [service = std::move(service), account] { return service->onlyAdminChats(account); },
+        [this](OnlyAdminChats chats) { install(chats); },
+        [this](const Error&) { install({.titles = {}, .isComplete = false}); });
+}
+
+void SignOutModel::install(const OnlyAdminChats& chats) {
+    for (const auto& title : chats.titles)
+        onlyAdminOf_.append(
+            QVariantMap{{"titleKind", QVariant::fromValue(KannuEnums::TitleKind(title.kind))},
+                        {"titleName", QString::fromStdString(title.name)},
+                        {"titleMemberCount", title.memberCount.value_or(-1)}});
+    isComplete_ = chats.isComplete;
+    isChecked_ = true;
+    emit checked();
+}
+
+namespace {
+
+void wipe(const void* data, qsizetype size) {
+    // Through volatile, so the compiler keeps the writes.
+    auto* at = static_cast<volatile char*>(const_cast<void*>(data));
+    while (size-- > 0) *at++ = 0;
+}
+
+}  // namespace
+
+SecretKeyModel::SecretKeyModel(const Account& account, std::shared_ptr<ChatService> service,
+                               QObject* parent)
+    : ViewModel(parent), account_(account), service_(std::move(service)) {}
+
+SecretKeyModel::~SecretKeyModel() {
+    hide();
+}
+
+void SecretKeyModel::show() {
+    isWanted_ = true;
+    inBackground(
+        this, [service = service_, account = account_] { return service->secretKey(account); },
+        [this](std::string key) {
+            if (isWanted_ && secretKey_.isEmpty()) {
+                secretKey_ = QString::fromStdString(key);
+                emit secretKeyChanged();
+            }
+            wipe(key.data(), qsizetype(key.size()));
+        },
+        [this](const Error& error) { fail(error); });
+}
+
+void SecretKeyModel::hide() {
+    isWanted_ = false;
+    if (secretKey_.isEmpty()) return;
+    const QString shown = std::exchange(secretKey_, {});
+    emit secretKeyChanged();
+    // The views share this text's memory, so it is wiped in place.
+    wipe(shown.constData(), shown.size() * qsizetype(sizeof(QChar)));
+}
+
+void SecretKeyModel::copy() {
+    if (secretKey_.isEmpty()) return;
+    auto* data = new QMimeData;
+    // A copy with memory of its own, which hide() does not wipe.
+    data->setText(QString(secretKey_.constData(), secretKey_.size()));
+    // Klipper, KDE's clipboard history, keeps no text with this mark.
+    data->setData("x-kde-passwordManagerHint", "secret");
+    QGuiApplication::clipboard()->setMimeData(data);
+}
+
+}  // namespace kannu::models

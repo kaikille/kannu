@@ -60,6 +60,7 @@ public:
     bool isMuted() const { return isMuted_; }
     RowList* participants() { return &participants_; }
     const GuestParticipantRows& participantRows() const { return participants_; }
+    const std::shared_ptr<GuestRooms>& rooms() const { return rooms_; }
 
     Q_INVOKABLE void make(const QString& groupId);
     Q_INVOKABLE void join(const QString& groupId);

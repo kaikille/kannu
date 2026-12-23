@@ -1,6 +1,7 @@
 #include "screen.h"
 
 #include <algorithm>
+#include <cstring>
 
 #include "libyuv/convert.h"
 #include "libyuv/convert_argb.h"
@@ -15,7 +16,36 @@ namespace {
 // seconds. Ten a second for a while after each new picture get it past that.
 constexpr Clock::duration catchUpTime = std::chrono::seconds(3);
 constexpr Clock::duration catchUpInterval = std::chrono::milliseconds(100);
-constexpr int longestSide = 1920;
+
+// The screen moves from so many pictures in a row on that changed much of it, and stands still
+// once none came for the time. WebRTC makes a moving picture smaller to keep it smooth, and with
+// the few pictures of a still screen it takes a minute or more to make it larger again.
+constexpr int movesFrom = 5;
+constexpr Clock::duration restTime = std::chrono::seconds(1);
+
+// Whether more than a twentieth of the picture changed, as when a page is scrolled. A pointer,
+// a cursor or typed text changes less.
+bool changedMuch(const webrtc::I420Buffer& before, const webrtc::I420Buffer& now) {
+    if (before.width() != now.width() || before.height() != now.height()) return true;
+    constexpr int piece = 64;
+    int seen = 0, changed = 0;
+    for (int row = 0; row < now.height(); row += 16)
+        for (int column = 0; column + piece <= now.width(); column += piece, ++seen)
+            if (std::memcmp(before.DataY() + row * before.StrideY() + column,
+                            now.DataY() + row * now.StrideY() + column, piece) != 0)
+                ++changed;
+    return changed * 20 > seen;
+}
+
+webrtc::scoped_refptr<webrtc::I420Buffer> shrunk(
+    const webrtc::scoped_refptr<webrtc::I420Buffer>& buffer, int longestSide) {
+    const double shrink = double(longestSide) / std::max(buffer->width(), buffer->height());
+    if (shrink >= 1.0) return buffer;
+    auto even = [shrink](int side) { return std::max(2, int(side * shrink) / 2 * 2); };
+    auto scaled = webrtc::I420Buffer::Create(even(buffer->width()), even(buffer->height()));
+    scaled->ScaleFrom(*buffer);
+    return scaled;
+}
 
 }  // namespace
 
@@ -27,37 +57,65 @@ webrtc::scoped_refptr<webrtc::I420Buffer> sendable(const KannuCallPicture& pictu
     libyuv::ARGBToI420(picture.pixels, int(picture.stride), full->MutableDataY(), full->StrideY(),
                        full->MutableDataU(), full->StrideU(), full->MutableDataV(),
                        full->StrideV(), width, height);
-    const double shrink = std::min(1.0, double(longestSide) / std::max(width, height));
-    if (shrink == 1.0) return full;
-    auto even = [shrink](int side) { return std::max(2, int(side * shrink) / 2 * 2); };
-    auto scaled = webrtc::I420Buffer::Create(even(width), even(height));
-    scaled->ScaleFrom(*full);
-    return scaled;
+    return full;
 }
 
-void ScreenTrackSource::send(const webrtc::scoped_refptr<webrtc::I420Buffer>& buffer) {
+void ScreenTrackSource::send(const webrtc::scoped_refptr<webrtc::I420Buffer>& buffer,
+                             bool isStill) {
     const int64_t now = webrtc::TimeMicros();
-    int width = 0, height = 0, cropWidth = 0, cropHeight = 0, cropX = 0, cropY = 0;
-    if (!AdaptFrame(buffer->width(), buffer->height(), now, &width, &height, &cropWidth,
-                    &cropHeight, &cropX, &cropY))
-        return;
-    webrtc::scoped_refptr<webrtc::VideoFrameBuffer> sent = buffer;
-    if (width != buffer->width() || height != buffer->height()) {
-        auto adapted = webrtc::I420Buffer::Create(width, height);
-        adapted->CropAndScaleFrom(*buffer, cropX, cropY, cropWidth, cropHeight);
-        sent = adapted;
+    std::lock_guard lock(mutex_);
+    auto sent = buffer;
+    for (auto& [encoder, adapter] : encoders_) {
+        int width = 0, height = 0, cropWidth = 0, cropHeight = 0;
+        if (!adapter.AdaptFrameResolution(buffer->width(), buffer->height(), now * 1000,
+                                          &cropWidth, &cropHeight, &width, &height)) {
+            encoder->OnDiscardedFrame();
+            continue;
+        }
+        if (isStill || (width == buffer->width() && height == buffer->height())) {
+            sent = buffer;
+        } else if (width != sent->width() || height != sent->height()) {
+            sent = webrtc::I420Buffer::Create(width, height);
+            sent->CropAndScaleFrom(*buffer, (buffer->width() - cropWidth) / 2,
+                                   (buffer->height() - cropHeight) / 2, cropWidth, cropHeight);
+        }
+        encoder->OnFrame(webrtc::VideoFrame::Builder()
+                             .set_video_frame_buffer(sent)
+                             .set_rotation(webrtc::kVideoRotation_0)
+                             .set_timestamp_us(now)
+                             .build());
     }
-    OnFrame(webrtc::VideoFrame::Builder()
-                .set_video_frame_buffer(sent)
-                .set_rotation(webrtc::kVideoRotation_0)
-                .set_timestamp_us(now)
-                .build());
 }
 
-void ScreenFeed::send(webrtc::scoped_refptr<webrtc::I420Buffer> buffer) {
+void ScreenTrackSource::AddOrUpdateSink(Encoder* encoder, const webrtc::VideoSinkWants& wants) {
     std::lock_guard lock(mutex_);
+    encoders_[encoder].OnSinkWants(wants);
+}
+
+void ScreenTrackSource::RemoveSink(Encoder* encoder) {
+    std::lock_guard lock(mutex_);
+    encoders_.erase(encoder);
+}
+
+void ScreenFeed::send(webrtc::scoped_refptr<webrtc::I420Buffer> buffer, Clock::time_point now) {
+    std::lock_guard lock(mutex_);
+    if (newest_ && changedMuch(*newest_, *buffer)) {
+        moves_ = now - lastMoveAt_ > restTime ? 1 : moves_ + 1;
+        lastMoveAt_ = now;
+    }
+    newest_ = std::move(buffer);
+    last_ = shrunk(newest_, longestSide_);
+    lastNewAt_ = now;
+    push(last_, now);
+}
+
+void ScreenFeed::setLongestSide(int longestSide) {
+    std::lock_guard lock(mutex_);
+    if (longestSide == longestSide_) return;
+    longestSide_ = longestSide;
+    if (!newest_) return;
     const auto now = Clock::now();
-    last_ = std::move(buffer);
+    last_ = shrunk(newest_, longestSide_);
     lastNewAt_ = now;
     push(last_, now);
 }
@@ -74,7 +132,11 @@ Clock::time_point ScreenFeed::refresh(Clock::time_point now, Clock::duration int
 void ScreenFeed::push(const webrtc::scoped_refptr<webrtc::I420Buffer>& buffer,
                       Clock::time_point now) {
     lastSentAt_ = now;
-    source_->send(buffer);
+    source_->send(buffer, isStill(now));
+}
+
+bool ScreenFeed::isStill(Clock::time_point now) {
+    return moves_ < movesFrom || now - lastMoveAt_ > restTime;
 }
 
 void ScreenRenderer::OnFrame(const webrtc::VideoFrame& frame) {

@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -34,6 +35,21 @@ public:
     virtual std::vector<Account> accounts() = 0;
     virtual Account createAccount() = 0;
     virtual AccountSetupState setupState(const Account& account) = 0;
+
+    // The account's key as an nsec, for the person to keep. The caller wipes it. Never logged.
+    virtual std::string secretKey(const Account& account) = 0;
+    // The chats with other members whose only admin is the account on this device alone. It cannot
+    // leave them.
+    virtual OnlyAdminChats onlyAdminChats(const Account& account) = 0;
+    // Leaves the account's chats and removes its key and its messages from this device, which can
+    // take a minute. Leave a joined room and end every subscription first. An error means that the
+    // account is still there. After an answer, close the service: the next one made on the
+    // storage erases what is left of it.
+    virtual SignOutResult signOut(const Account& account) = 0;
+    // What the last sign-out left behind, kept over a restart of the app until it was read. With
+    // the account still listed and isRemoved false, that sign-out did not finish.
+    virtual std::optional<SignOutResult> unreadSignOut() = 0;
+    virtual void signOutWasRead() = 0;
 
     // Takes an nsec only: Marmot would open a read-only account for an npub.
     virtual SignInProgress beginSignIn(const std::string& secretKey) = 0;
