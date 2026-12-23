@@ -213,6 +213,12 @@ Claude's, 2026-12-23, from that answer and from MDK's docs at 0.21.0:
   from the relays, and deletes the databases and the secret key. A joined voice room, a group's or
   a guest room, is left first. A file the app itself wrote that names an account goes too, such as
   the debug log on the Mac and iPhone.
+- That call leaves a cache of profiles, `shared.sqlite3` in the storage's directory, not encrypted,
+  with the id, npub and name of the account and of the people it met. MDK 0.21.0 has no call that
+  clears it: read in the Android emulator on 2026-12-23, and `libmarmot_c.so` of that release holds
+  no statement that deletes from its table. So once the call reports the local data deleted and no
+  account is left, the app closes the storage, deletes its whole directory and opens a new one. When
+  the call could not delete everything, or another account is left, the directory stays.
 - The app asks before it does this. The question says that the key and the messages go from this
   device, that coming back takes the saved key and a new invitation to each group, and that this
   may be the only copy of the key. It leads to the key.
