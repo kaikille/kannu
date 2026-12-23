@@ -396,10 +396,11 @@ a review of its chat found them missing. Claude's, 2026-12-23. What the other ap
   came while one did not hold is marked once all do.
 - The rows to mark are those of other members that MarmotKit counts: a text, a poll (kind 1068), an
   answer in a thread (kind 1111 with a message it answers), and a line that says who was added,
-  removed or left, or who became an admin or is one no longer. The app takes the newest text, poll
-  or answer among them and every such row after it, and marks them one by one, oldest first, each
-  once. So rows that count do not stay unread because a row MarmotKit takes no marker on, such as a
-  new name, stands after them. The marker only moves forward, and takes what is before it along.
+  removed or left, or who became an admin or is one no longer. The app takes the newest text among
+  them and every such row after it, or all of them when none is a text, and marks them one by one,
+  oldest first, each once. So rows that count do not stay unread because a row MarmotKit takes no
+  marker on, such as a new name, stands after them. The marker only moves forward, and takes what is
+  before it along.
 - Of those rows one the chat draws is marked only once it has been on the screen, at any time since
   the chat was opened, also a late text that lands above the last row. One it does not draw, such as
   a poll today, is marked with the nearest drawn one before it or with any after it, and at the end
@@ -558,7 +559,7 @@ bfb3cd4, after Linux and Windows had changed both, and brought up to 4e993e6 fro
 | The read marker waits for the app to be in front | Linux waits for a frame that shows the chat, with the focus or without. Windows waits while the window is minimised, the screen off or Windows locked, and takes a window behind another one for one that is seen | Missing: the view does not ask |
 | A new message moves nothing for a reader further up | Built | One whose lowest message is the newest or the one before it is taken to the end, also from inside a tall one |
 | Unread from the start | Missing | Built |
-| The number read aloud | Windows says "3 unread messages". Linux has the number alone | Built |
+| The number read aloud | Windows says "3 unread messages", Linux the chat's name and "3 unread" | Built |
 | Opening again | Missing: a list or chat that Marmot closes stays as it is, and one that fails says so and stays | The list opens again after a failure, and a chat once the error is read. Neither does after a close |
 | Links and days | Missing | Missing |
 
@@ -1304,7 +1305,7 @@ two 26 to 30, on 2026-12-23. Not measured on an idle computer.
 
 Two settings of WebRTC keep a share going on Linux and Windows, both Claude's, 2026-12-23. The app
 for the Mac and the iPhone has both since that day, and what they did on a Mac is under
-[What the tests showed](#what-the-tests-showed). The figures here were measured that day on the same
+[What the tests showed](#what-the-tests-showed-1). The figures here were measured that day on the same
 busy desktop, over loopback, with a generated picture of 1920 by 1080:
 
 - **A busy computer sends no fewer pictures of sharp text.** WebRTC would send a fraction of them
@@ -2764,8 +2765,9 @@ before a leave that ends the room:
 Last on 2026-12-23, on the M5 Mac, with the rules marked "the review of 2026-12-23" and "the second
 review of 2026-12-23" built in. The tests of the times below move a clock of their own:
 
-- The unit tests: 231, all passing in 3 runs of 3. 68 of them are new. With the chat's tests of the
-  same day beside them they were 330, all passing in one run.
+- The unit tests: 231, with the 5 relay tests among them skipped, the rest passing in 3 runs of 3.
+  68 of them are new. With the chat's tests of the same day beside them they were 330, with 9 relay
+  tests skipped and the rest passing in one run. The 9 passed that evening over a relay on the Mac.
 - The code of the first review was broken in 126 ways, one at a time in a copy. For 124 of them at
   least one test failed. The other two change nothing a device does: a `v` of another type read as
   none, which is no version 1 either, and no limit where the device itself offers, since the join
