@@ -2,6 +2,8 @@
 
 #include "kannu/models.h"
 #include "kannu/win/group_models.h"
+#include "kannu/win/guest_rooms_model.h"
+#include "kannu/win/session_model.h"
 #include "kannu/win/voice_room_model.h"
 
 // Every text a person reads for a typed value of the view models, as Texts.qml has them on
@@ -24,8 +26,17 @@ winrt::hstring otherDevices(const std::optional<SignInProgress::OtherDevices>& f
 winrt::hstring delivery(Delivery delivery);
 winrt::hstring link(CallLinkState state);
 winrt::hstring participant(const VoiceRoom::Participant& participant);
+// A device in a guest room, by the name it gave.
+winrt::hstring guest(const GuestRoomCall::Participant& participant);
 // Who a device saw in a room it is not in.
 winrt::hstring inTheRoom(const std::vector<VoiceRoom::Participant>& seen);
+// Before Kannu closes with a secret key it copied on the clipboard. Empty without one.
+std::vector<winrt::hstring> keyOnClipboard(kannu::win::CopiedKey copied);
+// While signing out runs: whether Kannu closes after it, and whether it can be closed already.
+std::vector<winrt::hstring> signingOut(bool closesAfter, bool canClose,
+                                       kannu::win::CopiedKey copied);
+// What signing out could not do, a sentence each.
+std::vector<winrt::hstring> signOut(const SignOutResult& result);
 // The locale's short time.
 winrt::hstring time(Timestamp at);
 // A time today, Yesterday, or else the locale's short date, for the chat list.

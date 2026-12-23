@@ -60,21 +60,26 @@ endif()
 # built with the static C runtime and without exceptions, so the engine is too, and only the C
 # functions of kannu_webrtc.h leave it.
 set(_include "${KANNU_WEBRTC_DIR}/include")
-add_library(kannu_webrtc SHARED "${_linux}/webrtc/src/call_engine.cc"
-  "${_linux}/webrtc/src/screen.cc" "${_linux}/webrtc/src/silent_audio_device.cc")
-target_include_directories(kannu_webrtc PUBLIC "${_linux}/webrtc/include")
-target_include_directories(kannu_webrtc SYSTEM PRIVATE "${_include}"
-  "${_include}/out-x64-release/gen" "${_include}/third_party/abseil-cpp"
-  "${_include}/third_party/libyuv/include")
-set_target_properties(kannu_webrtc PROPERTIES MSVC_RUNTIME_LIBRARY MultiThreaded)
-# The defines that change the layout of WebRTC's types are its own, from webrtc.ninja.
-target_compile_definitions(kannu_webrtc PRIVATE KANNU_WEBRTC_BUILD WEBRTC_WIN
-  RTC_ENABLE_WIN_WGC NDEBUG _HAS_EXCEPTIONS=0 ABSL_ALLOCATOR_NOTHROW=1
-  _ENABLE_EXTENDED_ALIGNED_STORAGE)
-target_compile_options(kannu_webrtc PRIVATE /W3 /wd4100 /EHs-c-)
-target_link_libraries(kannu_webrtc PRIVATE "${KANNU_WEBRTC_DIR}/lib/webrtc.lib" winmm ws2_32
-  secur32 iphlpapi crypt32 bcrypt ncrypt strmiids msdmo dmoguids wmcodecdspuuid d3d11 dxgi dwmapi
-  shcore user32 gdi32 ole32 oleaut32 advapi32 shell32 uuid windowsapp)
+set(_engine "${_linux}/webrtc")
+function(kannu_link_webrtc _target)
+  target_include_directories(${_target} PRIVATE "${_engine}/src" "${_engine}/include")
+  target_include_directories(${_target} SYSTEM PRIVATE "${_include}"
+    "${_include}/out-x64-release/gen" "${_include}/third_party/abseil-cpp"
+    "${_include}/third_party/libyuv/include")
+  set_target_properties(${_target} PROPERTIES MSVC_RUNTIME_LIBRARY MultiThreaded)
+  # The defines that change the layout of WebRTC's types are its own, from webrtc.ninja.
+  target_compile_definitions(${_target} PRIVATE KANNU_WEBRTC_BUILD WEBRTC_WIN
+    RTC_ENABLE_WIN_WGC NDEBUG _HAS_EXCEPTIONS=0 ABSL_ALLOCATOR_NOTHROW=1
+    _ENABLE_EXTENDED_ALIGNED_STORAGE)
+  target_compile_options(${_target} PRIVATE /W3 /wd4100 /EHs-c-)
+  target_link_libraries(${_target} PRIVATE "${KANNU_WEBRTC_DIR}/lib/webrtc.lib" winmm ws2_32
+    secur32 iphlpapi crypt32 bcrypt ncrypt strmiids msdmo dmoguids wmcodecdspuuid d3d11 dxgi
+    dwmapi shcore user32 gdi32 ole32 oleaut32 advapi32 shell32 uuid windowsapp)
+endfunction()
+add_library(kannu_webrtc SHARED "${_engine}/src/call_engine.cc" "${_engine}/src/screen.cc"
+  "${_engine}/src/silent_audio_device.cc")
+target_include_directories(kannu_webrtc PUBLIC "${_engine}/include")
+kannu_link_webrtc(kannu_webrtc)
 
 # Bitcoin Core's libsecp256k1, as src/linux/CMakeLists.txt pins it.
 set(KANNU_SECP256K1_VERSION 0.7.1)
@@ -132,12 +137,16 @@ target_link_libraries(kannu_testing PUBLIC kannu_core)
 add_library(kannu_win_models STATIC
   models/src/chat_models.cpp
   models/src/group_models.cpp
+  models/src/guest_rooms_model.cpp
+  models/src/relay_guest_room_transport.cpp
   models/src/session_model.cpp
   models/src/sign_in_model.cpp
+  models/src/sign_out_models.cpp
   models/src/view_model.cpp
-  models/src/voice_room_model.cpp)
+  models/src/voice_room_model.cpp
+  models/src/win_http_relay_socket.cpp)
 target_include_directories(kannu_win_models PUBLIC models/include)
-target_link_libraries(kannu_win_models PUBLIC kannu_core)
+target_link_libraries(kannu_win_models PUBLIC kannu_core PRIVATE winhttp)
 target_compile_options(kannu_win_models PRIVATE /W4)
 
 # What the WinUI app in app/ builds on, for its MSBuild project to import: the libraries, the
@@ -182,7 +191,7 @@ set(_app_includes "${CMAKE_CURRENT_SOURCE_DIR}/models/include" "${_core}/include
   "${_linux}/webrtc/include")
 set(_app_libraries "$<TARGET_LINKER_FILE:kannu_win_models>" "$<TARGET_LINKER_FILE:kannu_core>"
   "$<TARGET_LINKER_FILE:secp256k1>" "$<TARGET_LINKER_FILE:kannu_webrtc>"
-  "${KANNU_MARMOT_C_DIR}/lib/marmot_c.lib" bcrypt.lib)
+  "${KANNU_MARMOT_C_DIR}/lib/marmot_c.lib" bcrypt.lib winhttp.lib)
 # Kannu.exe loads the Visual C++ runtime, which goes beside it too, so the folder runs on a
 # Windows without the runtime installed.
 set(CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS_SKIP TRUE)
@@ -233,6 +242,7 @@ if(KANNU_BUILD_TESTS)
 
   set(_tests "${_core}/tests")
   add_executable(kannu_core_tests
+    ${_tests}/audio_devices_tests.cpp
     ${_tests}/client_tests.cpp
     ${_tests}/configuration_tests.cpp
     ${_tests}/guest_room_call_tests.cpp
@@ -253,21 +263,35 @@ if(KANNU_BUILD_TESTS)
   add_dependencies(kannu_call_tests kannu_runtime_dlls)
   gtest_discover_tests(kannu_call_tests DISCOVERY_MODE PRE_TEST PROPERTIES TIMEOUT 120)
 
+  # What never leaves the engine, but for the choice of devices, whose tests need PulseAudio's
+  # names.
+  add_executable(vp8_encoder_tests "${_engine}/tests/vp8_encoder_tests.cc")
+  add_executable(screen_tests "${_engine}/tests/screen_tests.cc" "${_engine}/src/screen.cc")
+  kannu_link_webrtc(vp8_encoder_tests)
+  kannu_link_webrtc(screen_tests)
+  add_test(NAME Vp8Encoder COMMAND vp8_encoder_tests)
+  add_test(NAME Screen COMMAND screen_tests)
+
   # Runs only with KANNU_RELAY_TESTS=1; skipped otherwise.
   add_executable(kannu_relay_tests ${_tests}/relay_tests.cpp)
   target_include_directories(kannu_relay_tests PRIVATE ${_tests})
-  target_link_libraries(kannu_relay_tests PRIVATE kannu_core kannu_testing GTest::gtest_main)
+  target_link_libraries(kannu_relay_tests PRIVATE kannu_core kannu_testing marmot_c
+    GTest::gtest_main)
   add_dependencies(kannu_relay_tests kannu_runtime_dlls)
   gtest_discover_tests(kannu_relay_tests DISCOVERY_MODE PRE_TEST PROPERTIES TIMEOUT 300)
 
   add_executable(kannu_win_model_tests
     models/tests/chat_tests.cpp
     models/tests/group_tests.cpp
+    models/tests/guest_rooms_tests.cpp
+    models/tests/relay_transport_tests.cpp
     models/tests/session_tests.cpp
-    models/tests/voice_room_tests.cpp)
-  target_include_directories(kannu_win_model_tests PRIVATE models/tests)
+    models/tests/sign_out_tests.cpp
+    models/tests/voice_room_tests.cpp
+    models/tests/win_http_relay_socket_tests.cpp)
+  target_include_directories(kannu_win_model_tests PRIVATE models/tests ${_tests})
   target_link_libraries(kannu_win_model_tests PRIVATE kannu_win_models kannu_testing
-    GTest::gtest_main)
+    GTest::gtest_main bcrypt crypt32 ws2_32)
   add_dependencies(kannu_win_model_tests kannu_runtime_dlls)
-  gtest_discover_tests(kannu_win_model_tests DISCOVERY_MODE PRE_TEST)
+  gtest_discover_tests(kannu_win_model_tests DISCOVERY_MODE PRE_TEST PROPERTIES TIMEOUT 300)
 endif()

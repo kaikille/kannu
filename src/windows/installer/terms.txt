@@ -1,0 +1,12 @@
+This is a test version of Kannu, @VERSION@, built @BUILT@. It is not signed and did not come through the Microsoft Store. @TRIAL@
+
+Kannu is free software under the GNU Affero General Public License, version 3 or later, with exceptions for app stores and for Microsoft's libraries. The source of this file:
+@SOURCE@
+
+This file holds libraries made by Microsoft: the Windows App SDK, the Visual C++ runtime and WebView2. @PASS_ON@
+
+Microsoft's own terms for the Windows App SDK and the Visual C++ runtime follow below. By installing Kannu you accept those terms for them.
+
+The licence texts of everything in Kannu, the WebView2 library among them, go into the folder "licences" beside the program:
+%LOCALAPPDATA%\Programs\Kannu\app\licences
+

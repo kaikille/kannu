@@ -33,15 +33,19 @@ controls::RowDefinition row(xaml::GridLength height) {
     return definition;
 }
 
+controls::ScrollViewer scrollerIn(const xaml::DependencyObject& element) {
+    using xaml::Media::VisualTreeHelper;
+    for (int32_t i = 0; i < VisualTreeHelper::GetChildrenCount(element); ++i) {
+        const auto child = VisualTreeHelper::GetChild(element, i);
+        if (const auto scroller = child.try_as<controls::ScrollViewer>()) return scroller;
+        if (const auto scroller = scrollerIn(child)) return scroller;
+    }
+    return nullptr;
+}
+
 template <typename T>
 T fromXaml(const wchar_t* markup) {
     return xaml::Markup::XamlReader::Load(markup).as<T>();
-}
-
-controls::TextBlock caption(const winrt::hstring& text) {
-    auto block = label(text, L"CaptionTextBlockStyle");
-    block.Foreground(brush(L"TextFillColorSecondaryBrush"));
-    return block;
 }
 
 // One chat's messages and the field to write in, as ConversationView.qml on Linux.
@@ -49,8 +53,9 @@ class ConversationView final : public View,
                                public std::enable_shared_from_this<ConversationView> {
 public:
     ConversationView(std::shared_ptr<SessionModel> session,
-                     std::shared_ptr<ConversationModel> model)
-        : session_(std::move(session)), model_(std::move(model)) {}
+                     std::shared_ptr<ConversationModel> model,
+                     std::shared_ptr<WindowSight> window)
+        : session_(std::move(session)), model_(std::move(model)), window_(std::move(window)) {}
 
     void build();
     xaml::UIElement element() const override { return root_; }
@@ -61,28 +66,42 @@ private:
     void syncMessages(const RowChange& change);
     void fillRow(const controls::Grid& grid, const ChatMessage& message) const;
     void scrollToEnd();
+    void scrolled();
+    bool isEndInSight() const;
+    void look();
     void send();
 
     std::shared_ptr<SessionModel> session_;
     std::shared_ptr<ConversationModel> model_;
+    std::shared_ptr<WindowSight> window_;
     controls::Grid root_;
     controls::InfoBar error_{nullptr};
     controls::TextBlock title_{nullptr};
     controls::Button invite_{nullptr};
     controls::ListView messages_;
+    // The one inside messages_, once that is on screen.
+    controls::ScrollViewer scroller_{nullptr};
+    // Whether the list stays at its end as messages come: until the person scrolls up, and again
+    // once they are back or send one.
+    bool follows_ = true;
+    double offset_ = 0;
     IObservableVector<IInspectable> items_{
         winrt::single_threaded_observable_vector<IInspectable>()};
     controls::ProgressRing loading_{nullptr};
     controls::TextBox draft_;
+    TypedText typed_{draft_};
     controls::Button send_{nullptr};
+    controls::ScrollViewer bars_;
     controls::Border voiceHost_;
-    std::shared_ptr<View> voiceBar_;
+    std::shared_ptr<RoomBar> voiceBar_;
+    controls::Border guestHost_;
+    std::shared_ptr<RoomBar> guestBar_;
     Connection changed_;
     Connection messagesChanged_;
+    Connection windowChanged_;
 };
 
 void ConversationView::build() {
-    root_.RowDefinitions().Append(row(xaml::GridLengthHelper::Auto()));
     root_.RowDefinitions().Append(row(xaml::GridLengthHelper::Auto()));
     root_.RowDefinitions().Append(row(xaml::GridLengthHelper::Auto()));
     root_.RowDefinitions().Append(row(xaml::GridLengthHelper::FromValueAndType(1, xaml::GridUnitType::Star)));
@@ -108,18 +127,21 @@ void ConversationView::build() {
 
     error_ = errorBar(std::weak_ptr<kannu::win::ViewModel>(model_));
     error_.Margin(xaml::ThicknessHelper::FromLengths(16, 0, 16, 8));
-    controls::Grid::SetRow(error_, 1);
-    root_.Children().Append(error_);
-
-    controls::Grid::SetRow(voiceHost_, 2);
-    root_.Children().Append(voiceHost_);
+    controls::StackPanel bars;
+    bars.Children().Append(error_);
+    bars.Children().Append(voiceHost_);
+    bars.Children().Append(guestHost_);
+    bars_.Content(bars);
+    bars_.VerticalScrollBarVisibility(controls::ScrollBarVisibility::Auto);
+    controls::Grid::SetRow(bars_, 1);
+    root_.Children().Append(bars_);
 
     buildList();
 
     loading_ = ring();
     loading_.HorizontalAlignment(xaml::HorizontalAlignment::Center);
     loading_.VerticalAlignment(xaml::VerticalAlignment::Center);
-    controls::Grid::SetRow(loading_, 3);
+    controls::Grid::SetRow(loading_, 2);
     root_.Children().Append(loading_);
 
     controls::Grid composer;
@@ -129,7 +151,7 @@ void ConversationView::build() {
     composer.ColumnDefinitions().Append(autoColumn());
     draft_.PlaceholderText(L"Message");
     draft_.TextChanged(weakly(*this, [](ConversationView& self) {
-        self.model_->setDraft(winrt::to_string(self.draft_.Text()));
+        self.model_->setDraft(self.typed_.take());
     }));
     draft_.PreviewKeyDown(
         [weak = weak_from_this()](auto&&, xaml::Input::KeyRoutedEventArgs const& args) {
@@ -144,8 +166,15 @@ void ConversationView::build() {
     send_.Click(weakly(*this, [](ConversationView& self) { self.send(); }));
     controls::Grid::SetColumn(send_, 1);
     composer.Children().Append(send_);
-    controls::Grid::SetRow(composer, 4);
+    controls::Grid::SetRow(composer, 3);
     root_.Children().Append(composer);
+
+    // In a low window the rooms scroll, so that the messages keep two lines and the field to
+    // write in stays in view.
+    root_.SizeChanged([bars = bars_, header, composer](auto&&, const auto& args) {
+        bars.MaxHeight(std::max(
+            0.0, args.NewSize().Height - header.ActualHeight() - composer.ActualHeight() - 80));
+    });
 
     changed_ = Connection(model_, model_->changed,
                           weakly(*this, [](ConversationView& self) { self.render(); }));
@@ -153,6 +182,8 @@ void ConversationView::build() {
                                   [weak = weak_from_this()](const RowChange& change) {
                                       if (const auto self = weak.lock()) self->syncMessages(change);
                                   });
+    windowChanged_ = Connection(window_, window_->changed,
+                                weakly(*this, [](ConversationView& self) { self.look(); }));
     syncMessages({true});
     render();
     model_->observe();
@@ -195,9 +226,19 @@ void ConversationView::buildList() {
                          texts::content(message.content), texts::time(message.sentAt),
                          message.delivery ? texts::delivery(*message.delivery) : winrt::hstring()});
             args.Handled(true);
-            self->model_->appeared(message.id);
         });
-    controls::Grid::SetRow(messages_, 3);
+    messages_.Loaded(weakly(*this, [](ConversationView& self) {
+        if (self.scroller_ || !(self.scroller_ = scrollerIn(self.messages_))) return;
+        self.scroller_.ViewChanged(weakly(self, [](ConversationView& self) { self.scrolled(); }));
+        self.scrollToEnd();
+    }));
+    messages_.SizeChanged(weakly(*this, [](ConversationView& self) {
+        if (!self.follows_) return;
+        self.messages_.DispatcherQueue().TryEnqueue(
+            weakly(self, [](ConversationView& self) { self.scrollToEnd(); }));
+    }));
+    messages_.LayoutUpdated(weakly(*this, [](ConversationView& self) { self.look(); }));
+    controls::Grid::SetRow(messages_, 2);
     root_.Children().Append(messages_);
 }
 
@@ -208,13 +249,20 @@ void ConversationView::render() {
     invite_.IsEnabled(model_->canInvite());
     loading_.Visibility(visible(!loaded));
     draft_.IsEnabled(loaded && !model_->isInvitation());
-    const auto draft = winrt::to_hstring(model_->draft());
-    if (draft_.Text() != draft) draft_.Text(draft);
+    typed_.show(model_->draft());
     send_.IsEnabled(model_->canSend());
-    if (const auto& voice = session_->voiceRoom(); voice && loaded && !voiceBar_) {
-        voiceBar_ = voiceRoomBar(voice, model_->groupId());
+    const auto& voice = session_->voiceRoom();
+    const auto& guests = session_->guestRooms();
+    if (voice && loaded && !voiceBar_) {
+        voiceBar_ = voiceRoomBar(voice, guests, model_->groupId());
         voiceHost_.Child(voiceBar_->element());
     }
+    if (guests && loaded && !guestBar_) {
+        guestBar_ = guestRoomBar(guests, voice, model_->groupId());
+        guestHost_.Child(guestBar_->element());
+    }
+    if (voiceBar_) voiceBar_->setCanJoinRoom(model_->canJoinRoom());
+    if (guestBar_) guestBar_->setCanJoinRoom(model_->canJoinRoom());
 }
 
 void ConversationView::syncMessages(const RowChange& change) {
@@ -222,6 +270,13 @@ void ConversationView::syncMessages(const RowChange& change) {
     const auto id = [&](std::size_t index) {
         return box_value(winrt::to_hstring(rows[index].id));
     };
+    const bool follows = follows_ || items_.Size() == 0;
+    winrt::hstring firstInSight;
+    if (change.reset && !follows)
+        if (const auto panel = messages_.ItemsPanelRoot().try_as<controls::ItemsStackPanel>())
+            if (const auto first = panel.FirstVisibleIndex(); first >= 0)
+                firstInSight =
+                    winrt::unbox_value<winrt::hstring>(items_.GetAt(static_cast<uint32_t>(first)));
     if (change.reset) {
         std::vector<IInspectable> ids;
         for (std::size_t i = 0; i < rows.size(); ++i) ids.push_back(id(i));
@@ -232,7 +287,10 @@ void ConversationView::syncMessages(const RowChange& change) {
         for (std::size_t i = rows.size() - change.appended; i < rows.size(); ++i)
             items_.Append(id(i));
     }
-    if (change.reset || change.appended > 0) scrollToEnd();
+    if (follows) return scrollToEnd();
+    for (const auto& item : items_)
+        if (!firstInSight.empty() && winrt::unbox_value<winrt::hstring>(item) == firstInSight)
+            messages_.ScrollIntoView(item, controls::ScrollIntoViewAlignment::Leading);
 }
 
 void ConversationView::fillRow(const controls::Grid& grid, const ChatMessage& message) const {
@@ -266,21 +324,7 @@ void ConversationView::fillRow(const controls::Grid& grid, const ChatMessage& me
 
     controls::Border body;
     body.HorizontalAlignment(alignment);
-    body.CornerRadius(xaml::CornerRadiusHelper::FromUniformRadius(8));
-    body.Padding(xaml::ThicknessHelper::FromLengths(12, 8, 12, 8));
-    if (message.isOwn) {
-        const auto accent = xaml::Application::Current()
-                                .Resources()
-                                .Lookup(box_value(L"SystemAccentColor"))
-                                .as<winrt::Windows::UI::Color>();
-        xaml::Media::SolidColorBrush fill(accent);
-        fill.Opacity(0.25);
-        body.Background(fill);
-    } else {
-        xaml::Media::SolidColorBrush fill(winrt::Windows::UI::Color{255, 128, 128, 128});
-        fill.Opacity(0.15);
-        body.Background(fill);
-    }
+    body.Style(style(message.isOwn ? L"KannuOwnMessageStyle" : L"KannuMessageStyle"));
     auto text = label(texts::content(message.content));
     text.TextWrapping(xaml::TextWrapping::Wrap);
     text.IsTextSelectionEnabled(true);
@@ -297,7 +341,7 @@ void ConversationView::fillRow(const controls::Grid& grid, const ChatMessage& me
     if (message.delivery) {
         auto delivery = caption(texts::delivery(*message.delivery));
         if (*message.delivery == Delivery::failed)
-            delivery.Foreground(brush(L"SystemFillColorCriticalBrush"));
+            delivery.Style(style(L"KannuWarningCaptionStyle"));
         footer.Children().Append(delivery);
     }
     bubble.Children().Append(footer);
@@ -305,20 +349,62 @@ void ConversationView::fillRow(const controls::Grid& grid, const ChatMessage& me
 }
 
 void ConversationView::scrollToEnd() {
+    follows_ = true;
     if (items_.Size() == 0) return;
     messages_.UpdateLayout();
     messages_.ScrollIntoView(items_.GetAt(items_.Size() - 1));
+    if (!scroller_) return;
+    // The list shows the top of a message taller than itself.
+    messages_.UpdateLayout();
+    scroller_.ChangeView(nullptr, scroller_.ScrollableHeight(), nullptr, true);
+}
+
+void ConversationView::scrolled() {
+    const auto offset = scroller_.VerticalOffset();
+    // On its way to the end the list only goes down.
+    if (isEndInSight())
+        follows_ = true;
+    else if (offset < offset_)
+        follows_ = false;
+    offset_ = offset;
+    look();
+}
+
+// However tall the last message is, its end has to be on screen.
+bool ConversationView::isEndInSight() const {
+    if (!scroller_ || items_.Size() == 0) return false;
+    const auto row = messages_.ContainerFromIndex(static_cast<int32_t>(items_.Size() - 1))
+                         .try_as<xaml::FrameworkElement>();
+    if (!row || !row.IsLoaded()) return false;
+    const auto end = row.TransformToVisual(scroller_)
+                         .TransformPoint({0, static_cast<float>(row.ActualHeight())})
+                         .Y;
+    // A list at its end can be off by a rounded pixel.
+    return end > 0 && end <= scroller_.ViewportHeight() + 1;
+}
+
+void ConversationView::look() {
+    kannu::win::ChatSight sight{.lastRow = {}, .isWindowShown = window_->isShown()};
+    if (isEndInSight())
+        sight.lastRow = winrt::to_string(
+            winrt::unbox_value<winrt::hstring>(items_.GetAt(items_.Size() - 1)));
+    model_->see(sight);
 }
 
 void ConversationView::send() {
-    if (model_->canSend()) model_->send();
+    model_->setDraft(typed_.take());
+    if (!model_->canSend()) return;
+    scrollToEnd();
+    model_->send();
 }
 
 }  // namespace
 
 std::shared_ptr<View> conversationView(std::shared_ptr<kannu::win::SessionModel> session,
-                                       std::shared_ptr<kannu::win::ConversationModel> model) {
-    auto view = std::make_shared<ConversationView>(std::move(session), std::move(model));
+                                       std::shared_ptr<kannu::win::ConversationModel> model,
+                                       std::shared_ptr<WindowSight> window) {
+    auto view = std::make_shared<ConversationView>(std::move(session), std::move(model),
+                                                   std::move(window));
     view->build();
     return view;
 }

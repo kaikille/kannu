@@ -15,12 +15,6 @@ using kannu::win::ChatListModel;
 using kannu::win::RowChange;
 using kannu::win::SessionModel;
 
-controls::ColumnDefinition column(xaml::GridLength width) {
-    controls::ColumnDefinition definition;
-    definition.Width(width);
-    return definition;
-}
-
 controls::RowDefinition autoRow() {
     controls::RowDefinition definition;
     definition.Height(xaml::GridLengthHelper::Auto());
@@ -30,8 +24,8 @@ controls::RowDefinition autoRow() {
 // The chat list beside the open chat, as ChatsView.qml and ChatListView.qml on Linux.
 class ChatsView final : public View, public std::enable_shared_from_this<ChatsView> {
 public:
-    explicit ChatsView(std::shared_ptr<SessionModel> session)
-        : session_(std::move(session)), list_(session_->chatList()) {}
+    ChatsView(std::shared_ptr<SessionModel> session, std::shared_ptr<WindowSight> window)
+        : session_(std::move(session)), window_(std::move(window)), list_(session_->chatList()) {}
 
     void build();
     xaml::UIElement element() const override { return root_; }
@@ -41,20 +35,27 @@ private:
     void render();
     void renderInvitations();
     void syncChats(const RowChange& change);
+    std::string focusedId() const;
+    void showRow(const controls::Primitives::SelectorItem& item, const Chat& chat) const;
     void fillRow(const controls::Grid& grid, const Chat& chat) const;
     void open(const std::string& groupId);
     void selectOpen();
+    std::string roomGroupId() const;
     void renderRoom();
 
     std::shared_ptr<SessionModel> session_;
+    std::shared_ptr<WindowSight> window_;
     std::shared_ptr<ChatListModel> list_;
     controls::Grid root_;
     controls::InfoBar error_{nullptr};
     controls::TextBlock setup_{nullptr};
     controls::StackPanel invitations_;
+    std::string shownAnswering_;
     controls::ListView chats_;
     IObservableVector<IInspectable> items_{
         winrt::single_threaded_observable_vector<IInspectable>()};
+    // The chat of each of them.
+    std::vector<std::string> shownIds_;
     controls::ProgressRing loading_{nullptr};
     controls::StackPanel empty_;
     controls::Border conversationHost_;
@@ -63,13 +64,16 @@ private:
     std::shared_ptr<View> conversation_;
     bool selecting_ = false;
     controls::Border roomBar_;
+    controls::Button openRoom_;
     controls::TextBlock roomTitle_{nullptr};
-    std::shared_ptr<View> roomControls_;
+    std::shared_ptr<View> voiceControls_;
+    std::shared_ptr<View> guestControls_;
     Connection sessionChanged_;
     Connection listChanged_;
     Connection chatsChanged_;
     Connection invitationsChanged_;
     Connection voiceChanged_;
+    Connection guestsChanged_;
 };
 
 void ChatsView::build() {
@@ -77,7 +81,7 @@ void ChatsView::build() {
     root_.ColumnDefinitions().Append(column(xaml::GridLengthHelper::FromValueAndType(1, xaml::GridUnitType::Star)));
 
     controls::Border side;
-    side.BorderBrush(brush(L"DividerStrokeColorDefaultBrush"));
+    side.Style(style(L"KannuDividerStyle"));
     side.BorderThickness(xaml::ThicknessHelper::FromLengths(0, 0, 1, 0));
     side.Child(buildList());
     root_.Children().Append(side);
@@ -95,7 +99,8 @@ void ChatsView::build() {
                                  weakly(*this, [](ChatsView& self) { self.render(); }));
     listChanged_ = Connection(list_, list_->changed, weakly(*this, [](ChatsView& self) {
                                   self.render();
-                                  self.renderInvitations();
+                                  if (self.shownAnswering_ != self.list_->answering())
+                                      self.renderInvitations();
                                   self.renderRoom();
                               }));
     chatsChanged_ = Connection(list_, list_->chats().changed,
@@ -108,6 +113,9 @@ void ChatsView::build() {
     if (const auto& voice = session_->voiceRoom())
         voiceChanged_ = Connection(voice, voice->changed,
                                    weakly(*this, [](ChatsView& self) { self.renderRoom(); }));
+    if (const auto& guests = session_->guestRooms())
+        guestsChanged_ = Connection(guests, guests->changed,
+                                    weakly(*this, [](ChatsView& self) { self.renderRoom(); }));
     syncChats({true});
     renderInvitations();
     renderRoom();
@@ -152,9 +160,7 @@ xaml::UIElement ChatsView::buildList() {
     controls::Grid::SetRow(error_, 1);
     pane.Children().Append(error_);
 
-    setup_ = note(L"");
-    setup_.Style(style(L"CaptionTextBlockStyle"));
-    setup_.Foreground(brush(L"TextFillColorSecondaryBrush"));
+    setup_ = caption(L"");
     setup_.TextWrapping(xaml::TextWrapping::Wrap);
     setup_.Margin(xaml::ThicknessHelper::FromLengths(16, 0, 16, 8));
     controls::Grid::SetRow(setup_, 2);
@@ -178,14 +184,7 @@ xaml::UIElement ChatsView::buildList() {
             const auto& rows = self->list_->chats().rows();
             const auto index = static_cast<std::size_t>(args.ItemIndex());
             if (index >= rows.size()) return;
-            const auto& chat = rows[index];
-            if (const auto grid = args.ItemContainer().ContentTemplateRoot().try_as<controls::Grid>())
-                self->fillRow(grid, chat);
-            nameRow(args.ItemContainer(),
-                    {texts::title(chat.title),
-                     chat.preview ? texts::day(chat.preview->sentAt) : winrt::hstring(),
-                     chat.preview ? texts::preview(*chat.preview) : winrt::hstring(),
-                     chat.unreadCount > 0 ? texts::unread(chat.unreadCount) : winrt::hstring()});
+            self->showRow(args.ItemContainer(), rows[index]);
             args.Handled(true);
         });
     chats_.SelectionChanged(weakly(*this, [](ChatsView& self) {
@@ -218,28 +217,40 @@ xaml::UIElement ChatsView::buildList() {
     pane.Children().Append(empty_);
 
     // The room this device is in, whichever chat is open.
-    roomBar_.BorderBrush(brush(L"DividerStrokeColorDefaultBrush"));
+    roomBar_.Style(style(L"KannuDividerStyle"));
     roomBar_.BorderThickness(xaml::ThicknessHelper::FromLengths(0, 1, 0, 0));
     roomBar_.Padding(xaml::ThicknessHelper::FromLengths(8, 8, 8, 8));
     controls::Grid room;
     room.ColumnSpacing(8);
     room.ColumnDefinitions().Append(column(xaml::GridLengthHelper::FromValueAndType(1, xaml::GridUnitType::Star)));
     room.ColumnDefinitions().Append(column(xaml::GridLengthHelper::Auto()));
-    controls::Button openRoom;
-    openRoom.HorizontalAlignment(xaml::HorizontalAlignment::Stretch);
-    openRoom.HorizontalContentAlignment(xaml::HorizontalAlignment::Left);
+    for (int i = 0; i < 2; ++i) {
+        controls::RowDefinition row;
+        row.Height(xaml::GridLengthHelper::Auto());
+        room.RowDefinitions().Append(row);
+    }
+    openRoom_.HorizontalAlignment(xaml::HorizontalAlignment::Stretch);
+    openRoom_.HorizontalContentAlignment(xaml::HorizontalAlignment::Left);
     roomTitle_ = label(L"");
     roomTitle_.TextWrapping(xaml::TextWrapping::NoWrap);
     roomTitle_.TextTrimming(xaml::TextTrimming::CharacterEllipsis);
-    openRoom.Content(roomTitle_);
-    openRoom.Click(weakly(*this, [](ChatsView& self) {
-        if (const auto& voice = self.session_->voiceRoom()) self.open(voice->joinedGroupId());
-    }));
-    room.Children().Append(openRoom);
-    if (const auto& voice = session_->voiceRoom()) {
-        roomControls_ = voiceRoomControls(voice);
-        const auto inRoom = roomControls_->element().as<xaml::FrameworkElement>();
+    openRoom_.Content(roomTitle_);
+    openRoom_.Click(weakly(*this, [](ChatsView& self) { self.open(self.roomGroupId()); }));
+    room.Children().Append(openRoom_);
+    if (const auto& voice = session_->voiceRoom()) voiceControls_ = voiceRoomControls(voice);
+    if (const auto& guests = session_->guestRooms()) guestControls_ = guestRoomControls(guests);
+    if (voiceControls_) {
+        const auto inRoom = voiceControls_->element().as<xaml::FrameworkElement>();
         controls::Grid::SetColumn(inRoom, 1);
+        room.Children().Append(inRoom);
+    }
+    // One button more than the voice room has, which would leave too little for the title.
+    if (guestControls_) {
+        const auto inRoom = guestControls_->element().as<xaml::FrameworkElement>();
+        inRoom.HorizontalAlignment(xaml::HorizontalAlignment::Right);
+        inRoom.Margin(xaml::ThicknessHelper::FromLengths(0, 8, 0, 0));
+        controls::Grid::SetRow(inRoom, 1);
+        controls::Grid::SetColumnSpan(inRoom, 2);
         room.Children().Append(inRoom);
     }
     roomBar_.Child(room);
@@ -258,7 +269,10 @@ void ChatsView::render() {
                               list_->invitations().size() == 0));
 }
 
+// Makes the buttons anew, so it runs only when what they show has changed: a click under way and
+// the keyboard's focus are lost with them.
 void ChatsView::renderInvitations() {
+    shownAnswering_ = list_->answering();
     const auto& invitations = list_->invitations().rows();
     invitations_.Children().Clear();
     invitations_.Visibility(visible(!invitations.empty()));
@@ -289,33 +303,84 @@ void ChatsView::renderInvitations() {
     }
 }
 
-void ChatsView::renderRoom() {
+// The group whose voice or guest room this device is in. It is in one at a time.
+std::string ChatsView::roomGroupId() const {
     const auto& voice = session_->voiceRoom();
-    const std::string groupId = voice ? voice->joinedGroupId() : std::string();
-    roomBar_.Visibility(visible(!groupId.empty()));
-    if (groupId.empty()) return;
-    const auto& titles = list_->titles();
-    const auto title = titles.find(groupId);
-    roomTitle_.Text(title == titles.end() ? winrt::hstring(L"Voice room") : texts::title(title->second));
+    if (voice && !voice->joinedGroupId().empty()) return voice->joinedGroupId();
+    const auto& guests = session_->guestRooms();
+    return guests ? guests->joinedGroupId() : std::string();
 }
 
+void ChatsView::renderRoom() {
+    const std::string groupId = roomGroupId();
+    roomBar_.Visibility(visible(!groupId.empty()));
+    if (groupId.empty()) return;
+    const auto& voice = session_->voiceRoom();
+    const bool isVoice = voice && voice->joinedGroupId() == groupId;
+    if (voiceControls_) voiceControls_->element().Visibility(visible(isVoice));
+    if (guestControls_) guestControls_->element().Visibility(visible(!isVoice));
+    controls::Grid::SetColumnSpan(openRoom_, isVoice ? 1 : 2);
+    const winrt::hstring kind = isVoice ? L"Voice room" : L"Guest room";
+    const auto& titles = list_->titles();
+    const auto found = titles.find(groupId);
+    const auto title = found == titles.end() ? winrt::hstring() : texts::title(found->second);
+    roomTitle_.Text(title.empty() ? kind : title);
+    controls::ToolTipService::SetToolTip(openRoom_, winrt::box_value(roomTitle_.Text()));
+    xaml::Automation::AutomationProperties::SetName(openRoom_,
+                                                    title.empty() ? kind : title + L", " + kind);
+}
+
+// Takes out and puts in only the chats that moved, came or went, and fills the others where they
+// stand, so that the keyboard stays on its chat and not on a place in the list.
 void ChatsView::syncChats(const RowChange& change) {
     const auto& rows = list_->chats().rows();
-    const auto id = [&](std::size_t index) {
-        return box_value(winrt::to_hstring(rows[index].id));
-    };
-    if (change.reset) {
-        std::vector<IInspectable> ids;
-        for (std::size_t i = 0; i < rows.size(); ++i) ids.push_back(id(i));
-        items_.ReplaceAll(ids);
-    } else {
-        for (const auto index : change.changed)
-            items_.SetAt(static_cast<uint32_t>(index), id(index));
-        for (std::size_t i = rows.size() - change.appended; i < rows.size(); ++i)
-            items_.Append(id(i));
+    std::vector<std::string> ids;
+    for (const auto& chat : rows) ids.push_back(chat.id);
+    const auto focused = focusedId();
+    selecting_ = true;
+    for (const auto& step :
+         kannu::win::rowSteps(shownIds_, ids, focused.empty() ? openId_ : focused)) {
+        const auto index = static_cast<uint32_t>(step.index);
+        if (step.id) items_.InsertAt(index, box_value(winrt::to_hstring(*step.id)));
+        else items_.RemoveAt(index);
+    }
+    selecting_ = false;
+    shownIds_ = std::move(ids);
+    for (std::size_t i = 0; i < rows.size(); ++i) {
+        if (!change.reset && std::ranges::find(change.changed, i) == change.changed.end()) continue;
+        // A chat out of sight has none, and is filled when it gets one.
+        const auto item = chats_.ContainerFromIndex(static_cast<int32_t>(i))
+                              .try_as<controls::Primitives::SelectorItem>();
+        if (item) showRow(item, rows[i]);
     }
     selectOpen();
     render();
+    if (focused.empty() || focusedId() == focused) return;
+    // WinUI moves the keyboard to the selected chat as the rows change.
+    chats_.UpdateLayout();
+    const auto row = std::ranges::find(shownIds_, focused);
+    if (row == shownIds_.end()) return;
+    const auto item = chats_.ContainerFromIndex(static_cast<int32_t>(row - shownIds_.begin()))
+                          .try_as<controls::Primitives::SelectorItem>();
+    if (item) item.Focus(xaml::FocusState::Programmatic);
+}
+
+// The chat that the keyboard is on, if it is on one.
+std::string ChatsView::focusedId() const {
+    if (!root_.XamlRoot()) return {};
+    const auto item = xaml::Input::FocusManager::GetFocusedElement(root_.XamlRoot())
+                          .try_as<controls::ListViewItem>();
+    const int32_t index = item ? chats_.IndexFromContainer(item) : -1;
+    if (index < 0 || static_cast<std::size_t>(index) >= shownIds_.size()) return {};
+    return shownIds_[static_cast<std::size_t>(index)];
+}
+
+void ChatsView::showRow(const controls::Primitives::SelectorItem& item, const Chat& chat) const {
+    if (const auto grid = item.ContentTemplateRoot().try_as<controls::Grid>()) fillRow(grid, chat);
+    nameRow(item, {texts::title(chat.title),
+                   chat.preview ? texts::day(chat.preview->sentAt) : winrt::hstring(),
+                   chat.preview ? texts::preview(*chat.preview) : winrt::hstring(),
+                   chat.unreadCount > 0 ? texts::unread(chat.unreadCount) : winrt::hstring()});
 }
 
 void ChatsView::fillRow(const controls::Grid& grid, const Chat& chat) const {
@@ -337,14 +402,12 @@ void ChatsView::fillRow(const controls::Grid& grid, const Chat& chat) const {
     grid.Children().Append(title);
 
     if (chat.preview) {
-        auto day = label(texts::day(chat.preview->sentAt), L"CaptionTextBlockStyle");
-        day.Foreground(brush(L"TextFillColorSecondaryBrush"));
+        auto day = caption(texts::day(chat.preview->sentAt));
         day.VerticalAlignment(xaml::VerticalAlignment::Center);
         controls::Grid::SetColumn(day, 1);
         grid.Children().Append(day);
 
-        auto preview = label(texts::preview(*chat.preview));
-        preview.Foreground(brush(L"TextFillColorSecondaryBrush"));
+        auto preview = note(texts::preview(*chat.preview));
         preview.TextWrapping(xaml::TextWrapping::NoWrap);
         preview.TextTrimming(xaml::TextTrimming::CharacterEllipsis);
         preview.MaxLines(1);
@@ -353,14 +416,9 @@ void ChatsView::fillRow(const controls::Grid& grid, const Chat& chat) const {
     }
     if (chat.unreadCount > 0) {
         controls::Border badge;
-        badge.Background(brush(L"AccentFillColorDefaultBrush"));
-        badge.CornerRadius(xaml::CornerRadiusHelper::FromUniformRadius(10));
-        badge.Padding(xaml::ThicknessHelper::FromLengths(6, 0, 6, 1));
+        badge.Style(style(L"KannuBadgeStyle"));
         badge.VerticalAlignment(xaml::VerticalAlignment::Center);
-        auto count = label(winrt::to_hstring(chat.unreadCount), L"CaptionTextBlockStyle");
-        count.Foreground(brush(L"TextOnAccentFillColorPrimaryBrush"));
-        count.FontWeight(winrt::Microsoft::UI::Text::FontWeights::SemiBold());
-        badge.Child(count);
+        badge.Child(label(winrt::to_hstring(chat.unreadCount), L"KannuBadgeTextStyle"));
         controls::Grid::SetRow(badge, 1);
         controls::Grid::SetColumn(badge, 1);
         grid.Children().Append(badge);
@@ -372,7 +430,7 @@ void ChatsView::open(const std::string& groupId) {
     auto model = session_->conversation(groupId);
     if (!model) return;
     openId_ = groupId;
-    conversation_ = conversationView(session_, std::move(model));
+    conversation_ = conversationView(session_, std::move(model), window_);
     conversationHost_.Child(conversation_->element());
     pick_.Visibility(xaml::Visibility::Collapsed);
     selectOpen();
@@ -391,8 +449,9 @@ void ChatsView::selectOpen() {
 
 }  // namespace
 
-std::shared_ptr<View> chatsView(std::shared_ptr<kannu::win::SessionModel> session) {
-    auto view = std::make_shared<ChatsView>(std::move(session));
+std::shared_ptr<View> chatsView(std::shared_ptr<kannu::win::SessionModel> session,
+                                std::shared_ptr<WindowSight> window) {
+    auto view = std::make_shared<ChatsView>(std::move(session), std::move(window));
     view->build();
     return view;
 }

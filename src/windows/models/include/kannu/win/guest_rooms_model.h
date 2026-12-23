@@ -1,0 +1,70 @@
+#pragma once
+
+#include <functional>
+#include <map>
+#include <memory>
+#include <string>
+
+#include "kannu/guest_room_call.h"
+#include "kannu/guest_rooms.h"
+#include "kannu/win/room_calls.h"
+#include "kannu/win/rows.h"
+#include "kannu/win/view_model.h"
+
+namespace kannu::win {
+
+using GuestParticipantRows = Rows<GuestRoomCall::Participant, &GuestRoomCall::Participant::id>;
+
+// The account's guest rooms on this device, for every view that shows one, as GuestRoomsModel
+// on Linux. The rules are kannu_core's GuestRooms and GuestRoomCall.
+class GuestRoomsModel final : public ViewModel {
+public:
+    // The session's calls to both kinds of room are counted in calls.
+    GuestRoomsModel(Dispatcher& dispatcher, std::shared_ptr<GuestRooms> rooms,
+                    std::shared_ptr<RoomCalls> calls = std::make_shared<RoomCalls>());
+    ~GuestRoomsModel() override;
+
+    // The link to the group's open guest room, empty without one.
+    std::string link(const std::string& groupId) const;
+    // Empty while this device is in no guest room.
+    const std::string& joinedGroupId() const { return joinedGroupId_; }
+    // The group whose room error() is about.
+    const std::string& errorGroupId() const { return errorGroupId_; }
+    bool isMuted() const { return isMuted_; }
+    // Whether leaving the joined room ends it for everyone in it, which the person is asked about
+    // first.
+    bool leavingEndsRoom() const { return roomEndsWithLeave_ && !joinedGroupId_.empty(); }
+    // The other devices in the joined room.
+    const GuestParticipantRows& participants() const { return participants_; }
+    GuestParticipantRows& participants() { return participants_; }
+
+    void make(const std::string& groupId);
+    void join(const std::string& groupId);
+    void leave();
+    void end();
+    void setMuted(bool muted);
+    // Puts a guest out of the room.
+    void remove(const std::string& deviceKey);
+    // Stops every device playing a guest's sound, or lets it be heard again.
+    void setSilenced(const std::string& deviceKey, bool isSilenced);
+
+    const std::shared_ptr<GuestRooms>& rooms() const { return rooms_; }
+
+private:
+    void install(const GuestRooms::State& state);
+    void install(const GuestRoomCall::State& state);
+    void run(const std::string& groupId, std::function<void()> work);
+
+    std::shared_ptr<GuestRooms> rooms_;
+    const std::shared_ptr<RoomCalls> calls_;
+    std::unique_ptr<Subscription> roomsChanges_;
+    std::unique_ptr<Subscription> roomChanges_;
+    std::map<std::string, std::string> links_;
+    std::string joinedGroupId_;
+    std::string errorGroupId_;
+    bool isMuted_ = false;
+    bool roomEndsWithLeave_ = false;
+    GuestParticipantRows participants_;
+};
+
+}  // namespace kannu::win

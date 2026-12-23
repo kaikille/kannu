@@ -151,7 +151,7 @@ flowchart TB
 | Line | What | How | Who can read it |
 | --- | --- | --- | --- |
 | 1 | Chat, the voice room's join, leave, offer and answer, a guest room's open and closed, invitations; later location updates and big file offers | Marmot group events through the group's relay, see [Relays](#relays). The Pi relay is to replace it, at a time still [open](#open) | The group's members, by MLS. An account's profile, relay lists and KeyPackage are public |
-| 2 | A guest room's join, leave, offer, answer, mute, remove and end | Ephemeral events of kind 24810, each sent to every relay of [the room's list](#relays-1). The Windows app has no guest rooms yet | Whoever has the room's code, by AES-GCM under a key derived from it |
+| 2 | A guest room's join, leave, offer, answer, mute, remove and end | Ephemeral events of kind 24810, each sent to every relay of [the room's list](#relays-1) | Whoever has the room's code, by AES-GCM under a key derived from it |
 | 3 | Sound and shared screens of a group's voice room | WebRTC, device to device, every device in the room to every other | The two ends, by WebRTC's own encryption; the certificate fingerprints arrive in line 1 |
 | 4 | Sound of a guest room, between members and guests alike | WebRTC, device to device | The two ends; the fingerprints arrive in line 2 |
 | 5 | Files of gigabytes. Not built | iroh, QUIC between the two devices, through an iroh relay where hole punching fails, see [Big files](#big-files) | The two ends, by TLS |
@@ -253,8 +253,8 @@ Claude's, 2026-12-23, from that answer and from MDK's docs at 0.21.0:
   list this device until the user removes it from one of them. The rest is deleted all the same.
 
 Android has these, see [Accounts and storage on Android](#accounts-and-storage-on-android), and so
-does Linux. The other apps do not yet. A review of Android's code on 2026-12-23, by reading, led to
-the rules below. They are Claude's too. Android and Linux follow them:
+do Linux and Windows. The Mac and the iPhone do not yet. A review of Android's code on 2026-12-23,
+by reading, led to the rules below. They are Claude's too. Android, Linux and Windows follow them:
 
 - While signing out runs, the app shows that and nothing else of the account, with no way back to
   the chats: a group made meanwhile would be neither left nor named.
@@ -1768,7 +1768,8 @@ Akira, 2026-12-08: "can we make it so that we can just give cs random players a 
 can join a temporary channel for only during the match and they can join from browser?" The
 players are strangers a Counter-Strike match puts on the group's team. The Mac and iPhone apps
 have the room and the group's side of it since 2026-12-14, see The Mac and iPhone build below,
-and the Linux app since 2026-12-16, see [Guest rooms on Linux](#guest-rooms-on-linux). The page a
+and the Linux app since 2026-12-16, see [Guest rooms on Linux](#guest-rooms-on-linux), and the
+Windows app since 2026-12-23, see [Guest rooms on Windows](#guest-rooms-on-windows). The page a
 guest joins from is built since 2026-12-16, see [The guests' page](#the-guests-page), and GitHub
 Pages serves it at `https://kaikille.github.io/kannu/` since the same day. No test has run it
 on the public relays yet.
@@ -1835,7 +1836,7 @@ Decided:
 - The group's members join a guest room from the Kannu app. Akira, 2026-12-14: "yes from the
   app. also surely the link expires so that the cs2 guest cant come back?", when asked "Should
   the group's members join a guest room from the Kannu app?". A member whose platform has no
-  app yet, as Windows has none, joins from the page as a guest does, until the web version or
+  app yet joins from the page as a guest does, until the web version or
   that app exists. The link does expire, with the room: every room has a code of its own, and
   once a member has ended the room no device of the group answers under that code again, see
   [A guest room's events and rules](#a-guest-rooms-events-and-rules).
@@ -2421,6 +2422,121 @@ Not shown: the app started with a guest room, whose views only the pictures of
 `kannu_view_shots` show; a microphone, and whether a silenced device is in fact not heard; a
 guest room between Linux and the Mac; and more than two devices in a room.
 
+### Guest rooms on Windows
+
+Built on 2026-12-23: Claude, on the spec above, with the rules of `kannu_core`, as the Linux app
+has them, apart from where a row says otherwise. Every row is Claude's, 2026-12-23. A member's
+app is always a host, as on Linux.
+
+| Part | Decision | Why |
+| --- | --- | --- |
+| Rules, keys and codes | `GuestRoomCall`, `GuestRooms` and `guest_crypto_windows.cpp` of `kannu_core`, unchanged | One set of rules for both apps |
+| WebSocket | WinHTTP's, in `win_http_relay_socket.cpp`, behind `RelaySocket`, whose one other implementation is the tests' | It ships with Windows since Windows 8, so nothing is added |
+| Relays | `RelayGuestRoomTransport` in `kannu_win_models`, plain C++ over `RelaySocket` on a thread of its own, with the connections, retries, resend and checks of its Linux namesake. The 10 seconds of a send count from the call, also while a connection is still being opened. It asks a socket for the next message only once it has dealt with the last | The protocol is tested with a relay in memory and no network. A relay that sends without end is left waiting, so it fills no memory and holds up no send |
+| Ping | WinHTTP has no call that sends a ping or reports a pong. Every 30 seconds the transport asks a relay for the room again, by the same subscription id, and drops a connection on which nothing arrived since the ask before. NIP-01 has such an ask replace the subscription, and a relay ends the stored events it sends for it with `EOSE` [51] | WinHTTP sends a keep-alive packet every 30 seconds by itself, but [WinHTTP's option flags](https://learn.microsoft.com/en-us/windows/win32/winhttp/option-flags), as read on 2026-12-23, name no answer to it and no error without one. An event a relay hands over again is dropped by its id. strfry and nostr-rs-relay keep the old subscription until the new one stands, by their code on the same day |
+| TLS | Windows checks the certificate. The app sets no flag that skips a check, and offers TLS 1.2 and 1.3, or 1.2 alone where Windows knows no 1.3 | By the same page WinHTTP on Windows 10 offers SSL 3.0, TLS 1.0 and TLS 1.1 too by default |
+| What a connection may do | No cookies, no redirects and no login to a server that asks for one. A message over 1 MB ends the connection. One that carries no messages 10 seconds after it was started is dropped and tried again, by the transport's own clock. Each address of a relay gets 3 seconds to take the connection, with WinHTTP's fast change from IPv6 to IPv4 on | A relay needs none of them, and none may lead the app elsewhere or fill its memory. WinHTTP's limits hold for one step each, not for the whole opening. On a network that drops IPv6 without a word, a relay with three such addresses would never be reached in the 10 seconds |
+| Models | `GuestRoomsModel` in `kannu_win_models`, one for the account, which `SessionModel` makes when it is given a factory for it and an engine. What a click asks for is taken at once, on the window's thread, and only what waits for a relay runs on the thread pool | As on Linux. Two jobs of a pool may start in either order, and two quick clicks must count in theirs |
+| One room at a time | `GuestRooms` with the account's `VoiceRoom`, through `VoiceRoom::setBeforeJoining`. Either room's bar says which room joining it leaves. While a room of either kind is being opened, both Join buttons and the button that makes a room are off. The voice room's Join and that button are off too in a chat the account cannot write to, and come on a moment after a chat opens, once Marmot has loaded the group. The text field stays on | The spec's rules |
+| Views | `guest-room-bar.cpp`: the bar in a group's chat under the voice room's, and the microphone, leave and end below the chat list, with the texts of `GuestRoomBar.qml` and `GuestRoomControls.qml`. The buttons on a guest's row carry the guest's name for a screen reader, as in "Mute guest Ville", and the two Join buttons say which room, as in "Join the voice room". The list of who is here shows four and a half rows and then scrolls. Below the chat list a guest room's buttons have a row of their own under the group's name. A row stays while its person does, also when others come and go or change their names, and once a guest leaves whose row has the keyboard, it goes to the next row, or to the link when nobody is left. In the chat list too the keyboard stays on its chat while others move up. An error stands in the bar of the group it came from and goes with the next try. The window gets no smaller than 640 by 400, and in a low one the two bars scroll | A screen reader reads a button apart from its row. With 7 others the list pushed the messages out of the window, and three buttons beside the name cut it. A row made anew under a click loses it, and a guest could cause that at will by changing names. The row and not its button, so that a second press removes nobody else. At 560 the bars' titles broke into single letters |
+| Closing the window | The app leaves the room it is in, a voice room too, and waits for the leave to be sent, for up to 25 seconds, with the window already gone. It waits too for a join or a leave that was on its way, and gives up a room that is still being made. A sign-out has a rule of its own, see below. When Windows shuts down or signs the person out the app waits the same way and names the room as the reason on Windows' screen. Windows itself [ends a program that shows no window after 5 seconds](https://learn.microsoft.com/en-us/windows/win32/shutdown/shutdown-changes-for-windows-vista), as read on 2026-12-23, so a shutdown right after the window closed may cut the leave short | A leave has 10 seconds to reach a guest room's relays, and when the room ends with it the group is told meanwhile. Without it the others wait 30 seconds, and a room that has ended stays listed in the group for 12 hours. Which leave ends a room is in [Rules in the room](#rules-in-the-room) |
+| A second start | It shows the window of the Kannu that is open and ends. While one whose window was closed is still leaving, it says so and opens once that one is done, for up to 30 seconds, and then offers to try again | Two processes cannot share Marmot's storage, and the first may leave for a while with no window |
+| The clipboard | A copy uses Windows' own calls, tries for a fifth of a second while another program holds the clipboard, and otherwise says in the dialog or the bar that nothing was copied. Copying from the field with a guest room's link with the keyboard goes the same way, with the marks that keep a text out of the clipboard's history. A text copied from Kannu stays once Kannu has ended | WinUI's call throws then, and what it copied goes when the app closes unless it is flushed |
+| Leaving that would end the room | Since 2026-12-23 the dialog "End the guest room?", when Leave, or joining or making another room, would be a leave that ends the room by [Rules in the room](#rules-in-the-room). Its button says what follows, such as "End the room and join", and Cancel has the focus. It closes when leaving would no longer end the room. End asks nothing, and neither does closing the window | As on the Mac |
+| Colours | Every colour is a style in `App.xaml`, which names Windows' own colours for light, dark and a contrast theme | A colour set in C++ stays as it was when Windows changes its theme while Kannu runs |
+| Signing out | As on Linux, by the rules of [Signing out](#signing-out): the question behind "Sign out" under "Your key", then a screen that shows nothing else of the account, then what could not be done, and at a start after one that was cut off, whether to finish it. A device in both kinds of room leaves them beside each other, so that the voice room's microphone goes off while a guest room's last signal still waits for its relays, and the other way round. The copied key carries the three marks by which Windows keeps a text [out of the clipboard's history and of other devices](https://learn.microsoft.com/en-us/windows/win32/dataxchg/clipboard-formats), and while the key is on screen Windows is asked to leave the window out of screen pictures: before the key is shown, and until a frame without it was drawn. Beside the key Kannu puts a format of its own, `app.kannu.secret-key`, which holds nothing, and hears of each change of the clipboard: while that format is there, the key is the last one Kannu copied. So "Your key" says as on Linux to paste it somewhere safe before Kannu closes and then to copy something else, also once the key is hidden again. The mark `marmot.sign-out` and the lock `marmot.lock` lie beside the storage in `%LOCALAPPDATA%\kannu` | The same library does the work. The account in a removed test version stays on the PC, so the uninstaller's page says to sign out first |
+| Closing while signing out | Claude, 2026-12-23, as on Linux: the window stays, says that Kannu closes by itself once it is done, and does so when the account and its data are gone and the storage is open again. It stays open when signing out failed or could not delete everything, and while the clipboard still holds a key Kannu copied: then it asks to paste that somewhere safe first, names it as that of an account signed out of earlier where it is one, and "OK" leads to the welcome screen, where the window is closed by hand. The words are Linux's, but for the one on the clipboard, which says that the key stays there until something else is copied, since on Windows it does so also once Kannu has ended. After 60 seconds it also offers "Close anyway", says that the key and the messages may still be on the device, and ends the app at once. The mark is written before the rooms are left, so the next start asks also when Kannu ended there. Signing out, closing the storage, deleting it and opening the next one are one job off the window's thread, so Windows shutting down waits for all of it, with no limit of Kannu's own and Windows' "Shut down anyway" beside the reason | An app that ended with its window left the storage until the next start, and for good where the person removed Kannu. A window that never closes would be as bad, and the next start asks to finish |
+| Test relay | `--test-relay ws://127.0.0.1:7777` sends the chat and the guest rooms to that relay alone and asks no STUN server. Only a build with `-p:KannuTestRelay=true` has it, in `build\app-test-relay`, and that property refuses to go with `-p:KannuPackage=true` | The project has one configuration, Release, whose libraries a Debug build could not link. No test event reaches a public relay |
+
+Run on 2026-12-23 in the Windows container, in three rounds, each against a relay in a container of
+its own, with a second member and up to 6 guests in a program with no window, all with silent
+sound and no STUN server. What the app did was tried in the build that takes a test relay, which
+differs from the Release build in that alone. The Release build was compiled each time and never
+started, since it talks to public relays.
+
+- In the first round, at 09:38 to 10:20: the app made a room and joined one the other member made.
+  Each direct connection stood within a second or so and carried 50 sound packets a second each
+  way. A muted guest got the message on every device, a removed one left the room, and ending the
+  room put everyone out.
+- A server that takes the connection and never answers was not given up at first. With WinHTTP's
+  limit on receiving at 0 the wait went on for the 100 seconds the test ran, for `ws://` and in a
+  TLS handshake alike, and `WINHTTP_OPTION_RECEIVE_RESPONSE_TIMEOUT` changed nothing. So the
+  transport counts the 10 seconds itself. The limit on receiving is 10 seconds too, since a
+  connection dropped in its TLS handshake stays open towards the server until that limit, and for
+  ever at 0. An open WebSocket is not held to it: one stayed open through 100 seconds of silence,
+  and a test keeps one silent for 15.
+- In the second round, with the sources of 12:01: of the 271 tests of `ctest` 260 passed, 10 were
+  skipped, the 6 over the public relays and 4 of rules that Windows does not have, and 1 failed. Its
+  own server kept a connection open that WinHTTP then used again. With that put right the 15 tests
+  of the WinHTTP socket passed at 12:34, a server that drips one message in thousands of pieces, a
+  relay that sends without end, a redirect, a cookie and a login among them.
+- Closing the window in that round, with the relay stopped in its tracks: while a room was being
+  made the process was gone within 8 seconds, and in a room of five after 11, when a second start
+  had said that it waits and then opened. Closed right after Leave, the guest got the room's end and
+  a new start opened after 3 seconds. Windows was shut down with the app in a room as its host, and
+  an event of the group reached the relay 2 seconds later.
+- Both Join buttons and Make went off while a room opened. The focus went to the next guest after a
+  removal, the colours followed Windows from dark to light, a locked clipboard was reported, and at
+  640 by 400 nothing was cut. The width of 640 and the titles on one line came after 12:01, so they
+  ran in the test relay's build of 12:34 alone.
+- With the microphone turned off in Windows during a room and on again, a guest went on receiving 48
+  packets a second. That says nothing about sound, since the container's microphone records silence.
+- In the third round, at 17:45 to 18:45, with that day's shared engine and Linux's rules for signing
+  out: Visual Studio compiled everything with no error, the Release build too. Of the 352 tests of
+  `ctest` 340 passed, 12 were skipped, the 7 over a relay among them, and none failed.
+- A relay behind TLS in that round, with an authority made for the test: Kannu connected in 1.0
+  seconds once Windows trusted the authority, and not before. It refused a certificate of an unknown
+  authority, one for another name and an expired one.
+- After Unmute the first packet went out 71 to 143 ms later, over 10 tries, each up to 50 ms too
+  late by the way it was measured. After Mute the last one went within 61 ms. Windows' own record of
+  who uses the microphone named Kannu only while it was unmuted.
+- Signing out in that round: the question stood whole at 640 by 400. Closed meanwhile, the window
+  came back, asked to paste the key somewhere safe, and offered "Close anyway" within a minute,
+  which ended the app in a second. The next start said that signing out did not finish, and finished
+  it. With something else copied the app closed by itself. Ended by force 3 seconds after the click,
+  in a voice room, the next start asked too. Sent the message that Windows sends as it ends, in the
+  middle of a sign-out, the app answered after 13 seconds, and no file of the account was left.
+- The secret key: films of the screen show no key as it is hidden. Windows' clipboard history held
+  the public key and neither the secret key nor a guest room's link. A copied secret key was still
+  on the clipboard after Kannu had ended, which is why Windows' words say so.
+- Kannu stopped for 65 seconds, in a voice room and in a guest room, as a sleeping PC does: both
+  others heard silence, and both had sound again by themselves afterwards.
+- A contrast theme turned on while Kannu ran: every screen could be read, but a dialog kept a light
+  background, with a dark plate behind each text. Dialogs name their colours themselves since then,
+  which has been compiled and not looked at yet.
+- The keyboard: a dialog keeps its place while the window changes its size, and after a guest left
+  it went to the next row. It did not stay on its chat when another one moved up, but went to the
+  open chat, and after the last guest it went to the message field. Both were changed after that and
+  have been compiled, not tried yet.
+- With three devices in the voice room, one of them muted from the start, the muted one still heard
+  Kannu after the third had left. The taskbar showed no microphone 12 seconds after a mute.
+- Text typed while messages came stayed as typed, and a screen reader's focus stayed on its button
+  while rows moved.
+
+Not checked, with what would settle it:
+
+- Firefox's page of a guest in a room with the Windows app: a room with one on the public relays.
+- A real microphone and speakers, and a microphone that is unplugged during a room and comes back:
+  a PC with a microphone that hears sound, and someone to listen at the other end.
+- Two devices on different networks, Narrator itself, and the app by keyboard alone.
+- A relay whose certificate a public authority signed: every relay of the app is one, and the tests
+  used an authority of their own.
+- A PC that really sleeps: the test stopped Kannu's process and not Windows.
+- When a message counts as read, a dialog in a contrast theme, the keyboard in the chat list and
+  after the last guest, and being taken out of the group during a voice room: each has a script for
+  the container that the third round had no time for, or that ran before the last change.
+- Windows itself shutting down in the middle of a sign-out: the test sent the window the message
+  and did not shut Windows down.
+
+Known and not put right yet, both read in the code on 2026-12-23:
+
+- A chat holds its newest 200 messages. Past that, each new message drops the oldest one and the
+  list is filled anew, so whoever reads at the very top is taken to the end, where the newest
+  message counts as read, and whoever is halfway through a message taller than the window is taken
+  back to its beginning.
+- The words on a copied secret key say that it stays on the clipboard until something else is
+  copied. It goes too once the PC is turned off or the person signs out of Windows.
+
 ### The guests' page
 
 Built on 2026-12-16 on the CachyOS desktop: Claude, on the spec above, with the rules of that
@@ -2499,12 +2615,12 @@ Akira, 2026-12-14: "yes and kannu should also have a web version", in the answer
 guests' page of [Guest rooms](#guest-rooms). Nothing of it is built.
 
 What it holds: Kannu itself in a browser for the group's members, with chat, the voice room and
-watching a shared screen, beside the native apps and in place of none. It is built on the
-CachyOS desktop after the guests' page, which is its first part and is written so that it can
-grow into it, and it stands in for a Windows app until one exists. Akira, 2026-12-14: "sure",
-the answer to "Is the web version Kannu for the group's members in a browser, built after the
-guests' page?", put with those parts and with two costs: a second Marmot library, and a
-member's key kept in the browser.
+watching a shared screen, beside the native apps and in place of none. It is built on the CachyOS
+desktop after the guests' page, which is its first part and is written so that it can grow into it,
+and it stands in for a Windows app until one exists, which it does since 2026-12-16. Akira,
+2026-12-14: "sure", the answer to "Is the web version Kannu for the group's members in a browser,
+built after the guests' page?", put with those parts and with two costs: a second Marmot library,
+and a member's key kept in the browser.
 
 What it could stand on, read on 2026-12-14 and not tried:
 
@@ -2786,12 +2902,21 @@ cannot connect directly, store releases, and what [The voice room](#the-voice-ro
     `FakeChatService`, which open no window.
   - The views are built in C++ over the view models, one class per screen, and hold no rule:
     they show the models' values and call into them, as the QML views do on Linux. Claude's
-    choice of 2026-12-17: no view is a XAML page, so `App.xaml`, which loads WinUI's styles, is
-    the one file the XAML compiler reads and no type of the app needs an IDL file. A list of
+    choice of 2026-12-17: no view is a XAML page, so `App.xaml`, which loads WinUI's styles and
+    holds Kannu's own, is the one file the XAML compiler reads and no type of the app needs an IDL
+    file. A list of
     chats or messages fills each row it shows from the model's rows, and follows which rows the
     model appended or changed. Every text a person reads is in the views and in `texts.cpp`,
     which turns the models' typed values into words, with the wording of the Linux app's
     `Texts.qml`.
+  - When a message counts as read, Claude's choice of 2026-12-23 and the rule for every app: once
+    the end of the chat was on screen. The view gives `ConversationModel::see` two facts, the chat's
+    last row when its end is on screen and whether the window is shown, and the model marks the
+    newest message. The window is not shown while it is minimised, the screen is off or Windows is
+    locked. One that lies behind another program's window counts as shown. The list stays at its end
+    as messages come, also when one is taller than the window, until the person scrolls up. Then it
+    stays where they read, until they scroll back or send one from here. The model's part has tests.
+    The view has been compiled and not tried yet.
   - The icon is the Mac app's: `tools/make-icon.cpp` packs five of its pictures, 16 to 256
     pixels, into `kannu.ico` during the CMake build, and `Kannu.exe` carries it as its first
     icon resource, which Explorer and the window's title bar show.
@@ -2823,8 +2948,9 @@ cannot connect directly, store releases, and what [The voice room](#the-voice-ro
     passed on Linux with AddressSanitizer and UndefinedBehaviorSanitizer and in the container,
     where 150 of the 153 tests ran and 3 were skipped, and the app compiled at warning level 4
     with no warning. Not checked: a real microphone and speakers on Windows, since no test
-    opens them. Not built on Windows: a member's side of guest rooms, then sharing a screen or
-    watching one, in that order, see [Order of work](#order-of-work).
+    opens them. A member's side of guest rooms is built since 2026-12-23, see
+    [Guest rooms on Windows](#guest-rooms-on-windows). Not built on Windows: sharing a screen or
+    watching one, see [Order of work](#order-of-work).
   - First started on 2026-12-17, at Akira's "Yes, start it", in the container, on the desktop
     of its signed-in user: the window showed the welcome screen, with the app's icon in its
     title bar and on the taskbar, and the app made `%LOCALAPPDATA%\kannu\marmot`, ran a
@@ -2898,9 +3024,9 @@ cannot connect directly, store releases, and what [The voice room](#the-voice-ro
     1.467.39.0.
   - Before the Store, a test version. Akira, 2026-12-23: "also can we make a testable version like
     simple exe on windows before we launch it to windows store withduns from taitoakaikille", and
-    of 2026-12-17 "why not just exe? installer would be good", above. Claude's reading, not built
-    yet: one file, `Kannu-test-setup.exe`, that a member of the group downloads and
-    double-clicks. It installs the app's folder for that Windows user alone, with no
+    of 2026-12-17 "why not just exe? installer would be good", above. Claude's
+    reading: one file, `Kannu-test-setup-<date>-<commit>.exe`, that a member of the group downloads
+    and double-clicks. It installs the app's folder for that Windows user alone, with no
     administrator's question, puts Kannu in the Start menu and under Windows' installed apps,
     where it is removed, and starts it. A removal leaves the account's data where it is and says
     so. The file holds the licence texts of everything in it and is made from a build with no
@@ -2909,6 +3035,65 @@ cannot connect directly, store releases, and what [The voice room](#the-voice-ro
     on [blocks an unknown, unsigned program](https://learn.microsoft.com/en-us/windows/apps/develop/smart-app-control/overview).
     The Store's app is to take over the account the test version made: on 2026-12-17 the packaged
     app used the one in `%LOCALAPPDATA%\kannu`. Akira is asked before the file is given out.
+  - The test version's installer, built on 2026-12-23 in `src/windows/installer/`, and Claude's
+    choices in it. NSIS 3.11 makes it on Linux in a container. NSIS and the bzip2 compression used
+    are under the zlib and bzip2 licences; its better LZMA module is under the Common Public License
+    and is left unused. The file is 59 MB and puts 157 MB in `%LOCALAPPDATA%\Programs\Kannu\app`.
+    An update is unpacked beside that folder and takes its place by two renames, so one that is cut
+    short, or finds the disk full, leaves the Kannu that was there. The next setup or removal takes
+    away what it left. A setup refuses an ARM processor, a Windows before 10 version 1809, a second
+    setup at the same time, and a Kannu that is newer than its own. One that finds
+    Kannu open, and a removal too, asks and then closes its window as the close button does, so a
+    room is left, and waits 30 seconds for it; on Cancel nothing changes, and nothing ends Kannu by
+    force. A removal that finds a file open in another program names the file, and keeps Kannu's
+    entry in Windows' settings when the person gives up. Its page says that the account, its key and
+    the messages stay, and that signing out first deletes them. The folder `licences`
+    in it holds the texts of Kannu, MDK and the 360 Rust packages in `marmot_c.dll`, SQLCipher and
+    OpenSSL among them, Rust's standard library, Odin, mingw-w64, LLVM's libunwind, WebRTC,
+    libsecp256k1, C++/WinRT, the Windows Implementation Library, WebView2, the Windows App SDK and
+    the Visual C++ runtime. The last two are not free software: Microsoft lets an app hand on the
+    files its build puts beside it, and asks that whoever gets them agrees to terms that protect
+    them as much. So the installer's first page holds those terms, and its button says Agree.
+    Kannu's own licence has a permission for these two and WebView2 since 2026-12-23, in
+    `LICENSE-WINDOWS-EXCEPTION`. The AGPL asks whoever passes a program on to offer the source of
+    all of it but its System Libraries, and the Free Software Foundation
+    [counts Microsoft's runtime as one](https://www.gnu.org/licenses/gpl-faq.html#WindowsRuntimeAndGPL)
+    only while its DLLs do not come with the program. That condition is the foundation's reading:
+    version 3's own definition of the term does not hold it. The copyright holder
+    [is not bound](https://www.gnu.org/licenses/gpl-faq.html#DeveloperViolate) and may give the file
+    out all the same; a person who passes it on is. Kannu's source, and a build without Microsoft's
+    libraries, anyone could pass on before too. Taitoa Kaikille ry, which the installer and the
+    Store name as the publisher, is not the copyright holder, so it needs the permission as anyone
+    else does.
+  - What an installer is made of: `collect.ps1` lists each source of the build with the name git has
+    for its content, and `build-installer.sh` makes an installer to give out only when a commit on
+    the public main branch holds the same sources, since the AGPL asks for the source of that very
+    program. The file's name and its first page name that commit. With `--trial` it takes any
+    build, for a test on one's own machine, and the first page says that it is a trial and not to be
+    given to anyone.
+  - That installer tried on 2026-12-23 on Linux, under Wine 11 on a screen nobody sees, in 19 runs,
+    most of them with small files in place of the app's: a first install, an update and one to an
+    older version, a second setup at the same time, Kannu open, one that takes 12 seconds to leave,
+    a file locked, too little space, the disk full half way, a setup ended half way, on a first
+    install and on an update, and Kannu's folder as a link to another drive. Then with the real
+    files: the first page with its new text, each file as it was packed, the licence for Microsoft's
+    libraries among them, and a removal that left nothing of the program.
+  - The same installer in the container that day, a trial one with the Release build in it: the
+    first page showed its whole text, 269 files with 157 MB came with the program and the licence as
+    they were packed, it installed over itself, and a removal left nothing of the program. The Kannu
+    it installed was never started, since it talks to public relays.
+  - The installer's first design, which wrote over the program's folder, tried on 2026-12-23 in the
+    container, with a build kept off the public relays: marked as downloaded, it got SmartScreen's
+    "Windows protected your PC" with an unknown publisher, and started from More info, then Run
+    anyway. No administrator's question came. Kannu started from the last page with the account that
+    was there, and stood in the Start menu and under Installed apps. An update over an open Kannu
+    asked, closed it and went through. A removal left the account's data and a file a person had put
+    in the folder. A build for a test relay, installed the same way, sent a message and joined a
+    voice room with a partner. That was with H.264 still in the engine. The installer made of the
+    engine without it was then marked, installed, started, installed again over an open Kannu and
+    removed the same way. Not checked, of either design: a Windows account that is no administrator,
+    Smart App Control turned on, a download through a browser, Windows 10, and a screen scaled above
+    100 percent.
   - Built on 2026-12-17: with `-p:KannuPackage=true` the project builds the same app as an MSIX
     package in `src/windows/build/package`, from `Package.appxmanifest`, unsigned, since the
     Store signs it. Identity's Name and Publisher, `Kannu` and `CN=Kannu`, stand in for the ones
@@ -2933,7 +3118,7 @@ cannot connect directly, store releases, and what [The voice room](#the-voice-ro
     it.
   - Open: the association's account in Partner Center, which waits for its entry in the
     register and its D-U-N-S number, the name reserved there, and the first submission. Until
-    then a Windows player builds the app as above, or runs the test version once it is made.
+    then a Windows player builds the app as above, or gets the test version once Akira says so.
 - Which relay serves network pairs that cannot connect directly, such as a phone on mobile data
   [4], and how a group names it. Not checked: whether Akira's iPhone on mobile data reaches the
   Mac directly.

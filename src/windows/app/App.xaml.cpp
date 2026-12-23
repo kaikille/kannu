@@ -13,6 +13,7 @@ App::App() = default;
 App::~App() = default;
 
 void App::OnLaunched(Microsoft::UI::Xaml::LaunchActivatedEventArgs const&) {
+    if (::kannu::app::MainWindow::showRunning()) return Exit();
     // A job still running when the app quits posts to the dispatcher, so it is never deleted.
     auto* dispatcher = new ::kannu::app::AppDispatcher(
         Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread());

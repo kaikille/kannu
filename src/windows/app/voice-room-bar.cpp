@@ -8,27 +8,8 @@ namespace kannu::app {
 
 namespace {
 
-using kannu::win::RowChange;
+using kannu::win::GuestRoomsModel;
 using kannu::win::VoiceRoomModel;
-
-controls::TextBlock caption(const winrt::hstring& text) {
-    auto block = label(text, L"CaptionTextBlockStyle");
-    block.Foreground(brush(L"TextFillColorSecondaryBrush"));
-    return block;
-}
-
-controls::ColumnDefinition column(xaml::GridLength width) {
-    controls::ColumnDefinition definition;
-    definition.Width(width);
-    return definition;
-}
-
-controls::FontIcon icon(const wchar_t* glyph) {
-    controls::FontIcon icon;
-    icon.Glyph(glyph);
-    icon.FontSize(16);
-    return icon;
-}
 
 class VoiceRoomControls final : public View,
                                 public std::enable_shared_from_this<VoiceRoomControls> {
@@ -63,25 +44,20 @@ void VoiceRoomControls::build() {
     render();
 }
 
-void VoiceRoomControls::render() {
-    const bool muted = voice_->isMuted();
-    const winrt::hstring text = muted ? L"Unmute" : L"Mute";
-    // The microphone, crossed out while muted, in Segoe Fluent Icons.
-    auto glyph = icon(muted ? L"\xEC54" : L"\xE720");
-    if (muted) glyph.Foreground(brush(L"SystemFillColorCriticalBrush"));
-    mute_.Content(glyph);
-    controls::ToolTipService::SetToolTip(mute_, winrt::box_value(text));
-    xaml::Automation::AutomationProperties::SetName(mute_, text);
-}
+void VoiceRoomControls::render() { showMicrophone(mute_, voice_->isMuted()); }
 
 // The group's voice room, above its messages, as VoiceRoomBar.qml on Linux.
-class VoiceRoomBar final : public View, public std::enable_shared_from_this<VoiceRoomBar> {
+class VoiceRoomBar final : public RoomBar, public std::enable_shared_from_this<VoiceRoomBar> {
 public:
-    VoiceRoomBar(std::shared_ptr<VoiceRoomModel> voice, std::string groupId)
-        : voice_(std::move(voice)), groupId_(std::move(groupId)) {}
+    VoiceRoomBar(std::shared_ptr<VoiceRoomModel> voice, std::shared_ptr<GuestRoomsModel> guests,
+                 std::string groupId)
+        : voice_(std::move(voice)), guests_(std::move(guests)), groupId_(std::move(groupId)) {}
 
     void build();
     xaml::UIElement element() const override { return root_; }
+    void setCanJoinRoom(bool canJoinRoom) override {
+        if (std::exchange(canJoinRoom_, canJoinRoom) != canJoinRoom) render();
+    }
 
 private:
     bool isHere() const { return voice_->joinedGroupId() == groupId_; }
@@ -89,7 +65,9 @@ private:
     void renderParticipants();
 
     std::shared_ptr<VoiceRoomModel> voice_;
+    std::shared_ptr<GuestRoomsModel> guests_;
     std::string groupId_;
+    bool canJoinRoom_ = false;
     controls::Border root_;
     controls::InfoBar error_{nullptr};
     std::shared_ptr<View> controls_;
@@ -100,10 +78,11 @@ private:
     controls::TextBlock elsewhere_{nullptr};
     Connection changed_;
     Connection participantsChanged_;
+    Connection guestsChanged_;
 };
 
 void VoiceRoomBar::build() {
-    root_.BorderBrush(brush(L"DividerStrokeColorDefaultBrush"));
+    root_.Style(style(L"KannuDividerStyle"));
     root_.BorderThickness(xaml::ThicknessHelper::FromLengths(0, 1, 0, 1));
     root_.Padding(xaml::ThicknessHelper::FromLengths(16, 8, 16, 8));
 
@@ -115,6 +94,8 @@ void VoiceRoomBar::build() {
         column(xaml::GridLengthHelper::FromValueAndType(1, xaml::GridUnitType::Star)));
     top.ColumnDefinitions().Append(column(xaml::GridLengthHelper::Auto()));
     auto title = label(L"Voice room", L"BodyStrongTextBlockStyle");
+    title.TextWrapping(xaml::TextWrapping::NoWrap);
+    title.TextTrimming(xaml::TextTrimming::CharacterEllipsis);
     title.VerticalAlignment(xaml::VerticalAlignment::Center);
     top.Children().Append(title);
     controls_ = voiceRoomControls(voice_);
@@ -122,7 +103,11 @@ void VoiceRoomBar::build() {
     controls::Grid::SetColumn(inRoom, 1);
     top.Children().Append(inRoom);
     join_ = button(L"Join", true);
-    join_.Click(weakly(*this, [](VoiceRoomBar& self) { self.voice_->join(self.groupId_); }));
+    xaml::Automation::AutomationProperties::SetName(join_, L"Join the voice room");
+    join_.Click(weakly(*this, [](VoiceRoomBar& self) {
+        leavingGuestRoom(self.root_.XamlRoot(), self.guests_, L"End the room and join",
+                         [voice = self.voice_, groupId = self.groupId_] { voice->join(groupId); });
+    }));
     controls::Grid::SetColumn(join_, 1);
     top.Children().Append(join_);
     panel.Children().Append(top);
@@ -136,7 +121,7 @@ void VoiceRoomBar::build() {
     seen_ = caption(L"");
     seen_.TextWrapping(xaml::TextWrapping::Wrap);
     panel.Children().Append(seen_);
-    elsewhere_ = caption(L"Joining here leaves the voice room you are in.");
+    elsewhere_ = caption(L"");
     elsewhere_.TextWrapping(xaml::TextWrapping::Wrap);
     panel.Children().Append(elsewhere_);
     root_.Child(panel);
@@ -146,19 +131,26 @@ void VoiceRoomBar::build() {
     participantsChanged_ =
         Connection(voice_, voice_->participants().changed,
                    weakly(*this, [](VoiceRoomBar& self) { self.renderParticipants(); }));
+    if (guests_)
+        guestsChanged_ = Connection(guests_, guests_->changed,
+                                    weakly(*this, [](VoiceRoomBar& self) { self.render(); }));
     render();
 }
 
 void VoiceRoomBar::render() {
-    showError(error_, *voice_);
+    showError(error_, *voice_, voice_->errorGroupId() == groupId_);
     const bool here = isHere();
     controls_->element().Visibility(visible(here));
     join_.Visibility(visible(!here));
-    join_.IsEnabled(!voice_->isJoining());
+    join_.IsEnabled(canJoinRoom_ && !voice_->isOpeningRoom());
     const auto seen = voice_->seen(groupId_);
     seen_.Visibility(visible(!here && !seen.empty()));
     if (!seen.empty()) seen_.Text(texts::inTheRoom(seen));
-    elsewhere_.Visibility(visible(!here && !voice_->joinedGroupId().empty()));
+    const bool inVoice = !voice_->joinedGroupId().empty();
+    const bool inGuests = guests_ && !guests_->joinedGroupId().empty();
+    elsewhere_.Visibility(visible(!here && (inVoice || inGuests)));
+    elsewhere_.Text(inVoice ? L"Joining here leaves the voice room you are in."
+                            : L"Joining here leaves the guest room you are in.");
     renderParticipants();
 }
 
@@ -178,6 +170,7 @@ void VoiceRoomBar::renderParticipants() {
         line.ColumnDefinitions().Append(column(xaml::GridLengthHelper::Auto()));
         auto name = label(texts::participant(participant));
         name.TextWrapping(xaml::TextWrapping::NoWrap);
+        name.MaxLines(1);
         name.TextTrimming(xaml::TextTrimming::CharacterEllipsis);
         line.Children().Append(name);
         if (participant.isSharingScreen) {
@@ -190,7 +183,7 @@ void VoiceRoomBar::renderParticipants() {
             auto link = caption(texts::link(*participant.link));
             link.VerticalAlignment(xaml::VerticalAlignment::Center);
             if (*participant.link == CallLinkState::failed)
-                link.Foreground(brush(L"SystemFillColorCriticalBrush"));
+                link.Style(style(L"KannuWarningCaptionStyle"));
             controls::Grid::SetColumn(link, 2);
             line.Children().Append(link);
         }
@@ -206,9 +199,11 @@ std::shared_ptr<View> voiceRoomControls(std::shared_ptr<kannu::win::VoiceRoomMod
     return view;
 }
 
-std::shared_ptr<View> voiceRoomBar(std::shared_ptr<kannu::win::VoiceRoomModel> voice,
-                                   std::string groupId) {
-    auto view = std::make_shared<VoiceRoomBar>(std::move(voice), std::move(groupId));
+std::shared_ptr<RoomBar> voiceRoomBar(std::shared_ptr<kannu::win::VoiceRoomModel> voice,
+                                      std::shared_ptr<kannu::win::GuestRoomsModel> guests,
+                                      std::string groupId) {
+    auto view = std::make_shared<VoiceRoomBar>(std::move(voice), std::move(guests),
+                                               std::move(groupId));
     view->build();
     return view;
 }

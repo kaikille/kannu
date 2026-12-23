@@ -2,9 +2,22 @@
 
 #include "window.h"
 
+#include <commctrl.h>
+#include <wtsapi32.h>
+
+#include <future>
+
+#ifdef KANNU_TEST_RELAY
+#include <shellapi.h>
+#endif
+
 #include "kannu/configuration.h"
+#include "kannu/guest_room_call.h"
+#include "kannu/guest_rooms.h"
 #include "kannu/kannu_client.h"
 #include "kannu/webrtc_call_engine.h"
+#include "kannu/win/relay_guest_room_transport.h"
+#include "kannu/win/win_http_relay_socket.h"
 #include "texts.h"
 
 namespace kannu::app {
@@ -14,13 +27,69 @@ namespace {
 // The window's size in pixels at the scale of the screen it opens on.
 int scaled(HWND window, int size) { return MulDiv(size, GetDpiForWindow(window), 96); }
 
+void bringToFront(HWND window) {
+    if (IsIconic(window)) ShowWindow(window, SW_RESTORE);
+    SetForegroundWindow(window);
+}
+
+// How long a closed window, or Windows as it shuts down, waits for the leave of the room this
+// device is in. A sign-out has no such limit. A guest room's relays alone may take ten seconds of
+// it. The setup waits longer, in installer/kannu.nsi, and so does a Kannu started meanwhile, as
+// kannu::win::SessionTiming says.
+constexpr auto leaveTimeout = std::chrono::seconds(25);
+
+// The property by which one Kannu finds the window of another. A test build keeps its storage
+// apart, so the two run side by side.
+#ifdef KANNU_TEST_RELAY
+constexpr auto windowMark = L"app.kannu.test.window";
+#else
+constexpr auto windowMark = L"app.kannu.window";
+#endif
+
+// A build with -p:KannuTestRelay=true started with --test-relay ws://127.0.0.1:7777 uses that
+// relay alone and no STUN server.
+std::string testRelay() {
+    std::string relay;
+#ifdef KANNU_TEST_RELAY
+    int count = 0;
+    wchar_t** arguments = CommandLineToArgvW(GetCommandLineW(), &count);
+    for (int i = 1; arguments && i + 1 < count; ++i)
+        if (std::wstring_view(arguments[i]) == L"--test-relay")
+            relay = winrt::to_string(arguments[i + 1]);
+    LocalFree(arguments);
+#endif
+    return relay;
+}
+
+std::shared_ptr<kannu::WebRTCCallEngine> makeEngine() {
+    kannu::WebRTCCallEngine::Options options;
+    if (!testRelay().empty()) options.stunServers.clear();
+    return std::make_shared<kannu::WebRTCCallEngine>(options);
+}
+
+std::shared_ptr<kannu::GuestRooms> makeGuestRooms(const kannu::Account& account,
+                                                  std::shared_ptr<kannu::ChatService> service,
+                                                  std::shared_ptr<kannu::VoiceRoom> voice) {
+    const auto relays = kannu::Configuration::standard(testRelay()).guestRelays;
+    auto room = std::make_shared<kannu::GuestRoomCall>(makeEngine(), [relays] {
+        return std::make_shared<kannu::win::RelayGuestRoomTransport>(
+            relays, kannu::win::winHttpRelaySockets());
+    });
+    return std::make_shared<kannu::GuestRooms>(account, std::move(service), std::move(room),
+                                               std::move(voice));
+}
+
 }  // namespace
 
 MainWindow::MainWindow(kannu::win::Dispatcher& dispatcher)
-    : session_(std::make_shared<kannu::win::SessionModel>(
+    : dispatcher_(dispatcher),
+      session_(std::make_shared<kannu::win::SessionModel>(
           dispatcher,
-          [] { return std::make_shared<kannu::KannuClient>(kannu::Configuration::standard()); },
-          std::chrono::seconds(1), [] { return std::make_shared<kannu::WebRTCCallEngine>(); })) {
+          [] {
+              return std::make_shared<kannu::KannuClient>(
+                  kannu::Configuration::standard(testRelay()));
+          },
+          kannu::win::SessionTiming{}, makeEngine, makeGuestRooms)) {
     window_.Title(L"Kannu");
     window_.SystemBackdrop(xaml::Media::MicaBackdrop());
 
@@ -32,10 +101,19 @@ MainWindow::MainWindow(kannu::win::Dispatcher& dispatcher)
     };
     SendMessageW(hwnd, WM_SETICON, ICON_BIG, icon(GetSystemMetrics(SM_CXICON)));
     SendMessageW(hwnd, WM_SETICON, ICON_SMALL, icon(GetSystemMetrics(SM_CXSMICON)));
+    SetPropW(hwnd, windowMark, reinterpret_cast<HANDLE>(1));
+    SetWindowSubclass(hwnd, onMessage, 0, reinterpret_cast<DWORD_PTR>(this));
+    AddClipboardFormatListener(hwnd);
+    display_ = RegisterPowerSettingNotification(hwnd, &GUID_SESSION_DISPLAY_STATUS,
+                                                DEVICE_NOTIFY_WINDOW_HANDLE);
+    WTSRegisterSessionNotification(hwnd, NOTIFY_FOR_THIS_SESSION);
     window_.AppWindow().Resize({scaled(hwnd, 960), scaled(hwnd, 640)});
+    // Light also in Windows' dark mode unless told otherwise.
+    window_.AppWindow().TitleBar().PreferredTheme(
+        winrt::Microsoft::UI::Windowing::TitleBarTheme::UseDefaultAppMode);
     if (const auto presenter =
             window_.AppWindow().Presenter().try_as<winrt::Microsoft::UI::Windowing::OverlappedPresenter>()) {
-        presenter.PreferredMinimumWidth(scaled(hwnd, 560));
+        presenter.PreferredMinimumWidth(scaled(hwnd, 640));
         presenter.PreferredMinimumHeight(scaled(hwnd, 400));
     }
 
@@ -53,57 +131,187 @@ MainWindow::MainWindow(kannu::win::Dispatcher& dispatcher)
         if (args.WindowActivationState() != xaml::WindowActivationState::Deactivated)
             session_->becameActive();
     });
+    window_.AppWindow().Closing(
+        [this, hwnd](auto&&,
+                     winrt::Microsoft::UI::Windowing::AppWindowClosingEventArgs const& args) {
+            if (isLeaving_) return args.Cancel(true);
+            if (session_->closeOnceSignedOut()) {
+                // It may have been closed from the taskbar, and now says why it stays.
+                bringToFront(hwnd);
+                return args.Cancel(true);
+            }
+            isLeaving_ = session_->leaveRoom(
+                [this, &dispatcher = dispatcher_] { dispatcher.post([this] { close(); }); });
+            if (!isLeaving_) return;
+            args.Cancel(true);
+            window_.AppWindow().Hide();
+            dispatcher_.after(leaveTimeout, [this] { close(); });
+        });
     changed_ = Connection(session_, session_->changed, [this] { render(); });
     render();
     session_->load();
 }
 
+bool MainWindow::showRunning() {
+    HWND found = nullptr;
+    EnumWindows(
+        [](HWND hwnd, LPARAM result) -> BOOL {
+            DWORD process = 0;
+            GetWindowThreadProcessId(hwnd, &process);
+            if (process == GetCurrentProcessId() || !IsWindowVisible(hwnd) ||
+                !GetPropW(hwnd, windowMark))
+                return TRUE;
+            *reinterpret_cast<HWND*>(result) = hwnd;
+            return FALSE;
+        },
+        reinterpret_cast<LPARAM>(&found));
+    if (!found) return false;
+    bringToFront(found);
+    return true;
+}
+
 void MainWindow::activate() { window_.Activate(); }
+
+LRESULT CALLBACK MainWindow::onMessage(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam,
+                                       UINT_PTR id, DWORD_PTR self) {
+    if (message == WM_ENDSESSION && wParam)
+        reinterpret_cast<MainWindow*>(self)->leaveBeforeWindowsEnds(hwnd);
+    if (message == WM_CLIPBOARDUPDATE && !isSecretKeyOnClipboard())
+        reinterpret_cast<MainWindow*>(self)->session_->copiedKeyIsGone();
+    reinterpret_cast<MainWindow*>(self)->updateSight(hwnd, message, wParam, lParam);
+    if (message == WM_NCDESTROY) {
+        RemoveClipboardFormatListener(hwnd);
+        UnregisterPowerSettingNotification(reinterpret_cast<MainWindow*>(self)->display_);
+        WTSUnRegisterSessionNotification(hwnd);
+        RemovePropW(hwnd, windowMark);
+        RemoveWindowSubclass(hwnd, onMessage, id);
+    }
+    return DefSubclassProc(hwnd, message, wParam, lParam);
+}
+
+void MainWindow::updateSight(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam) {
+    const bool wasShown = sight_->isShown();
+    if (message == WM_WINDOWPOSCHANGED) {
+        sight_->isMinimised = IsIconic(hwnd) || !IsWindowVisible(hwnd);
+    } else if (message == WM_WTSSESSION_CHANGE) {
+        if (wParam == WTS_SESSION_LOCK || wParam == WTS_SESSION_UNLOCK)
+            sight_->isLocked = wParam == WTS_SESSION_LOCK;
+    } else if (message == WM_POWERBROADCAST && wParam == PBT_POWERSETTINGCHANGE) {
+        const auto* setting = reinterpret_cast<const POWERBROADCAST_SETTING*>(lParam);
+        if (setting->PowerSetting == GUID_SESSION_DISPLAY_STATUS)
+            sight_->isScreenOff = setting->Data[0] == PowerMonitorOff;
+    }
+    if (sight_->isShown() != wasShown) sight_->changed();
+}
+
+// Windows ends the process once this returns, and shows the reason to whoever waits.
+void MainWindow::leaveBeforeWindowsEnds(HWND hwnd) {
+    const bool isSigningOut = session_->phase() == kannu::win::Phase::signingOut;
+    const auto left = std::make_shared<std::promise<void>>();
+    if (!session_->leaveRoom([left] { left->set_value(); })) return;
+    ShutdownBlockReasonCreate(hwnd, isSigningOut
+                                        ? L"Kannu is signing out and deleting your key and messages."
+                                        : L"Kannu is leaving the room.");
+    // Whoever does not want to wait for a sign-out has Windows' own "Shut down anyway".
+    if (isSigningOut)
+        left->get_future().wait();
+    else
+        left->get_future().wait_for(leaveTimeout);
+    ShutdownBlockReasonDestroy(hwnd);
+}
+
+void MainWindow::close() {
+    if (!std::exchange(isClosed_, true)) window_.Close();
+}
 
 void MainWindow::show(xaml::UIElement content) { host_.Child(std::move(content)); }
 
-void MainWindow::render() {
-    showError(error_, *session_);
-    const auto phase = session_->phase();
-    if (phase == shownPhase_ && session_->signIn() == shownSignIn_) return;
-    shownPhase_ = phase;
-    shownSignIn_ = session_->signIn();
-    view_.reset();
+// While a Kannu whose window was closed still leaves its room.
+void MainWindow::showWaiting() {
+    controls::StackPanel panel;
+    panel.Spacing(12);
+    panel.MaxWidth(420);
+    panel.HorizontalAlignment(xaml::HorizontalAlignment::Center);
+    panel.VerticalAlignment(xaml::VerticalAlignment::Center);
+    panel.Children().Append(ring(48));
+    auto text = note(L"The Kannu you closed is not done yet. This one opens as soon as it is.");
+    text.TextAlignment(xaml::TextAlignment::Center);
+    announce(text);
+    panel.Children().Append(text);
+    show(panel);
+}
 
-    switch (phase) {
+void MainWindow::showUnavailable() {
+    controls::StackPanel panel;
+    panel.Spacing(12);
+    panel.MaxWidth(420);
+    panel.HorizontalAlignment(xaml::HorizontalAlignment::Center);
+    panel.VerticalAlignment(xaml::VerticalAlignment::Center);
+    auto title = label(L"Kannu could not open its storage", L"SubtitleTextBlockStyle");
+    title.HorizontalAlignment(xaml::HorizontalAlignment::Center);
+    title.TextWrapping(xaml::TextWrapping::Wrap);
+    panel.Children().Append(title);
+    if (const auto& code = session_->unavailableError()) {
+        auto detail = note(texts::error(*code, session_->unavailableDetail()));
+        detail.TextAlignment(xaml::TextAlignment::Center);
+        panel.Children().Append(detail);
+    }
+    auto again = button(L"Try again", true);
+    again.HorizontalAlignment(xaml::HorizontalAlignment::Center);
+    again.Click([this](auto&&...) { session_->load(); });
+    panel.Children().Append(again);
+    show(panel);
+}
+
+void MainWindow::render() {
+    // A Kannu that is open keeps the storage for as long as it runs, so its window is what
+    // whoever started this one is after.
+    if (session_->isWaitingForStorage() && showRunning()) return close();
+    if (session_->isReadyToClose()) return close();
+    showError(error_, *session_);
+    const bool saysCopied = session_->isKeyOnlyCopied() ||
+                            (session_->phase() == kannu::win::Phase::signingOut &&
+                             (session_->isClosing() || session_->isSignOutSlow()));
+    const Shown now{session_->phase(),
+                    session_->isWaitingForStorage(),
+                    session_->isSignOutUnfinished(),
+                    session_->signOutNotice(),
+                    session_->isClosing(),
+                    session_->isSignOutSlow(),
+                    session_->signIn(),
+                    saysCopied ? session_->copiedKey() : kannu::win::CopiedKey::none,
+                    session_->isKeyOnlyCopied()};
+    if (now == shown_) return;
+    shown_ = now;
+    view_.reset();
+    const bool isSignedOut = now.notice || now.isKeyOnlyCopied;
+
+    switch (now.phase) {
     case kannu::win::Phase::loading: {
+        if (now.isWaitingForStorage) return showWaiting();
         auto progress = ring(48);
         progress.HorizontalAlignment(xaml::HorizontalAlignment::Center);
         progress.VerticalAlignment(xaml::VerticalAlignment::Center);
         show(progress);
         return;
     }
-    case kannu::win::Phase::unavailable: {
-        controls::StackPanel panel;
-        panel.Spacing(12);
-        panel.MaxWidth(420);
-        panel.HorizontalAlignment(xaml::HorizontalAlignment::Center);
-        panel.VerticalAlignment(xaml::VerticalAlignment::Center);
-        auto title = label(L"Kannu could not open its storage", L"SubtitleTextBlockStyle");
-        title.HorizontalAlignment(xaml::HorizontalAlignment::Center);
-        panel.Children().Append(title);
-        if (const auto& code = session_->unavailableError()) {
-            auto detail = note(texts::error(*code, session_->unavailableDetail()));
-            detail.TextAlignment(xaml::TextAlignment::Center);
-            panel.Children().Append(detail);
-        }
-        show(panel);
-        return;
-    }
+    case kannu::win::Phase::unavailable:
+        if (!isSignedOut) return showUnavailable();
+        view_ = signOutNoticeView(session_);
+        break;
     case kannu::win::Phase::welcome:
-        view_ = welcomeView(session_);
+        view_ = isSignedOut ? signOutNoticeView(session_) : welcomeView(session_);
         break;
     case kannu::win::Phase::signingIn:
-        if (!shownSignIn_) return show(nullptr);
-        view_ = signInView(shownSignIn_);
+        if (!now.signIn) return show(nullptr);
+        view_ = signInView(now.signIn);
         break;
     case kannu::win::Phase::ready:
-        view_ = chatsView(session_);
+        view_ = now.isSignOutUnfinished ? unfinishedSignOutView(session_)
+                                        : chatsView(session_, sight_);
+        break;
+    case kannu::win::Phase::signingOut:
+        view_ = signingOutView(*session_);
         break;
     }
     show(view_->element());

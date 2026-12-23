@@ -2,8 +2,11 @@
 
 #include "texts.h"
 
+#include <appmodel.h>
+
 namespace kannu::app::texts {
 
+using kannu::win::CopiedKey;
 using winrt::hstring;
 
 namespace {
@@ -12,6 +15,12 @@ hstring text(const std::string& utf8) { return winrt::to_hstring(utf8); }
 
 // Texts.qml takes an empty name as no name, as JavaScript does.
 bool present(const std::optional<std::string>& name) { return name && !name->empty(); }
+
+// Whether Kannu came as an MSIX package, whose data goes with it when Windows removes it.
+bool isPackaged() {
+    UINT32 length = 0;
+    return GetCurrentPackageFullName(&length, nullptr) != APPMODEL_ERROR_NO_PACKAGE;
+}
 
 SYSTEMTIME localTime(Timestamp at) {
     // FILETIME counts 100 ns from 1601, Unix time seconds from 1970.
@@ -272,6 +281,11 @@ hstring participant(const VoiceRoom::Participant& participant) {
     return present(participant.name) ? text(*participant.name) : hstring(L"A member");
 }
 
+hstring guest(const GuestRoomCall::Participant& participant) {
+    if (present(participant.name)) return text(*participant.name);
+    return participant.isHost ? L"A member" : L"A guest";
+}
+
 hstring inTheRoom(const std::vector<VoiceRoom::Participant>& seen) {
     std::wstring listed;
     for (std::size_t i = 0; i < seen.size(); ++i) {
@@ -279,6 +293,75 @@ hstring inTheRoom(const std::vector<VoiceRoom::Participant>& seen) {
         listed += participant(seen[i]);
     }
     return hstring(L"In the room: " + listed);
+}
+
+std::vector<hstring> keyOnClipboard(CopiedKey copied) {
+    switch (copied) {
+    case CopiedKey::thisAccount:
+        return {L"The secret key you copied stays on the clipboard until something else is "
+                L"copied. Paste it somewhere safe, then copy something else."};
+    case CopiedKey::earlierAccount:
+        return {L"The secret key you copied is of an account you signed out of earlier. It stays "
+                L"on the clipboard until something else is copied. Paste it somewhere safe, then "
+                L"copy something else."};
+    case CopiedKey::none:
+        break;
+    }
+    return {};
+}
+
+std::vector<hstring> signingOut(bool closesAfter, bool canClose, CopiedKey copied) {
+    std::vector<hstring> said{
+        closesAfter && copied == CopiedKey::none
+            ? L"This can take a few minutes. Kannu closes by itself once it is done."
+            : L"This can take a few minutes. Keep Kannu open until it is done."};
+    if (closesAfter || canClose)
+        for (const auto& sentence : keyOnClipboard(copied)) said.push_back(sentence);
+    if (canClose)
+        said.push_back(L"If you close Kannu now, your key and your messages may still be on this "
+                       L"device. The next time Kannu starts, it asks to finish signing out.");
+    return said;
+}
+
+std::vector<hstring> signOut(const SignOutResult& result) {
+    std::vector<hstring> said;
+    if (const int count = result.groupsNotLeft; count > 0)
+        said.push_back(
+            winrt::to_hstring(count) +
+            (count == 1 ? L" chat still lists you as a member. You are its only admin, or Kannu "
+                          L"could not reach it in time. Without an admin nobody can invite or "
+                          L"remove people there."
+                        : L" chats still list you as a member. You are their only admin, or Kannu "
+                          L"could not reach them in time. Without an admin nobody can invite or "
+                          L"remove people there."));
+    if (const int count = result.groupsOfOtherDevice; count > 0)
+        said.push_back(
+            winrt::to_hstring(count) +
+            (count == 1 ? L" chat still lists you as a member, because another device of yours is "
+                          L"in it."
+                        : L" chats still list you as a member, because another device of yours is "
+                          L"in them."));
+    if (result.isInterrupted)
+        said.push_back(L"Signing out was cut short, so Kannu does not know whether you left every "
+                       L"chat. Some may still list you as a member.");
+    else if (result.areGroupsUnsure)
+        said.push_back(L"Kannu does not know whether every chat heard that you left. Some may "
+                       L"still list you as a member.");
+    if (result.isKeyPackageLeft)
+        said.push_back(L"A relay may still offer your key for invitations to this device. People "
+                       L"can go on inviting you, but this device no longer receives it.");
+    if (result.areDevicesNotReached)
+        said.push_back(L"Kannu could not reach your other devices in time. They may go on listing "
+                       L"this one.");
+    if (!result.isRemoved)
+        said.push_back(
+            hstring(L"Some of your data may still be on this PC. Kannu tries to delete it each "
+                    L"time it starts, so start it once more first. To delete the rest yourself, ") +
+            (isPackaged() ? L"remove Kannu."
+                          : L"close Kannu and delete the folder %LOCALAPPDATA%\\kannu.") +
+            L" Your key may still be in Windows' Credential Manager, under a name that ends in "
+            L"app.kannu.");
+    return said;
 }
 
 hstring time(Timestamp at) { return shortTime(localTime(at)); }

@@ -43,7 +43,6 @@ auto weakly(Owner& owner, Body body) {
 }
 
 xaml::Style style(const wchar_t* key);
-xaml::Media::Brush brush(const wchar_t* key);
 xaml::Visibility visible(bool shown);
 
 controls::TextBlock label(const winrt::hstring& text,
@@ -52,11 +51,48 @@ controls::TextBlock label(const winrt::hstring& text,
 controls::TextBlock heading(const winrt::hstring& text);
 // Wrapped text in the secondary colour, for what explains the rest.
 controls::TextBlock note(const winrt::hstring& text);
+// The same in red, for what went wrong.
+controls::TextBlock warning(const winrt::hstring& text);
+// Small text in the secondary colour.
+controls::TextBlock caption(const winrt::hstring& text);
 // A public key on one line, in full in its tooltip.
 controls::TextBlock key(const winrt::hstring& npub);
+// Has a screen reader read a text aloud, now or once it shows, or what is said in its place.
+void announce(const controls::TextBlock& text, const winrt::hstring& said = {});
+// Keeps the window out of screenshots, recordings and shared screens while something secret is in
+// it. Called before the secret shows, and with false once it is taken out, after which the window
+// stays out until it has been drawn without it.
+void hideFromCapture(const xaml::XamlRoot& root, bool isHidden);
+// A secret in the form that WinUI and the clipboard take, wiped as it goes.
+class WideSecret {
+public:
+    explicit WideSecret(std::string_view secret);
+    ~WideSecret() { SecureZeroMemory(text_.data(), text_.size() * sizeof(wchar_t)); }
+    WideSecret(const WideSecret&) = delete;
+    WideSecret& operator=(const WideSecret&) = delete;
+
+    const wchar_t* c_str() const { return text_.c_str(); }
+
+private:
+    std::wstring text_;
+};
+enum class CopiedText { shared, secret, secretKey };
+// Copies a text, which stays on the clipboard after Kannu has closed. All but a shared one stay out
+// of Windows' clipboard history and off the person's other devices. False, with problem shown, when
+// another program would not let go of the clipboard.
+bool copy(const wchar_t* text, CopiedText kind, const controls::TextBlock& problem);
+// Whether the clipboard still holds what copy put there as a secret key.
+bool isSecretKeyOnClipboard();
 controls::Button button(const winrt::hstring& text, bool accent = false);
+// Makes a button show a picture of Segoe Fluent Icons, in red when it warns, and gives it a
+// tooltip and a name for a screen reader, the same unless name says otherwise.
+void showIcon(const controls::Button& button, const wchar_t* glyph, bool warns,
+              const winrt::hstring& tip, const winrt::hstring& name = {});
+// The button that mutes this device in a room of either kind, as it stands.
+void showMicrophone(const controls::Button& button, bool isMuted);
 controls::ProgressRing ring(double size = 32);
 controls::Border card(const xaml::UIElement& content);
+controls::ColumnDefinition column(xaml::GridLength width);
 // A template whose root is an empty Grid, which the list fills for each row it shows.
 xaml::DataTemplate gridTemplate();
 // Names a list row by the texts it shows, in order, so that UI Automation, and so a screen
@@ -65,7 +101,28 @@ void nameRow(const xaml::DependencyObject& row, std::initializer_list<winrt::hst
 
 // Shows a model's error until it is closed.
 controls::InfoBar errorBar(std::weak_ptr<kannu::win::ViewModel> model);
-void showError(const controls::InfoBar& bar, const kannu::win::ViewModel& model);
+void showError(const controls::InfoBar& bar, const kannu::win::ViewModel& model,
+               bool isAboutThis = true);
+
+// A field whose text a model holds. What is typed reaches the model only with TextChanged, which
+// comes after the text shows, so the field is written to only when the model changed the text
+// itself, and never over what was typed meanwhile.
+class TypedText {
+public:
+    explicit TypedText(controls::TextBox field) : field_(std::move(field)) {}
+
+    // What the field holds now, for the model.
+    const std::string& take() { return taken_ = winrt::to_string(field_.Text()); }
+    void show(const std::string& text) {
+        if (text == taken_) return;
+        taken_ = text;
+        field_.Text(winrt::to_hstring(text));
+    }
+
+private:
+    controls::TextBox field_;
+    std::string taken_;
+};
 
 // The accounts a group could not add, as NotAddedSection.qml on Linux.
 void showNotAdded(const controls::StackPanel& panel,
@@ -84,14 +141,16 @@ private:
     MemberSection(std::shared_ptr<void> owner, kannu::win::MemberEntry& entry);
     void build();
     void render();
+    void add();
 
     std::shared_ptr<void> owner_;
     kannu::win::MemberEntry& entry_;
     controls::StackPanel root_;
     controls::StackPanel members_;
     controls::TextBox reference_;
+    TypedText typed_{reference_};
     controls::Button add_{nullptr};
-    controls::TextBlock problem_;
+    controls::TextBlock problem_{nullptr};
     controls::InfoBar error_{nullptr};
     Connection changed_;
     Connection membersChanged_;

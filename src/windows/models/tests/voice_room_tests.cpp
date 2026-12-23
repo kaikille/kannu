@@ -1,6 +1,8 @@
 #include <gtest/gtest.h>
 
+#include <atomic>
 #include <chrono>
+#include <future>
 
 #include "fake_call_engine.h"
 #include "fake_chat_service.h"
@@ -44,7 +46,7 @@ TEST(VoiceRoomModel, joiningShowsWhoIsHereAndEachLink) {
     Room room;
     room.model.join(group);
     ASSERT_TRUE(room.dispatcher.eventually([&] { return room.model.joinedGroupId() == group; }));
-    EXPECT_FALSE(room.model.isJoining());
+    EXPECT_FALSE(room.model.isOpeningRoom());
     EXPECT_EQ(room.model.participants().size(), 0u);
 
     int changes = 0;
@@ -65,8 +67,8 @@ TEST(VoiceRoomModel, joiningShowsWhoIsHereAndEachLink) {
     EXPECT_GE(changes, 2);
 
     room.model.setMuted(true);
-    EXPECT_TRUE(room.dispatcher.eventually([&] { return room.model.isMuted(); }));
-    EXPECT_TRUE(room.engine->isMuted());
+    EXPECT_TRUE(room.dispatcher.eventually(
+        [&] { return room.model.isMuted() && room.engine->isMuted(); }));
 
     room.model.leave();
     ASSERT_TRUE(room.dispatcher.eventually([&] { return room.model.joinedGroupId().empty(); }));
@@ -76,6 +78,31 @@ TEST(VoiceRoomModel, joiningShowsWhoIsHereAndEachLink) {
     const auto seen = room.model.seen(group);
     ASSERT_EQ(seen.size(), 1u);
     EXPECT_EQ(seen.front().name, "Mia");
+}
+
+TEST(VoiceRoomModel, eachClickCountsInItsOrder) {
+    Room room;
+    auto& dispatcher = room.dispatcher;
+    auto& model = room.model;
+    dispatcher.hold();
+    model.join(group);
+    EXPECT_TRUE(dispatcher.eventually([&] { return model.isOpeningRoom(); }));
+    model.leave();
+    EXPECT_TRUE(dispatcher.eventually([&] { return !model.isOpeningRoom(); }));
+    dispatcher.letGo();
+
+    model.join(group);
+    ASSERT_TRUE(dispatcher.eventually([&] { return model.joinedGroupId() == group; }));
+    dispatcher.hold();
+    model.setMuted(true);
+    EXPECT_TRUE(dispatcher.eventually([&] { return model.isMuted(); }));
+    model.setMuted(false);
+    EXPECT_TRUE(dispatcher.eventually([&] { return !model.isMuted(); }));
+    model.setMuted(true);
+    dispatcher.letGo();
+    EXPECT_TRUE(
+        dispatcher.eventually([&] { return model.isMuted() && room.engine->isMuted(); }));
+    EXPECT_FALSE(model.error().has_value());
 }
 
 TEST(VoiceRoomModel, outsideTheRoomItListsWhoWasSeen) {
@@ -93,7 +120,29 @@ TEST(VoiceRoomModel, withoutAMicrophoneTheErrorSaysSo) {
     ASSERT_TRUE(room.dispatcher.eventually(
         [&] { return room.model.error() == Error::Code::microphoneUnavailable; }));
     EXPECT_TRUE(room.model.joinedGroupId().empty());
-    EXPECT_FALSE(room.model.isJoining());
+    EXPECT_FALSE(room.model.isOpeningRoom());
+}
+
+TEST(VoiceRoomModel, aJoinOnItsWayIsGivenUpWhenTheModelGoes) {
+    TestDispatcher dispatcher;
+    const auto service = std::make_shared<FakeChatService>();
+    service->setMembers({"alice", "mia"}, group);
+    const auto engine = std::make_shared<FakeCallEngine>();
+    std::promise<void> microphone;
+    std::atomic<bool> isOpening = false;
+    engine->onStart([&] {
+        isOpening = true;
+        microphone.get_future().wait();
+    });
+    auto model = std::make_unique<VoiceRoomModel>(dispatcher, kannu::test::testAccount("alice"),
+                                                  service, engine);
+    model->join(group);
+    ASSERT_TRUE(dispatcher.eventually([&] { return isOpening.load(); }));
+    model.reset();
+    microphone.set_value();
+    dispatcher.finish();
+    EXPECT_TRUE(service->sentEvents().empty());
+    EXPECT_EQ(engine->stopCount(), 1);
 }
 
 }  // namespace

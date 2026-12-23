@@ -90,28 +90,38 @@ docs are given from the root.
   names what each file holds. `tests/` holds its tests, which Node runs, with `fakes.mjs` and
   `rooms.mjs`, which they share, and `drive.mjs`, which runs the page as a guest for the Linux
   relay test. `publish.sh` puts the page on GitHub Pages.
-- `src/windows/`: the Windows app on WinUI 3 in C++, started on 2026-12-16. Chat and the voice
-  room are built; screen sharing and guest rooms are not. `CMakeLists.txt` builds, with Visual
-  Studio's compiler, `kannu_core` from `src/linux/core` with Windows' own cryptography, the call
-  engine from `src/linux/webrtc` as `kannu_webrtc.dll`, the view models, the tests, the app's
-  icon and the MSIX package's logos, and writes `kannu-app.props`, which tells the app's project
-  where they are.
+- `src/windows/`: the Windows app on WinUI 3 in C++, started on 2026-12-16. Chat, the voice
+  room and a member's side of guest rooms are built; screen sharing is not. `CMakeLists.txt`
+  builds, with Visual Studio's compiler, `kannu_core` from `src/linux/core` with Windows' own
+  cryptography, the call engine from `src/linux/webrtc` as `kannu_webrtc.dll`, the view models,
+  the tests, the app's icon and the MSIX package's logos, and writes `kannu-app.props`, which
+  tells the app's project where they are.
   `build-marmot-c.sh` builds Marmot C for Windows on Linux, in Docker, since MDK's releases
   hold none.
-  - `models/`: `kannu_win_models`, one view model per screen over `ChatService` in plain C++
-    without Qt, giving typed values only, `VoiceRoomModel` over the library's `VoiceRoom` among
-    them; `include/kannu/win/view_model.h` holds the `Dispatcher` they run their work through,
-    and `rows.h` the lists that report which rows changed. `tests/` holds their tests, with
-    `test_dispatcher.h`, the tests' `Dispatcher`.
+  - `models/`: `kannu_win_models`, one view model per screen over `ChatService` in plain C++ without
+    Qt, giving typed values only, `VoiceRoomModel` over the library's `VoiceRoom` and
+    `GuestRoomsModel` among them; `include/kannu/win/view_model.h` holds the `Dispatcher` they run
+    their work through, `rows.h` the lists that report which rows changed and the steps from one
+    order of rows to another, and `room_calls.h` counts the calls to a room that are on their way,
+    which a closing app waits for. `RelayGuestRoomTransport` talks to a guest room's relays through
+    `RelaySocket`, which `win_http_relay_socket.cpp` implements with WinHTTP. `tests/` holds their
+    tests, with `test_dispatcher.h`, the tests' `Dispatcher`, and `memory_relay.h`, a relay in
+    memory.
   - `app/`: `Kannu.vcxproj`, the MSBuild project of `Kannu.exe`, with its packages pinned in
-    `packages.config`, `Package.appxmanifest`, the MSIX package's manifest, and the views, built in C++ with no XAML page: `window.cpp` the window,
-    which wires in the real `KannuClient` and `WebRTCCallEngine`, one `*-view.cpp` per screen,
-    `voice-room-bar.cpp` the voice room's bar and controls, `dialogs.cpp` the dialogs,
-    `texts.cpp` the words for every typed value, `ui.cpp` what the views share, and
-    `dispatcher.cpp` the `Dispatcher` on WinUI's `DispatcherQueue`. `App.xaml` only loads
-    WinUI's styles.
+    `packages.config`, `Package.appxmanifest`, the MSIX package's manifest, and the views, built in
+    C++ with no XAML page: `window.cpp` the window, which wires in the real `KannuClient` and
+    `WebRTCCallEngine`, one `*-view.cpp` per screen, `voice-room-bar.cpp` the voice room's bar and
+    controls, `guest-room-bar.cpp` a guest room's, `sign-out-views.cpp` what signing out shows,
+    `dialogs.cpp` the dialogs, `texts.cpp` the words for every typed value, `ui.cpp` what the views
+    share, and `dispatcher.cpp` the `Dispatcher` on WinUI's `DispatcherQueue`. `App.xaml` loads
+    WinUI's styles and holds Kannu's own, every colour of a view among them, since a colour set in
+    C++ does not follow a change of Windows' theme.
   - `tools/`: `make-icon.cpp`, which packs the Mac app's icon pictures into `kannu.ico`, and
     `scale-picture.cpp`, which scales its 512-pixel picture to the MSIX package's logos.
+  - `installer/`: the test version's installer. `collect.ps1` packs the built app and its licence
+    texts on Windows, and `build-installer.sh` makes the setup of them on Linux, in Docker, from
+    `kannu.nsi` and `terms.txt`, its first page, with the licences of Marmot C that
+    `marmot-licences.sh` gathers.
 - `src/android/`: the Kotlin and Compose app, started on 2026-12-23. It has the chat and the voice
   room; guest rooms are not built. It builds in a container: `container/run.sh` without an
   argument lists its commands, and
@@ -372,13 +382,15 @@ docker stop kannu-test-relay
   `src/docs/design.md` that Linux, Windows and Android implement too. Change it there first, then in
   `CallSignal`, `VoiceRoomModel` and `WebRTCCallEngine`, and on Linux in `CallSignal`, `VoiceRoom`
   and `webrtc/src/call_engine.cc`.
-- A guest room's code, events and rules are a spec in `src/docs/design.md` that the guests' page
-  and Linux implement too. Change it there first, then in `GuestRooms/`, `GuestRoomModel` and
-  `GuestRoomsModel`, and on Linux in `GuestSignal`, `GuestRoomCall` and `GuestRooms`, and on the
-  page in `signal.js` and `room.js`. A test of its rules uses `FakeCallEngine` and
-  `FakeGuestRoomTransport`, and a room for a test comes from fixed values, as
-  `GuestRoomCryptoTests.hosted` does, on Linux `core/tests/guest_test_rooms.h` and on the page
-  `src/guest-page/tests/rooms.mjs`: deriving one takes 600000 rounds.
+- A guest room's code, events and rules are a spec in `src/docs/design.md` that the guests' page,
+  Linux and Windows implement too. Change it there first, then in `GuestRooms/`, `GuestRoomModel`
+  and `GuestRoomsModel`, and on Linux in `GuestSignal`, `GuestRoomCall` and `GuestRooms`, and on the
+  page in `signal.js` and `room.js`. Windows takes the rules from Linux's `kannu_core` and has its
+  own `RelayGuestRoomTransport` and `GuestRoomsModel` in `src/windows/models`, which change with
+  Linux's. A test of its rules uses `FakeCallEngine` and `FakeGuestRoomTransport`, and a room for a
+  test comes from fixed values, as `GuestRoomCryptoTests.hosted` does, on Linux
+  `core/tests/guest_test_rooms.h` and on the page `src/guest-page/tests/rooms.mjs`: deriving one
+  takes 600000 rounds.
 - WebRTC is pinned in `src/apple/KannuCore/Package.swift` by version and checksum. To move it, take
   both from the `Package.swift` of the new release of `livekit/webrtc-xcframework`.
 - `swift-secp256k1` is pinned there at exactly 0.25.1, by its tag. It is the package's one
@@ -603,7 +615,9 @@ cmake --build src/windows/build/msvc
 The tests, the verify command. They are the Linux library's tests and keep its rules above:
 every `KannuClient` gets a `MemorySecretStore` and every `WebRTCCallEngine` the test options, so
 none opens a window, the microphone or the network. The view models' tests run against
-`FakeChatService` and, for the voice room, the fake `CallEngine`:
+`FakeChatService` and, for the rooms, the fake `CallEngine`, and the guest rooms' transport
+against a relay in memory. The WinHTTP socket's tests open a server of their own on loopback. The
+engine's own tests run too, but for the choice of devices, whose tests need PulseAudio:
 
 ```powershell
 ctest --test-dir src/windows/build/msvc
@@ -643,14 +657,51 @@ Build it:
 msbuild src/windows/app/Kannu.vcxproj -p:Configuration=Release -p:Platform=x64
 ```
 
-It puts `Kannu.exe` in `src/windows/build/app/bin`, with every DLL it needs that Windows does
-not have, the Visual C++ runtime among them, 250 MB with its debug symbols and 172 MB without,
-so the folder runs as it is. Start it there. It opens a window and keeps account
-keys in Windows' Credential Manager and its data under `%LOCALAPPDATA%\kannu`, so a session
-starts it only when asked to:
+It puts `Kannu.exe` in `src/windows/build/app/bin`, with every DLL it needs that Windows does not
+have, the Visual C++ runtime among them, 156 MB without its debug symbols, so the folder runs as it
+is. Start it there. It opens a window and keeps account keys in Windows' Credential Manager and its
+data under `%LOCALAPPDATA%\kannu`, so a session starts it only when asked to:
 
 ```powershell
 src/windows/build/app/bin/Kannu.exe
+```
+
+A build that takes a relay to use, for trying the app with no public relay. It goes in
+`src/windows/build/app-test-relay`, is never given out, and cannot be packed as MSIX:
+
+```powershell
+msbuild src/windows/app/Kannu.vcxproj -p:Configuration=Release -p:Platform=x64 `
+  -p:KannuTestRelay=true
+```
+
+`--test-relay` sends the chat and the guest rooms to that relay alone and asks no STUN server:
+
+```powershell
+src/windows/build/app-test-relay/bin/Kannu.exe --test-relay ws://127.0.0.1:7777
+```
+
+The test version's installer takes the Release build of the app. On Windows, pack that build and
+the licence texts its packages came with:
+
+```powershell
+src/windows/installer/collect.ps1 src/windows/build/installer-input.tar
+```
+
+Then on Linux, with that file copied to the same place and `src/windows/build/marmot-c` as
+`build-marmot-c.sh` left it, make `Kannu-test-setup-<date>-<commit>.exe` in
+`src/windows/build/installer`. It is made only of sources that a commit on the public main branch
+holds, and names that commit. Nobody signs it, and Akira is asked before it is given to anyone:
+
+```bash
+src/windows/installer/build-installer.sh src/windows/build/installer-input.tar
+```
+
+Of any other build, make `Kannu-trial-setup-<date>-<time>.exe`, for a test on one's own machine
+alone:
+
+```bash
+src/windows/installer/build-installer.sh --trial \
+  src/windows/build/installer-input.tar
 ```
 
 The same app packed as MSIX for the Microsoft Store, unsigned, since the Store signs what it

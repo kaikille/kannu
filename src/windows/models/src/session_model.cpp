@@ -1,15 +1,32 @@
 #include "kannu/win/session_model.h"
 
+#include <future>
+
 namespace kannu::win {
 
+namespace {
+
+void close(ChatService& service) {
+    try {
+        service.close();
+    } catch (const std::exception&) {
+        // Opening the storage again says what is wrong with it.
+    }
+}
+
+}  // namespace
+
 SessionModel::SessionModel(Dispatcher& dispatcher, ServiceFactory makeService,
-                           std::chrono::milliseconds setupPollInterval, EngineFactory makeEngine)
+                           SessionTiming timing, EngineFactory makeEngine,
+                           GuestRoomsFactory makeGuestRooms)
     : ViewModel(dispatcher),
       makeService_(std::move(makeService)),
-      setupPollInterval_(setupPollInterval),
-      makeEngine_(std::move(makeEngine)) {}
+      timing_(timing),
+      makeEngine_(std::move(makeEngine)),
+      makeGuestRooms_(std::move(makeGuestRooms)),
+      copiedChanged_(copiedSecret_->changed.connect([this] { changed(); })) {}
 
-SessionModel::~SessionModel() = default;
+SessionModel::~SessionModel() { copiedSecret_->changed.disconnect(copiedChanged_); }
 
 SessionModel::FirstAccount SessionModel::firstAccount(ChatService& service) {
     FirstAccount first;
@@ -24,23 +41,76 @@ SessionModel::FirstAccount SessionModel::firstAccount(ChatService& service) {
 void SessionModel::load() {
     if (service_ || isLoading_) return;
     isLoading_ = true;
-    inBackground(
-        [make = makeService_] {
-            std::shared_ptr<ChatService> service = make();
-            service->start();
-            return std::make_pair(service, firstAccount(*service));
-        },
-        [this](std::pair<std::shared_ptr<ChatService>, FirstAccount> loaded) {
-            isLoading_ = false;
-            service_ = std::move(loaded.first);
-            show(loaded.second);
-        },
-        [this](const Error& error) {
-            isLoading_ = false;
-            unavailableError_ = error.code();
-            unavailableDetail_ = error.code() == Error::Code::other ? error.what() : "";
-            setPhase(Phase::unavailable);
-        });
+    if (phase_ == Phase::unavailable) setPhase(Phase::loading);
+    open(std::chrono::steady_clock::now() + timing_.storageWait);
+}
+
+SessionModel::Loaded SessionModel::openStorage(const ServiceFactory& makeService) {
+    Loaded loaded{.service = makeService(), .first = {}, .unreadSignOut = {}};
+    try {
+        loaded.service->start();
+        loaded.first = firstAccount(*loaded.service);
+        loaded.unreadSignOut = loaded.service->unreadSignOut();
+    } catch (...) {
+        // An open service holds the storage's lock, and the next try would find it busy.
+        close(*loaded.service);
+        throw;
+    }
+    return loaded;
+}
+
+std::variant<SessionModel::Loaded, Error> SessionModel::tryOpenStorage(
+    const ServiceFactory& makeService) {
+    try {
+        return openStorage(makeService);
+    } catch (const Error& error) {
+        return error;
+    } catch (const std::exception& error) {
+        return Error(Error::Code::other, error.what());
+    }
+}
+
+void SessionModel::open(std::chrono::steady_clock::time_point deadline) {
+    inBackground([make = makeService_] { return openStorage(make); },
+                 [this](Loaded loaded) { install(std::move(loaded)); },
+                 [this, deadline](const Error& error) { openingFailed(error, deadline); });
+}
+
+void SessionModel::openingFailed(const Error& error,
+                                 std::chrono::steady_clock::time_point deadline) {
+    isWaitingForStorage_ = error.code() == Error::Code::storageBusy &&
+                           std::chrono::steady_clock::now() < deadline;
+    if (isWaitingForStorage_) {
+        after(timing_.storageRetry, [this, deadline] { open(deadline); });
+        changed();
+        return;
+    }
+    isLoading_ = false;
+    unavailableError_ = error.code();
+    unavailableDetail_ = error.code() == Error::Code::other ? error.what() : "";
+    setPhase(Phase::unavailable);
+}
+
+void SessionModel::install(Loaded loaded) {
+    isLoading_ = isWaitingForStorage_ = false;
+    service_ = std::move(loaded.service);
+    const auto& first = loaded.first;
+    if (const auto& unread = loaded.unreadSignOut) {
+        // Marmot may have left more than the notice said, such as a file it could not delete.
+        const bool wasRead = readSignOut_ == unread;
+        isSignOutUnfinished_ = first.account && !first.pending && !unread->isRemoved;
+        signOutNotice_.reset();
+        if (!first.account && !wasRead && !unread->isComplete()) signOutNotice_ = unread;
+        if (!isSignOutUnfinished_ && !signOutNotice_) forgetSignOut();
+    }
+    readSignOut_.reset();
+    show(first);
+}
+
+// Opening the storage erases what is left in it when it holds no account.
+void SessionModel::reopen() {
+    inBackground([service = std::exchange(service_, nullptr)] { close(*service); },
+                 [this] { load(); }, [](const Error&) {});
 }
 
 void SessionModel::createAccount() {
@@ -53,6 +123,82 @@ void SessionModel::signInWithKey(const std::string& secretKey) {
          [this](SignInProgress progress) { showSignIn(progress); });
 }
 
+void SessionModel::signOut() {
+    if (phase_ != Phase::ready || isWorking_) return;
+    isSignOutUnfinished_ = false;
+    isSignOutSlow_ = false;
+    // The screens and their models go first, since a group made meanwhile would be neither left
+    // nor named.
+    setPhase(Phase::signingOut);
+    after(timing_.signOutPatience, [this, started = ++signOuts_] {
+        if (started != signOuts_ || phase_ != Phase::signingOut) return;
+        isSignOutSlow_ = true;
+        changed();
+    });
+    // One job to the end, the storage erased and opened again, since the app's thread may be
+    // waiting for it while Windows shuts down.
+    work(
+        [make = makeService_, service = service_, account = *account_, call = roomCalls_->begin(),
+         rooms = rooms()]() mutable {
+            // The rooms are left once the next start would know of the sign-out. When one cannot
+            // begin, the person stays in the room.
+            const SignOutResult result = service->signOut(account, [&] {
+                std::exchange(rooms, {}).leaving()();
+                call->waitForEarlier();
+            });
+            close(*service);
+            return SignedOut{result, tryOpenStorage(make)};
+        },
+        [this](SignedOut signedOut) { leaveAccount(std::move(signedOut)); },
+        [this] { setPhase(Phase::ready); });
+}
+
+void SessionModel::leaveAccount(SignedOut signedOut) {
+    signedOutId_ = account_->id;
+    signOutNotice_.reset();
+    if (!signedOut.result.isComplete()) signOutNotice_ = signedOut.result;
+    ++setupWatch_;
+    pendingSetup_.reset();
+    guestRooms_.reset();
+    voiceRoom_.reset();
+    account_.reset();
+    service_.reset();
+    if (auto* loaded = std::get_if<Loaded>(&signedOut.opened)) return install(std::move(*loaded));
+    isLoading_ = true;
+    openingFailed(std::get<Error>(signedOut.opened),
+                  std::chrono::steady_clock::now() + timing_.storageWait);
+}
+
+bool SessionModel::closeOnceSignedOut() {
+    if (phase_ != Phase::signingOut) return false;
+    if (!std::exchange(isClosing_, true)) changed();
+    return true;
+}
+
+CopiedKey SessionModel::copiedKey() const {
+    const auto& copied = copiedSecret_->accountId();
+    if (!copied) return CopiedKey::none;
+    return copied == (account_ ? std::optional(account_->id) : signedOutId_)
+               ? CopiedKey::thisAccount
+               : CopiedKey::earlierAccount;
+}
+
+void SessionModel::signOutWasRead() {
+    signedOutId_.reset();
+    forgetSignOut();
+}
+
+void SessionModel::forgetSignOut() {
+    // With the storage closed the mark goes once it is open.
+    if (!service_) readSignOut_ = signOutNotice_;
+    isSignOutUnfinished_ = false;
+    signOutNotice_.reset();
+    changed();
+    if (service_)
+        inBackground([service = service_] { service->signOutWasRead(); }, [] {},
+                     [](const Error&) {});
+}
+
 void SessionModel::becameActive() {
     if (!service_) return;
     inBackground([service = service_] { service->connectivityRestored(); }, [] {},
@@ -60,32 +206,86 @@ void SessionModel::becameActive() {
 }
 
 std::shared_ptr<ChatListModel> SessionModel::chatList() {
-    if (!service_ || !account_) return nullptr;
+    if (phase_ != Phase::ready) return nullptr;
     return std::make_shared<ChatListModel>(dispatcher(), *account_, service_);
 }
 
 std::shared_ptr<ConversationModel> SessionModel::conversation(const std::string& groupId) {
-    if (!service_ || !account_ || groupId.empty()) return nullptr;
+    if (phase_ != Phase::ready || groupId.empty()) return nullptr;
     return std::make_shared<ConversationModel>(dispatcher(), *account_, groupId, service_);
 }
 
 std::shared_ptr<NewGroupModel> SessionModel::newGroup() {
-    if (!service_ || !account_) return nullptr;
+    if (phase_ != Phase::ready) return nullptr;
     return std::make_shared<NewGroupModel>(dispatcher(), *account_, service_);
 }
 
 std::shared_ptr<InviteModel> SessionModel::invite(const std::string& groupId) {
-    if (!service_ || !account_ || groupId.empty()) return nullptr;
+    if (phase_ != Phase::ready || groupId.empty()) return nullptr;
     return std::make_shared<InviteModel>(dispatcher(), *account_, groupId, service_);
 }
 
-void SessionModel::showFirstAccount(bool onFailureWelcome) {
-    inBackground([service = service_] { return firstAccount(*service); },
-                 [this](FirstAccount first) { show(first); },
-                 [this, onFailureWelcome](const Error& error) {
-                     fail(error);
-                     if (onFailureWelcome) setPhase(Phase::welcome);
-                 });
+std::shared_ptr<SignOutModel> SessionModel::signOutQuestion() {
+    if (phase_ != Phase::ready) return nullptr;
+    return std::make_shared<SignOutModel>(dispatcher(), *account_, service_);
+}
+
+std::shared_ptr<SecretKeyModel> SessionModel::secretKey() {
+    if (phase_ != Phase::ready) return nullptr;
+    return std::make_shared<SecretKeyModel>(dispatcher(), *account_, service_, copiedSecret_);
+}
+
+bool SessionModel::leaveRoom(std::function<void()> left) {
+    // The rooms' own state, which their models learn of only later.
+    if (phase_ != Phase::signingOut && !roomCalls_->areRunning() &&
+        !(voiceRoom_ && voiceRoom_->room()->state().joinedGroupId) &&
+        !(guestRooms_ && guestRooms_->rooms()->state().joinedGroupId))
+        return false;
+    dispatcher().background(
+        [call = roomCalls_->begin(), leave = rooms().leaving(), left = std::move(left)] {
+            leave();
+            // A room that was being joined is given up by that call itself.
+            call->waitForEarlier();
+            left();
+        });
+    return true;
+}
+
+SessionModel::Rooms SessionModel::rooms() const {
+    return {guestRooms_ ? guestRooms_->rooms() : nullptr, voiceRoom_ ? voiceRoom_->room() : nullptr};
+}
+
+// Takes the leave of both kinds of room at once and returns what sends it. The device is out of
+// each also when nobody could be told.
+std::function<void()> SessionModel::Rooms::leaving() const {
+    const auto leaving = [](const auto& room) -> std::function<void()> {
+        if (!room) return [] {};
+        return [room, leave = room->leaving()] {
+            try {
+                leave();
+            } catch (const std::exception&) {
+            }
+        };
+    };
+    // Beside each other, since the last signal of either may wait 10 seconds for its relays while
+    // the other one's microphone is on.
+    return [leaveGuests = leaving(guests), leaveVoice = leaving(voice)] {
+        const auto guestsLeft = std::async(std::launch::async, leaveGuests);
+        leaveVoice();
+    };
+}
+
+// A sign-in that was cancelled leaves what its checks met in the storage.
+void SessionModel::endSignIn() {
+    const auto openAgain = [this] {
+        signIn_.reset();
+        setPhase(Phase::loading);
+        reopen();
+    };
+    inBackground(
+        [service = service_] { return firstAccount(*service); },
+        [this, openAgain](const FirstAccount& first) { first.account ? show(first) : openAgain(); },
+        [openAgain](const Error&) { openAgain(); });
 }
 
 void SessionModel::show(const FirstAccount& first) {
@@ -100,16 +300,21 @@ void SessionModel::show(const FirstAccount& first) {
 void SessionModel::showSignIn(const SignInProgress& progress) {
     signIn_ = std::make_shared<SignInModel>(dispatcher(), progress, service_);
     // The sign-in model belongs to this one, so it signals only while this one is there.
-    signIn_->finished.connect([this] { showFirstAccount(true); });
+    signIn_->finished.connect([this] { endSignIn(); });
     setPhase(Phase::signingIn);
 }
 
 void SessionModel::enter(const Account& account) {
     account_ = account;
+    signedOutId_.reset();
     signIn_.reset();
     if (makeEngine_ && !voiceRoom_)
         voiceRoom_ =
-            std::make_shared<VoiceRoomModel>(dispatcher(), account, service_, makeEngine_());
+            std::make_shared<VoiceRoomModel>(dispatcher(), account, service_, makeEngine_(),
+                                             roomCalls_);
+    if (voiceRoom_ && makeGuestRooms_ && !guestRooms_)
+        guestRooms_ = std::make_shared<GuestRoomsModel>(
+            dispatcher(), makeGuestRooms_(account, service_, voiceRoom_->room()), roomCalls_);
     setPhase(Phase::ready);
     watchSetup();
 }
@@ -129,7 +334,7 @@ void SessionModel::watchSetup() {
             }
             if (state != AccountSetupState::networkReady &&
                 state != AccountSetupState::recoveryRequired)
-                after(setupPollInterval_, [this, watch] {
+                after(timing_.setupPoll, [this, watch] {
                     if (watch == setupWatch_) watchSetup();
                 });
         },
@@ -138,6 +343,10 @@ void SessionModel::watchSetup() {
 
 void SessionModel::setPhase(Phase phase) {
     phase_ = phase;
+    const bool isGone =
+        phase == Phase::welcome && (!signOutNotice_ || signOutNotice_->isRemoved) &&
+        !isKeyOnlyCopied();
+    isClosing_ = isClosing_ && (phase == Phase::signingOut || isGone);
     changed();
 }
 
@@ -148,8 +357,9 @@ void SessionModel::setWorking(bool working) {
 }
 
 template <typename Work, typename Done>
-void SessionModel::work(Work body, Done done) {
+void SessionModel::work(Work body, Done done, std::function<void()> failed) {
     if (!service_ || isWorking_) return;
+    clearError();
     setWorking(true);
     inBackground(
         std::move(body),
@@ -157,9 +367,10 @@ void SessionModel::work(Work body, Done done) {
             setWorking(false);
             done(std::move(result));
         },
-        [this](const Error& error) {
+        [this, failed = std::move(failed)](const Error& error) {
             setWorking(false);
             fail(error);
+            if (failed) failed();
         });
 }
 

@@ -1,3 +1,7 @@
+#include <algorithm>
+#include <string>
+#include <vector>
+
 #include <gtest/gtest.h>
 
 #include "fake_chat_service.h"
@@ -97,6 +101,47 @@ TEST(Rows, aChangedRowIsReplacedInPlaceAndAGoneRowResetsTheList) {
                                                RowChange{true, {}, 0}}));
 }
 
+TEST(Rows, aChatThatMovesUpLeavesTheOthersOnScreen) {
+    using Ids = std::vector<std::string>;
+    using Steps = std::vector<RowStep>;
+    const Ids shown{"a", "b", "c", "d"};
+    EXPECT_EQ(rowSteps(shown, {"c", "a", "b", "d"}, "b"), (Steps{{2, {}}, {0, "c"}}));
+    // The keyboard is on the one that moves, so the others go down past it.
+    EXPECT_EQ(rowSteps(shown, {"c", "a", "b", "d"}, "c"),
+              (Steps{{0, {}}, {0, {}}, {1, "a"}, {2, "b"}}));
+    EXPECT_EQ(rowSteps(shown, shown, "a"), Steps{});
+}
+
+TEST(Rows, theStepsReachEveryOrderAndLeaveTheKeptRowAlone) {
+    using Ids = std::vector<std::string>;
+    const Ids shown{"a", "b", "c", "d"};
+    int orders = 0;
+    // Each order of each choice of these, two of them new.
+    for (unsigned chosen = 0; chosen < 64; ++chosen) {
+        Ids wanted;
+        for (unsigned i = 0; i < 6; ++i)
+            if (chosen & 1u << i) wanted.push_back(std::string(1, static_cast<char>('a' + i)));
+        do {
+            ++orders;
+            for (const std::string kept : {"a", "c", "e", ""}) {
+                Ids list = shown;
+                for (const auto& step : rowSteps(shown, wanted, kept)) {
+                    const auto at = list.begin() + static_cast<std::ptrdiff_t>(step.index);
+                    if (step.id) {
+                        list.insert(at, *step.id);
+                        continue;
+                    }
+                    ASSERT_NE(at, list.end());
+                    EXPECT_FALSE(*at == kept && std::ranges::count(wanted, kept)) << kept;
+                    list.erase(at);
+                }
+                EXPECT_EQ(list, wanted) << "kept " << kept;
+            }
+        } while (std::ranges::next_permutation(wanted).found);
+    }
+    EXPECT_EQ(orders, 1957);
+}
+
 std::unique_ptr<ConversationModel> conversation(TestDispatcher& dispatcher,
                                                 std::shared_ptr<FakeChatService> service) {
     return std::make_unique<ConversationModel>(dispatcher, kannu::test::testAccount("me"), "g1",
@@ -135,6 +180,45 @@ TEST(ConversationModel, nothingIsSentBeforeMarmotAllowsIt) {
     EXPECT_EQ(model->draft(), "moi");
 }
 
+// Marmot gives a chat that was just opened before it has loaded the group.
+TEST(ConversationModel, aRoomCanBeJoinedOnceTheGroupOfAnOpenedChatIsLoaded) {
+    TestDispatcher dispatcher;
+    auto service = std::make_shared<FakeChatService>();
+    auto model = conversation(dispatcher, service);
+    model->observe();
+    ASSERT_TRUE(dispatcher.eventually([&] { return service->openConversationFeeds() == 1; }));
+    service->pushConversation(kannu::test::testConversation({}, false));
+    ASSERT_TRUE(dispatcher.eventually([&] { return model->isLoaded(); }));
+    model->setDraft("moi");
+    EXPECT_FALSE(model->canJoinRoom());
+    EXPECT_FALSE(model->canSend());
+    int changes = 0;
+    model->changed.connect([&] { ++changes; });
+    service->pushConversation(kannu::test::testConversation());
+    ASSERT_TRUE(dispatcher.eventually([&] { return changes > 0; }));
+    EXPECT_TRUE(model->canJoinRoom());
+    EXPECT_EQ(model->draft(), "moi");
+    EXPECT_TRUE(model->canSend());
+}
+
+TEST(ConversationModel, aRoomCanBeJoinedWithNoDraftUntilTheAccountIsTakenOut) {
+    TestDispatcher dispatcher;
+    auto service = std::make_shared<FakeChatService>();
+    auto model = conversation(dispatcher, service);
+    EXPECT_FALSE(model->canJoinRoom());
+    model->observe();
+    ASSERT_TRUE(dispatcher.eventually([&] { return service->openConversationFeeds() == 1; }));
+    service->pushConversation(kannu::test::testConversation());
+    ASSERT_TRUE(dispatcher.eventually([&] { return model->isLoaded(); }));
+    EXPECT_TRUE(model->canJoinRoom());
+    EXPECT_FALSE(model->canSend());
+    int changes = 0;
+    model->changed.connect([&] { ++changes; });
+    service->pushConversation(kannu::test::testConversation({}, false));
+    ASSERT_TRUE(dispatcher.eventually([&] { return changes > 0; }));
+    EXPECT_FALSE(model->canJoinRoom());
+}
+
 TEST(ConversationModel, aFailedSendPutsTheTextBack) {
     TestDispatcher dispatcher;
     auto service = std::make_shared<FakeChatService>();
@@ -160,13 +244,41 @@ TEST(ConversationModel, onlyTheNewestTextMessageMovesTheReadMarker) {
     service->pushConversation(kannu::test::testConversation(
         {kannu::test::testMessage("m1"), kannu::test::testMessage("m2")}));
     ASSERT_TRUE(dispatcher.eventually([&] { return model->messages().size() == 2; }));
-    model->appeared("m1");
-    model->appeared("m2");
-    model->appeared("m2");
+    model->see({"m1", true});
+    model->see({"m2", true});
+    model->see({"m2", true});
     EXPECT_TRUE(dispatcher.eventually(
         [&] { return service->readMarks() == std::vector<std::string>{"m2"}; }));
     dispatcher.runDue();
     EXPECT_EQ(service->readMarks().size(), 1u);
+}
+
+TEST(ConversationModel, aMessageIsReadOnlyOnceTheEndOfTheChatWasSeen) {
+    TestDispatcher dispatcher;
+    auto service = std::make_shared<FakeChatService>();
+    auto model = conversation(dispatcher, service);
+    model->observe();
+    ASSERT_TRUE(dispatcher.eventually([&] { return service->openConversationFeeds() == 1; }));
+    service->pushConversation(kannu::test::testConversation({kannu::test::testMessage("m1")}));
+    ASSERT_TRUE(dispatcher.eventually([&] { return model->messages().size() == 1; }));
+    model->see({std::nullopt, true});
+    model->see({"m1", false});
+    dispatcher.finish();
+    EXPECT_TRUE(service->readMarks().empty()) << "further up, or in a minimised window";
+    model->see({"m1", true});
+    dispatcher.finish();
+    EXPECT_EQ(service->readMarks(), std::vector<std::string>{"m1"});
+    // What was seen of the end before a new message came says nothing about that one.
+    service->pushConversation(kannu::test::testConversation(
+        {kannu::test::testMessage("m1"), kannu::test::testMessage("m2")}));
+    ASSERT_TRUE(dispatcher.eventually([&] { return model->messages().size() == 2; }));
+    model->see({"m1", true});
+    model->see({"m2", false});
+    dispatcher.finish();
+    EXPECT_EQ(service->readMarks(), std::vector<std::string>{"m1"});
+    model->see({"m2", true});
+    dispatcher.finish();
+    EXPECT_EQ(service->readMarks(), (std::vector<std::string>{"m1", "m2"}));
 }
 
 TEST(ConversationModel, aConversationOpensWithMarmotsFirstSnapshot) {

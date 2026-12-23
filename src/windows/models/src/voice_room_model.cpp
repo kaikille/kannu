@@ -4,10 +4,12 @@ namespace kannu::win {
 
 VoiceRoomModel::VoiceRoomModel(Dispatcher& dispatcher, Account account,
                                std::shared_ptr<ChatService> service,
-                               std::shared_ptr<CallEngine> engine)
+                               std::shared_ptr<CallEngine> engine,
+                               std::shared_ptr<RoomCalls> calls)
     : ViewModel(dispatcher),
       room_(std::make_shared<VoiceRoom>(std::move(account), std::move(service),
-                                        std::move(engine))) {
+                                        std::move(engine))),
+      calls_(std::move(calls)) {
     changes_ = room_->changes([post = poster(), this](const VoiceRoom::State& state) {
         post([this, state] { install(state); });
     });
@@ -15,8 +17,14 @@ VoiceRoomModel::VoiceRoomModel(Dispatcher& dispatcher, Account account,
 
 VoiceRoomModel::~VoiceRoomModel() {
     changes_.reset();
-    // The room leaves when it goes, which waits for the leave to be sent.
-    dispatcher().background([room = std::move(room_)] {});
+    // The choice is taken here, since a join on its way holds the room too.
+    auto leave = room_->leaving();
+    dispatcher().background([room = std::move(room_), leave = std::move(leave)] {
+        try {
+            leave();
+        } catch (const std::exception&) {
+        }
+    });
 }
 
 std::vector<VoiceRoom::Participant> VoiceRoomModel::seen(const std::string& groupId) const {
@@ -24,27 +32,39 @@ std::vector<VoiceRoom::Participant> VoiceRoomModel::seen(const std::string& grou
     return found == seen_.end() ? std::vector<VoiceRoom::Participant>{} : found->second;
 }
 
+// Runs what the group's room returned for a choice, as GuestRoomsModel::run does.
+void VoiceRoomModel::run(const std::string& groupId, std::function<void()> work) {
+    clearError();
+    inBackground(
+        [room = room_, call = calls_->begin(), work = std::move(work)]() mutable {
+            const auto running = std::exchange(call, nullptr);
+            work();
+        },
+        [] {},
+        [this, groupId](const Error& error) {
+            errorGroupId_ = groupId;
+            fail(error);
+        });
+}
+
 void VoiceRoomModel::join(const std::string& groupId) {
-    inBackground([room = room_, groupId] { room->join(groupId); }, [] {},
-                 [this](const Error& error) { fail(error); });
+    run(groupId, room_->joining(groupId));
 }
 
 void VoiceRoomModel::leave() {
-    inBackground([room = room_] { room->leave(); }, [] {},
-                 [this](const Error& error) { fail(error); });
+    run(joinedGroupId_, room_->leaving());
 }
 
 void VoiceRoomModel::setMuted(bool muted) {
-    inBackground([room = room_, muted] { room->setMuted(muted); }, [] {},
-                 [this](const Error& error) { fail(error); });
+    run(joinedGroupId_, room_->muting(muted));
 }
 
 void VoiceRoomModel::install(const VoiceRoom::State& state) {
     const std::string joined = state.joinedGroupId.value_or("");
-    const bool differs = joined != joinedGroupId_ || state.isJoining != isJoining_ ||
+    const bool differs = joined != joinedGroupId_ || state.isOpeningRoom != isOpeningRoom_ ||
                          state.isMuted != isMuted_ || state.seen != seen_;
     joinedGroupId_ = joined;
-    isJoining_ = state.isJoining;
+    isOpeningRoom_ = state.isOpeningRoom;
     isMuted_ = state.isMuted;
     seen_ = state.seen;
     participants_.replace(state.participants);

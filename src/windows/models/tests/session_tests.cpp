@@ -1,7 +1,14 @@
 #include <gtest/gtest.h>
 
+#include <algorithm>
+#include <atomic>
+#include <future>
+
 #include "fake_call_engine.h"
 #include "fake_chat_service.h"
+#include "fake_guest_room_transport.h"
+#include "kannu/call_signal.h"
+#include "kannu/guest_signal.h"
 #include "kannu/win/session_model.h"
 #include "test_dispatcher.h"
 
@@ -11,10 +18,15 @@ namespace {
 using kannu::test::FakeChatService;
 using test::TestDispatcher;
 
+SessionTiming quick() {
+    using std::chrono::milliseconds;
+    return {milliseconds(5), milliseconds(5), milliseconds(100)};
+}
+
 std::unique_ptr<SessionModel> session(TestDispatcher& dispatcher,
                                       std::shared_ptr<FakeChatService> service) {
     return std::make_unique<SessionModel>(
-        dispatcher, [service] { return service; }, std::chrono::milliseconds(5));
+        dispatcher, [service] { return service; }, quick());
 }
 
 bool loaded(TestDispatcher& dispatcher, SessionModel& model) {
@@ -29,15 +41,63 @@ TEST(SessionModel, aDeviceWithNoAccountShowsTheWelcomeScreen) {
     EXPECT_EQ(model->phase(), Phase::welcome);
 }
 
-TEST(SessionModel, aStorageRootAnotherProcessHoldsIsReported) {
+TEST(SessionModel, aStorageRootAnotherProcessKeepsIsReportedAndCanBeTriedAgain) {
     TestDispatcher dispatcher;
-    SessionModel model(dispatcher, []() -> std::shared_ptr<ChatService> {
-        throw Error(Error::Code::storageBusy, "busy");
-    });
-    ASSERT_TRUE(loaded(dispatcher, model));
-    EXPECT_EQ(model.phase(), Phase::unavailable);
+    std::atomic<bool> isBusy = true;
+    std::atomic<int> tries = 0;
+    auto timing = quick();
+    timing.storageWait = std::chrono::seconds(2);
+    SessionModel model(
+        dispatcher,
+        [&]() -> std::shared_ptr<ChatService> {
+            ++tries;
+            if (isBusy) throw Error(Error::Code::storageBusy, "busy");
+            return std::make_shared<FakeChatService>();
+        },
+        timing);
+    model.load();
+    ASSERT_TRUE(dispatcher.eventually([&] { return model.isWaitingForStorage(); }));
+    EXPECT_EQ(model.phase(), Phase::loading);
+    ASSERT_TRUE(dispatcher.eventually([&] { return model.phase() == Phase::unavailable; }));
+    EXPECT_GT(tries, 1);
+    EXPECT_FALSE(model.isWaitingForStorage());
     EXPECT_EQ(model.unavailableError(), Error::Code::storageBusy);
     EXPECT_TRUE(model.unavailableDetail().empty());
+
+    isBusy = false;
+    model.load();
+    EXPECT_EQ(model.phase(), Phase::loading);
+    EXPECT_TRUE(dispatcher.eventually([&] { return model.phase() == Phase::welcome; }));
+}
+
+TEST(SessionModel, aStorageRootAClosingKannuStillHoldsIsWaitedFor) {
+    TestDispatcher dispatcher;
+    auto service = std::make_shared<FakeChatService>();
+    std::atomic<int> tries = 0;
+    auto timing = quick();
+    timing.storageWait = std::chrono::seconds(30);
+    SessionModel model(
+        dispatcher,
+        [&]() -> std::shared_ptr<ChatService> {
+            if (++tries < 4) throw Error(Error::Code::storageBusy, "busy");
+            return service;
+        },
+        timing);
+    ASSERT_TRUE(loaded(dispatcher, model));
+    EXPECT_EQ(model.phase(), Phase::welcome);
+    EXPECT_EQ(tries, 4);
+    EXPECT_FALSE(model.isWaitingForStorage());
+}
+
+TEST(SessionModel, aStorageThatFailsToOpenIsClosedAndNotTriedAgainByItself) {
+    TestDispatcher dispatcher;
+    auto service = std::make_shared<FakeChatService>();
+    service->setFailure(Error(Error::Code::other, "no"));
+    auto model = session(dispatcher, service);
+    ASSERT_TRUE(loaded(dispatcher, *model));
+    EXPECT_EQ(model->phase(), Phase::unavailable);
+    EXPECT_EQ(model->unavailableDetail(), "no");
+    EXPECT_EQ(service->closeCount(), 1);
 }
 
 TEST(SessionModel, creatingAnAccountEntersTheChatsAndWatchesPublication) {
@@ -85,6 +145,18 @@ TEST(SessionModel, aBadSecretKeyStaysOnTheWelcomeScreenWithAnError) {
     EXPECT_EQ(model->error(), Error::Code::invalidSecretKey);
     EXPECT_EQ(model->phase(), Phase::welcome);
     model->clearError();
+    EXPECT_FALSE(model->error().has_value());
+}
+
+TEST(SessionModel, aNewTryTakesTheLastErrorAway) {
+    TestDispatcher dispatcher;
+    auto model = session(dispatcher, std::make_shared<FakeChatService>());
+    ASSERT_TRUE(loaded(dispatcher, *model));
+    model->signInWithKey("npub1abc");
+    ASSERT_TRUE(dispatcher.eventually([&] { return model->error().has_value(); }));
+    model->signInWithKey("nsec1abc");
+    EXPECT_FALSE(model->error().has_value());
+    ASSERT_TRUE(dispatcher.eventually([&] { return model->phase() == Phase::signingIn; }));
     EXPECT_FALSE(model->error().has_value());
 }
 
@@ -196,6 +268,31 @@ TEST(SignInModel, cancellingRemovesTheAccountAndEndsTheSignIn) {
     EXPECT_EQ(service->cancelledSignIns(), std::vector<std::string>{"imported"});
 }
 
+TEST(SignInModel, aNewTryTakesTheLastErrorAway) {
+    for (const std::string pressed : {"continue", "try again", "cancel"}) {
+        SCOPED_TRACE(pressed);
+        TestDispatcher dispatcher;
+        auto service = std::make_shared<FakeChatService>();
+        service->setSignInResults({kannu::test::testSignIn(2, false, {noticeStep()})});
+        SignInModel model(dispatcher, kannu::test::testSignIn(1), service);
+        service->setFailure(Error(Error::Code::other, "no relay"));
+        model.run();
+        ASSERT_TRUE(dispatcher.eventually([&] { return model.error().has_value(); }));
+        service->setFailure({});
+        if (pressed == "continue")
+            model.performAction(SignInProgress::Action::continueAnyway,
+                                SignInProgress::StepKind::deviceNotice);
+        else if (pressed == "try again")
+            model.run();
+        else
+            model.cancel();
+        EXPECT_FALSE(model.error().has_value());
+        EXPECT_TRUE(model.isWorking());
+        ASSERT_TRUE(dispatcher.eventually([&] { return !model.isWorking(); }));
+        EXPECT_FALSE(model.error().has_value());
+    }
+}
+
 TEST(SessionModel, anAccountGetsAVoiceRoomOnlyWithAnEngine) {
     TestDispatcher dispatcher;
     auto without = session(dispatcher, std::make_shared<FakeChatService>());
@@ -206,13 +303,270 @@ TEST(SessionModel, anAccountGetsAVoiceRoomOnlyWithAnEngine) {
 
     auto service = std::make_shared<FakeChatService>();
     SessionModel with(
-        dispatcher, [service] { return service; }, std::chrono::milliseconds(5),
+        dispatcher, [service] { return service; }, quick(),
         [] { return std::make_shared<kannu::test::FakeCallEngine>(); });
     ASSERT_TRUE(loaded(dispatcher, with));
     EXPECT_EQ(with.voiceRoom(), nullptr);
     with.createAccount();
     ASSERT_TRUE(dispatcher.eventually([&] { return with.phase() == Phase::ready; }));
     EXPECT_NE(with.voiceRoom(), nullptr);
+}
+
+// A signed-in member of the group "group" with both kinds of room, over fakes.
+struct Rooms {
+    Rooms() {
+        service->setAccounts({kannu::test::testAccount("alice")});
+        service->setMembers({"alice"}, "group");
+    }
+    ~Rooms() { relay->setHolds(false); }
+
+    std::unique_ptr<SessionModel> signedIn() {
+        auto model = std::make_unique<SessionModel>(
+            dispatcher, [this] { return service; }, quick(), engine, guestRooms());
+        EXPECT_TRUE(loaded(dispatcher, *model));
+        return model;
+    }
+
+    // From now on whatever tells the group something, or something of one kind, waits, as for
+    // relays that do not answer.
+    void hold(std::optional<std::uint64_t> kind = {}) {
+        service->setHub(hub);
+        hub->add(service, "alice");
+        feed = service->groupEvents([this, kind](const GroupEvent& event) {
+            const auto* message = std::get_if<GroupMessage>(&event.payload);
+            if (kind && (!message || message->kind != *kind)) return;
+            ++held;
+            released.wait();
+        });
+    }
+    void release() { gate.set_value(); }
+
+    // How often the group was told of something, such as a voice room left.
+    long told(std::uint64_t kind) {
+        const auto events = service->sentEvents();
+        return std::count_if(events.begin(), events.end(),
+                             [&](const auto& event) { return event.kind == kind; });
+    }
+
+    SessionModel::GuestRoomsFactory guestRooms() {
+        return [this](const Account& account, std::shared_ptr<ChatService> chats,
+                      std::shared_ptr<VoiceRoom> voice) {
+            voiceOfRooms = voice;
+            auto call = std::make_shared<GuestRoomCall>(guestEngine, [relay = relay] {
+                return std::make_shared<kannu::test::FakeGuestRoomTransport>(relay);
+            });
+            return std::make_shared<GuestRooms>(account, std::move(chats), std::move(call),
+                                                std::move(voice));
+        };
+    }
+
+    TestDispatcher dispatcher;
+    std::shared_ptr<FakeChatService> service = std::make_shared<FakeChatService>();
+    std::shared_ptr<kannu::test::FakeGuestRelay> relay =
+        std::make_shared<kannu::test::FakeGuestRelay>();
+    std::shared_ptr<kannu::test::FakeCallEngine> guestEngine =
+        std::make_shared<kannu::test::FakeCallEngine>();
+    std::shared_ptr<VoiceRoom> voiceOfRooms;
+    std::promise<void> gate;
+    std::shared_future<void> released = gate.get_future().share();
+    std::atomic<int> held = 0;
+    std::shared_ptr<kannu::test::FakeGroupHub> hub = std::make_shared<kannu::test::FakeGroupHub>();
+    std::unique_ptr<Subscription> feed;
+    std::shared_ptr<kannu::test::FakeCallEngine> voiceEngine =
+        std::make_shared<kannu::test::FakeCallEngine>();
+    SessionModel::EngineFactory engine = [this] { return voiceEngine; };
+};
+
+TEST(SessionModel, makesGuestRoomsOnlyWithTheirFactoryAndAnEngine) {
+    Rooms rooms;
+    const auto made = [service = rooms.service] { return service; };
+
+    SessionModel withBoth(rooms.dispatcher, made, quick(), rooms.engine, rooms.guestRooms());
+    EXPECT_EQ(withBoth.guestRooms(), nullptr);
+    ASSERT_TRUE(loaded(rooms.dispatcher, withBoth));
+    ASSERT_NE(withBoth.guestRooms(), nullptr);
+    EXPECT_EQ(rooms.voiceOfRooms, withBoth.voiceRoom()->room());
+
+    SessionModel withoutFactory(rooms.dispatcher, made, quick(), rooms.engine);
+    ASSERT_TRUE(loaded(rooms.dispatcher, withoutFactory));
+    EXPECT_EQ(withoutFactory.guestRooms(), nullptr);
+
+    SessionModel withoutEngine(rooms.dispatcher, made, quick(), {}, rooms.guestRooms());
+    ASSERT_TRUE(loaded(rooms.dispatcher, withoutEngine));
+    EXPECT_EQ(withoutEngine.guestRooms(), nullptr);
+}
+
+// Asks the session to leave and counts what the group was told by the time it says it has.
+struct Leave {
+    Leave(SessionModel& model, Rooms& rooms) {
+        isUnderWay = model.leaveRoom([this, &rooms] {
+            voiceLeaves = rooms.told(CallSignal::leaveKind);
+            closedRooms = rooms.told(GuestRoomNotice::closedKind);
+            done.set_value();
+        });
+    }
+    // With the app's thread waiting too, as while Windows shuts down.
+    bool isDone(std::chrono::milliseconds limit = std::chrono::seconds(10)) {
+        return ended.wait_for(limit) == std::future_status::ready;
+    }
+
+    bool isUnderWay = false;
+    std::promise<void> done;
+    std::future<void> ended = done.get_future();
+    long voiceLeaves = 0;
+    long closedRooms = 0;
+};
+
+TEST(SessionModel, aDeviceIsInOneRoomAtATimeAndCanLeaveEither) {
+    Rooms rooms;
+    const auto model = rooms.signedIn();
+    auto& voice = *model->voiceRoom();
+    auto& guests = *model->guestRooms();
+    EXPECT_FALSE(Leave(*model, rooms).isUnderWay);
+
+    voice.join("group");
+    ASSERT_TRUE(rooms.dispatcher.eventually([&] { return voice.joinedGroupId() == "group"; }));
+    guests.make("group");
+    ASSERT_TRUE(rooms.dispatcher.eventually(
+        [&] { return guests.joinedGroupId() == "group" && voice.joinedGroupId().empty(); }));
+    voice.join("group");
+    ASSERT_TRUE(rooms.dispatcher.eventually(
+        [&] { return voice.joinedGroupId() == "group" && guests.joinedGroupId().empty(); }));
+
+    Leave first(*model, rooms);
+    EXPECT_TRUE(first.isUnderWay);
+    ASSERT_TRUE(first.isDone());
+    EXPECT_EQ(first.voiceLeaves, 2);
+    EXPECT_TRUE(rooms.dispatcher.eventually([&] { return voice.joinedGroupId().empty(); }));
+
+    guests.make("group");
+    ASSERT_TRUE(rooms.dispatcher.eventually([&] { return guests.joinedGroupId() == "group"; }));
+    Leave second(*model, rooms);
+    EXPECT_TRUE(second.isUnderWay);
+    ASSERT_TRUE(second.isDone());
+    EXPECT_EQ(second.closedRooms, 2);
+    EXPECT_EQ(rooms.relay->subscriberCount(), 0);
+    EXPECT_TRUE(rooms.dispatcher.eventually([&] { return guests.link("group").empty(); }));
+}
+
+TEST(SessionModel, aLeaveJustPressedIsWaitedForAsTheAppCloses) {
+    for (const std::string pressed : {"leave of the voice room", "leave", "end"}) {
+        SCOPED_TRACE(pressed);
+        Rooms rooms;
+        const auto model = rooms.signedIn();
+        auto& voice = *model->voiceRoom();
+        auto& guests = *model->guestRooms();
+        const bool isVoice = pressed == "leave of the voice room";
+        isVoice ? voice.join("group") : guests.make("group");
+        const auto joined = [&] {
+            return isVoice ? voice.joinedGroupId() : guests.joinedGroupId();
+        };
+        ASSERT_TRUE(rooms.dispatcher.eventually([&] { return joined() == "group"; }));
+
+        rooms.hold();
+        isVoice ? voice.leave() : pressed == "leave" ? guests.leave() : guests.end();
+        ASSERT_TRUE(rooms.dispatcher.eventually(
+            [&] { return rooms.held == 1 && joined().empty(); }));
+        Leave leave(*model, rooms);
+        Leave again(*model, rooms);
+        EXPECT_TRUE(leave.isUnderWay);
+        EXPECT_TRUE(again.isUnderWay);
+        EXPECT_FALSE(leave.isDone(std::chrono::milliseconds(50)));
+        rooms.release();
+        EXPECT_TRUE(leave.isDone());
+        EXPECT_TRUE(again.isDone());
+        EXPECT_EQ(leave.voiceLeaves + leave.closedRooms, 1);
+    }
+}
+
+TEST(SessionModel, aRoomStillBeingJoinedIsLeftAsTheAppCloses) {
+    Rooms rooms;
+    const auto model = rooms.signedIn();
+    model->guestRooms()->make("group");
+    ASSERT_TRUE(rooms.dispatcher.eventually(
+        [&] { return model->guestRooms()->joinedGroupId() == "group"; }));
+    // The guest room this device goes out of and the join wait to be sent.
+    rooms.hold();
+    model->voiceRoom()->join("group");
+    ASSERT_TRUE(rooms.dispatcher.eventually([&] {
+        return rooms.held > 0 && model->voiceRoom()->room()->state().joinedGroupId == "group";
+    }));
+    Leave leave(*model, rooms);
+    EXPECT_TRUE(leave.isUnderWay);
+    EXPECT_FALSE(leave.isDone(std::chrono::milliseconds(50)));
+    rooms.release();
+    ASSERT_TRUE(leave.isDone());
+    EXPECT_EQ(leave.voiceLeaves, 1);
+    EXPECT_EQ(leave.closedRooms, 1);
+    EXPECT_FALSE(model->voiceRoom()->room()->state().joinedGroupId.has_value());
+}
+
+// The room given up for the other one may still wait for its relays.
+TEST(SessionModel, theMicrophoneGoesOffWhileTheOtherRoomIsStillBeingLeft) {
+    for (const bool signsOut : {true, false}) {
+        for (const bool isVoiceOn : {true, false}) {
+            SCOPED_TRACE(signsOut);
+            SCOPED_TRACE(isVoiceOn);
+            Rooms rooms;
+            const auto model = rooms.signedIn();
+            auto& voice = *model->voiceRoom();
+            auto& guests = *model->guestRooms();
+            const auto isIn = [&](bool inVoice) {
+                return (inVoice ? voice.joinedGroupId() : guests.joinedGroupId()) == "group";
+            };
+            const auto isHeld = [&] {
+                return isVoiceOn ? rooms.relay->waitingCount() == 1 : rooms.held == 1;
+            };
+            isVoiceOn ? guests.make("group") : voice.join("group");
+            ASSERT_TRUE(rooms.dispatcher.eventually([&] { return isIn(!isVoiceOn); }));
+            isVoiceOn ? rooms.relay->setHolds(true) : rooms.hold(CallSignal::leaveKind);
+            isVoiceOn ? voice.join("group") : guests.make("group");
+            const auto on = isVoiceOn ? rooms.voiceEngine : rooms.guestEngine;
+            ASSERT_TRUE(rooms.dispatcher.eventually(
+                [&] { return isIn(isVoiceOn) && on->startCount() == 1 && isHeld(); }));
+
+            std::optional<Leave> leave;
+            if (signsOut)
+                model->signOut();
+            else
+                leave.emplace(*model, rooms);
+            EXPECT_TRUE(rooms.dispatcher.eventually([&] { return on->stopCount() == 1; }));
+            EXPECT_TRUE(isHeld());
+            isVoiceOn ? rooms.relay->setHolds(false) : rooms.release();
+            if (signsOut)
+                EXPECT_TRUE(rooms.dispatcher.eventually(
+                    [&] { return model->phase() == Phase::welcome; }));
+            else
+                EXPECT_TRUE(leave->isDone());
+        }
+    }
+}
+
+TEST(SessionModel, aRoomNobodyWasToldOfIsGivenUpAsTheAppCloses) {
+    Rooms rooms;
+    const auto model = rooms.signedIn();
+    rooms.dispatcher.hold();
+    model->guestRooms()->make("group");
+    Leave leave(*model, rooms);
+    EXPECT_TRUE(leave.isUnderWay);
+    rooms.dispatcher.letGo();
+    ASSERT_TRUE(leave.isDone());
+    EXPECT_FALSE(model->guestRooms()->rooms()->state().joinedGroupId.has_value());
+    EXPECT_EQ(rooms.relay->subscriberCount(), 0);
+    EXPECT_EQ(rooms.told(GuestRoomNotice::openKind), 0);
+}
+
+TEST(SessionModel, aLeaveNobodyCouldBeToldOfEndsAllTheSame) {
+    Rooms rooms;
+    const auto model = rooms.signedIn();
+    model->guestRooms()->make("group");
+    ASSERT_TRUE(rooms.dispatcher.eventually(
+        [&] { return model->guestRooms()->joinedGroupId() == "group"; }));
+    rooms.service->setSendFailure(Error(Error::Code::other, "no relay"));
+    Leave leave(*model, rooms);
+    EXPECT_TRUE(leave.isUnderWay);
+    EXPECT_TRUE(leave.isDone());
+    EXPECT_FALSE(model->guestRooms()->rooms()->state().joinedGroupId.has_value());
 }
 
 }  // namespace

@@ -9,7 +9,10 @@ set -euo pipefail
 version=0.21.0
 commit=abf100f10bcea1a1766210cfd85b2af559478682
 linux_zip_sha256=5f665925e7ec1ccd179fa92c262527f8f32e38ca735f89d357b3f5cdfe108910
-image=mstorsjo/llvm-mingw:20261215
+image=mstorsjo/llvm-mingw:20261215@sha256:2fc94d9f1dcaec79bbbaf90b382be558f5577a9d89b6317bc49082301b41c3d0
+rustup=1.29.4
+# From rustup-init.sha256 beside the program at static.rust-lang.org.
+rustup_sha256=dd881cd289f588cae10e098b675fe77e2dc66cba7246a2ef2381f33a0f363c13
 target=x86_64-pc-windows-gnullvm
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -43,11 +46,14 @@ cp "$linux_dir/include/marmot.h" "$out/include/"
 docker run --rm --init --name kannu-marmot-c-windows \
   -v "$work/mdk:/src" -v "$work/rust:/rust" -v "$work/target:/target" -v "$out:/out" \
   -e RUSTUP_HOME=/rust/rustup -e CARGO_HOME=/rust/cargo -e CARGO_TARGET_DIR=/target \
-  -e TARGET="$target" -w /src "$image" bash -euo pipefail -c '
+  -e TARGET="$target" -e RUSTUP="$rustup" -e RUSTUP_SHA256="$rustup_sha256" -w /src "$image" bash -euo pipefail -c '
     export PATH="/rust/cargo/bin:$PATH"
     if ! command -v rustup >/dev/null; then
-      curl --proto "=https" --tlsv1.2 -sSf https://sh.rustup.rs |
-        sh -s -- -y --no-modify-path --default-toolchain none --profile minimal
+      curl --proto "=https" --tlsv1.2 -fsSL -o /tmp/rustup-init \
+        "https://static.rust-lang.org/rustup/archive/$RUSTUP/x86_64-unknown-linux-gnu/rustup-init"
+      echo "$RUSTUP_SHA256  /tmp/rustup-init" | sha256sum -c --quiet
+      chmod +x /tmp/rustup-init
+      /tmp/rustup-init -y --no-modify-path --default-toolchain none --profile minimal
     fi
     rustup toolchain install --profile minimal "$(sed -n "s/^channel = \"\(.*\)\"/\1/p" rust-toolchain.toml)"
     rustup target add "$TARGET"
@@ -67,6 +73,7 @@ docker run --rm --init --name kannu-marmot-c-windows \
     { echo "LIBRARY marmot_c.dll"; echo "EXPORTS"; cat /tmp/exports; } > /tmp/marmot_c.def
     llvm-dlltool -m i386:x86-64 -d /tmp/marmot_c.def -D marmot_c.dll -l /out/lib/marmot_c.lib
     cp "$dll" /opt/llvm-mingw/x86_64-w64-mingw32/bin/libunwind.dll /out/bin/
+    llvm-strip /out/bin/*.dll
     echo "marmot_c.dll exports $(wc -l < /tmp/exports) functions"
   '
 ls -l "$out"/*/

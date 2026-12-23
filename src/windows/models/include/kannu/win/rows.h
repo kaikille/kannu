@@ -1,7 +1,10 @@
 #pragma once
 
+#include <algorithm>
 #include <cstddef>
 #include <iterator>
+#include <optional>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -20,6 +23,42 @@ struct RowChange {
 
     bool operator==(const RowChange&) const = default;
 };
+
+// Puts a row in at a place of a list on screen or, without an id, takes the one there out.
+struct RowStep {
+    std::size_t index = 0;
+    std::optional<std::string> id;
+
+    bool operator==(const RowStep&) const = default;
+};
+
+// The steps from the ids a list shows to the wanted ones. The row that is kept is never taken out
+// while it is wanted, since the keyboard's focus goes with it: the others move around it.
+inline std::vector<RowStep> rowSteps(std::vector<std::string> shown,
+                                     const std::vector<std::string>& wanted,
+                                     const std::string& kept) {
+    std::vector<RowStep> steps;
+    const auto takeOut = [&](std::size_t index) {
+        steps.push_back({index, std::nullopt});
+        shown.erase(shown.begin() + static_cast<std::ptrdiff_t>(index));
+    };
+    for (std::size_t i = shown.size(); i-- > 0;)
+        if (std::ranges::find(wanted, shown[i]) == wanted.end()) takeOut(i);
+    for (std::size_t i = 0; i < wanted.size(); ++i) {
+        const auto place = [&] {
+            return static_cast<std::size_t>(std::ranges::find(shown, wanted[i]) - shown.begin());
+        };
+        if (wanted[i] == kept && place() < shown.size()) {
+            while (place() > i) takeOut(i);
+            continue;
+        }
+        if (place() == i && i < shown.size()) continue;
+        if (place() < shown.size()) takeOut(place());
+        steps.push_back({i, wanted[i]});
+        shown.insert(shown.begin() + static_cast<std::ptrdiff_t>(i), wanted[i]);
+    }
+    return steps;
+}
 
 // Rows with an id each. An update that only appends or changes rows keeps the rest.
 template <typename Row, auto Key>

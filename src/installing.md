@@ -1,11 +1,11 @@
 # Installing Kannu
 
-What installing Kannu puts where on a Mac and an iPhone, and on Linux, what it changes and how
-each part comes out again. A coding agent such as Claude Code can install or remove it from this
-page, in a clone of this repository. There is no release yet: the apps are built from the clone
+What installing Kannu puts where on a Mac and an iPhone, on Linux and on Windows, what it changes
+and how each part comes out again. A coding agent such as Claude Code can install or remove it from
+this page, in a clone of this repository. There is no release yet: the apps are built from the clone
 and installed with the commands in [src/CLAUDE.md](CLAUDE.md), the Apple apps signed as
-[src/docs/development.md](docs/development.md) sets up. Paths in the clone are given from its
-root. Linux has [a section of its own](#on-linux).
+[src/docs/development.md](docs/development.md) sets up. Paths in the clone are given from its root.
+[Linux](#on-linux) and [Windows](#on-windows) have sections of their own.
 
 ## What goes where
 
@@ -129,3 +129,32 @@ xargs -d '\n' rm -v -- < src/linux/build-release/install_manifest.txt && \
 Then delete `~/.local/share/kannu` and `~/.config/Kannu`, and each account's key from the keyring. Not checked: a
 command that deletes the keys, since the keyring was not read here. An account whose key is saved
 nowhere else is gone for good once its key is deleted.
+
+## On Windows
+
+One file, `Kannu-test-setup-<date>-<commit>.exe`, installs the test version for the Windows user who
+runs it, with no administrator's question. [src/CLAUDE.md](CLAUDE.md) says how it is made. It is on
+no web page yet: Akira is asked before anyone gets it. Nobody signs it, so Windows says "Windows
+protected your PC" when it was downloaded, and More info, then Run anyway, starts it.
+
+| What | Where | From |
+| --- | --- | --- |
+| The app, 157 MB | `%LOCALAPPDATA%\Programs\Kannu\app`, with its libraries, its uninstaller and the folder `licences` | the setup, which unpacks an update beside it as `new-...` first |
+| Its menu entry | `Kannu` in the Start menu, `%APPDATA%\Microsoft\Windows\Start Menu\Programs\Kannu.lnk` | the setup |
+| Its entry in Windows' settings | the registry key `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\KannuTest` | the setup |
+
+What the app keeps:
+
+- `%LOCALAPPDATA%\kannu\marmot`: Marmot C's databases, and beside it the files `marmot.lock` and,
+  until a sign-out is over and read, `marmot.sign-out`. A build for a test relay keeps its accounts
+  in `marmot-test` there instead.
+- Each account's key in Windows' Credential Manager, under the service `app.kannu`, or
+  `app.kannu.test` for the test relay.
+
+Windows asked no permission for the microphone in the tests.
+
+Removing it: to delete the account too, sign out in Kannu first, under "Your key". Then open
+Windows' settings, Apps, then Installed apps, or Apps & features on Windows 10, and remove "Kannu
+(test version)". The removal closes an open Kannu and takes away the three parts in the table. It
+leaves files a person put in the folder, and without a sign-out the account's data and key, which
+the next install uses.

@@ -5,12 +5,15 @@
     metapackage, so that only WinUI's part comes in. KannuBuildDir is the CMake build of
     src/windows, which writes kannu-app.props, kannu.ico and the package's logos. With
     -p:KannuPackage=true the build makes the MSIX package for the Microsoft Store in
-    build\package instead of the folder that runs as it is.
+    build\package instead of the folder that runs as it is. With -p:KannuTestRelay=true the app
+    takes the option test-relay, for testing only.
   -->
   <PropertyGroup>
     <KannuPackage Condition="'$(KannuPackage)' == ''">false</KannuPackage>
     <KannuOut Condition="'$(KannuPackage)' != 'true'">app</KannuOut>
     <KannuOut Condition="'$(KannuPackage)' == 'true'">app-package</KannuOut>
+    <KannuTestRelay Condition="'$(KannuTestRelay)' == ''">false</KannuTestRelay>
+    <KannuOut Condition="'$(KannuTestRelay)' == 'true'">app-test-relay</KannuOut>
   </PropertyGroup>
   <PropertyGroup Label="Globals">
     <CppWinRTOptimized>true</CppWinRTOptimized>
@@ -86,9 +89,11 @@
       <LanguageStandard>stdcpp20</LanguageStandard>
       <AdditionalOptions>%(AdditionalOptions) /bigobj /utf-8</AdditionalOptions>
       <PreprocessorDefinitions>NDEBUG;NOMINMAX;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions Condition="'$(KannuTestRelay)' == 'true'">KANNU_TEST_RELAY;%(PreprocessorDefinitions)</PreprocessorDefinitions>
     </ClCompile>
     <Link>
       <SubSystem>Windows</SubSystem>
+      <AdditionalDependencies>comctl32.lib;wtsapi32.lib;%(AdditionalDependencies)</AdditionalDependencies>
       <EnableCOMDATFolding>true</EnableCOMDATFolding>
       <OptimizeReferences>true</OptimizeReferences>
     </Link>
@@ -135,7 +140,9 @@
     <ClCompile Include="conversation-view.cpp" />
     <ClCompile Include="dialogs.cpp" />
     <ClCompile Include="dispatcher.cpp" />
+    <ClCompile Include="guest-room-bar.cpp" />
     <ClCompile Include="sign-in-view.cpp" />
+    <ClCompile Include="sign-out-views.cpp" />
     <ClCompile Include="texts.cpp" />
     <ClCompile Include="ui.cpp" />
     <ClCompile Include="voice-room-bar.cpp" />
@@ -157,6 +164,7 @@
     <Import Project="$(KannuPackages)Microsoft.WindowsAppSDK.Runtime.2.7.2\build\native\Microsoft.WindowsAppSDK.Runtime.targets" Condition="Exists('$(KannuPackages)Microsoft.WindowsAppSDK.Runtime.2.7.2\build\native\Microsoft.WindowsAppSDK.Runtime.targets')" />
   </ImportGroup>
   <Target Name="KannuCheckInputs" BeforeTargets="PrepareForBuild">
+    <Error Condition="'$(KannuTestRelay)' == 'true' And '$(KannuPackage)' == 'true'" Text="KannuTestRelay is for testing and never goes into the package." />
     <Error Condition="!Exists('$(KannuPackages)Microsoft.WindowsAppSDK.WinUI.2.7.2\build\native\Microsoft.WindowsAppSDK.WinUI.targets')" Text="The NuGet packages are missing: run msbuild -t:restore -p:RestorePackagesConfig=true first." />
     <Error Condition="!Exists('$(KannuBuildDir)kannu-app.props')" Text="No kannu-app.props in $(KannuBuildDir): build src/windows with CMake first." />
   </Target>

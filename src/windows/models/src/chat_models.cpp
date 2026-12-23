@@ -146,17 +146,17 @@ void ConversationModel::send() {
         });
 }
 
-void ConversationModel::appeared(const std::string& messageId) {
+void ConversationModel::see(const ChatSight& sight) {
     const auto& rows = messages_.rows();
-    if (rows.empty()) return;
+    if (rows.empty() || !sight.isWindowShown) return;
     const ChatMessage& newest = rows.back();
-    if (newest.id != messageId || messageId == lastMarkedRead_ ||
+    if (sight.lastRow != newest.id || newest.id == lastMarkedRead_ ||
         !std::holds_alternative<std::string>(newest.content))
         return;
-    lastMarkedRead_ = messageId;
+    lastMarkedRead_ = newest.id;
     inBackground(
-        [service = service_, account = account_, group = groupId_, messageId] {
-            service->markRead(messageId, group, account);
+        [service = service_, account = account_, group = groupId_, id = newest.id] {
+            service->markRead(id, group, account);
         },
         [] {}, [](const Error&) {});
 }

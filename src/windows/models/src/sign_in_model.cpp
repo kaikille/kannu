@@ -42,6 +42,7 @@ void SignInModel::performAction(SignInProgress::Action action, SignInProgress::S
 
 void SignInModel::perform(const SignInCommand& command) {
     if (isWorking_) return;
+    clearError();
     setWorking(true);
     inBackground(
         [service = service_, command, progress = progress_] {
@@ -60,6 +61,7 @@ void SignInModel::perform(const SignInCommand& command) {
 
 void SignInModel::cancel() {
     if (isWorking_) return;
+    clearError();
     setWorking(true);
     inBackground([service = service_, id = progress_.accountId] { service->cancelSignIn(id); },
                  [this] {
@@ -74,6 +76,7 @@ void SignInModel::cancel() {
 
 void SignInModel::resume() {
     if (isWorking_ || progress_.isReady) return;
+    clearError();
     setWorking(true);
     inBackground(
         [service = service_, id = progress_.accountId] { return service->continueSignIn(id); },

@@ -8,13 +8,10 @@ namespace kannu::app {
 
 using winrt::box_value;
 using winrt::hstring;
+using winrt::Windows::Foundation::IInspectable;
 
 xaml::Style style(const wchar_t* key) {
     return xaml::Application::Current().Resources().Lookup(box_value(key)).as<xaml::Style>();
-}
-
-xaml::Media::Brush brush(const wchar_t* key) {
-    return xaml::Application::Current().Resources().Lookup(box_value(key)).as<xaml::Media::Brush>();
 }
 
 xaml::Visibility visible(bool shown) {
@@ -33,11 +30,18 @@ controls::TextBlock heading(const hstring& text) {
 }
 
 controls::TextBlock note(const hstring& text) {
-    auto block = label(text);
+    auto block = label(text, L"KannuNoteStyle");
     block.TextWrapping(xaml::TextWrapping::Wrap);
-    block.Foreground(brush(L"TextFillColorSecondaryBrush"));
     return block;
 }
+
+controls::TextBlock warning(const hstring& text) {
+    auto block = label(text, L"KannuWarningStyle");
+    block.TextWrapping(xaml::TextWrapping::Wrap);
+    return block;
+}
+
+controls::TextBlock caption(const hstring& text) { return label(text, L"KannuCaptionStyle"); }
 
 controls::TextBlock key(const hstring& npub) {
     auto block = label(npub);
@@ -48,11 +52,144 @@ controls::TextBlock key(const hstring& npub) {
     return block;
 }
 
+void announce(const controls::TextBlock& text, const hstring& said) {
+    namespace peers = xaml::Automation::Peers;
+    const auto say = [said](const controls::TextBlock& shown) {
+        if (const auto peer = peers::FrameworkElementAutomationPeer::CreatePeerForElement(shown))
+            peer.RaiseNotificationEvent(
+                peers::AutomationNotificationKind::Other,
+                peers::AutomationNotificationProcessing::ImportantMostRecent,
+                said.empty() ? shown.Text() : said, L"KannuNotice");
+    };
+    if (text.IsLoaded()) return say(text);
+    text.Loaded([say](IInspectable const& sender, auto&&) {
+        say(sender.as<controls::TextBlock>());
+    });
+}
+
+namespace {
+
+HWND windowOf(const xaml::XamlRoot& root) {
+    return winrt::Microsoft::UI::GetWindowFromWindowId(
+        root.ContentIslandEnvironment().AppWindowId());
+}
+
+bool putOnClipboard(UINT format, const void* data, std::size_t size) {
+    const HGLOBAL memory = GlobalAlloc(GMEM_MOVEABLE, size);
+    if (!memory) return false;
+    std::memcpy(GlobalLock(memory), data, size);
+    GlobalUnlock(memory);
+    // Windows owns the memory once this has worked.
+    if (SetClipboardData(format, memory)) return true;
+    GlobalFree(memory);
+    return false;
+}
+
+// Beside a secret key that Kannu copied, and gone from the clipboard with it.
+UINT secretKeyMark() {
+    static const UINT format = RegisterClipboardFormatW(L"app.kannu.secret-key");
+    return format;
+}
+
+// https://learn.microsoft.com/en-us/windows/win32/dataxchg/clipboard-formats names the formats
+// that keep a text out of the history, of other devices and of programs that watch the clipboard.
+bool copyToClipboard(HWND window, const wchar_t* text, CopiedText kind) {
+    bool isOpen = OpenClipboard(window);
+    for (int i = 0; i < 10 && !isOpen; ++i) {
+        Sleep(20);
+        isOpen = OpenClipboard(window);
+    }
+    if (!isOpen) return false;
+    bool isDone = EmptyClipboard();
+    const DWORD no = 0;
+    if (kind != CopiedText::shared)
+        for (const auto* format : {L"ExcludeClipboardContentFromMonitorProcessing",
+                                   L"CanIncludeInClipboardHistory", L"CanUploadToCloudClipboard"})
+            isDone = isDone && putOnClipboard(RegisterClipboardFormatW(format), &no, sizeof no);
+    if (kind == CopiedText::secretKey)
+        isDone = isDone && putOnClipboard(secretKeyMark(), &no, sizeof no);
+    isDone = isDone && putOnClipboard(CF_UNICODETEXT, text,
+                                      (std::wcslen(text) + 1) * sizeof(wchar_t));
+    if (!isDone) EmptyClipboard();
+    CloseClipboard();
+    return isDone;
+}
+
+}  // namespace
+
+void hideFromCapture(const xaml::XamlRoot& root, bool isHidden) {
+    static bool isLimited = false;
+    static int change = 0;
+    if (!isHidden && !isLimited) return;
+    const HWND window = windowOf(root);
+    const int current = ++change;
+    if (isHidden) {
+        isLimited = SetWindowDisplayAffinity(window, WDA_EXCLUDEFROMCAPTURE);
+        return;
+    }
+    struct Wait {
+        winrt::event_token token;
+        int frames = 0;
+        std::chrono::steady_clock::time_point drawn;
+    };
+    const auto wait = std::make_shared<Wait>();
+    using xaml::Media::CompositionTarget;
+    // Comes before each frame, so the second one tells that a frame without the secret is made.
+    // The desktop shows that frame a little later, which nothing reports.
+    wait->token = CompositionTarget::Rendering([wait, window, current](auto&&, auto&&) {
+        const auto now = std::chrono::steady_clock::now();
+        if (++wait->frames == 2) wait->drawn = now;
+        const bool isOver = current != change;
+        if (!isOver && (wait->frames < 2 || now - wait->drawn < std::chrono::milliseconds(200)))
+            return;
+        if (!isOver) {
+            SetWindowDisplayAffinity(window, WDA_NONE);
+            isLimited = false;
+        }
+        // The handler goes with this, and what it holds.
+        CompositionTarget::Rendering(winrt::event_token(wait->token));
+    });
+}
+
+// UTF-16 never has more units than UTF-8 has bytes, so the text stays where it is first put.
+WideSecret::WideSecret(std::string_view secret) : text_(secret.size(), L'\0') {
+    if (secret.empty()) return;
+    const int size = int(secret.size());
+    text_.resize(MultiByteToWideChar(CP_UTF8, 0, secret.data(), size, text_.data(), size));
+}
+
+bool copy(const wchar_t* text, CopiedText kind, const controls::TextBlock& problem) {
+    const bool isCopied = copyToClipboard(windowOf(problem.XamlRoot()), text, kind);
+    problem.Text(isCopied ? L""
+                          : L"Not copied: another program is using the clipboard. Try again.");
+    problem.Visibility(visible(!isCopied));
+    if (!isCopied) announce(problem);
+    return isCopied;
+}
+
+bool isSecretKeyOnClipboard() { return IsClipboardFormatAvailable(secretKeyMark()); }
+
 controls::Button button(const hstring& text, bool accent) {
     controls::Button button;
     button.Content(box_value(text));
     if (accent) button.Style(style(L"AccentButtonStyle"));
     return button;
+}
+
+void showIcon(const controls::Button& button, const wchar_t* glyph, bool warns,
+              const hstring& tip, const hstring& name) {
+    controls::FontIcon icon;
+    icon.Glyph(glyph);
+    icon.FontSize(16);
+    if (warns) icon.Style(style(L"KannuWarningIconStyle"));
+    button.Content(icon);
+    controls::ToolTipService::SetToolTip(button, box_value(tip));
+    xaml::Automation::AutomationProperties::SetName(button, name.empty() ? tip : name);
+}
+
+void showMicrophone(const controls::Button& button, bool isMuted) {
+    // The microphone, crossed out while muted.
+    showIcon(button, isMuted ? L"\xEC54" : L"\xE720", isMuted, isMuted ? L"Unmute" : L"Mute");
 }
 
 controls::ProgressRing ring(double size) {
@@ -65,13 +202,15 @@ controls::ProgressRing ring(double size) {
 
 controls::Border card(const xaml::UIElement& content) {
     controls::Border border;
-    border.Background(brush(L"CardBackgroundFillColorDefaultBrush"));
-    border.BorderBrush(brush(L"CardStrokeColorDefaultBrush"));
-    border.BorderThickness(xaml::ThicknessHelper::FromUniformLength(1));
-    border.CornerRadius(xaml::CornerRadiusHelper::FromUniformRadius(8));
-    border.Padding(xaml::ThicknessHelper::FromUniformLength(16));
+    border.Style(style(L"KannuCardStyle"));
     border.Child(content);
     return border;
+}
+
+controls::ColumnDefinition column(xaml::GridLength width) {
+    controls::ColumnDefinition definition;
+    definition.Width(width);
+    return definition;
 }
 
 xaml::DataTemplate gridTemplate() {
@@ -102,8 +241,9 @@ controls::InfoBar errorBar(std::weak_ptr<kannu::win::ViewModel> model) {
     return bar;
 }
 
-void showError(const controls::InfoBar& bar, const kannu::win::ViewModel& model) {
-    if (const auto& code = model.error()) {
+void showError(const controls::InfoBar& bar, const kannu::win::ViewModel& model,
+               bool isAboutThis) {
+    if (const auto& code = model.error(); code && isAboutThis) {
         bar.Message(texts::error(*code, model.errorDetail()));
         bar.IsOpen(true);
     } else {
@@ -113,17 +253,23 @@ void showError(const controls::InfoBar& bar, const kannu::win::ViewModel& model)
 
 void showNotAdded(const controls::StackPanel& panel,
                   const std::vector<kannu::win::NotAdded>& notAdded) {
+    const bool wasShown = panel.Children().Size() > 0;
     panel.Children().Clear();
     panel.Visibility(visible(!notAdded.empty()));
     if (notAdded.empty()) return;
     panel.Spacing(6);
-    panel.Children().Append(heading(L"Not added"));
+    const auto title = heading(L"Not added");
+    panel.Children().Append(title);
+    std::wstring said = title.Text().c_str();
     for (const auto& each : notAdded) {
+        const auto outcome = texts::outcome(each.status);
         controls::StackPanel row;
         row.Children().Append(key(winrt::to_hstring(each.npub)));
-        row.Children().Append(note(texts::outcome(each.status)));
+        row.Children().Append(note(outcome));
         panel.Children().Append(row);
+        said += L". " + outcome;
     }
+    if (!wasShown) announce(title, hstring(said));
 }
 
 std::shared_ptr<MemberSection> MemberSection::make(std::shared_ptr<void> owner,
@@ -151,24 +297,23 @@ void MemberSection::build() {
     reference_.PlaceholderText(L"Public key (npub1...)");
     reference_.IsSpellCheckEnabled(false);
     reference_.TextChanged(weakly(*this, [](MemberSection& self) {
-        self.entry_.setReference(winrt::to_string(self.reference_.Text()));
+        self.entry_.setReference(self.typed_.take());
     }));
     reference_.PreviewKeyDown([weak = weak_from_this()](auto&&, xaml::Input::KeyRoutedEventArgs const& args) {
         if (args.Key() != winrt::Windows::System::VirtualKey::Enter) return;
         if (const auto self = weak.lock()) {
             args.Handled(true);
-            self->entry_.add();
+            self->add();
         }
     });
     row.Children().Append(reference_);
     add_ = button(L"Add");
-    add_.Click(weakly(*this, [](MemberSection& self) { self.entry_.add(); }));
+    add_.Click(weakly(*this, [](MemberSection& self) { self.add(); }));
     controls::Grid::SetColumn(add_, 1);
     row.Children().Append(add_);
     root_.Children().Append(row);
 
-    problem_.TextWrapping(xaml::TextWrapping::Wrap);
-    problem_.Foreground(brush(L"SystemFillColorCriticalBrush"));
+    problem_ = warning(L"");
     root_.Children().Append(problem_);
     root_.Children().Append(note(L"Ask each person for their public key. They find it under Your key."));
     error_ = errorBar(std::weak_ptr<kannu::win::ViewModel>(
@@ -183,14 +328,20 @@ void MemberSection::build() {
     render();
 }
 
+void MemberSection::add() {
+    entry_.setReference(typed_.take());
+    entry_.add();
+}
+
 void MemberSection::render() {
-    const auto reference = winrt::to_hstring(entry_.reference());
-    if (reference_.Text() != reference) reference_.Text(reference);
+    typed_.show(entry_.reference());
     reference_.IsEnabled(enabled_);
     add_.IsEnabled(enabled_ && entry_.hasPendingReference());
     const auto problem = texts::memberProblem(entry_.problem());
+    const bool isNewProblem = !problem.empty() && problem != problem_.Text();
     problem_.Text(problem);
     problem_.Visibility(visible(!problem.empty()));
+    if (isNewProblem) announce(problem_);
     showError(error_, entry_);
 
     members_.Children().Clear();

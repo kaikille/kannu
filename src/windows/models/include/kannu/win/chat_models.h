@@ -49,6 +49,14 @@ private:
     std::map<std::string, ChatTitle> titles_;
 };
 
+// What of a chat a person can see, as the view finds it.
+struct ChatSight {
+    // The chat's last row when its end is on screen, and none while the person is further up.
+    std::optional<std::string> lastRow;
+    // Not while the window is minimised or the screen is off.
+    bool isWindowShown = false;
+};
+
 class ConversationModel final : public ViewModel {
 public:
     ConversationModel(Dispatcher& dispatcher, Account account, std::string groupId,
@@ -65,14 +73,17 @@ public:
     MessageRows& messages() { return messages_; }
     const std::string& draft() const { return draft_; }
     void setDraft(const std::string& draft);
+    // Whether the account can write in the chat, draft or not, as joining its voice room and making
+    // a guest room there do.
+    bool canJoinRoom() const { return conversation_ && conversation_->canSend; }
     bool canSend() const;
 
     // Follows the chat until the model goes away.
     void observe();
     void send();
-    // Call when a message scrolls into view. Only the newest message, when it is text, moves the
-    // read marker, so reading old history marks nothing.
-    void appeared(const std::string& messageId);
+    // Call whenever what a person sees of the chat may have changed. Only the newest message, when
+    // it is text and its end was seen, moves the read marker, so reading old history marks nothing.
+    void see(const ChatSight& sight);
 
 private:
     void install(Conversation conversation);

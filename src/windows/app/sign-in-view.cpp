@@ -145,17 +145,14 @@ controls::StackPanel SignInView::stepRow(const SignInProgress::Step& step) {
         line.Children().Append(checking);
     }
     const bool answer = kannu::win::needsAnswer(step);
-    auto status = label(texts::status(step.status),
-                        answer ? L"BodyStrongTextBlockStyle" : L"BodyTextBlockStyle");
-    if (!answer) status.Foreground(brush(L"TextFillColorSecondaryBrush"));
+    const auto status =
+        label(texts::status(step.status), answer ? L"BodyStrongTextBlockStyle" : L"KannuNoteStyle");
     controls::Grid::SetColumn(status, 2);
     line.Children().Append(status);
     row.Children().Append(line);
 
     for (const auto problem : step.problems) {
-        auto text = note(texts::signInProblem(problem));
-        text.Style(style(L"CaptionTextBlockStyle"));
-        text.Foreground(brush(L"TextFillColorSecondaryBrush"));
+        auto text = caption(texts::signInProblem(problem));
         text.TextWrapping(xaml::TextWrapping::Wrap);
         row.Children().Append(text);
     }
