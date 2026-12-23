@@ -210,7 +210,8 @@ Claude's, 2026-12-23, from that answer and from MDK's docs at 0.21.0:
 - It is MarmotKit's `signOutAndWipe`, in Marmot C `marmot_sign_out_and_wipe`, never the sign-out
   that keeps the account's data. It leaves the account's groups, deletes the device's KeyPackage
   from the relays, and deletes the databases and the secret key. A joined voice room, a group's or
-  a guest room, is left first.
+  a guest room, is left first. A file the app itself wrote that names an account goes too, such as
+  the debug log on the Mac and iPhone.
 - The app asks before it does this. The question says that the key and the messages go from this
   device, that coming back takes the saved key and a new invitation to each group, and that this
   may be the only copy of the key. It leads to the key.
@@ -224,8 +225,9 @@ Claude's, 2026-12-23, from that answer and from MDK's docs at 0.21.0:
 - It can take a minute: MDK waits up to about 30 seconds for the account's other devices, and
   about 30 more for the groups it had to step down in first. The app shows that it is working.
 - What could not be done is shown afterwards: a group that was not left, a KeyPackage still on the
-  relays, by which people could go on inviting a key this device no longer has, and local data
-  that was not deleted. The rest is deleted all the same.
+  relays, by which people could go on inviting a key this device no longer has, local data that was
+  not deleted, and the account's other devices not reached in time, `siblingsNotReached`, which may
+  list this device until the user removes it from one of them. The rest is deleted all the same.
 
 ### VPNs
 
