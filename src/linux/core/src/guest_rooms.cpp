@@ -265,24 +265,33 @@ void GuestRooms::announce(const OpenRoom& opened, const std::string& groupId) {
         return;
     rooms.push_back(opened);
     publish();
-    const auto age = static_cast<long long>(now_()) - static_cast<long long>(opened.openedAt);
-    const auto remaining = lifetime_ - std::chrono::seconds(age);
-    if (remaining <= std::chrono::seconds::zero()) return;
-    tasks_->after(remaining, [this] {
+    const auto wait = remaining(opened);
+    if (wait <= std::chrono::seconds::zero()) return;
+    tasks_->after(wait, [this] {
         std::lock_guard lock(mutex_);
         publish();
     });
 }
 
+// How much longer the room is shown. Its time is the event's own: one further off than 68 years
+// counts as that far, which overflows neither the sum nor a timer's clock.
+std::chrono::seconds GuestRooms::remaining(const OpenRoom& room) const {
+    constexpr Timestamp furthest = 0x7fffffff;
+    const Timestamp now = now_();
+    const bool isAhead = room.openedAt > now;
+    const Timestamp apart = isAhead ? room.openedAt - now : now - room.openedAt;
+    const std::chrono::seconds age(static_cast<std::int64_t>(std::min(apart, furthest)));
+    return isAhead ? lifetime_ + age : lifetime_ - age;
+}
+
 void GuestRooms::publish() {
-    const auto now = static_cast<long long>(now_());
     std::map<std::string, OpenRoom> open;
     for (const auto& [groupId, rooms] : announced_) {
         const auto closed = closed_.find(groupId);
         const OpenRoom* newest = nullptr;
         for (const auto& room : rooms) {
             if (closed != closed_.end() && closed->second.contains(room.code)) continue;
-            if (now - static_cast<long long>(room.openedAt) >= lifetime_.count()) continue;
+            if (remaining(room) <= std::chrono::seconds::zero()) continue;
             if (!newest || newest->openedAt < room.openedAt) newest = &room;
         }
         if (newest) open[groupId] = *newest;

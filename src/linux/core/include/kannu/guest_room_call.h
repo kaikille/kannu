@@ -60,7 +60,8 @@ public:
     struct Participant {
         // The device's key.
         std::string id;
-        // The device's own claim. Empty while its join has not arrived.
+        // The device's own claim. Empty while no join, offer or answer of its with a name has
+        // arrived.
         std::optional<std::string> name;
         // Whether the device showed that it holds the room's key, as only members do.
         bool isHost = false;
@@ -188,6 +189,7 @@ private:
     bool takes(const GuestSignal& mute);
     void drop(const std::string& device);
     void silence(const std::string& device);
+    void learn(const std::string& name, const std::string& device);
     void sayDecisions(const std::string& joiner);
     void startOffer(const std::string& peer);
     void receiveOffer(const std::string& sdp, const std::string& linkId, const std::string& peer,
@@ -217,13 +219,15 @@ private:
     // Held from reading a decision to the engine's answer, so the newest decision is the last
     // one the engine hears.
     std::mutex playingMutex_;
+    // The same for whether this device's microphone is muted.
+    std::mutex mutingMutex_;
 
     std::mutex mutex_;
     State state_;
     // Which stay in a room the device is in, 0 when it is in none.
     std::uint64_t stay_ = 0;
     std::uint64_t stays_ = 0;
-    // The name the device sends in its join and its offers.
+    // The name the device sends in its join, its offers and its answers.
     std::string name_;
     std::optional<GuestKey> key_;
     std::optional<GuestHostProof> proof_;
@@ -237,6 +241,9 @@ private:
     // Devices a host put out. Nothing of theirs is acted on.
     std::set<std::string> removed_;
     std::map<std::string, Decision> decisions_;
+    // Devices this host said its decisions to when they joined. One may send its join again and
+    // again.
+    std::set<std::string> told_;
     int nextEngineLink_ = 0;
     bool isWatchingHosts_ = false;
     std::uint64_t hostWatch_ = 0;

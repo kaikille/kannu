@@ -110,7 +110,11 @@ export class GuestRoom {
     const proves =
       !this.hosts.has(sender) && opened.host && (await signals.isHost(room, opened.host, sender));
     if (stay !== this.stay || this.removed.has(sender)) return;
-    if (proves) this.hosts.add(sender);
+    if (proves) {
+      this.hosts.add(sender);
+      // Taken before this device knew that no decision stands against the sender.
+      if (this.decisions.delete(sender)) this.silence(sender);
+    }
     this.take(opened.signal, sender, event.created_at);
   }
 
@@ -162,19 +166,25 @@ export class GuestRoom {
         break;
       case 'offer':
         if (this.gone.has(sender)) return;
-        if (signal.name && this.hasRoom(sender)) {
-          this.names.set(sender, signal.name);
-          this.publish();
-        }
+        this.learn(signal.name, sender);
         if (signal.to === me) this.receiveOffer(signal.sdp, signal.link, sender, me);
         break;
       case 'answer':
         if (this.gone.has(sender)) return;
+        this.learn(signal.name, sender);
         if (signal.to === me) this.receiveAnswer(signal.sdp, signal.link, sender);
         break;
     }
     // Any fresh event shows its sender is in the room, also when its join never arrived.
     if (!this.links.has(sender) && !this.gone.has(sender)) this.startOffer(sender);
+  }
+
+  // Takes the name an offer or an answer carried, for a device whose join never arrived. An empty
+  // one counts as none.
+  learn(name, device) {
+    if (!name || !this.hasRoom(device)) return;
+    this.names.set(device, name);
+    this.publish();
   }
 
   // Whether a mute is the newest decision for its device: an older one is ignored, and of two
@@ -227,7 +237,8 @@ export class GuestRoom {
     }
     if (!this.hasRoom(peer)) return;
     const link = this.openLink(peer, linkId, 'answering');
-    this.negotiate(link, peer, async () => signals.answer(peer, linkId, await link.adapter.answer(sdp)));
+    const name = this.name;
+    this.negotiate(link, peer, async () => signals.answer(peer, linkId, await link.adapter.answer(sdp), name));
   }
 
   receiveAnswer(sdp, linkId, peer) {

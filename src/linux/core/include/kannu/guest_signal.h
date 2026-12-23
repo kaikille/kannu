@@ -57,9 +57,11 @@ struct GuestSignal {
 
     static constexpr int version = 1;
     static constexpr std::size_t maxNameLength = 32;
+    // The last moment a mute can carry: 2^53 - 1, the largest whole number the page holds safely.
+    static constexpr std::int64_t maxAt = 9'007'199'254'740'991;
 
     Type type = Type::join;
-    // The name of a join or an offer, empty in an offer that carries none.
+    // The name of a join, an offer or an answer, empty in one of the last two that carries none.
     std::string name{};
     // The device an offer or an answer is for, the link's name and the session description.
     std::string to{};
@@ -69,7 +71,7 @@ struct GuestSignal {
     std::string device{};
     // A mute's decision: true silences the device, false lifts that.
     bool on = false;
-    // When a host decided a mute, in milliseconds since 1970.
+    // When a host decided a mute, in milliseconds since 1970, at most maxAt.
     std::int64_t at = 0;
 
     static GuestSignal join(std::string name) {
@@ -81,9 +83,10 @@ struct GuestSignal {
         return {.type = Type::offer, .name = std::move(name), .to = std::move(to),
                 .link = std::move(link), .sdp = std::move(sdp)};
     }
-    static GuestSignal answer(std::string to, std::string link, std::string sdp) {
-        return {.type = Type::answer, .to = std::move(to), .link = std::move(link),
-                .sdp = std::move(sdp)};
+    static GuestSignal answer(std::string to, std::string link, std::string sdp,
+                              std::string name = {}) {
+        return {.type = Type::answer, .name = std::move(name), .to = std::move(to),
+                .link = std::move(link), .sdp = std::move(sdp)};
     }
     static GuestSignal remove(std::string device) {
         return {.type = Type::remove, .device = std::move(device)};

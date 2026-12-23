@@ -116,7 +116,7 @@ export function makeDeviceKey(secret = makeSecret()) {
 export const join = (name) => ({ t: 'join', name });
 export const leave = () => ({ t: 'leave' });
 export const offer = (to, link, sdp, name) => ({ t: 'offer', to, link, sdp, name });
-export const answer = (to, link, sdp) => ({ t: 'answer', to, link, sdp });
+export const answer = (to, link, sdp, name) => ({ t: 'answer', to, link, sdp, name });
 
 // A name as an event may carry it: its first 32 Unicode code points.
 export const cutName = (text) => Array.from(String(text)).slice(0, MAX_NAME_LENGTH).join('');
@@ -126,7 +126,7 @@ const codePoints = (text) => Array.from(text).length;
 // guest sends no proof, so the page writes none.
 export function plaintext(signal) {
   const fields = { t: signal.t, v: VERSION };
-  if (signal.t === 'join' || signal.t === 'offer') fields.name = signal.name;
+  if (signal.t === 'join' || signal.t === 'offer' || signal.t === 'answer') fields.name = signal.name;
   if (signal.t === 'offer' || signal.t === 'answer') {
     fields.to = signal.to;
     fields.link = signal.link;
@@ -173,9 +173,8 @@ export function parse(text) {
     case 'answer':
       if (!isKey(to) || !isLinkId(link) || !sdp || encoder.encode(sdp).length > MAX_DESCRIPTION_BYTES)
         return null;
-      if (t === 'answer') return opened(answer(to, link, sdp));
       if (name !== undefined && codePoints(name) > MAX_NAME_LENGTH) return null;
-      return opened(offer(to, link, sdp, name ?? ''));
+      return opened((t === 'offer' ? offer : answer)(to, link, sdp, name ?? ''));
     case 'remove':
       if (!isKey(device)) return null;
       return opened({ t, device });

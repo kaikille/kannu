@@ -207,9 +207,11 @@ TEST(GuestSignal, signalsSurviveTheirWayThroughAnEvent) {
         GuestSignal::offer(other, "00000000000000f1", "v=0\r\na=x\r\n"),
         GuestSignal::offer(other, "00000000000000f3", "v=0\r\n", "Bob"),
         GuestSignal::answer(other, "00000000000000f2", "v=0\r\n"),
+        GuestSignal::answer(other, "00000000000000f4", "v=0\r\n", "Bob"),
         GuestSignal::remove(other),
         GuestSignal::mute(other, true, 1'800'000'000'123),
         GuestSignal::mute(other, false, 0),
+        GuestSignal::mute(other, true, 9'007'199'254'740'991),
         GuestSignal::end(),
     };
     for (const auto& signal : signals) {
@@ -254,15 +256,20 @@ TEST(GuestSignal, anEventIsWrittenAsTheSpecHasIt) {
                   R"(","host":{"key":")" + proof.key + R"(","sig":")" + proof.sig +
                   R"("},"on":true,"t":"mute","v":1})");
 
-    // An offer carries the name of its sender.
-    const auto offer =
-        sealed(GuestSignal::offer(roomKey().publicKey(), "00000000000000f1", "v=0", "Bob"));
-    const auto offered = guest_crypto::open(*fromBase64(offer.content), hostedRoom().contentKey,
-                                            *fromHex(offer.pubkey));
-    ASSERT_TRUE(offered);
-    EXPECT_EQ(std::string(offered->begin(), offered->end()),
-              R"({"link":"00000000000000f1","name":"Bob","sdp":"v=0","t":"offer","to":")" +
-                  roomKey().publicKey() + R"(","v":1})");
+    // An offer and an answer carry the name of their sender.
+    const std::string other = roomKey().publicKey();
+    for (const auto& [signal, type] :
+         {std::pair(GuestSignal::offer(other, "00000000000000f1", "v=0", "Bob"), "offer"),
+          std::pair(GuestSignal::answer(other, "00000000000000f1", "v=0", "Bob"), "answer")}) {
+        const auto linking = sealed(signal);
+        const auto described = guest_crypto::open(*fromBase64(linking.content),
+                                                  hostedRoom().contentKey,
+                                                  *fromHex(linking.pubkey));
+        ASSERT_TRUE(described);
+        EXPECT_EQ(std::string(described->begin(), described->end()),
+                  std::string(R"({"link":"00000000000000f1","name":"Bob","sdp":"v=0","t":")") +
+                      type + R"(","to":")" + other + R"(","v":1})");
+    }
 
     // Python: hashlib.sha256(json.dumps([0, pubkey, 1800000000, 24810, [["h", id]],
     //   "a2FubnUgZ3Vlc3Q/"], separators=(",", ":")).encode()).hexdigest()
@@ -379,7 +386,7 @@ TEST(GuestSignal, aMalformedSignalIsNoSignal) {
     EXPECT_EQ(opened(R"({"device":")" + upper + R"(","t":"remove","v":1})"), std::nullopt);
     EXPECT_EQ(opened(R"({"device":")" + key.substr(0, 62) + R"(","t":"remove","v":1})"),
               std::nullopt);
-    // A mute needs its decision and, on Linux, the moment of it.
+    // A mute needs its decision and the moment of it.
     EXPECT_EQ(opened(R"({"at":5,"device":")" + key + R"(","on":true,"t":"mute","v":1})"),
               GuestSignal::mute(key, true, 5));
     EXPECT_EQ(opened(R"({"at":5,"device":")" + key + R"(","t":"mute","v":1})"), std::nullopt);
@@ -389,20 +396,29 @@ TEST(GuestSignal, aMalformedSignalIsNoSignal) {
               std::nullopt);
     EXPECT_EQ(opened(R"({"at":1.5,"device":")" + key + R"(","on":true,"t":"mute","v":1})"),
               std::nullopt);
-    EXPECT_NE(opened(R"({"link":"00000000000000f1","sdp":"v=0","t":"offer","to":")" + key +
-                     R"(","v":1})"),
-              std::nullopt);
-    // An offer's name is held to a join's length, and an offer without one, as the Mac sends
-    // it, still opens a link.
-    EXPECT_EQ(opened(R"({"link":"00000000000000f1","name":"Bob","sdp":"v=0","t":"offer","to":")" +
-                     key + R"(","v":1})"),
-              GuestSignal::offer(key, "00000000000000f1", "v=0", "Bob"));
-    EXPECT_EQ(opened(R"({"link":"00000000000000f1","sdp":"v=0","t":"offer","to":")" + key +
-                     R"(","v":1})"),
-              GuestSignal::offer(key, "00000000000000f1", "v=0"));
-    EXPECT_EQ(opened(R"({"link":"00000000000000f1","name":")" + repeated(ae, 33) +
-                     R"(","sdp":"v=0","t":"offer","to":")" + key + R"(","v":1})"),
-              std::nullopt);
+    // Its last moment is the largest whole number the page holds safely.
+    EXPECT_EQ(opened(R"({"at":9007199254740991,"device":")" + key +
+                     R"(","on":true,"t":"mute","v":1})"),
+              GuestSignal::mute(key, true, 9'007'199'254'740'991));
+    for (const char* at : {"9007199254740992", "9223372036854775807", "1e19", "1e400"})
+        EXPECT_EQ(opened(std::string(R"({"at":)") + at + R"(,"device":")" + key +
+                         R"(","on":true,"t":"mute","v":1})"),
+                  std::nullopt)
+            << at;
+    // The name of an offer or an answer is held to a join's length, and one without a name, from
+    // an app built before 2026-12-23, still opens a link.
+    for (const std::string type : {"offer", "answer"}) {
+        const auto make = type == "offer" ? GuestSignal::offer : GuestSignal::answer;
+        const std::string rest = R"("sdp":"v=0","t":")" + type + R"(","to":")" + key + R"(","v":1})";
+        EXPECT_EQ(opened(R"({"link":"00000000000000f1","name":"Bob",)" + rest),
+                  make(key, "00000000000000f1", "v=0", "Bob"));
+        EXPECT_EQ(opened(R"({"link":"00000000000000f1",)" + rest),
+                  make(key, "00000000000000f1", "v=0", ""));
+        EXPECT_NE(opened(R"({"link":"00000000000000f1","name":")" + repeated(ae, 32) + R"(",)" + rest),
+                  std::nullopt);
+        EXPECT_EQ(opened(R"({"link":"00000000000000f1","name":")" + repeated(ae, 33) + R"(",)" + rest),
+                  std::nullopt);
+    }
     EXPECT_EQ(opened(R"({"link":"f1","sdp":"v=0","t":"offer","to":")" + key + R"(","v":1})"),
               std::nullopt);
     EXPECT_EQ(opened(R"({"link":"00000000000000f1","sdp":"","t":"offer","to":")" + key +

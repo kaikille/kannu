@@ -1881,8 +1881,8 @@ implement it since 2026-12-14, which added the sentences marked "since the first
 and the Linux app and the guests' page since 2026-12-16. The sentences marked "since
 2026-12-16" carry Akira's answers on mutes and on names of that day, which the Linux app and
 the page implement since that day and the Mac and iPhone apps since 2026-12-23. Those marked
-"since 2026-12-23" are Claude's, from the Mac build, and only the Mac and iPhone apps implement
-them yet.
+"since 2026-12-23" are Claude's, from the Mac build. The Mac and iPhone apps, the Linux app and
+the page implement them since that day, but where a sentence says that one does not yet.
 
 A host is a device of a member of the group, in the app. A guest is a device on the page. A
 device is in one room at a time, a group's or a guest room.
@@ -1933,7 +1933,7 @@ which the registry of kinds lists for nothing (read on 2026-12-14) [40].
 
 Rules marked "the review of 2026-12-23", here and in [Rules in the room](#rules-in-the-room), are
 Claude's, from a review of the Linux code and the guests' page, and not put to Akira. No app has
-them on GitHub yet: Linux and the page get them first, then the Mac and iPhone.
+them on GitHub yet: Linux, Windows and the page get them first, then the Mac and iPhone.
 
 | Part | Value |
 | --- | --- |
@@ -1985,11 +1985,11 @@ The JSON object has `v`, which is 1, and `t`:
 
 | Field | Value |
 | --- | --- |
-| `name` | What the room shows for the device: 32 Unicode code points at most, shown as plain text. A guest types it; a host sends its account's name. A device cuts its own name to that length, and a join with a longer name is an event that does not parse. Since 2026-12-16 an offer carries its sender's `name` too, so a device that joins after another learns that device's name from the offer it gets from it. Claude's reading, 2026-12-16, in the Linux build: an offer with a longer name does not parse either, and one without `name` does, as a Mac or iPhone app built before 2026-12-23 sends it; a device shows for each device the name of the latest join or offer it took from that device that carried one. Since 2026-12-23, Claude's reading of Akira's "a, name in offers", in the Mac build: an answer carries its sender's `name` too, under the rules for an offer's, since a newcomer that opens the link itself gets only the other device's answer. An empty name in an offer or an answer counts as none. The Linux app and the guests' page send no `name` in an answer yet and ignore one. The review of 2026-12-23: a device shows a name as one line, with each run of characters that have Unicode's White_Space or Bidi_Control property or are control characters (Cc) as one space, and none at either end. A name with nothing left but spaces and Default_Ignorable_Code_Point characters counts as none, in a join too, and takes no known name away. A device cleans its own name so before it cuts it, and sends an empty `name` when nothing is left, since a join without the field does not parse. It counts the 32 code points of another's name as it came |
+| `name` | What the room shows for the device: 32 Unicode code points at most, shown as plain text. A guest types it; a host sends its account's name. A device cuts its own name to that length, and a join with a longer name is an event that does not parse. Since 2026-12-16 an offer carries its sender's `name` too, so a device that joins after another learns that device's name from the offer it gets from it. Claude's reading, 2026-12-16, in the Linux build: an offer with a longer name does not parse either, and one without `name` does, as a Mac or iPhone app built before 2026-12-23 sends it; a device shows for each device the name of the latest join or offer it took from that device that carried one. Since 2026-12-23, Claude's reading of Akira's "a, name in offers", in the Mac build: an answer carries its sender's `name` too, under the rules for an offer's, since a newcomer that opens the link itself gets only the other device's answer. An empty name in an offer or an answer counts as none. The review of 2026-12-23: a device shows a name as one line, with each run of characters that have Unicode's White_Space or Bidi_Control property or are control characters (Cc) as one space, and none at either end. A name with nothing left but spaces and Default_Ignorable_Code_Point characters counts as none, in a join too, and takes no known name away. A device cleans its own name so before it cuts it, and sends an empty `name` when nothing is left, since a join without the field does not parse. It counts the 32 code points of another's name as it came |
 | `to`, `device` | A device's key as `pubkey` has it, 64 lowercase hex digits |
 | `link`, `sdp` | As in the voice room's offer and answer |
 | `on` | `true` to silence, `false` to lift it |
-| `at` | Since 2026-12-16: when a host decided the silence or its lift, as an integer count of milliseconds since 1970-01-01 UTC. A `mute` that says a decision again carries that decision's `at`. Claude's reading, 2026-12-16, in the Linux build: a `mute` without `at`, or with one that is not a whole number of 0 or more, is an event that does not parse. Since 2026-12-23, Claude's reading in the Mac build: nor does one with an `at` above 9007199254740991, 2^53 - 1, the largest whole number the page's JavaScript holds exactly, and no host's own decision goes above it. The page refuses a larger one too; the Linux app still takes 2^53 itself |
+| `at` | Since 2026-12-16: when a host decided the silence or its lift, as an integer count of milliseconds since 1970-01-01 UTC. A `mute` that says a decision again carries that decision's `at`. Claude's reading, 2026-12-16, in the Linux build: a `mute` without `at`, or with one that is not a whole number of 0 or more, is an event that does not parse. Since 2026-12-23, Claude's reading in the Mac build: nor does one with an `at` above 9007199254740991, 2^53 - 1, the largest whole number the page's JavaScript holds exactly, and no host's own decision goes above it. The page and the Linux app refuse a larger one too |
 | `host` | In every event of a host: `{"key": "<the room's public key>", "sig": "<signature>"}`, both in lowercase hex, the BIP-340 signature by the room's key over the SHA-256 of the 19 bytes of `kannu guest host v1`, the 32 bytes of the room's id and the 32 bytes of the device's key, in that order |
 
 A device takes a sender for a host when the code derived from `host.key` is the room's code
@@ -2019,14 +2019,13 @@ taken, the 60 seconds of a timestamp and the 30 seconds of a link. Beside them:
   the device that joins and for each device it has a link to, its own or one it took from another
   host, silenced or lifted, each with that decision's `at`. So a device that joins after a `mute`
   learns of it, and a host that missed another host's lift cannot silence the guest again, since its
-  `at` is older. Since 2026-12-23, Claude's reading in the Mac build, not yet in the Linux app: a
-  host does so once for each device that joins, however often that device says its join while its
-  link to the host lives. To a device that says its join again and whose link lives no more, as after
-  a pause, the host says them again, since the device may have missed some. Each repeat needs a link
-  that failed or lost its packets first. A guest with a changed page can make its own link fail at
-  will and so call for the repeats. A host ends that by removing the guest, which holds for that key
-  only. The Linux app, read that day, says them at every join, so a device that comes back hears them
-  there too; what it lacks is the limit. The review of 2026-12-23: a host does so at the first event
+  `at` is older. Since 2026-12-23, Claude's reading in the Mac build: a host does so once for each
+  device that joins, however often that device says its join while its link to the host lives. To a
+  device that says its join again and whose link lives no more, as after a pause, the host says them
+  again, since the device may have missed some. Each repeat needs a link that failed or lost its
+  packets first. A guest with a changed page can make its own link fail at will and so call for the
+  repeats. A host ends that by removing the guest, which holds for that key only. The Linux app does
+  not say them again after a pause yet. The review of 2026-12-23: a host does so at the first event
   within the 60 seconds that it takes from that device, whatever its `t` other than a `leave`, also
   when it has no place for a link to it, and it says every decision it holds, also for devices it
   has no link to. A join can be lost on the way, and a silenced guest that hides from the hosts was
@@ -2041,9 +2040,9 @@ taken, the 60 seconds of a timestamp and the 30 seconds of a link. Beside them:
   takes as `at` the time on its clock, or one more than the `at` of the decision it holds for
   that device when that is not older. So a host whose clock runs behind another host's still
   replaces the decision it took from that host.
-- Since 2026-12-23, Claude's reading in the Mac build, not yet in the Linux app or the page: when
-  a device proves to be a host after a `mute` for it was taken, a device that holds that decision
-  drops it at that moment, plays the host's sound again and no longer shows it as silenced.
+- Since 2026-12-23, Claude's reading in the Mac build: when a device proves to be a host after a
+  `mute` for it was taken, a device that holds that decision drops it at that moment, plays the
+  host's sound again and no longer shows it as silenced.
 - At an `end`, every device leaves and takes no further event of the room. Since the first
   build: none of them sends a `leave`. The host that ends a room also sends the 4821 in the
   group.
@@ -2064,8 +2063,8 @@ taken, the 60 seconds of a timestamp and the 30 seconds of a link. Beside them:
 - Since 2026-12-23, Claude's reading in the Mac build: when Leave, or joining a voice room or
   another guest room, would be such a leave, the app asks its user first and says that the guests
   are put out. It asks nothing when it knows another host there, nor when the view goes away, as
-  when its window closes. A host whose join no relay has taken yet sends a `leave` and never an
-  `end`, since it has not heard who is there.
+  when its window closes. The Linux app does not ask yet. A host whose join no relay has taken yet
+  sends a `leave` and never an `end`, since it has not heard who is there.
 - Since 2026-12-23, Claude's reading in the Mac build, not yet in the Linux app or the page: the
   voice room's two rules on the join after a pause hold here too, for a host and a guest, with the
   same key and name, and a join that no relay took is the one tried again. Nothing in this section
@@ -2317,7 +2316,7 @@ Mac or the iPhone, and no test covers that the question closes by itself.
 Built on 2026-12-16: Claude, on the spec above, as the Mac and iPhone build has it, apart from
 where a row says otherwise. Every row is Claude's but the first, whose source it names. A
 member's app is always a host. The guest's role exists in `kannu_core` too, where the tests use
-it.
+it. The rules of 2026-12-23 are built since that day.
 
 | Part | Decision | Why |
 | --- | --- | --- |
@@ -2326,23 +2325,29 @@ it.
 | Relays | `RelayGuestRoomTransport` in `kannu_models`, over Qt WebSockets' `QWebSocket` on a thread of its own, behind `GuestRoomTransport` in `kannu_core`, with the same connections, retries, pings and 10 seconds as on the Mac. It hands on only an event of the room's subscription whose id, signature, kind and tag hold, each once | `kannu_core` has no WebSocket client, since Marmot C talks to the chat's relays itself. Qt WebSockets comes under the LGPL as the rest of Qt the app uses; pacman: `qt6-websockets 6.12.1-1` |
 | Where the rules are | `GuestRoomCall` in `kannu_core`, over the `CallEngine` the voice room uses, with an engine of its own that has no screen source. Its sends, signing and checking run on threads of its own; the models call it, and the 600000 rounds, from Qt's thread pool | As the voice room's calls, see Threads in the models under [The Linux build](#the-linux-build) |
 | Silencing | `CallEngine::setPlaying`, through `kannu_call_engine_set_playing` of `libkannu_webrtc.so`, which switches off the track a link receives on. The link and its packets go on | As on the Mac |
-| Mutes | The rules of 2026-12-16: `at`, the newest decision standing, and a host saying its decisions again at a join. A `mute` without `at` does not parse, so a Linux device ignores the mutes of a Mac or iPhone app built before those rules | The spec |
-| Names | Since 2026-12-16 every offer carries the device's own `name`, and a device takes a name from an offer as from a join. An offer without one, as a Mac or iPhone app built before 2026-12-23 sends it, still links | The spec |
-| The group's side | `GuestRooms` in `kannu_core`, with `GuestRoomsModel` in `kannu_models` as its view model, one for the account, which `SessionModel` makes when it is given a factory for it and an engine | As on the Mac |
+| Mutes | The rules of 2026-12-16 and, since 2026-12-23, of that day: `at` and its limit, the newest decision standing, a host saying its decisions again once to each device that joins, and none held against a device that proves to be a host. A `mute` without `at` does not parse, so a Linux device ignores the mutes of a Mac or iPhone app built before 2026-12-23 | The spec |
+| Two quick changes | The engine is told to play a link or not by the newest decision at the moment it is told, and since 2026-12-23 to mute the microphone or not by the newest choice | Two calls at once could leave the engine with the older of two choices for the microphone |
+| Names | Since 2026-12-16 every offer, and since 2026-12-23 every answer, carries the device's own `name`, and a device takes a name from either as from a join. One without, as an app built before that day sends an answer, still links and takes no known name away | The spec |
+| The group's side | `GuestRooms` in `kannu_core`, with `GuestRoomsModel` in `kannu_models` as its view model, one for the account, which `SessionModel` makes when it is given a factory for it and an engine. Since 2026-12-23 a 4820 dated more than 68 years off counts as 68 years off | As on the Mac. A 4820 can carry any time, and the sums with one far off overflowed |
 | One room at a time | Making or joining a guest room leaves the voice room, and joining a voice room leaves the guest room, through `VoiceRoom::setBeforeJoining` | The spec's rule |
 | Views | `GuestRoomBar.qml` in a group's chat under the voice room's bar: make a guest room, its link with a copy button, join, and in the room the devices with their names, a mark on members, mute and remove on guests. `GuestRoomControls.qml` below the chat list while the device is in a guest room: the microphone, leave and end. A device whose name has not arrived shows as "A member" or "A guest" | As on the Mac, sound alone |
 | Test relay | `--test-relay` sends a guest room's events to that relay alone too | No test event reaches a public relay. Not run in the app |
 
-What the tests showed, on 2026-12-16 on the CachyOS desktop. Every engine used the silent
-device and loopback addresses.
+What the tests showed, on 2026-12-16 on the CachyOS desktop but where a line names another day.
+Every engine used the silent device and loopback addresses.
 
-- 60 tests without network, in the 172 of `ctest`, all passing: rows 0, 1, 3, 5, 6 and 8 of
-  BIP-340's test vectors, the code and both derivations against the values the Mac's tests
-  use, the events and what does not parse, 26 tests of the rules against the fake engine and
-  the fake transport, the three rules on mutes and a name taken from an offer among them, 7 of
-  the group's side over the fake service, 10 of `RelayGuestRoomTransport` against a WebSocket
-  server on 127.0.0.1 inside the test process, 4 of the models and one of the engine, in which a
-  link that plays nothing keeps receiving.
+- On 2026-12-23, 67 tests without network, all passing: rows 0, 1, 3, 5, 6 and 8 of BIP-340's
+  test vectors, the code and both derivations against the values the Mac's tests use, the events
+  and what does not parse, 31 tests of the rules against the fake engine and the fake transport,
+  the rules on mutes and a name taken from an offer and from an answer among them, 8 of the
+  group's side over the fake service, 10 of `RelayGuestRoomTransport` against a WebSocket server
+  on 127.0.0.1 inside the test process, 5 of the models and one of the engine, in which a link
+  that plays nothing keeps receiving.
+- On 2026-12-23, with the code from before that day's changes put back into `kannu_core` on
+  purpose, one part at a time in 15 ways, at least one test failed for each. The test of two
+  quick mutes of the microphone meets the old fault by chance: it failed in 39 of 40 runs.
+- On 2026-12-23, with that day's rules, the three guest room relay tests passed again on a Docker
+  relay. The answer, which now carries a name, was 6932 bytes.
 - With four faults put into `RelayGuestRoomTransport` on purpose, one at a time, the transport's
   tests failed for each: no check of what arrives, no resend to a relay that connects, no new
   connection after a drop, and a refusal that never settles a send. The first try of the second
@@ -2378,7 +2383,10 @@ guest room between Linux and the Mac; and more than two devices in a room.
 
 Built on 2026-12-16 on the CachyOS desktop: Claude, on the spec above, with the rules of that
 day on mutes and names. Every row is Claude's but where it names another source. The page is
-always a guest. It is published since the same day.
+always a guest. It is published since the same day. The rules of 2026-12-23 are built since that
+day: its answers carry the guest's name, it takes a name from an answer, and it drops a decision
+against a device that proves to be a host. The published page has none of the three until
+`publish.sh` runs again.
 
 | Part | Decision | Why |
 | --- | --- | --- |
@@ -2396,17 +2404,20 @@ always a guest. It is published since the same day.
 | Published | `src/guest-page/publish.sh` puts the page's files, as a commit already pushed to `main` has them, at the root of the branch `gh-pages` with an empty `.nojekyll`, and GitHub Pages serves that branch at `https://kaikille.github.io/kannu/`. The tests and the script stay out | The decision above that GitHub Pages serves the page from a branch of its own |
 
 What the tests showed, on 2026-12-16 on the CachyOS desktop with Node 26.15 and Chrome
-159.0.8154.58. No test touched a public relay or the Pi.
+159.0.8154.58, but where a line names another day. No test touched a public relay or the Pi.
 
-- 38 tests without network: rows 0, 1, 3, 5, 6 and 8 of BIP-340's test vectors, whose keys
-  and signatures `schnorr.js` makes and checks as the file has them, signatures with fresh
-  randomness that hold too, the code and both derivations against the values the Mac's and
-  Linux's tests use, the host proof, the written form of each signal and event, 17 tests of the
-  rules against a fake engine and fake relays, 5 of `relays.js` against a fake socket, and one
-  that parses every module of the page.
+- On 2026-12-23, 40 tests without network: rows 0, 1, 3, 5, 6 and 8 of BIP-340's test vectors, whose
+  keys and signatures `schnorr.js` makes and checks as the file has them, signatures with fresh
+  randomness that hold too, the code and both derivations against the values the Mac's and Linux's
+  tests use, the host proof, the written form of each signal and event, 19 tests of the rules
+  against a fake engine and fake relays, 5 of `relays.js` against a fake socket, and one that parses
+  every module of the page.
 - With 15 of the rules broken in `room.js` on purpose, one at a time, at least one test failed
   for each, among them the offer of the higher key standing, a tie of two mutes that lifts, a
-  `remove` from a guest, nine links and no time limit on a link that does not connect.
+  `remove` from a guest, nine links and no time limit on a link that does not connect. The same
+  on 2026-12-23 with the rules of that day broken in 9 ways in `room.js` and `signal.js`.
+- On 2026-12-23 the test with the Linux host below, in Node, passed with that day's rules on both
+  sides, and with the page as published before them against a host that has them.
 - The 600000 rounds took 160 to 170 milliseconds in Node's `crypto.subtle`, and 153 to 167 in
   Chrome's in four runs.
 - On the Docker test relay, with the Linux app's `GuestRoomCall` as host, the page's own code in

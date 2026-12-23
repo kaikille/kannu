@@ -95,6 +95,7 @@ private:
 
     // Called with the lock held.
     void announce(const OpenRoom& opened, const std::string& groupId);
+    std::chrono::seconds remaining(const OpenRoom& room) const;
     void publish();
 
     const Account account_;

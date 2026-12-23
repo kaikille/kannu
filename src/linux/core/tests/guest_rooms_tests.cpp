@@ -246,6 +246,23 @@ TEST(GuestRooms, aRoomStopsShowingWhenItIsAsOldAsItsLifetime) {
     EXPECT_TRUE(eventually([&] { return !alice.open(); }));
 }
 
+TEST(GuestRooms, aRoomAnnouncedWithAnyTimeIsRead) {
+    // Marmot gives an event's time as any 64 bits of seconds.
+    for (const Timestamp sentAt : {Timestamp(1) << 53, Timestamp(1) << 62, Timestamp(1) << 63,
+                                   ~Timestamp(0)}) {
+        Device alice("alice", std::make_shared<FakeGuestRelay>());
+        const Announced room;
+        alice.receive(room.open(), "bob", sentAt);
+        settle();
+        ASSERT_TRUE(alice.open()) << sentAt;
+        EXPECT_EQ(alice.open()->code, room.code()) << sentAt;
+    }
+    Device alice("alice", std::make_shared<FakeGuestRelay>());
+    alice.receive(Announced().open(), "bob", 0);
+    settle();
+    EXPECT_FALSE(alice.open());
+}
+
 TEST(GuestRooms, aDeviceIsInOneRoomAtATime) {
     Device alice("alice", std::make_shared<FakeGuestRelay>());
     alice.voice->join(group);

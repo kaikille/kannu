@@ -24,10 +24,12 @@ test('signals survive their way through an event', async () => {
     signals.leave(),
     signals.offer(other, '00000000000000f1', 'v=0\r\na=x\r\n', ''),
     signals.offer(other, '00000000000000f3', 'v=0\r\n', 'Bob'),
-    signals.answer(other, '00000000000000f2', 'v=0\r\n'),
+    signals.answer(other, '00000000000000f2', 'v=0\r\n', ''),
+    signals.answer(other, '00000000000000f4', 'v=0\r\n', 'Bob'),
     { t: 'remove', device: other },
     { t: 'mute', device: other, on: true, at: 1800000000123 },
     { t: 'mute', device: other, on: false, at: 0 },
+    { t: 'mute', device: other, on: true, at: Number.MAX_SAFE_INTEGER },
     { t: 'end' },
   ];
   for (const signal of sent) {
@@ -60,8 +62,11 @@ test('an event is written as the spec has it', async () => {
     await decrypt(offer, room),
     `{"link":"00000000000000f1","name":"Bob","sdp":"v=0","t":"offer","to":"${other}","v":1}`,
   );
-  const answer = await signals.seal(signals.answer(other, '00000000000000f2', 'v=0'), room, device, guestNow);
-  assert.equal(await decrypt(answer, room), `{"link":"00000000000000f2","sdp":"v=0","t":"answer","to":"${other}","v":1}`);
+  const answer = await signals.seal(signals.answer(other, '00000000000000f2', 'v=0', 'Bob'), room, device, guestNow);
+  assert.equal(
+    await decrypt(answer, room),
+    `{"link":"00000000000000f2","name":"Bob","sdp":"v=0","t":"answer","to":"${other}","v":1}`,
+  );
   assert.equal(await decrypt(await signals.seal(signals.leave(), room, device, guestNow), room), '{"t":"leave","v":1}');
 
   // Python: hashlib.sha256(json.dumps([0, pubkey, 1800000000, 24810, [["h", id]],
@@ -115,9 +120,13 @@ test('only what the spec lets parse is a signal', () => {
   assert.deepEqual(signals.parse('{"t":"join","name":"Alice","v":1}').signal, signals.join('Alice'));
   assert.deepEqual(parsed({ t: 'offer', to: key, link: '00000000000000f1', sdp: 'v=0', name: 'Bob' }).signal,
     signals.offer(key, '00000000000000f1', 'v=0', 'Bob'));
-  // An offer without a name, as the Mac and iPhone apps send it.
+  assert.deepEqual(parsed({ t: 'answer', to: key, link: '00000000000000f1', sdp: 'v=0', name: 'Bob' }).signal,
+    signals.answer(key, '00000000000000f1', 'v=0', 'Bob'));
+  // An offer and an answer without a name, from an app built before 2026-12-23.
   assert.deepEqual(parsed({ t: 'offer', to: key, link: '00000000000000f1', sdp: 'v=0' }).signal,
     signals.offer(key, '00000000000000f1', 'v=0', ''));
+  assert.deepEqual(parsed({ t: 'answer', to: key, link: '00000000000000f1', sdp: 'v=0' }).signal,
+    signals.answer(key, '00000000000000f1', 'v=0', ''));
   assert.deepEqual(parsed({ t: 'mute', device: key, on: true, at: 5 }).signal, { t: 'mute', device: key, on: true, at: 5 });
   assert.deepEqual(parsed({ t: 'end', host: { key, sig: 'ab' } }).host, { key, sig: 'ab' });
   assert.equal(parsed({ t: 'join', name: 'x'.repeat(32) }).signal.name.length, 32);
@@ -138,6 +147,7 @@ test('only what the spec lets parse is a signal', () => {
     { t: 'join', name: 'x'.repeat(33) },
     { t: 'join', name: 7 },
     { t: 'offer', to: key, link: '00000000000000f1', sdp: 'v=0', name: 'x'.repeat(33) },
+    { t: 'answer', to: key, link: '00000000000000f1', sdp: 'v=0', name: 'x'.repeat(33) },
     { t: 'offer', to: key.toUpperCase(), link: '00000000000000f1', sdp: 'v=0' },
     { t: 'offer', to: key, link: '00000000000000f', sdp: 'v=0' },
     { t: 'offer', to: key, link: '00000000000000f1', sdp: '' },
@@ -150,6 +160,7 @@ test('only what the spec lets parse is a signal', () => {
     { t: 'mute', device: key, on: 'yes', at: 5 },
     { t: 'mute', device: key, on: true, at: -1 },
     { t: 'mute', device: key, on: true, at: 1.5 },
+    { t: 'mute', device: key, on: true, at: Number.MAX_SAFE_INTEGER + 1 },
     { t: 'end', host: { key } },
     { t: 'end', host: null },
   ];

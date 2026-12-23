@@ -32,13 +32,37 @@ test('the guest answers an offer and takes the name it carries', async () => {
   const host = new Other(3, guest.relay, { host: true });
   await host.say(signals.offer(guest.id, 'ff00000000000001', 'v=host', 'Host'));
   assert.ok(await eventually(async () => (await guest.sentOf('answer')).length === 1));
-  assert.deepEqual((await guest.sentOf('answer'))[0], signals.answer(host.id, 'ff00000000000001', 'answer 0'));
+  assert.deepEqual((await guest.sentOf('answer'))[0], signals.answer(host.id, 'ff00000000000001', 'answer 0', 'Guest'));
   assert.equal(guest.link(0).offered, 'v=host');
   assert.equal(guest.device(host.id).name, 'Host');
-  // An offer without a name, as the Mac and iPhone apps send it, keeps the one taken.
+  // An offer without a name, from an app built before 2026-12-23, keeps the one taken.
   await host.say(signals.offer(guest.id, 'ff00000000000001', 'v=host', ''));
   await settle();
   assert.equal(guest.device(host.id).name, 'Host');
+  assert.equal(guest.engine.links.length, 1);
+});
+
+test('the guest takes the name an answer carries', async () => {
+  // It heard no join of the host's, so it offers first and gets no offer back.
+  const guest = await makeGuest();
+  const host = new Other(3, guest.relay, { host: true });
+  await host.say(mute(keyOf(5), true, nowMs));
+  assert.ok(await eventually(async () => (await guest.sentOf('offer')).length === 1));
+  const { link } = (await guest.sentOf('offer'))[0];
+  // An answer without a name, from an app built before 2026-12-23, still links.
+  await host.say(signals.answer(guest.id, link, 'v=host'));
+  assert.ok(await eventually(() => guest.link(0).accepted.length === 1));
+  assert.equal(guest.device(host.id).name, null);
+
+  // The newest name stands, also from an answer to another device.
+  await host.say(signals.answer(guest.id, link, 'v=again', 'Host'));
+  assert.ok(await eventually(() => guest.device(host.id).name === 'Host'));
+  await host.say(signals.answer(keyOf(1), 'ff00000000000001', 'v=elsewhere', 'Renamed'));
+  assert.ok(await eventually(() => guest.device(host.id).name === 'Renamed'));
+  await host.say(signals.answer(keyOf(1), 'ff00000000000001', 'v=elsewhere', ''));
+  await settle();
+  assert.equal(guest.device(host.id).name, 'Renamed');
+  assert.deepEqual(guest.link(0).accepted, ['v=host']);
   assert.equal(guest.engine.links.length, 1);
 });
 
@@ -58,7 +82,7 @@ test('when both offer the offer of the lower key stands', async () => {
   assert.ok(await eventually(async () => (await guest.sentOf('offer')).length === 2));
   await lower.say(signals.offer(guest.id, 'ff00000000000001', 'v=lower', 'Lower'));
   assert.ok(await eventually(async () => (await guest.sentOf('answer')).length === 1));
-  assert.deepEqual((await guest.sentOf('answer'))[0], signals.answer(lower.id, 'ff00000000000001', 'answer 2'));
+  assert.deepEqual((await guest.sentOf('answer'))[0], signals.answer(lower.id, 'ff00000000000001', 'answer 2', 'Guest'));
   assert.equal(guest.link(1).isClosed, true);
 });
 
@@ -159,6 +183,24 @@ test('a host silences a guest and nobody else does, and the newest decision stan
   assert.ok(await eventually(() => !guest.room.state.isSilenced));
 });
 
+test('a decision ends when its device proves to be a host', async () => {
+  const guest = await makeGuest();
+  const host = new Other(1, guest.relay, { host: true });
+  const second = new Other(3, guest.relay);
+  await second.say(signals.join('Second'));
+  assert.ok(await eventually(() => guest.engine.links.length === 1));
+  await host.say(mute(second.id, true, nowMs));
+  assert.ok(await eventually(() => guest.device(second.id).isSilenced));
+  assert.equal(guest.link(0).isPlaying, false);
+  assert.equal(guest.device(second.id).isHost, false);
+
+  second.proof = await hostProof(second.id);
+  await second.say(signals.answer(host.id, 'ff00000000000001', 'v=elsewhere', 'Second'));
+  assert.ok(await eventually(() => guest.device(second.id).isHost));
+  assert.equal(guest.device(second.id).isSilenced, false);
+  assert.equal(guest.link(0).isPlaying, true);
+});
+
 test('a host ends the room and nobody else does', async () => {
   const guest = await makeGuest();
   const host = new Other(1, guest.relay, { host: true });
@@ -213,6 +255,9 @@ test('events beyond sixty seconds start nothing, and a leave counts at any age',
   const late = new Other(3, guest.relay, { host: true });
   await late.say(signals.join('Late'), guestNow - 61);
   await late.say(signals.offer(guest.id, 'ff00000000000001', 'v=late', 'Late'), guestNow + 61);
+  // The furthest times an event can carry.
+  await late.say(signals.join('Late'), Number.MAX_SAFE_INTEGER);
+  await late.say(signals.join('Late'), Number.MIN_SAFE_INTEGER);
   await settle();
   assert.deepEqual(guest.room.state.devices, []);
   const host = new Other(1, guest.relay, { host: true });

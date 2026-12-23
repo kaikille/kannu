@@ -209,7 +209,8 @@ void GuestRoomCall::setMuted(bool muted) {
         state_.isMuted = muted;
         publish();
     }
-    engine_->setMuted(muted);
+    std::lock_guard muting(mutingMutex_);
+    engine_->setMuted(state().isMuted);
 }
 
 void GuestRoomCall::remove(const std::string& device) {
@@ -227,21 +228,23 @@ void GuestRoomCall::remove(const std::string& device) {
 
 void GuestRoomCall::setSilenced(bool isSilenced, const std::string& device) {
     std::uint64_t stay = 0;
-    std::int64_t at = 0;
+    GuestSignal mute;
     {
         std::lock_guard lock(mutex_);
         if (state_.role != Role::host || !key_ || device == key_->publicKey() ||
             hosts_.contains(device))
             return;
-        at = now_();
+        std::int64_t at = now_();
         // A decision replaces the one before it on every device, whatever this clock says.
         if (auto found = decisions_.find(device); found != decisions_.end())
             at = std::max(at, found->second.at + 1);
-        decisions_[device] = {isSilenced, at};
+        mute = GuestSignal::mute(device, isSilenced, std::min(at, GuestSignal::maxAt));
+        // Nothing comes after the last moment, so there silenced stands.
+        if (!takes(mute)) return;
         silence(device);
         stay = stay_;
     }
-    send(GuestSignal::mute(device, isSilenced, at), stay);
+    send(mute, stay);
 }
 
 // Events from the room
@@ -271,7 +274,11 @@ void GuestRoomCall::receive(const GuestRoomEvent& event, std::uint64_t stay) {
         std::lock_guard lock(mutex_);
         // The device may have left, or put the sender out, while the event was read.
         if (stay != stay_ || removed_.contains(sender)) return;
-        if (proves) hosts_.insert(sender);
+        if (proves) {
+            hosts_.insert(sender);
+            // Taken before this device knew that no decision stands against the sender.
+            if (decisions_.erase(sender) != 0) silence(sender);
+        }
         departure = take(opened->signal, sender, event.createdAt);
     }
     // The transport waits for this handler to return before it closes.
@@ -328,18 +335,16 @@ std::optional<GuestRoomCall::Departure> GuestRoomCall::take(const GuestSignal& s
         if (gone_.contains(sender) || !hasRoom(sender)) return std::nullopt;
         names_[sender] = signal.name;
         publish();
-        if (state_.role == Role::host) sayDecisions(sender);
+        if (state_.role == Role::host && told_.insert(sender).second) sayDecisions(sender);
         break;
     case GuestSignal::Type::offer:
         if (gone_.contains(sender)) return std::nullopt;
-        if (!signal.name.empty() && hasRoom(sender)) {
-            names_[sender] = signal.name;
-            publish();
-        }
+        learn(signal.name, sender);
         if (signal.to == me) receiveOffer(signal.sdp, signal.link, sender, me);
         break;
     case GuestSignal::Type::answer:
         if (gone_.contains(sender)) return std::nullopt;
+        learn(signal.name, sender);
         if (signal.to == me) receiveAnswer(signal.sdp, signal.link, sender);
         break;
     case GuestSignal::Type::leave:
@@ -394,8 +399,16 @@ void GuestRoomCall::silence(const std::string& device) {
     publish();
 }
 
-// A host that takes a join says again its newest decision for every device in the room, so the
-// new device learns of them.
+// Takes the name an offer or an answer carried, for a device whose join never arrived. An empty
+// one counts as none.
+void GuestRoomCall::learn(const std::string& name, const std::string& device) {
+    if (name.empty() || !hasRoom(device)) return;
+    names_[device] = name;
+    publish();
+}
+
+// A host that takes a device's first join says again its newest decision for every device in the
+// room, so the new device learns of them.
 void GuestRoomCall::sayDecisions(const std::string& joiner) {
     for (const auto& [device, decision] : decisions_) {
         if (device != joiner && !links_.contains(device)) continue;
@@ -446,8 +459,8 @@ void GuestRoomCall::receiveOffer(const std::string& sdp, const std::string& link
     if (!hasRoom(peer)) return;
     Link link{linkId, "link-" + std::to_string(++nextEngineLink_), Link::Phase::answering};
     open(link, peer);
-    negotiate(link, peer, [engine = engine_, link, peer, sdp] {
-        return GuestSignal::answer(peer, link.id, engine->answer(link.engineId, sdp));
+    negotiate(link, peer, [engine = engine_, link, peer, sdp, name = name_] {
+        return GuestSignal::answer(peer, link.id, engine->answer(link.engineId, sdp), name);
     });
 }
 
@@ -562,6 +575,7 @@ std::optional<GuestRoomCall::Departure> GuestRoomCall::depart(std::optional<Gues
     gone_.clear();
     removed_.clear();
     decisions_.clear();
+    told_.clear();
     isWatchingHosts_ = false;
     ++hostWatch_;
     state_.room.reset();
