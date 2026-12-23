@@ -17,11 +17,15 @@ actor FakeCallEngine: CallEngine {
     private(set) var toldToPlay: [Bool] = []
     var startFailure: KannuError?
     var acceptFailure: KannuError?
+    var offerFailure: KannuError?
     /// Makes an offer take until it is false again, as gathering candidates does.
     var holdsOffers = false
     /// Makes a start take until it is false again, as the question for the microphone does.
     var holdsStarts = false
     var holdsStops = false
+    /// Being told this about the microphone takes until it is nil again.
+    var heldMute: Bool?
+    private(set) var waitingMutes = 0
     private(set) var waitingStarts = 0
     private(set) var waitingStops = 0
     private(set) var isOn = false
@@ -45,9 +49,11 @@ actor FakeCallEngine: CallEngine {
 
     func set(startFailure: KannuError?) { self.startFailure = startFailure }
     func set(acceptFailure: KannuError?) { self.acceptFailure = acceptFailure }
+    func set(offerFailure: KannuError?) { self.offerFailure = offerFailure }
     func set(holdsOffers: Bool) { self.holdsOffers = holdsOffers }
     func set(holdsStarts: Bool) { self.holdsStarts = holdsStarts }
     func set(holdsStops: Bool) { self.holdsStops = holdsStops }
+    func set(heldMute: Bool?) { self.heldMute = heldMute }
     func emit(_ state: CallLinkState, on link: String) {
         feeds.forEach { $0.yield(CallLinkUpdate(link: link, state: state)) }
     }
@@ -82,7 +88,12 @@ actor FakeCallEngine: CallEngine {
         if isOn { await microphones?.close() }
         isOn = false
     }
-    func setMuted(_ muted: Bool) async { isMuted = muted }
+    func setMuted(_ muted: Bool) async {
+        waitingMutes += 1
+        while heldMute == muted { try? await Task.sleep(for: .milliseconds(5)) }
+        waitingMutes -= 1
+        isMuted = muted
+    }
     func setPlaying(_ plays: Bool, link: String) async {
         playing[link] = plays
         toldToPlay.append(plays)
@@ -90,6 +101,7 @@ actor FakeCallEngine: CallEngine {
 
     func offer(link: String) async throws -> String {
         offered.append(link)
+        if let offerFailure { throw offerFailure }
         while holdsOffers { try await Task.sleep(for: .milliseconds(5)) }
         return "offer:\(link)"
     }

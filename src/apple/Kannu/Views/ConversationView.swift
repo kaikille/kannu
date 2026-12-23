@@ -39,12 +39,12 @@ struct ConversationView: View {
                         .background(.bar)
                 }
                 if model.conversation?.isInvitation == false {
-                    VoiceRoomBar(voice: voice, guests: guests, groupID: model.groupID)
+                    VoiceRoomBar(voice: voice, guests: guests, groupID: model.groupID, canJoin: model.canJoinRoom)
                     if voice.joinedGroupID == model.groupID, let peer = voice.shownScreen {
                         SharedScreen(voice: voice, peer: peer)
                     }
                     Divider()
-                    GuestRoomBar(guests: guests, voice: voice, groupID: model.groupID)
+                    GuestRoomBar(guests: guests, voice: voice, groupID: model.groupID, canJoin: model.canJoinRoom)
                 }
             }
         }

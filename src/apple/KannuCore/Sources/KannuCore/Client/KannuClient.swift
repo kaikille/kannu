@@ -6,6 +6,7 @@ import MarmotKit
 /// the main thread.
 public actor KannuClient: ChatService {
     public nonisolated let drafts = ChatDrafts()
+    /// Not private, so that a test can do in a group what Kannu does not offer yet.
     let marmot: Marmot
     private let configuration: KannuConfiguration
     private var eventLoop: Task<Void, Never>?

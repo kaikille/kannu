@@ -151,6 +151,7 @@ public actor WebRTCCallEngine: CallEngine {
     }
 
     public func answer(link id: String, offer: String) async throws -> String {
+        let offer = try Self.received(offer)
         let link = try open(id, offering: false)
         try await link.connection.setRemote(LKRTCSessionDescription(type: .offer, sdp: offer))
         adoptScreen(of: link, named: id)
@@ -161,7 +162,26 @@ public actor WebRTCCallEngine: CallEngine {
 
     public func accept(answer: String, link id: String) async throws {
         guard let link = links[id] else { throw KannuError.other("no such link") }
-        try await link.connection.setRemote(LKRTCSessionDescription(type: .answer, sdp: answer))
+        try await link.connection.setRemote(LKRTCSessionDescription(type: .answer, sdp: try Self.received(answer)))
+    }
+
+    /// Another device's description as WebRTC may have it: with one audio section at most, and
+    /// without the lines that name the streams in it. A link then has one audio track, which
+    /// `setPlaying` switches whatever streams the device sends. The lines end where WebRTC ends
+    /// them, at a line feed.
+    static func received(_ sdp: String) throws -> String {
+        var audioSections = 0
+        var isInAudio = false
+        let lines = sdp.utf8.split(separator: UInt8(ascii: "\n"), omittingEmptySubsequences: false).filter { line in
+            if line.starts(with: "m=".utf8) {
+                isInAudio = line.starts(with: "m=audio".utf8)
+                if isInAudio { audioSections += 1 }
+            }
+            // a=ssrc: and a=ssrc-group:
+            return !(isInAudio && line.starts(with: "a=ssrc".utf8))
+        }
+        guard audioSections <= 1 else { throw KannuError.other("a description with more than one audio section") }
+        return lines.map { String(Substring($0)) }.joined(separator: "\n")
     }
 
     public func close(link id: String) async {

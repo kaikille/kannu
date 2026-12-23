@@ -115,10 +115,34 @@ import Testing
     }
 
     @Test func aRoomStopsShowingWhenItIsTwelveHoursOld() async throws {
-        let alice = try await Member("alice", relay: FakeGuestRelay(), lifetime: 1)
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let alice = try await Member("alice", relay: FakeGuestRelay(), now: now)
         let room = Announced()
-        await alice.receive(room.open, from: "bob", sentAt: Date())
+        await alice.receive(room.open, from: "bob", sentAt: now)
         #expect(await eventually { alice.model.open[Self.group]?.code == room.code })
+        // An hour more when somebody sets the clock back by one meanwhile.
+        alice.clock.set(by: -3600)
+        await alice.clock.advance(by: 12 * 3600, inWaitOf: .seconds(12 * 3600))
+        #expect(await eventually { alice.clock.waits(for: .seconds(3600)) })
+        #expect(alice.model.open[Self.group]?.code == room.code)
+        alice.clock.advance(by: 3600)
+        #expect(await eventually { alice.model.open[Self.group] == nil })
+    }
+
+    /// The time of an event is its sender's to write.
+    @Test func aRoomAnnouncedAheadOfTheClockCountsFromItsArrival() async throws {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let alice = try await Member("alice", relay: FakeGuestRelay(), now: now)
+        let ahead = Announced()
+        let later = Announced()
+        await alice.receive(ahead.open, from: "bob", sentAt: now.addingTimeInterval(24 * 3600))
+        #expect(await eventually { alice.model.open[Self.group]?.code == ahead.code })
+        alice.clock.advance(by: 60)
+        await alice.receive(later.open, from: "carol", sentAt: now.addingTimeInterval(60))
+        #expect(await eventually { alice.model.open[Self.group]?.code == later.code })
+        await alice.receive(.closed(code: later.code), from: "carol", sentAt: now)
+        #expect(await eventually { alice.model.open[Self.group]?.code == ahead.code })
+        alice.clock.advance(by: 12 * 3600 - 60)
         #expect(await eventually { alice.model.open[Self.group] == nil })
     }
 
@@ -515,8 +539,279 @@ import Testing
         #expect(await eventually { bob.model.leavingEndsRoom == false })
         await alice.model.leave()
         #expect(alice.model.leavingEndsRoom == false)
+        #expect(await eventually { bob.model.room.participants.isEmpty })
+        #expect(bob.model.leavingEndsRoom == false)
+        await bob.clock.advance(by: 30, inWaitOf: .seconds(30))
         #expect(await eventually { bob.model.leavingEndsRoom })
         #expect(await alice.service.sentEvents.map(\.kind) == [4820])
+    }
+
+    /// Alice first leaves the room she made, while Bob is there. After that each leaves a room it did
+    /// not make in that stay, before its 30 seconds are up.
+    @Test func whoeverLeavesSoonAfterJoiningClosesNothing() async throws {
+        let hub = FakeGroupHub()
+        let relay = FakeGuestRelay()
+        let alice = try await Member("alice", relay: relay, hub: hub)
+        let bob = try await Member("bob", relay: relay, hub: hub)
+        await alice.model.make(inGroup: Self.group)
+        let room = try #require(alice.model.room.room)
+        #expect(await eventually { bob.model.open[Self.group] != nil })
+        await bob.model.join(groupID: Self.group)
+        #expect(await eventually { alice.model.leavingEndsRoom == false })
+        await alice.model.leave()
+        #expect(await eventually { bob.model.room.participants.isEmpty })
+        await bob.model.leave()
+        await alice.model.join(groupID: Self.group)
+        #expect(alice.model.joinedGroupID == Self.group)
+        #expect(alice.model.leavingEndsRoom == false)
+        await alice.model.leave()
+        let signals = await relay.events.compactMap { GuestSignal.open($0, in: room)?.signal }
+        #expect(signals.count { $0 == .leave } == 3)
+        #expect(signals.contains(.end) == false)
+        #expect(await alice.service.sentEvents.map(\.kind) == [4820])
+        #expect(await bob.service.sentEvents.isEmpty)
+        #expect(alice.model.open[Self.group]?.code == room.code)
+    }
+
+    @Test func theGroupHearsOfTheEndWhateverTheRoomsRelaysDo() async throws {
+        for endsByHand in [true, false] {
+            let relay = FakeGuestRelay()
+            let alice = try await Member("alice", relay: relay)
+            await alice.model.make(inGroup: Self.group)
+            await relay.set(holds: true)
+            let leaving = Task { if endsByHand { await alice.model.end() } else { await alice.model.leave() } }
+            #expect(await eventually { await alice.service.sentEvents.map(\.kind) == [4820, 4821] })
+            #expect(await eventually { await relay.waiting == 1 })
+            #expect(alice.model.open[Self.group] == nil)
+            await relay.set(holds: false)
+            await leaving.value
+            #expect(await relay.events.count == 2)
+        }
+    }
+
+    @Test func aMemberWhoIsOutOfTheGroupOpensAndClosesNothing() async throws {
+        let alice = try await Member("alice", relay: FakeGuestRelay())
+        let room = Announced()
+        await alice.receive(room.open, from: "bob", sentAt: Date())
+        #expect(await eventually { alice.model.open[Self.group]?.code == room.code })
+        await alice.service.set(members: ["alice", "carol"], ofGroup: Self.group)
+        await alice.push(.stateChanged)
+        await alice.receive(Announced().open, from: "bob", sentAt: Date().addingTimeInterval(1))
+        await alice.receive(.closed(code: room.code), from: "bob", sentAt: Date())
+        await alice.settle()
+        #expect(alice.model.open[Self.group]?.code == room.code)
+        await alice.receive(.closed(code: room.code), from: "carol", sentAt: Date())
+        #expect(await eventually { alice.model.open[Self.group] == nil })
+    }
+
+    @Test func aRoomClosedWhileItIsBeingJoinedIsNotEntered() async throws {
+        let relay = FakeGuestRelay()
+        let alice = try await Member("alice", relay: relay)
+        await alice.service.set(members: ["alice", "bob"], ofGroup: "other")
+        let room = Announced()
+        await alice.receive(room.open, from: "bob", sentAt: Date())
+        #expect(await eventually { alice.model.open[Self.group] != nil })
+        await relay.set(holds: true)
+        let joining = Task { await alice.model.join(groupID: Self.group) }
+        try #require(await alice.reaches { await relay.waiting == 1 })
+        let entered = try #require(alice.model.room.room)
+
+        // Another room's end is none of its business, nor what another group is told of this one.
+        await alice.receive(.closed(code: Announced().code), from: "bob", sentAt: Date())
+        await alice.receive(.closed(code: room.code), from: "bob", sentAt: Date(), group: "other")
+        await alice.settle()
+        #expect(alice.model.isWorking)
+        await alice.receive(.closed(code: room.code), from: "bob", sentAt: Date())
+        #expect(await eventually { alice.model.isWorking == false })
+        #expect(await eventually { await alice.engine.isOn == false })
+        #expect(await eventually { await relay.waiting == 2 })
+        await relay.set(holds: false)
+        await joining.value
+        #expect(alice.model.joinedGroupID == nil)
+        #expect(alice.model.room.room == nil)
+        #expect(alice.model.error == nil)
+        #expect(await eventually { await relay.events.count == 2 })
+        let signals = await relay.events.compactMap { GuestSignal.open($0, in: entered)?.signal }
+        #expect(signals.contains(.leave))
+        #expect(signals.contains(.end) == false)
+        #expect(await alice.service.sentEvents.isEmpty)
+    }
+
+    @Test func aRoomClosedBeforeTheMicrophoneIsOnIsNotEntered() async throws {
+        let relay = FakeGuestRelay()
+        let alice = try await Member("alice", relay: relay)
+        let room = Announced()
+        await alice.receive(room.open, from: "bob", sentAt: Date())
+        #expect(await eventually { alice.model.open[Self.group] != nil })
+        await alice.engine.set(holdsStarts: true)
+        let joining = Task { await alice.model.join(groupID: Self.group) }
+        try #require(await alice.reaches { await alice.engine.waitingStarts == 1 })
+        await alice.receive(.closed(code: room.code), from: "bob", sentAt: Date())
+        #expect(await eventually { alice.model.isWorking == false })
+        #expect(alice.model.open[Self.group] == nil)
+        await alice.engine.set(holdsStarts: false)
+        await joining.value
+        #expect(alice.model.joinedGroupID == nil)
+        #expect(await eventually { await alice.engine.isOn == false })
+        #expect(await relay.events.isEmpty)
+        #expect(alice.model.error == nil)
+    }
+
+    /// The room's own `end` may come before the group's word of it.
+    @Test func aRoomThatEndsWhileItIsBeingJoinedIsNotEntered() async throws {
+        let relay = FakeGuestRelay()
+        let alice = try await Member("alice", relay: relay)
+        let announced = Announced()
+        await alice.receive(announced.open, from: "bob", sentAt: Date())
+        #expect(await eventually { alice.model.open[Self.group] != nil })
+        await relay.hold(1..<2)
+        let joining = Task { await alice.model.join(groupID: Self.group) }
+        try #require(await alice.reaches { await relay.waiting == 1 })
+        let room = try #require(alice.model.room.room)
+        let bob = GuestKey()
+        let end = GuestSignal.end.sealed(
+            in: room, by: bob, host: room.hostProof(for: bob.publicKey), at: Date())
+        try await relay.carry(try #require(end))
+        #expect(await eventually { alice.model.isWorking == false })
+        #expect(alice.model.room.isJoining == false)
+        #expect(alice.model.open[Self.group] == nil)
+        #expect(alice.model.joinedGroupID == nil)
+
+        // The relay's late answer keeps nobody from the next room, nor does it change it.
+        await alice.model.make(inGroup: Self.group)
+        let made = try #require(alice.model.open[Self.group])
+        #expect(made.code != announced.code)
+        await relay.set(refuses: true)
+        await relay.hold(0..<0)
+        await joining.value
+        #expect(alice.model.joinedGroupID == Self.group)
+        #expect(alice.model.open[Self.group] == made)
+        #expect(alice.model.error == nil)
+        #expect(await alice.service.sentEvents.map(\.kind) == [4820])
+    }
+
+    @Test func nobodyJoinsTheRoomTheyAreEnding() async throws {
+        for endsByHand in [true, false] {
+            let alice = try await Member("alice", relay: FakeGuestRelay())
+            await alice.model.make(inGroup: Self.group)
+            #expect(alice.model.leavingEndsRoom)
+            await alice.engine.set(holdsStops: true)
+            let ending = Task { if endsByHand { await alice.model.end() } else { await alice.model.leave() } }
+            #expect(await eventually { await alice.engine.waitingStops == 1 })
+            #expect(alice.model.open[Self.group] == nil)
+            let joining = Task { await alice.model.join(groupID: Self.group) }
+            await alice.settle()
+            #expect(alice.model.isWorking == false)
+            await alice.engine.set(holdsStops: false)
+            await ending.value
+            await joining.value
+            #expect(alice.model.joinedGroupID == nil)
+            #expect(await alice.engine.startCount == 1)
+        }
+    }
+
+    @Test func aGroupShowsTheRoomThisDeviceIsIn() async throws {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let relay = FakeGuestRelay()
+        let alice = try await Member("alice", relay: relay, now: now)
+        let first = Announced()
+        let second = Announced()
+        await alice.receive(first.open, from: "bob", sentAt: now.addingTimeInterval(-60))
+        #expect(await eventually { alice.model.open[Self.group]?.code == first.code })
+        await relay.set(holds: true)
+        let joining = Task { await alice.model.join(groupID: Self.group) }
+        try #require(await alice.reaches { await relay.waiting == 1 })
+        // A newer room changes nothing for a device in this one, or on its way there.
+        await alice.receive(second.open, from: "carol", sentAt: now)
+        await alice.settle()
+        #expect(alice.model.open[Self.group]?.code == first.code)
+        await relay.set(holds: false)
+        await joining.value
+        #expect(alice.model.joinedGroupID == Self.group)
+        #expect(alice.model.open[Self.group]?.code == first.code)
+        await alice.model.leave()
+        #expect(alice.model.open[Self.group]?.code == second.code)
+
+        // One being made has no link before the group was told.
+        await alice.service.set(holdsEvents: true)
+        let making = Task { await alice.model.make(inGroup: Self.group) }
+        #expect(await eventually { alice.model.isWorking })
+        #expect(alice.model.open[Self.group] == nil)
+        try #require(await alice.reaches { await alice.service.waitingEvents == [4820] })
+        #expect(alice.model.joinedGroupID == Self.group)
+        #expect(alice.model.open[Self.group] == nil)
+        await alice.service.set(holdsEvents: false)
+        await making.value
+        let made = try #require(alice.model.room.room?.code)
+        #expect(alice.model.open[Self.group]?.code == made)
+
+        // It shows for as long as the device is there, however old it is.
+        await alice.clock.advance(by: 13 * 3600, inWaitOf: .seconds(12 * 3600))
+        await alice.settle()
+        #expect(alice.model.open[Self.group]?.code == made)
+        await alice.receive(.closed(code: made), from: "bob", sentAt: now)
+        #expect(await eventually { alice.model.open[Self.group] == nil })
+        #expect(alice.model.joinedGroupID == nil)
+    }
+
+    @Test func aDeviceOutOfTheGroupLeavesItsGuestRoomAndEndsItForNobody() async throws {
+        let relay = FakeGuestRelay()
+        let alice = try await Member("alice", relay: relay)
+        await alice.model.make(inGroup: Self.group)
+        let room = try #require(alice.model.room.room)
+        #expect(alice.model.leavingEndsRoom)
+
+        // Another group's end is none of its business, nor is any other change of its own group.
+        await alice.push(.ended, group: "other")
+        await alice.service.set(failure: .other("offline"))
+        await alice.push(.stateChanged)
+        await alice.settle()
+        #expect(alice.model.joinedGroupID == Self.group)
+        #expect(alice.model.open[Self.group] != nil)
+
+        await alice.push(.ended)
+        #expect(await eventually { alice.model.joinedGroupID == nil })
+        #expect(await eventually { await relay.events.count == 2 })
+        #expect(alice.model.open.isEmpty)
+        #expect(alice.model.room.room == nil)
+        #expect(await alice.engine.isOn == false)
+        let last = try #require(await relay.events.last)
+        #expect(GuestSignal.open(last, in: room)?.signal == .leave)
+        #expect(await alice.service.sentEvents.map(\.kind) == [4820])
+        #expect(alice.model.error == nil)
+    }
+
+    @Test func aGuestRoomsJoinEndsWithTheGroup() async throws {
+        let relay = FakeGuestRelay()
+        let alice = try await Member("alice", relay: relay)
+        await relay.set(holds: true)
+        let making = Task { await alice.model.make(inGroup: Self.group) }
+        try #require(await alice.reaches { await relay.waiting == 1 })
+        await alice.push(.ended, group: "other")
+        await alice.settle()
+        #expect(alice.model.isWorking)
+        await alice.push(.ended)
+        #expect(await eventually { alice.model.isWorking == false })
+        await relay.set(holds: false)
+        await making.value
+        #expect(alice.model.joinedGroupID == nil)
+        #expect(await eventually { await alice.engine.isOn == false })
+        #expect(alice.model.room.room == nil)
+        #expect(await alice.service.sentEvents.isEmpty)
+        #expect(alice.model.error == nil)
+    }
+
+    @Test func theWordOfItsOwnRoomDoesNotBringItBackAfterTheGroup() async throws {
+        let alice = try await Member("alice", relay: FakeGuestRelay())
+        await alice.service.set(holdsEvents: true)
+        let making = Task { await alice.model.make(inGroup: Self.group) }
+        try #require(await alice.reaches { await alice.service.waitingEvents == [4820] })
+        await alice.push(.ended)
+        #expect(await eventually { alice.model.isWorking == false })
+        await alice.service.set(holdsEvents: false)
+        await making.value
+        #expect(alice.model.joinedGroupID == nil)
+        #expect(alice.model.open[Self.group] == nil)
     }
 
     @Test func aClosedRoomIsLeftAlsoWhenItsEndNeverArrived() async throws {
@@ -586,13 +881,16 @@ private struct Member {
     let voice: VoiceRoomModel
     let model: GuestRoomsModel
     let name: String
+    /// What the rooms' waits go by, and the time too for a member given a date.
+    let clock: TestClock
     private let observing: [Task<Void, Never>]
 
     init(
-        _ name: String, relay: FakeGuestRelay, hub: FakeGroupHub? = nil, lifetime: TimeInterval = 12 * 3600,
-        now: Date? = nil
+        _ name: String, relay: FakeGuestRelay, hub: FakeGroupHub? = nil, now: Date? = nil
     ) async throws {
         self.name = name
+        let clock = TestClock(now ?? Date())
+        self.clock = clock
         let microphones = OpenMicrophones()
         self.microphones = microphones
         engine = FakeCallEngine(canShareScreen: false, microphones: microphones)
@@ -603,10 +901,12 @@ private struct Member {
             await hub.add(service, for: name)
         }
         voice = VoiceRoomModel(account: .test(name), service: service, engine: voiceEngine)
-        let room = GuestRoomModel(engine: engine, makeTransport: { FakeGuestRoomTransport(relay: relay) })
+        let room = GuestRoomModel(
+            engine: engine, makeTransport: { FakeGuestRoomTransport(relay: relay) },
+            wait: { try await clock.wait($0) })
         model = GuestRoomsModel(
-            account: .test(name), service: service, voice: voice, room: room, lifetime: lifetime,
-            now: { now ?? Date() })
+            account: .test(name), service: service, voice: voice, room: room,
+            now: { now == nil ? Date() : clock.now }, wait: { try await clock.wait($0) })
         let (voice, model) = (self.voice, self.model)
         observing = [Task { await voice.observe() }, Task { await model.observe() }]
         let (service, engine, voiceEngine) = (self.service, self.engine, self.voiceEngine)
@@ -625,8 +925,11 @@ private struct Member {
         let message = GroupMessage(
             id: UUID().uuidString, senderID: sender, kind: notice.kind, content: notice.content, tags: [],
             sentAt: sentAt)
-        await service.push(
-            event: GroupEvent(accountID: name, groupID: group, payload: .message(message)))
+        await push(.message(message), group: group)
+    }
+
+    func push(_ payload: GroupEvent.Payload, group: String = GuestRoomsTests.group) async {
+        await service.push(event: GroupEvent(accountID: name, groupID: group, payload: payload))
     }
 
     /// Whether the making or joining just begun gets as far as the step. It derives the room's keys

@@ -6,6 +6,7 @@ struct VoiceRoomBar: View {
     let voice: VoiceRoomModel
     let guests: GuestRoomsModel
     let groupID: String
+    let canJoin: Bool
 
     private var isHere: Bool { voice.joinedGroupID == groupID }
 
@@ -18,7 +19,9 @@ struct VoiceRoomBar: View {
                 if isHere {
                     VoiceRoomControls(voice: voice)
                 } else {
-                    GuestRoomLeavingButton("Join", ending: "End the room and join", guests: guests) {
+                    GuestRoomLeavingButton(
+                        "Join", ending: "End the room and join", guests: guests, isOn: canJoin
+                    ) {
                         await voice.join(groupID: groupID)
                     }
                     .buttonStyle(.borderedProminent)
@@ -40,11 +43,11 @@ struct VoiceRoomBar: View {
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
-                if voice.joinedGroupID != nil {
+                if canJoin, voice.joinedGroupID != nil {
                     Text("Joining here leaves the voice room you are in.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
-                } else if guests.joinedGroupID != nil {
+                } else if canJoin, guests.joinedGroupID != nil {
                     Text("Joining here leaves the guest room you are in.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)

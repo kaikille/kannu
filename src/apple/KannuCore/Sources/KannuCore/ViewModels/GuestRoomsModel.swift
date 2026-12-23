@@ -18,24 +18,41 @@ public final class GuestRoomsModel {
 
     public let account: Account
     public let room: GuestRoomModel
-    /// By group, its newest open guest room. Only a hint, as who is in a voice room is: a
-    /// room nobody closed stays listed until it is 12 hours old.
-    public private(set) var open: [String: OpenRoom] = [:]
+    /// By group, the open guest room it shows: the one this device is in or enters, whatever its
+    /// age, or else its newest. A room this device makes has none until the group was told.
+    public var open: [String: OpenRoom] {
+        var open = newest
+        if let joinedGroupID { open[joinedGroupID] = joined }
+        if let working { open[working.groupID] = working.opened }
+        return open
+    }
+    /// Only a hint, as who is in a voice room is: a room nobody closed stays listed until it is
+    /// 12 hours old.
+    private var newest: [String: OpenRoom] = [:]
     /// The group whose guest room this device is in.
     public private(set) var joinedGroupID: String?
+    private var joined: OpenRoom?
     public var isWorking: Bool { working != nil }
     /// Whether leaving the guest room this device is in ends it for everyone in it.
     public var leavingEndsRoom: Bool { joinedGroupID != nil && room.leavingEndsRoom }
     public var error: KannuError?
 
+    private struct Attempt: Equatable {
+        let id = UUID()
+        let groupID: String
+        /// Nil for a room being made, whose code no other device knows yet.
+        var opened: OpenRoom?
+    }
+
     /// The making or joining under way. Leaving ends it: one that finds another here, or none,
     /// stops.
-    private var working: UUID?
+    private var working: Attempt?
 
     @ObservationIgnored private let service: any ChatService
     @ObservationIgnored private weak var voice: VoiceRoomModel?
     @ObservationIgnored private let lifetime: TimeInterval
     @ObservationIgnored private let now: @Sendable () -> Date
+    @ObservationIgnored private let wait: @Sendable (Duration) async throws -> Void
     @ObservationIgnored private var announced: [String: [OpenRoom]] = [:]
     @ObservationIgnored private var closed: [String: Set<GuestRoomCode>] = [:]
     @ObservationIgnored private var members: [String: Set<String>] = [:]
@@ -43,7 +60,8 @@ public final class GuestRoomsModel {
     public init(
         account: Account, service: any ChatService, voice: VoiceRoomModel? = nil,
         room: GuestRoomModel = GuestRoomModel(), lifetime: TimeInterval = 12 * 3600,
-        now: @escaping @Sendable () -> Date = { Date() }
+        now: @escaping @Sendable () -> Date = { Date() },
+        wait: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
     ) {
         self.account = account
         self.service = service
@@ -51,6 +69,7 @@ public final class GuestRoomsModel {
         self.room = room
         self.lifetime = lifetime
         self.now = now
+        self.wait = wait
         // A device is in one room at a time, a group's or a guest room.
         voice?.beforeJoining = { [weak self] in await self?.leave() }
         room.onEnding = { [weak self] room, ending in self?.left(room, ending) }
@@ -70,13 +89,14 @@ public final class GuestRoomsModel {
 
     /// Makes a guest room for the group, enters it as a host and tells the group.
     public func make(inGroup groupID: String) async {
-        await work { attempt in
+        await work(Attempt(groupID: groupID)) { attempt in
             let made = await GuestRoom.make()
-            guard let key = made.key, await self.enter(made, ofGroup: groupID, as: attempt) else { return }
+            guard let key = made.key, await self.enter(made, as: attempt) else { return }
             let opened = OpenRoom(code: made.code, secret: key.secretHex, openedAt: self.now())
             do {
                 try await self.tell(.open(code: opened.code, secret: opened.secret), group: groupID)
                 self.announce(opened, inGroup: groupID)
+                if self.working == attempt { self.joined = opened }
             } catch {
                 guard self.working == attempt else { return }
                 self.joinedGroupID = nil
@@ -89,14 +109,14 @@ public final class GuestRoomsModel {
     /// Enters the group's open guest room as a host.
     public func join(groupID: String) async {
         guard joinedGroupID != groupID, let opened = open[groupID] else { return }
-        await work { attempt in
+        await work(Attempt(groupID: groupID, opened: opened)) { attempt in
             guard let room = await GuestRoom.open(opened.code, secretHex: opened.secret) else { return }
-            _ = await self.enter(room, ofGroup: groupID, as: attempt)
+            _ = await self.enter(room, as: attempt)
         }
     }
 
-    /// Leaves the room, or ends the joining under way. When no other host is left in the room,
-    /// that ends it, and the group is told. The microphone is off when it returns.
+    /// Leaves the room, or ends the joining under way. When `leavingEndsRoom`, that ends it, and
+    /// the group is told. The microphone is off when it returns.
     public func leave() async {
         working = nil
         await leaveRoom()
@@ -108,7 +128,13 @@ public final class GuestRoomsModel {
             return
         }
         joinedGroupID = nil
-        if await room.leave() { await close(code, inGroup: groupID) }
+        // Read in the same turn as the room reads it. The group hears of it at once, however long
+        // the relays of the room take over its last event.
+        let ends = room.leavingEndsRoom
+        if ends { note(closed: code, inGroup: groupID) }
+        async let telling: Void = ends ? tellClosed(code, inGroup: groupID) : ()
+        await room.leave()
+        await telling
     }
 
     /// Ends the room for everyone in it and tells the group.
@@ -116,13 +142,14 @@ public final class GuestRoomsModel {
         guard let groupID = joinedGroupID, let code = room.room?.code else { return }
         working = nil
         joinedGroupID = nil
+        note(closed: code, inGroup: groupID)
+        async let telling: Void = tellClosed(code, inGroup: groupID)
         await room.end()
-        await close(code, inGroup: groupID)
+        await telling
     }
 
-    private func work(_ body: @escaping @MainActor (_ attempt: UUID) async -> Void) async {
+    private func work(_ attempt: Attempt, _ body: @escaping @MainActor (_ attempt: Attempt) async -> Void) async {
         guard !isWorking else { return }
-        let attempt = UUID()
         working = attempt
         defer { if working == attempt { working = nil } }
         // Before the room's keys are derived, so that the leave is the one the person was asked about.
@@ -130,24 +157,28 @@ public final class GuestRoomsModel {
         await body(attempt)
     }
 
-    private func enter(_ entered: GuestRoom, ofGroup groupID: String, as attempt: UUID) async -> Bool {
+    private func enter(_ entered: GuestRoom, as attempt: Attempt) async -> Bool {
         guard working == attempt else { return false }
         await voice?.leave()
         guard working == attempt else { return false }
-        await room.join(entered, as: .host, name: account.displayName)
+        await room.join(entered, as: .host, name: account.displayName, isMaker: attempt.opened == nil)
         guard working == attempt else { return false }
         guard room.room?.id == entered.id else {
             error = room.error
             room.error = nil
             return false
         }
-        joinedGroupID = groupID
+        joinedGroupID = attempt.groupID
+        joined = attempt.opened
         return true
     }
 
-    private func close(_ code: GuestRoomCode, inGroup groupID: String) async {
+    private func note(closed code: GuestRoomCode, inGroup groupID: String) {
         closed[groupID, default: []].insert(code)
         publish()
+    }
+
+    private func tellClosed(_ code: GuestRoomCode, inGroup groupID: String) async {
         do {
             try await tell(.closed(code: code), group: groupID)
         } catch {
@@ -160,14 +191,12 @@ public final class GuestRoomsModel {
             kind: notice.kind, content: notice.content, tags: [], toGroup: groupID, account: account)
     }
 
-    /// The room this device was in ended without its doing.
+    /// The room this device was in, or was entering, ended without its doing.
     private func left(_ room: GuestRoom, _ ending: GuestRoomModel.Ending) {
-        guard let groupID = joinedGroupID else { return }
+        let groupID = joinedGroupID ?? working?.groupID
         joinedGroupID = nil
-        if ending == .ended {
-            closed[groupID, default: []].insert(room.code)
-            publish()
-        }
+        working = nil
+        if ending == .ended, let groupID { note(closed: room.code, inGroup: groupID) }
     }
 
     // MARK: Events from the group
@@ -175,8 +204,14 @@ public final class GuestRoomsModel {
     private func handle(_ event: GroupEvent) async {
         guard event.accountID == account.id else { return }
         let groupID = event.groupID
-        guard case .message(let message) = event.payload else {
+        let message: GroupMessage
+        switch event.payload {
+        case .message(let sent): message = sent
+        case .joined, .stateChanged:
             members[groupID] = nil
+            return
+        case .ended:
+            await forget(groupID)
             return
         }
         guard let notice = GuestRoomNotice.parse(kind: message.kind, content: message.content),
@@ -184,27 +219,45 @@ public final class GuestRoomsModel {
         else { return }
         switch notice {
         case .open(let code, let secret):
-            announce(OpenRoom(code: code, secret: secret, openedAt: message.sentAt), inGroup: groupID)
+            // The time is its sender's to write.
+            announce(OpenRoom(code: code, secret: secret, openedAt: min(message.sentAt, now())), inGroup: groupID)
         case .closed(let code):
-            closed[groupID, default: []].insert(code)
-            publish()
+            note(closed: code, inGroup: groupID)
             // No device of the group answers under a closed room's code.
             if joinedGroupID == groupID, room.room?.code == code {
                 joinedGroupID = nil
                 await room.leave()
+            } else if working?.groupID == groupID, working?.opened?.code == code {
+                working = nil
+                await room.leave()
             }
         }
+    }
+
+    /// The account is out of the group, so this device is no host any more. It leaves the group's
+    /// guest room and ends it for nobody: the room is the group's, and the group is not told.
+    private func forget(_ groupID: String) async {
+        members[groupID] = nil
+        announced[groupID] = nil
+        let isHere = joinedGroupID == groupID || working?.groupID == groupID
+        // Its own word of the room it is in may still come back from the group.
+        if isHere, let code = room.room?.code { closed[groupID, default: []].insert(code) }
+        publish()
+        guard isHere else { return }
+        joinedGroupID = nil
+        working = nil
+        await room.leave(mayEnd: false)
     }
 
     private func announce(_ opened: OpenRoom, inGroup groupID: String) {
         guard announced[groupID]?.contains(where: { $0.code == opened.code }) != true else { return }
         announced[groupID, default: []].append(opened)
         publish()
-        let remaining = lifetime - now().timeIntervalSince(opened.openedAt)
-        guard remaining > 0 else { return }
-        Task { [weak self] in
-            // The time is the event's own, and a sleep of more seconds than an Int64 holds crashes.
-            try? await Task.sleep(for: .seconds(min(remaining, Double(Int32.max))))
+        Task { [weak self, lifetime, now, wait] in
+            // Again when the clock was set back meanwhile.
+            while case let remaining = lifetime - now().timeIntervalSince(opened.openedAt), remaining > 0 {
+                guard (try? await wait(.seconds(remaining))) != nil else { return }
+            }
             self?.publish()
         }
     }
@@ -217,12 +270,12 @@ public final class GuestRoomsModel {
     }
 
     private func publish() {
-        var open: [String: OpenRoom] = [:]
+        var newest: [String: OpenRoom] = [:]
         for (groupID, rooms) in announced {
-            open[groupID] = rooms.filter {
+            newest[groupID] = rooms.filter {
                 closed[groupID]?.contains($0.code) != true && now().timeIntervalSince($0.openedAt) < lifetime
             }.max { $0.openedAt < $1.openedAt }
         }
-        self.open = open
+        self.newest = newest
     }
 }

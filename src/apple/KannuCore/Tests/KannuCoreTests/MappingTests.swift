@@ -211,6 +211,29 @@ private func step(
         #expect(Mapping.groupEvent(.relayHealthChanged(accountIdHex: "me", accountLabel: "me")) == nil)
     }
 
+    @Test func whatAnotherMemberDoesToAGroupIsAChangeOfIt() {
+        let payload = { (event: GroupEventKindFfi) in
+            Mapping.groupEvent(.groupEvent(accountIdHex: "me", accountLabel: "me", groupIdHex: "g1", event: event))
+        }
+        let changed = GroupEvent(accountID: "me", groupID: "g1", payload: .stateChanged)
+        #expect(
+            payload(.groupStateChanged(epoch: 2, actorIdHex: "peer", change: "member_removed", originCommitIdHex: nil))
+                == changed)
+        #expect(payload(.epochChanged(from: 1, to: 2)) == changed)
+        #expect(payload(.commitRolledBack(invalidatedCommitIdHex: "c1")) == changed)
+        #expect(payload(.localGroupCopyRestored) == changed)
+        for voluntary in [true, false] {
+            #expect(
+                payload(.localGroupCopyTerminated(voluntary: voluntary))
+                    == GroupEvent(accountID: "me", groupID: "g1", payload: .ended))
+        }
+        #expect(
+            payload(.groupStateChanged(epoch: 2, actorIdHex: "peer", change: "group_disbanded", originCommitIdHex: nil))
+                == GroupEvent(accountID: "me", groupID: "g1", payload: .ended))
+        // A message arrives as an event of its own.
+        #expect(payload(.messageReceived(senderIdHex: "peer", epoch: 1)) == nil)
+    }
+
     @Test func signInOffersOnlyTheActionsKannuBuilt() {
         let snapshot = OnboardingSnapshotFfi(
             accountIdHex: "a", recoveryEpoch: nil, revision: 7, ready: false,

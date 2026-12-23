@@ -95,6 +95,15 @@ extension Data {
         self.init(bytes)
     }
 
+    /// Nil unless the text is base64 with the padding it needs. Foundation alone also reads one
+    /// with padding to spare or in the middle, which the other platforms drop.
+    init?(paddedBase64 text: String) {
+        let padding = text.utf8.drop { $0 != UInt8(ascii: "=") }
+        guard text.utf8.count % 4 == 0, padding.count <= 2, padding.allSatisfy({ $0 == UInt8(ascii: "=") })
+        else { return nil }
+        self.init(base64Encoded: text)
+    }
+
     var hex: String {
         let digits = Array("0123456789abcdef".utf8)
         return String(decoding: flatMap { [digits[Int($0 >> 4)], digits[Int($0 & 15)]] }, as: UTF8.self)

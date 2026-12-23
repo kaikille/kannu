@@ -73,31 +73,47 @@ public enum CallSignal: Sendable, Equatable {
     /// Nil for another kind, another version or a malformed event.
     public static func parse(kind: UInt64, content: String) -> (session: String, signal: CallSignal)? {
         guard (joinKind...answerKind).contains(kind),
-            let wire = try? JSONDecoder().decode(Wire.self, from: Data(content.utf8)),
-            wire.v == version, isID(wire.session)
+            let json = GuestJSON(content.utf8), let wire = try? Wire(json),
+            wire.v == version, let session = wire.session, isID(session)
         else { return nil }
         switch kind {
-        case joinKind: return (wire.session, .join)
-        case leaveKind: return (wire.session, .leave)
+        case joinKind: return (session, .join)
+        case leaveKind: return (session, .leave)
         default:
             guard let to = wire.to, !to.account.isEmpty, isID(to.session), let link = wire.link, isID(link),
                 let sdp = wire.sdp, !sdp.isEmpty, sdp.utf8.count <= maxDescriptionBytes
             else { return nil }
             let target = CallPeer(accountID: to.account, sessionID: to.session)
-            return (wire.session, kind == offerKind ? .offer(to: target, link: link, sdp: sdp) : .answer(to: target, link: link, sdp: sdp))
+            return (session, kind == offerKind ? .offer(to: target, link: link, sdp: sdp) : .answer(to: target, link: link, sdp: sdp))
         }
     }
 
-    private struct Wire: Codable {
-        struct Target: Codable {
+    fileprivate struct Wire: Encodable {
+        struct Target: Encodable {
             var account: String
             var session: String
         }
 
-        var v: Int
-        var session: String
+        var v: Int?
+        var session: String?
         var to: Target?
         var link: String?
         var sdp: String?
+    }
+}
+
+extension CallSignal.Wire {
+    fileprivate init(_ json: GuestJSON) throws {
+        v = try json.field("v", \.whole)
+        session = try json.field("session", \.text)
+        to = try json.field("to") { to in
+            // An account is 64 hex digits, and is compared as text with this device's own.
+            guard let account = try? to.field("account", { $0.text(upTo: 64) }),
+                let session = try? to.field("session", \.text)
+            else { return nil }
+            return Target(account: account, session: session)
+        }
+        link = try json.field("link", \.text)
+        sdp = try json.field("sdp", \.text)
     }
 }

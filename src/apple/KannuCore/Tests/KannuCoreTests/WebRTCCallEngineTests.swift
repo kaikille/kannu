@@ -343,6 +343,50 @@ import CoreAudio
         await bob.stop()
     }
 
+    /// The switch that silences a guest is on the link's one audio track.
+    @Test func aDescriptionIsTakenWithOneAudioSectionAndNoNamedStreams() throws {
+        let video = [
+            "m=video 9 UDP/TLS/RTP/SAVPF 96", "a=mid:1", "a=ssrc-group:FID 3 4", "a=ssrc:3 cname:v", "a=ssrc:4 cname:v",
+        ]
+        let audio = ["m=audio 9 UDP/TLS/RTP/SAVPF 111", "a=mid:0", "a=rtpmap:111 opus/48000/2"]
+        let named = ["a=ssrc-group:FID 1 2", "a=ssrc:1 cname:a", "a=ssrc:2 msid:b c"]
+        let head = ["v=0", "s=-", "a=group:BUNDLE 0 1"]
+        for end in ["\r\n", "\n"] {
+            let text = { (lines: [String]) in lines.joined(separator: end) + end }
+            #expect(try WebRTCCallEngine.received(text(head + audio + named + video)) == text(head + audio + video))
+            #expect(try WebRTCCallEngine.received(text(head + video + audio + named)) == text(head + video + audio))
+            #expect(try WebRTCCallEngine.received(text(head + video)) == text(head + video))
+            #expect(throws: KannuError.self) { try WebRTCCallEngine.received(text(head + audio + video + audio)) }
+        }
+        // A carriage return alone ends no line, and Swift takes one with its line feed for one character.
+        let hidden = (head + audio).joined(separator: "\r\n") + "\r\na=x\ra=y\na=ssrc:1 cname:a\r\n"
+        #expect(
+            try WebRTCCallEngine.received(hidden) == (head + audio).joined(separator: "\r\n") + "\r\na=x\ra=y\n")
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func aDescriptionWithTwoAudioSectionsOpensNoLink() async throws {
+        let alice = WebRTCCallEngine(options: Self.options)
+        let bob = WebRTCCallEngine(options: Self.options)
+        try await alice.start()
+        try await bob.start()
+        let offer = try await alice.offer(link: "to-bob")
+        let doubled = try Self.withASecondAudioSection(offer)
+        await #expect(throws: KannuError.other("a description with more than one audio section")) {
+            try await bob.answer(link: "to-alice", offer: doubled)
+        }
+        #expect(await bob.openLinks.isEmpty)
+
+        let answer = try await bob.answer(link: "to-alice", offer: offer)
+        let doubledAnswer = try Self.withASecondAudioSection(answer)
+        await #expect(throws: KannuError.other("a description with more than one audio section")) {
+            try await alice.accept(answer: doubledAnswer, link: "to-bob")
+        }
+        try await alice.accept(answer: answer, link: "to-bob")
+        await alice.stop()
+        await bob.stop()
+    }
+
     @Test func aSoftwareDecodersPictureBecomesAPixelBufferOfTwoPlanes() throws {
         let luma = (0..<24).map { UInt8(16 + $0) }
         let frame = try #require(
@@ -409,6 +453,14 @@ import CoreAudio
 
     static func fourCharacters(_ code: OSType) -> String {
         String(bytes: [24, 16, 8, 0].map { UInt8(code >> $0 & 0xff) }, encoding: .ascii) ?? "\(code)"
+    }
+
+    /// The audio section again after the others, under a name of its own.
+    static func withASecondAudioSection(_ sdp: String) throws -> String {
+        let start = try #require(sdp.range(of: "m=audio")).lowerBound
+        let end = try #require(sdp.range(of: "m=video")).lowerBound
+        let second = sdp[start..<end].replacingOccurrences(of: "a=mid:0\r\n", with: "a=mid:2\r\n")
+        return sdp.replacingOccurrences(of: "a=group:BUNDLE 0 1", with: "a=group:BUNDLE 0 1 2") + second
     }
 
     /// Flips one hex digit of the certificate fingerprint in a description.

@@ -176,8 +176,22 @@ enum Mapping {
             return GroupEvent(accountID: accountID, groupID: groupID, payload: .joined)
         case .groupStateUpdated(let accountID, _, let groupID):
             return GroupEvent(accountID: accountID, groupID: groupID, payload: .stateChanged)
+        case .groupEvent(let accountID, _, let groupID, let event):
+            return payload(event).map { GroupEvent(accountID: accountID, groupID: groupID, payload: $0) }
         default:
             return nil
+        }
+    }
+
+    /// What another member does to the group arrives as one of these alone, with no
+    /// `groupStateUpdated`.
+    private static func payload(_ event: GroupEventKindFfi) -> GroupEvent.Payload? {
+        switch event {
+        // It names no member as removed, and the member list goes on naming all of them.
+        case .groupStateChanged(_, _, change: "group_disbanded", _): .ended
+        case .epochChanged, .groupStateChanged, .commitRolledBack, .localGroupCopyRestored: .stateChanged
+        case .localGroupCopyTerminated: .ended
+        default: nil
         }
     }
 

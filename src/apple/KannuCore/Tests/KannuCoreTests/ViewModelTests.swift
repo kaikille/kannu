@@ -324,6 +324,19 @@ import Testing
         observing.cancel()
     }
 
+    @Test func theChatSaysWhetherARoomMayBeJoined() async {
+        let service = FakeChatService()
+        let model = model(service)
+        #expect(!model.canJoinRoom)
+        let observing = Task { await model.observe() }
+        #expect(await eventually { await service.openConversationFeeds == 1 })
+        await service.push(conversation: .test())
+        #expect(await eventually { model.canJoinRoom })
+        await service.push(conversation: .test(canSend: false))
+        #expect(await eventually { !model.canJoinRoom })
+        observing.cancel()
+    }
+
     @Test func nothingIsSentBeforeMarmotKitAllowsIt() async {
         let service = FakeChatService()
         let model = model(service)

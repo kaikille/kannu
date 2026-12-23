@@ -38,28 +38,41 @@ public final class GuestRoomModel {
 
     public struct Timing: Sendable {
         /// An event older or newer than this by its sender's clock is not acted on, a leave
-        /// apart.
+        /// apart. A host acts on a join, an offer and an answer up to twice as far off. It is also
+        /// how long the app has to stand still for a pause, and how long the device looks after one.
         public var maxEventAge: TimeInterval
         /// A link that has not connected within this time has failed.
         public var connectTimeout: Duration
         /// A guest that has no connected link to a host for this long leaves.
         public var hostlessTimeout: Duration
+        /// A host has heard who else is there once a relay took its join, or the join it said again,
+        /// this long ago. The one that made the room needs it only after a pause or a lost link.
+        public var hostSettling: Duration
+        /// A host tells the room at most once in this time that a device it hears is out.
+        public var removeInterval: Duration
         /// How often a device in the room checks whether the app was paused.
         public var pauseCheck: Duration
 
         public init(
             maxEventAge: TimeInterval = 60, connectTimeout: Duration = .seconds(30),
-            hostlessTimeout: Duration = .seconds(30), pauseCheck: Duration = .seconds(5)
+            hostlessTimeout: Duration = .seconds(30), hostSettling: Duration = .seconds(30),
+            removeInterval: Duration = .seconds(5), pauseCheck: Duration = .seconds(5)
         ) {
             self.maxEventAge = maxEventAge
             self.connectTimeout = connectTimeout
             self.hostlessTimeout = hostlessTimeout
+            self.hostSettling = hostSettling
+            self.removeInterval = removeInterval
             self.pauseCheck = pauseCheck
         }
     }
 
     /// A device keeps links to this many other devices.
     public static let maxLinks = 8
+    /// A device opens this many new links with one other device at most in any `newLinksTime`
+    /// seconds: each makes it start WebRTC anew.
+    static let maxNewLinks = 8
+    static let newLinksTime: TimeInterval = 30
 
     public private(set) var room: GuestRoom?
     public private(set) var role: Role?
@@ -85,6 +98,9 @@ public final class GuestRoomModel {
         var phase: Phase
         var state = CallLinkState.connecting
         var hasConnected = false
+        /// Whether this host said its decisions again to a device whose link failed and for which
+        /// there was no place.
+        var hasToldAgain = false
 
         /// Whether the link carries sound or is being opened. One that lost its packets does not count.
         var isAlive: Bool { state == .connected || (state == .connecting && !hasConnected) }
@@ -92,6 +108,12 @@ public final class GuestRoomModel {
 
     /// The join under way. Leaving ends it: a join that finds another here, or none, stops.
     private var joining: UUID?
+    /// The hosts this device knows in the room now: each from any event taken from it until it
+    /// leaves or a link to it that had connected fails.
+    private var otherHosts: Set<String> = []
+    /// Whether this device made the room in this stay, or has listened to it for long enough to
+    /// have heard who is there. Neither outlasts a pause, a lost host or the loss of its last link.
+    private var isSettled = false
 
     /// What a host decided about a device: silenced or heard, and when, in milliseconds since
     /// 1970.
@@ -105,6 +127,7 @@ public final class GuestRoomModel {
     @ObservationIgnored private let pauseWatch: PauseWatch
     @ObservationIgnored private let makeTransport: @Sendable () -> any GuestRoomTransport
     @ObservationIgnored private let timing: Timing
+    @ObservationIgnored private let wait: @Sendable (Duration) async throws -> Void
     @ObservationIgnored private let now: @Sendable () -> Date
     @ObservationIgnored private let makeID: @Sendable () -> String
     @ObservationIgnored private let makeKey: @Sendable () -> GuestKey
@@ -115,17 +138,29 @@ public final class GuestRoomModel {
     @ObservationIgnored private var ownName = ""
     @ObservationIgnored private var links: [String: Link] = [:]
     @ObservationIgnored private var names: [String: String] = [:]
+    /// Devices that proved to be hosts, also when they have left since.
     @ObservationIgnored private var hosts: Set<String> = []
     /// Devices that said they left. A join of theirs that arrives late is not acted on.
     @ObservationIgnored private var gone: Set<String> = []
-    /// Devices a host put out. Nothing of theirs is acted on.
+    /// Devices a host put out. Nothing of theirs is acted on, and a host tells the room of each
+    /// again when it hears one.
     @ObservationIgnored private var removed: Set<String> = []
     /// The newest decision taken for each device, this one among them.
     @ObservationIgnored private var decisions: [String: Decision] = [:]
-    /// Devices this host said its decisions to when they joined. One may send its join again and
-    /// again.
+    /// The devices this host told the room are out in the last `removeInterval`, with whether it
+    /// has heard one since.
+    @ObservationIgnored private var heardSince: [String: Bool] = [:]
+    /// Devices this host said its decisions to, at the first event it took from them. One may
+    /// send its join again and again.
     @ObservationIgnored private var told: Set<String> = []
+    /// When this device opened its newest links with each device, the ones closed since among them.
+    @ObservationIgnored private var opened: [String: [Date]] = [:]
+    /// Whether the join of this stay was handed to the transport.
+    @ObservationIgnored private var hasSentJoin = false
     @ObservationIgnored private var hostWatch: Task<Void, Never>?
+    /// The time a host listens. Nil while no relay has taken this device's join, or the join it
+    /// has to say again.
+    @ObservationIgnored private var settling: Task<Void, Never>?
 
     public init(
         engine: any CallEngine = WebRTCCallEngine(options: WebRTCCallEngine.Options(screen: nil)),
@@ -133,6 +168,7 @@ public final class GuestRoomModel {
         makeTransport: (@Sendable () -> any GuestRoomTransport)? = nil,
         timing: Timing = Timing(),
         now: @escaping @Sendable () -> Date = { Date() },
+        wait: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
         makeID: @escaping @Sendable () -> String = CallSignal.randomID,
         makeKey: @escaping @Sendable () -> GuestKey = { GuestKey() }
     ) {
@@ -142,6 +178,7 @@ public final class GuestRoomModel {
         self.makeTransport = makeTransport ?? { RelayGuestRoomTransport(relays: relays) }
         self.timing = timing
         self.now = now
+        self.wait = wait
         self.makeID = makeID
         self.makeKey = makeKey
     }
@@ -155,8 +192,9 @@ public final class GuestRoomModel {
     }
 
     /// Enters a room under a new key. A host needs the room's key; `name` is cut to what an
-    /// event may carry. The device has joined once one relay took its join.
-    public func join(_ room: GuestRoom, as role: Role, name: String) async {
+    /// event may carry. The device has joined once one relay took its join. `isMaker` says that
+    /// this stay begins with this device making the room, so that nobody can be in it yet.
+    public func join(_ room: GuestRoom, as role: Role, name: String, isMaker: Bool = false) async {
         guard !isJoining, self.room?.id != room.id, role == .guest || room.isHosted else { return }
         let farewell = farewell
         let attempt = UUID()
@@ -184,7 +222,9 @@ public final class GuestRoomModel {
         self.transport = transport
         self.proof = proof
         publish()
-        pauseWatch.start { [weak self] in await self?.rejoin() ?? true }
+        pauseWatch.start(paused: { [weak self] in self?.listenAfterPause() }) { [weak self] in
+            await self?.rejoin() ?? true
+        }
         let events = await transport.open(roomID: room.id)
         // Leaving closed the transport, maybe before it opened.
         guard joining == attempt else { return await transport.close() }
@@ -198,22 +238,49 @@ public final class GuestRoomModel {
             await depart(saying: nil, ending: nil)
             guard joining == attempt else { return }
             self.error = SessionModel.kannuError(error)
+            return
+        }
+        settle(as: key, in: timing.hostSettling)
+        if isMaker, self.key == key { isSettled = true }
+    }
+
+    /// Begins the time a host listens before it takes itself for the only one there.
+    private func settle(as key: GuestKey, in time: Duration) {
+        guard self.key == key else { return }
+        unsettle()
+        settling = Task { [weak self, wait] in
+            guard (try? await wait(time)) != nil, !Task.isCancelled else { return }
+            self?.isSettled = true
         }
     }
 
-    /// Whether leaving now ends the room for everyone in it: this device is a host and knows no
-    /// other host there. One still joining has not heard who is there, and only leaves.
-    public var leavingEndsRoom: Bool {
-        room != nil && !isJoining && role == .host && !participants.contains { $0.isHost && $0.link != .failed }
+    /// Hosts may have joined during the pause, and right after it a dead link still reads as
+    /// connected. So nothing is settled until the looks after it are over. While a join has to be
+    /// said again, the time counts from that one alone.
+    private func listenAfterPause() {
+        guard let key, settling != nil else { return }
+        settle(as: key, in: .seconds(timing.maxEventAge))
     }
+
+    /// Until a relay takes the join said again, the device cannot know who is there.
+    private func unsettle() {
+        settling?.cancel()
+        settling = nil
+        isSettled = false
+    }
+
+    /// Whether leaving now ends the room for everyone in it: this device is a host, knows no
+    /// other host there and is settled, which one still joining is not.
+    public var leavingEndsRoom: Bool { role == .host && isSettled && otherHosts.isEmpty }
 
     private var farewell: GuestSignal { leavingEndsRoom ? .end : .leave }
 
-    /// Leaves the room, or ends the join under way. A host that knows no other host there ends the
-    /// room instead, and the answer is true. The microphone is off when it returns.
+    /// Leaves the room, or ends the join under way. When `leavingEndsRoom` it ends the room
+    /// instead, and the answer is true, unless `mayEnd` is false. The microphone is off when it
+    /// returns.
     @discardableResult
-    public func leave() async -> Bool {
-        let farewell = farewell
+    public func leave(mayEnd: Bool = true) async -> Bool {
+        let farewell = mayEnd ? farewell : .leave
         joining = nil
         await depart(saying: farewell, ending: nil)
         return farewell == .end
@@ -228,7 +295,7 @@ public final class GuestRoomModel {
     public func setMuted(_ muted: Bool) async {
         guard room != nil else { return }
         isMuted = muted
-        await engine.setMuted(muted)
+        await engineSwitch.setMuted(muted)
     }
 
     /// Puts a guest out: every device closes its link to it. Only a host can, and never
@@ -236,6 +303,7 @@ public final class GuestRoomModel {
     public func remove(_ device: String) async {
         guard role == .host, device != key?.publicKey, !hosts.contains(device) else { return }
         drop(device)
+        if let key { holdRemoves(of: device, as: key) }
         await command(.remove(device: device))
     }
 
@@ -266,14 +334,14 @@ public final class GuestRoomModel {
         guard let room, self.key == key, event.tags == [["h", room.id]] else { return }
         let sender = event.pubkey
         // A relay hands a device its own events back.
-        guard !ownKeys.contains(sender), !removed.contains(sender) else { return }
+        guard !ownKeys.contains(sender) else { return }
         let isKnownHost = hosts.contains(sender)
         let opened = await Self.away { () -> (signal: GuestSignal, proves: Bool)? in
             guard let (signal, proof) = GuestSignal.open(event, in: room) else { return nil }
             return (signal, !isKnownHost && proof.map { room.isHost($0, device: sender) } == true)
         }
-        // The device may have left, or put the sender out, while the event was read.
-        guard let (signal, proves) = opened, self.key == key, !removed.contains(sender) else { return }
+        // The device may have left while the event was read.
+        guard let (signal, proves) = opened, self.key == key else { return }
         if proves {
             hosts.insert(sender)
             // Taken before this device knew that no decision stands against the sender.
@@ -286,14 +354,39 @@ public final class GuestRoomModel {
 
         if signal == .leave {
             gone.insert(sender)
+            otherHosts.remove(sender)
             names[sender] = nil
             closeLink(to: sender)
             publish()
             return
         }
-        guard abs(age) <= timing.maxEventAge else {
+        guard abs(age) <= (role == .host && signal.opensLinks ? 2 : 1) * timing.maxEventAge else {
             CallLog.note("guest room: dropped, too old")
             return
+        }
+        if role == .host, !isHost, gone.contains(sender) || removed.contains(sender) {
+            // It goes on where no host lists it, heard by those who joined since.
+            drop(sender)
+            sayRemoved(sender, as: key)
+            return
+        }
+        guard !removed.contains(sender), !signal.opensLinks || !gone.contains(sender) else { return }
+        if isHost, !gone.contains(sender) { otherHosts.insert(sender) }
+        // A device says its join again when the app was paused and lost a link. It may have missed
+        // decisions meanwhile.
+        if case .join = signal, let link = links[sender], !link.isAlive, mayOpenLink(with: sender) {
+            if hasPlace(for: sender) {
+                closeLink(to: sender)
+                told.remove(sender)
+            } else if !link.hasToldAgain {
+                links[sender]?.hasToldAgain = true
+                told.remove(sender)
+            }
+        }
+        if role == .host, told.insert(sender).inserted {
+            for (device, decision) in decisions {
+                say(.mute(device: device, on: decision.on, at: decision.at), as: key)
+            }
         }
         switch signal {
         case .end:
@@ -319,22 +412,11 @@ public final class GuestRoomModel {
                 syncPlaying(device)
             }
         case .join(let name):
-            guard !gone.contains(sender), hasRoom(for: sender) else { return }
-            names[sender] = name
-            // A device says its join again when the app was paused and lost a link. It may have
-            // missed decisions meanwhile.
-            if links[sender]?.isAlive == false {
-                closeLink(to: sender)
-                told.remove(sender)
-            }
-            publish()
-            if role == .host, told.insert(sender).inserted { sayDecisions(to: sender, as: key) }
+            learn(name, of: sender)
         case .offer(let to, let link, let sdp, let name):
-            guard !gone.contains(sender) else { return }
             learn(name, of: sender)
             if to == key.publicKey { receiveOffer(sdp, link: link, from: sender, me: key.publicKey) }
         case .answer(let to, let link, let sdp, let name):
-            guard !gone.contains(sender) else { return }
             learn(name, of: sender)
             if to == key.publicKey { receiveAnswer(sdp, link: link, from: sender) }
         case .leave:
@@ -349,15 +431,28 @@ public final class GuestRoomModel {
         hosts.contains(device) || (device == key.publicKey && role == .host)
     }
 
-    /// Whether a link to the device exists or one more may be opened.
-    private func hasRoom(for peer: String) -> Bool {
-        links[peer] != nil || links.values.count(where: { $0.state != .failed }) < Self.maxLinks
+    /// Whether the room has a place for a new link to the device, in place of any it has. One
+    /// whose link failed keeps that link while there is none, so that a host can still silence it
+    /// or put it out.
+    private func hasPlace(for peer: String) -> Bool {
+        links.count(where: { $0.key != peer && $0.value.state != .failed }) < Self.maxLinks
     }
 
-    /// Takes the name an offer or an answer carried, for a device whose join never arrived. An empty
-    /// one counts as none.
+    /// Whether one more link with the device may be opened now, however many of those before are
+    /// still open.
+    private func mayOpenLink(with peer: String) -> Bool {
+        let now = now()
+        opened = opened.compactMapValues { times in
+            let recent = times.filter { abs(now.timeIntervalSince($0)) < Self.newLinksTime }
+            return recent.isEmpty ? nil : recent
+        }
+        return opened[peer, default: []].count < Self.maxNewLinks
+    }
+
+    /// Takes the name a join, an offer or an answer carried. One with nothing to see counts as none.
     private func learn(_ name: String?, of sender: String) {
-        guard let name, !name.isEmpty, hasRoom(for: sender) else { return }
+        guard let name = name.flatMap(GuestSignal.shown), links[sender] != nil || hasPlace(for: sender)
+        else { return }
         names[sender] = name
         publish()
     }
@@ -380,14 +475,31 @@ public final class GuestRoomModel {
         return true
     }
 
-    /// Says the decisions held for the device that joined and for those this one has a link to
-    /// again, each with the moment it was made.
-    private func sayDecisions(to joiner: String, as key: GuestKey) {
-        for (device, decision) in decisions where device == joiner || links[device] != nil {
-            Task {
-                guard self.key == key else { return }
-                try? await send(.mute(device: device, on: decision.on, at: decision.at))
-            }
+    /// Tells the room something nobody here asked for just now, so a relay that does not take it is
+    /// no fault to show.
+    private func say(_ signal: GuestSignal, as key: GuestKey) {
+        Task {
+            guard self.key == key else { return }
+            try? await send(signal)
+        }
+    }
+
+    /// Tells the room that a device is out, unless it did so just now: the events that come until
+    /// `removeInterval` has passed are answered together, at its end.
+    private func sayRemoved(_ device: String, as key: GuestKey) {
+        guard heardSince[device] == nil else {
+            heardSince[device] = true
+            return
+        }
+        holdRemoves(of: device, as: key)
+        say(.remove(device: device), as: key)
+    }
+
+    private func holdRemoves(of device: String, as key: GuestKey) {
+        heardSince[device] = false
+        Task { [weak self, timing, wait] in
+            guard (try? await wait(timing.removeInterval)) != nil, let self, self.key == key else { return }
+            if self.heardSince.removeValue(forKey: device) == true { self.sayRemoved(device, as: key) }
         }
     }
 
@@ -402,7 +514,7 @@ public final class GuestRoomModel {
     }
 
     private func startOffer(to peer: String) {
-        guard hasRoom(for: peer) else { return }
+        guard hasPlace(for: peer), mayOpenLink(with: peer) else { return }
         let link = Link(id: makeID(), phase: .offering)
         let name = ownName
         open(link, to: peer)
@@ -419,9 +531,9 @@ public final class GuestRoomModel {
             if existing.phase == .offering, existing.state != .failed, me.utf8.lexicographicallyPrecedes(peer.utf8) {
                 return
             }
-            closeLink(to: peer)
         }
-        guard hasRoom(for: peer) else { return }
+        guard hasPlace(for: peer), mayOpenLink(with: peer) else { return }
+        closeLink(to: peer)
         let link = Link(id: id, phase: .answering)
         let name = ownName
         open(link, to: peer)
@@ -445,9 +557,10 @@ public final class GuestRoomModel {
 
     private func open(_ link: Link, to peer: String) {
         links[peer] = link
+        opened[peer, default: []].append(now())
         publish()
         Task {
-            try? await Task.sleep(for: timing.connectTimeout)
+            try? await wait(timing.connectTimeout)
             if let current = links[peer], current.engineID == link.engineID, !current.hasConnected { fail(link) }
         }
     }
@@ -476,29 +589,46 @@ public final class GuestRoomModel {
     // MARK: Links
 
     private func apply(_ update: CallLinkUpdate) {
-        guard let peer = links.first(where: { $0.value.engineID == update.link })?.key else { return }
-        links[peer]?.state = update.state
+        guard let (peer, link) = links.first(where: { $0.value.engineID == update.link }), link.state != .failed
+        else { return }
         CallLog.note("guest room: link to \(peer.prefix(8)) is \(update.state)")
+        guard update.state != .failed else { return fail(link) }
+        links[peer]?.state = update.state
         if update.state == .connected { links[peer]?.hasConnected = true }
         publish()
     }
 
+    /// Closes this end of the link, so that it stays failed whatever the engine would still say.
     private func fail(_ link: Link) {
-        guard let peer = links.first(where: { $0.value.engineID == link.engineID })?.key else { return }
+        guard let (peer, link) = links.first(where: { $0.value.engineID == link.engineID }), link.state != .failed
+        else { return }
         links[peer]?.state = .failed
+        // A link that never connected says nothing about its host: two devices in one room may have
+        // no way to each other. One that had may have failed on this side, with the host still
+        // there, so this device says its join again. So it does when none is left that had: then
+        // its own network may have been gone, and a host may have joined meanwhile.
+        if role == .host, link.hasConnected {
+            let wasHost = otherHosts.remove(peer) != nil
+            if wasHost || !links.values.contains(where: { $0.hasConnected && $0.state != .failed }) {
+                unsettle()
+                pauseWatch.look()
+            }
+        }
         CallLog.note("guest room: link to \(peer.prefix(8)) failed")
         publish()
         Task { await engine.close(link: link.engineID) }
     }
 
     private func closeLink(to peer: String) {
-        guard let link = links.removeValue(forKey: peer) else { return }
+        guard let link = links.removeValue(forKey: peer), link.state != .failed else { return }
         Task { await engine.close(link: link.engineID) }
     }
 
-    /// Leaves the room, saying `signal` to it first when there is one.
+    /// Leaves the room, saying `signal` to it first when there is one and the room may have heard
+    /// of this device.
     private func depart(saying signal: GuestSignal?, ending: Ending?) async {
         guard let room else { return await engineSwitch.stop() }
+        let signal = hasSentJoin ? signal : nil
         let leaving = (key: key, proof: proof, date: now())
         let transport = self.transport
         self.room = nil
@@ -512,8 +642,13 @@ public final class GuestRoomModel {
         hosts = []
         gone = []
         removed = []
+        heardSince = [:]
         decisions = [:]
         told = []
+        opened = [:]
+        otherHosts = []
+        unsettle()
+        hasSentJoin = false
         isMuted = false
         isSilenced = false
         hostWatch?.cancel()
@@ -521,6 +656,7 @@ public final class GuestRoomModel {
         pauseWatch.stop()
         publish()
         if let ending {
+            joining = nil
             self.ending = ending
             onEnding?(room, ending)
         }
@@ -535,10 +671,15 @@ public final class GuestRoomModel {
         await transport?.close()
     }
 
-    /// Says the join again after a pause, unless every link lives, and answers whether it did.
+    /// Says the join again after a pause, unless every link lives, or after a host or the last link
+    /// was lost, and answers whether it did.
     private func rejoin() async -> Bool {
-        guard room != nil, !isJoining, links.isEmpty || !links.values.allSatisfy(\.isAlive) else { return false }
-        return (try? await send(.join(name: ownName))) != nil
+        guard let key, !isJoining else { return false }
+        // The links to the other hosts die of a pause, and hosts may have joined during it.
+        if links.isEmpty || !links.values.allSatisfy(\.isAlive) { unsettle() }
+        guard settling == nil, (try? await send(.join(name: ownName))) != nil else { return false }
+        settle(as: key, in: timing.hostSettling)
+        return true
     }
 
     // MARK: Helpers
@@ -557,6 +698,7 @@ public final class GuestRoomModel {
         }
         // The device left while the event was signed.
         guard self.key == key else { return }
+        if case .join = signal { hasSentJoin = true }
         do {
             try await transport.send(event)
             CallLog.note("guest room: sent \(signal.name), \(event.frame.utf8.count) bytes")
@@ -583,8 +725,8 @@ public final class GuestRoomModel {
             hostWatch?.cancel()
             hostWatch = nil
         } else if hostWatch == nil {
-            hostWatch = Task { [weak self, timing] in
-                guard (try? await Task.sleep(for: timing.hostlessTimeout)) != nil, let self, self.key == key
+            hostWatch = Task { [weak self, timing, wait] in
+                guard (try? await wait(timing.hostlessTimeout)) != nil, let self, self.key == key
                 else { return }
                 self.hostWatch = nil
                 await self.depart(saying: .leave, ending: .over)

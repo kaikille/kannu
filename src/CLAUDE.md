@@ -242,8 +242,8 @@ The relay tests create throwaway accounts on the public relays in
 `KannuConfiguration.defaultRelays`, chat between two of them, link the two in the group's voice
 room and sign one in a second time. Two more link a host and a guest in a guest room, and two
 members in a guest room their group was told of; with no `KANNU_TEST_RELAYS` those send the
-room's events to `KannuConfiguration.defaultGuestRelays`. They run only with
-`KANNU_RELAY_TESTS=1`:
+room's events to `KannuConfiguration.defaultGuestRelays`. Three more join one group and its voice
+room, and one of them is removed from the group. They run only with `KANNU_RELAY_TESTS=1`:
 
 ```bash
 KANNU_RELAY_TESTS=1 swift test --package-path src/apple/KannuCore \

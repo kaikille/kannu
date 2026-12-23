@@ -199,6 +199,114 @@ struct RelayIntegrationTests {
         await aliceRoom.leave()
     }
 
+    /// No Kannu app removes a member yet, so the removal goes straight to MarmotKit.
+    @Test(.timeLimit(.minutes(5)))
+    func aMemberRemovedFromTheGroupIsOutOfItsVoiceRoom() async throws {
+        let roots = try TestRoots()
+        defer { roots.remove() }
+        var clients: [KannuClient] = []
+        for name in ["alice", "bob", "carol"] {
+            clients.append(
+                try KannuClient(configuration: roots.configuration(name), secretStore: MemorySecretStore()))
+        }
+        do {
+            try await removal(alice: clients[0], bob: clients[1], carol: clients[2])
+        } catch {
+            for client in clients { try? await client.close() }
+            throw error
+        }
+        for client in clients { try await client.close() }
+    }
+
+    private func removal(alice: KannuClient, bob: KannuClient, carol: KannuClient) async throws {
+        let log = StageLog()
+        var accounts: [Account] = []
+        for client in [alice, bob, carol] {
+            try await client.start()
+            let account = try await client.createAccount()
+            try await waitUntil("an account is published") {
+                try await client.setupState(of: account) == .networkReady
+            }
+            accounts.append(account)
+        }
+        let (aliceAccount, bobAccount, carolAccount) = (accounts[0], accounts[1], accounts[2])
+        let creation = try await alice.createGroup(named: "Kannu relay test", members: [], account: aliceAccount)
+        let groupID = try #require(creation.groupID)
+        for (client, account) in [(bob, bobAccount), (carol, carolAccount)] {
+            let chats = Latest(try await client.chats(of: account))
+            let invitee = try await alice.resolveMember(account.npub)
+            let outcomes = try await alice.invite([invitee], toGroup: groupID, account: aliceAccount)
+            #expect(outcomes.map(\.status) == [.added])
+            try await waitUntil("an invitation arrives") {
+                await chats.value?.contains { $0.id == groupID && $0.isInvitation } == true
+            }
+            try await client.acceptInvitation(toGroup: groupID, account: account)
+        }
+        try await waitUntil("each device lists all three") {
+            for (client, account) in zip([alice, bob, carol], accounts) {
+                let members = try await client.members(ofGroup: groupID, account: account)
+                guard Set(members.map(\.id)) == Set(accounts.map(\.id)) else { return false }
+            }
+            return true
+        }
+        log.stage("three accounts are in the group")
+
+        let options = WebRTCCallEngine.Options(stunServers: [], audio: .silent, loopbackOnly: true, screen: nil)
+        let engines = (0..<3).map { _ in WebRTCCallEngine(options: options) }
+        let rooms = await MainActor.run {
+            [
+                VoiceRoomModel(account: aliceAccount, service: alice, engine: engines[0]),
+                VoiceRoomModel(account: bobAccount, service: bob, engine: engines[1]),
+                VoiceRoomModel(account: carolAccount, service: carol, engine: engines[2]),
+            ]
+        }
+        let bobEvents = Collected(await bob.groupEvents())
+        let carolEvents = Collected(await carol.groupEvents())
+        let observing = rooms.map { room in Task { await room.observe() } }
+        defer { observing.forEach { $0.cancel() } }
+        try await Task.sleep(for: .seconds(1))
+        for room in rooms {
+            await room.join(groupID: groupID)
+            #expect(await room.joinedGroupID == groupID)
+        }
+        try await waitUntil("all three are connected to each other") {
+            for room in rooms {
+                guard await room.participants.map(\.link) == [.connected, .connected] else { return false }
+            }
+            return true
+        }
+        log.stage("all three are connected to each other in the voice room")
+
+        _ = try await alice.marmot.removeMembers(
+            accountRef: aliceAccount.reference, groupIdHex: groupID, memberRefs: [bobAccount.id])
+        log.stage("Alice removed Bob from the group")
+        try await waitUntil("Carol's device drops Bob") {
+            await rooms[2].participants.map(\.id.accountID) == [aliceAccount.id]
+        }
+        log.stage("Carol's device dropped Bob")
+        try await waitUntil("Bob's device ends its call") {
+            guard await rooms[1].joinedGroupID == nil else { return false }
+            return await engines[1].openLinks.isEmpty
+        }
+        log.stage("Bob's device ended its call")
+        try await waitUntil("Alice's device drops Bob") {
+            await rooms[0].participants.map(\.id.accountID) == [carolAccount.id]
+        }
+        #expect(await rooms[0].participants.map(\.link) == [.connected])
+        #expect(await rooms[2].participants.map(\.link) == [.connected])
+        #expect(await engines[0].openLinks.count == 1)
+        #expect(await engines[2].openLinks.count == 1)
+        #expect(await rooms[1].participants.isEmpty)
+        #expect(await rooms[1].error == nil)
+        #expect(await bobEvents.values.contains { $0.groupID == groupID && $0.payload == .ended })
+        let carolHeardLeave = await carolEvents.values.contains {
+            guard case .message(let message) = $0.payload else { return false }
+            return message.kind == CallSignal.leaveKind
+        }
+        #expect(!carolHeardLeave)
+        for room in rooms { await room.leave() }
+    }
+
     @Test(.timeLimit(.minutes(5)))
     func anExistingKeySignsInAndACancelledSignInLeavesNothing() async throws {
         let roots = try TestRoots()

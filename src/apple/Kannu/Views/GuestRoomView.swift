@@ -6,6 +6,7 @@ struct GuestRoomBar: View {
     let guests: GuestRoomsModel
     let voice: VoiceRoomModel
     let groupID: String
+    let canJoin: Bool
 
     private var isHere: Bool { guests.joinedGroupID == groupID }
 
@@ -18,13 +19,17 @@ struct GuestRoomBar: View {
                 if isHere {
                     GuestRoomControls(guests: guests)
                 } else if guests.open[groupID] != nil {
-                    GuestRoomLeavingButton("Join", ending: "End the room and join", guests: guests) {
+                    GuestRoomLeavingButton(
+                        "Join", ending: "End the room and join", guests: guests, isOn: canJoin
+                    ) {
                         await guests.join(groupID: groupID)
                     }
                     .buttonStyle(.borderedProminent)
                     .disabled(guests.isWorking)
                 } else {
-                    GuestRoomLeavingButton("Make a guest room", ending: "End the room and make one", guests: guests) {
+                    GuestRoomLeavingButton(
+                        "Make a guest room", ending: "End the room and make one", guests: guests, isOn: canJoin
+                    ) {
                         await guests.make(inGroup: groupID)
                     }
                     .buttonStyle(.bordered)
@@ -57,11 +62,11 @@ struct GuestRoomBar: View {
                 ForEach(guests.room.participants) { participant in
                     GuestRow(participant: participant, room: guests.room)
                 }
-            } else if guests.joinedGroupID != nil {
+            } else if canJoin, guests.joinedGroupID != nil {
                 Text("Joining here leaves the guest room you are in.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
-            } else if voice.joinedGroupID != nil {
+            } else if canJoin, voice.joinedGroupID != nil {
                 Text("Joining here leaves the voice room you are in.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
@@ -104,25 +109,30 @@ struct GuestRoomLeavingButton: View {
     let title: LocalizedStringKey
     let ending: LocalizedStringKey
     let guests: GuestRoomsModel
+    /// Whether the room the action leads to can be joined. The question is no longer asked once it
+    /// cannot, or a room would end for nothing.
+    let isOn: Bool
     let action: @MainActor () async -> Void
     @State private var asks = false
 
     init(
-        _ title: LocalizedStringKey, ending: LocalizedStringKey, guests: GuestRoomsModel,
+        _ title: LocalizedStringKey, ending: LocalizedStringKey, guests: GuestRoomsModel, isOn: Bool = true,
         action: @escaping @MainActor () async -> Void
     ) {
         self.title = title
         self.ending = ending
         self.guests = guests
+        self.isOn = isOn
         self.action = action
     }
 
     var body: some View {
         Button(title) {
-            if guests.leavingEndsRoom { asks = true } else { act() }
+            act(hasAsked: false)
         }
+        .disabled(!isOn)
         .confirmationDialog("End the guest room?", isPresented: $asks, titleVisibility: .visible) {
-            Button(ending, role: .destructive, action: act)
+            Button(ending, role: .destructive) { act(hasAsked: true) }
         } message: {
             Text(
                 "Kannu sees no other member of the group in the guest room you are in. Leaving ends it: its guests are put out and its link stops working."
@@ -131,10 +141,17 @@ struct GuestRoomLeavingButton: View {
         .onChange(of: guests.leavingEndsRoom) { _, ends in
             if !ends { asks = false }
         }
+        .onChange(of: isOn) { _, isOn in
+            if !isOn { asks = false }
+        }
     }
 
-    private func act() {
-        Task { await action() }
+    /// Looks in the turn in which the action leaves the room, so that none it ends goes unasked.
+    private func act(hasAsked: Bool) {
+        guard isOn else { return }
+        Task {
+            if !hasAsked, guests.leavingEndsRoom { asks = true } else { await action() }
+        }
     }
 }
 

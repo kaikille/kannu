@@ -204,6 +204,42 @@ import Testing
         #expect(plain.frame.contains(#""content":"a2FubnUgZ3Vlc3Q/""#))
     }
 
+    /// The guests' page and the Linux app read each of these alike. A text that one device reads and
+    /// another drops splits the room.
+    @Test func base64IsReadWithThePaddingItNeeds() throws {
+        for (text, bytes) in [
+            ("", []), ("WQ==", [0x59]), ("vsc=", [0xbe, 0xc7]), ("I7k6", [0x23, 0xb9, 0x3a]),
+            // The bits that no byte needs may be set.
+            ("WR==", [0x59]), ("vsf=", [0xbe, 0xc7]),
+        ] as [(String, [UInt8])] {
+            #expect(Data(paddedBase64: text) == Data(bytes), "\(text)")
+        }
+        for text in [
+            "WQ", "WQ=", "WQ===", "WQ======", "vsc", "vsc==", "vsc=====", "I7k6=", "I7k6==", "I7k6===", "I7k6====", "=",
+            "====", "W===", "WQ=A", "A=A=", "WQ==WQ==", "I7=6", "WQ= ", "-_-_", "WQ\u{e4}=",
+        ] {
+            #expect(Data(paddedBase64: text) == nil, "\(text)")
+        }
+
+        for name in ["Guest", "Guest1", "Guest12"] {
+            let event = try #require(
+                GuestSignal.join(name: name).sealed(in: Self.hosted, by: Self.device, host: nil, at: Self.now))
+            for spare in ["=", "==", "===", "===="] {
+                let content = event.content + spare
+                #expect(GuestRoomEvent(content: content, roomID: Self.roomID, key: Self.device, at: Self.now) == nil)
+                // As a changed app signs it.
+                var padded = event
+                padded.content = content
+                let hash = GuestRoomCrypto.sha256(
+                    Data(#"[0,"\#(event.pubkey)",\#(event.createdAt),24810,[["h","\#(Self.roomID)"]],"\#(content)"]"#.utf8))
+                padded.id = hash.hex
+                padded.sig = try #require(Self.device.signature(over: hash)).hex
+                #expect(!padded.isSound(inRoom: Self.roomID), "\(name)\(spare)")
+                #expect(GuestSignal.open(padded, in: Self.visited) == nil, "\(name)\(spare)")
+            }
+        }
+    }
+
     @Test func aChangedEventIsDropped() throws {
         let event = try #require(GuestSignal.join(name: "Alice").sealed(in: Self.hosted, by: Self.device, host: nil, at: Self.now))
         let other = try #require(GuestSignal.leave.sealed(in: Self.hosted, by: Self.device, host: nil, at: Self.now))
@@ -252,25 +288,109 @@ import Testing
         let event = try #require(GuestSignal.leave.sealed(in: Self.hosted, by: Self.device, host: nil, at: Self.now))
         var filter = GuestEventFilter()
         // A second relay delivers the same event again.
-        var forged = try #require(GuestSignal.end.sealed(in: Self.hosted, by: Self.device, host: nil, at: Self.now))
-        forged.sig = event.sig
         let other = try #require(GuestSignal.end.sealed(in: Self.hosted, by: Self.device, host: nil, at: Self.now))
+        // A copy with a false signature does not stand in the way of the event itself.
+        var forged = other
+        forged.sig = event.sig
         let taken = [
-            filter.takes(event, roomID: Self.roomID), filter.takes(event, roomID: Self.roomID),
-            filter.takes(forged, roomID: Self.roomID), filter.takes(other, roomID: String(repeating: "0", count: 64)),
-            filter.takes(other, roomID: Self.roomID),
+            filter.takes(event, roomID: Self.roomID, now: Self.now), filter.takes(event, roomID: Self.roomID, now: Self.now),
+            filter.takes(forged, roomID: Self.roomID, now: Self.now),
+            filter.takes(other, roomID: String(repeating: "0", count: 64), now: Self.now),
+            filter.takes(other, roomID: Self.roomID, now: Self.now), filter.takes(other, roomID: Self.roomID, now: Self.now),
         ]
-        #expect(taken == [true, false, false, false, true])
+        #expect(taken == [true, false, false, false, true, false])
+    }
+
+    @Test func onlyEventsOfNowAreRemembered() throws {
+        let event = { (age: TimeInterval) throws -> GuestRoomEvent in
+            let date = Self.now.addingTimeInterval(-age)
+            return try #require(GuestSignal.leave.sealed(in: Self.hosted, by: Self.device, host: nil, at: date))
+        }
+        var filter = GuestEventFilter()
+        let takes = { (event: GuestRoomEvent, later: TimeInterval) in
+            filter.takes(event, roomID: Self.roomID, now: Self.now.addingTimeInterval(later))
+        }
+        // Those of another time come through each time.
+        for age in [121.0, -121.0] {
+            let far = try event(age)
+            #expect([takes(far, 0), takes(far, 0)] == [true, true])
+        }
+        #expect(filter.seen.isEmpty)
+        for age in [120.0, -120.0] {
+            let near = try event(age)
+            #expect([takes(near, 0), takes(near, 0)] == [true, false])
+        }
+        #expect(filter.seen.count == 2)
+        // One is forgotten only when it is too old to be acted on.
+        let ahead = try event(-119)
+        #expect([takes(ahead, 0), takes(try event(-200), 200), takes(ahead, 200)] == [true, true, false])
+        #expect(takes(try event(-600), 600))
+        #expect(filter.seen.count == 1)
+    }
+
+    @Test func anEventsTimeIsOneThatEveryDeviceReadsAlike() throws {
+        for (time, isSound) in [
+            (9_007_199_254_740_991, true), (-9_007_199_254_740_991, true), (9_007_199_254_740_992, false),
+            (-9_007_199_254_740_992, false), (Int.max, false), (Int.min, false),
+        ] {
+            var event = try #require(GuestSignal.leave.sealed(in: Self.hosted, by: Self.device, host: nil, at: Self.now))
+            event.createdAt = time
+            let hash = GuestRoomCrypto.sha256(
+                Data(#"[0,"\#(event.pubkey)",\#(time),24810,[["h","\#(Self.roomID)"]],"\#(event.content)"]"#.utf8))
+            event.id = hash.hex
+            event.sig = try #require(Self.device.signature(over: hash)).hex
+            #expect(event.isSound(inRoom: Self.roomID) == isSound, "\(time)")
+        }
+    }
+
+    @Test func aNameIsShownOnOneLine() {
+        for (name, shown) in [
+            ("Alice", "Alice"), ("  Alice \t\r\n B. ", "Alice B."), ("Alice\u{202e}ecilA\u{2066}", "Alice ecilA"),
+            ("a\u{0}\u{85}\u{2028}\u{a0}\u{3000}b", "a b"), ("\u{200f}\u{61c}A", "A"),
+            // An invisible character is no space, and stays in a name with something to see.
+            ("A\u{200b}B", "A\u{200b}B"), ("\u{1f468}\u{200d}\u{1f469}", "\u{1f468}\u{200d}\u{1f469}"),
+        ] {
+            #expect(GuestSignal.shown(name) == shown)
+        }
+        for name in ["", " ", "\n\t", "\u{202e}", "\u{200b}", "\u{3164}", "\u{ad} \u{2060}\u{fe0f}", "\u{e0041}"] {
+            #expect(GuestSignal.shown(name) == nil)
+            #expect(GuestSignal.name(name) == "")
+        }
+        // It is cleaned before it is cut, and what the cut leaves is seen or nothing.
+        let spaces = String(repeating: " ", count: 40)
+        #expect(GuestSignal.name(spaces + "Alice" + spaces + "B") == "Alice B")
+        #expect(GuestSignal.name(String(repeating: "\u{200b}", count: 32) + "Alice") == "")
+    }
+
+    @Test func aFieldOfAnotherTypeMakesNoSignal() throws {
+        let host = #"{"key":"a","sig":"b"}"#
+        for (more, parses) in [
+            (#""on":1"#, false), (#""at":"1""#, false), (#""at":1.5"#, false), (#""at":9007199254740992"#, false),
+            (#""to":[]"#, false), (#""link":{}"#, false), (#""sdp":5"#, false), (#""device":false"#, false),
+            (#""host":"key""#, false), (#""host":{"key":"a"}"#, false), (#""host":{"key":"a","sig":5}"#, false),
+            (#""host":\#(host)"#, true), (#""host":null"#, true), (#""on":null,"at":null,"to":null"#, true),
+            (#""at":1.0"#, true), (#""new":[1.5,{"on":1}]"#, true), (#""name":"Bob""#, false),
+            (#""new":"\ud83d""#, false),
+        ] {
+            let signal = try opened(#"{"name":"Alice","t":"join","v":1.0,\#(more)}"#)
+            #expect(signal == (parses ? .join(name: "Alice") : nil), "\(more)")
+        }
+        #expect(try opened(#"{"name":null,"t":"join","v":1}"#) == nil)
+        #expect(try opened(#"{"name":5,"t":"leave","v":1}"#) == nil)
+        #expect(try opened(#"{"t":"leave","v":"1"}"#) == nil)
+        #expect(try opened(#"{"t":"leave","v":1}"#) == .leave)
+        #expect(try opened("\u{feff}" + #"{"t":"leave","v":1}"#) == nil)
+    }
+
+    private func opened(_ json: String) throws -> GuestSignal? {
+        let device = try #require(Data(hex: Self.device.publicKey))
+        let sealed = try #require(
+            GuestRoomCrypto.seal(Data(json.utf8), key: Self.hosted.contentKey, associatedData: device))
+        let event = try #require(GuestRoomEvent(content: sealed.base64EncodedString(), roomID: Self.roomID, key: Self.device, at: Self.now))
+        return GuestSignal.open(event, in: Self.visited)?.signal
     }
 
     @Test func aMalformedSignalIsNoSignal() throws {
-        func opened(_ json: String) throws -> GuestSignal? {
-            let device = try #require(Data(hex: Self.device.publicKey))
-            let sealed = try #require(
-                GuestRoomCrypto.seal(Data(json.utf8), key: Self.hosted.contentKey, associatedData: device))
-            let event = try #require(GuestRoomEvent(content: sealed.base64EncodedString(), roomID: Self.roomID, key: Self.device, at: Self.now))
-            return GuestSignal.open(event, in: Self.visited)?.signal
-        }
         let key = Self.roomKey.publicKey
         #expect(try opened(#"{"name":"Alice","t":"join","v":1}"#) == .join(name: "Alice"))
         #expect(try opened(#"{"name":"","t":"join","v":1}"#) == .join(name: ""))
@@ -317,6 +437,28 @@ import Testing
         #expect(try opened(#"{"link":"00000000000000f1","sdp":"v=0","t":"answer","v":1}"#) == nil)
         let long = String(repeating: "a", count: 32_769)
         #expect(try opened(#"{"link":"00000000000000f1","sdp":"\#(long)","t":"offer","to":"\#(key)","v":1}"#) == nil)
+    }
+
+    @Test func anEventIsBoundedBeforeItIsCompared() throws {
+        let slow = GuestJSONTests.slow
+        let (signal, isQuick) = try GuestJSONTests.timed { try opened(#"{"t":"\#(slow)","v":1}"#) }
+        #expect(signal == nil && isQuick)
+        for tag in [[slow, Self.roomID], ["h", slow], [slow]] {
+            var event = try #require(
+                GuestSignal.leave.sealed(in: Self.hosted, by: Self.device, host: nil, at: Self.now))
+            event.tags = [tag]
+            let (isSound, isQuick) = GuestJSONTests.timed { event.isSound(inRoom: Self.roomID) }
+            #expect(!isSound && isQuick)
+        }
+        let key = Self.roomKey.secretHex
+        for (content, isRead) in [
+            (#"{"code":"8nkyge6kca","secret":"\#(key)","v":1,"\#(slow)":1}"#, true),
+            (#"{"code":"\#(slow)","secret":"\#(key)","v":1}"#, false),
+            (#"{"code":"8nkyge6kca","secret":"\#(slow)","v":1}"#, false),
+        ] {
+            let (notice, isQuick) = GuestJSONTests.timed { GuestRoomNotice.parse(kind: 4820, content: content) }
+            #expect((notice != nil) == isRead && isQuick, "\(content.prefix(20))")
+        }
     }
 
     @Test func theGroupsTwoEventsSurviveTheirWireFormat() throws {

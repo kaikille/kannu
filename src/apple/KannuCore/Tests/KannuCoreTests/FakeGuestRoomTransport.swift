@@ -52,8 +52,11 @@ actor FakeGuestRelay {
         waiting -= 1
         if refuses { throw KannuError.guestRelaysUnreachable }
         events.append(event)
+        // The tests' devices have clocks of their own, so an event counts as one of now.
+        let now = Date(timeIntervalSince1970: Double(event.createdAt))
         for id in Array(subscribers.keys) {
-            guard let roomID = subscribers[id]?.roomID, subscribers[id]?.filter.takes(event, roomID: roomID) == true
+            guard let roomID = subscribers[id]?.roomID,
+                subscribers[id]?.filter.takes(event, roomID: roomID, now: now) == true
             else { continue }
             subscribers[id]?.feed.yield(event)
         }

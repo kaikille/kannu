@@ -7,6 +7,10 @@ public struct GroupEvent: Sendable, Equatable {
         case message(GroupMessage)
         case joined
         case stateChanged
+        /// This device's copy of the group is over, since the account was removed or left, or the
+        /// group was disbanded. The group's member list may not be readable any more, or still
+        /// name everybody.
+        case ended
     }
 
     public let accountID: String

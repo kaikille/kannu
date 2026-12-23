@@ -73,8 +73,13 @@ public final class VoiceRoomModel {
         var isAlive: Bool { state == .connected || (state == .connecting && !hasConnected) }
     }
 
+    private struct Join: Equatable {
+        let id = UUID()
+        let groupID: String
+    }
+
     /// The join under way. Leaving ends it: a join that finds another here, or none, stops.
-    private var joining: UUID?
+    private var joining: Join?
 
     @ObservationIgnored private let service: any ChatService
     @ObservationIgnored private let engine: any CallEngine
@@ -82,6 +87,7 @@ public final class VoiceRoomModel {
     @ObservationIgnored private let pauseWatch: PauseWatch
     @ObservationIgnored private let timing: Timing
     @ObservationIgnored private let now: @Sendable () -> Date
+    @ObservationIgnored private let wait: @Sendable (Duration) async throws -> Void
     @ObservationIgnored private let makeID: @Sendable () -> String
     @ObservationIgnored private var session: String?
     @ObservationIgnored private var ownSessions: Set<String> = []
@@ -90,12 +96,16 @@ public final class VoiceRoomModel {
     /// Devices that said they left. A join of theirs that arrives late is not acted on.
     @ObservationIgnored private var gone: Set<CallPeer> = []
     @ObservationIgnored private var members: [String: [String: GroupMember]] = [:]
+    /// How often each group was told to have changed. A member list read meanwhile may be the one
+    /// before the change.
+    @ObservationIgnored private var changes: [String: Int] = [:]
     @ObservationIgnored private var isStartingScreenShare = false
 
     public init(
         account: Account, service: any ChatService, engine: any CallEngine = WebRTCCallEngine(),
         timing: Timing = Timing(),
         now: @escaping @Sendable () -> Date = { Date() },
+        wait: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
         makeID: @escaping @Sendable () -> String = CallSignal.randomID
     ) {
         self.account = account
@@ -105,6 +115,7 @@ public final class VoiceRoomModel {
         pauseWatch = PauseWatch(interval: timing.pauseCheck, longest: timing.maxEventAge, now: now)
         self.timing = timing
         self.now = now
+        self.wait = wait
         self.makeID = makeID
     }
 
@@ -127,16 +138,20 @@ public final class VoiceRoomModel {
 
     public func join(groupID: String) async {
         guard !isJoining, joinedGroupID != groupID else { return }
-        let attempt = UUID()
+        let attempt = Join(groupID: groupID)
         joining = attempt
         defer { if joining == attempt { joining = nil } }
         await beforeJoining?()
         guard joining == attempt else { return }
         await leaveRoom()
         do {
-            let list = try await memberList(of: groupID)
-            guard joining == attempt else { return }
-            members[groupID] = list
+            var known: Int?
+            while known != changes[groupID, default: 0] {
+                known = changes[groupID, default: 0]
+                let list = try await memberList(of: groupID)
+                guard joining == attempt else { return }
+                members[groupID] = list
+            }
             try await engineSwitch.start()
             guard joining == attempt else { return }
         } catch {
@@ -187,7 +202,7 @@ public final class VoiceRoomModel {
     public func setMuted(_ muted: Bool) async {
         guard joinedGroupID != nil else { return }
         isMuted = muted
-        await engine.setMuted(muted)
+        await engineSwitch.setMuted(muted)
     }
 
     public var canShareScreen: Bool { engine.canShareScreen }
@@ -225,9 +240,17 @@ public final class VoiceRoomModel {
         let groupID = event.groupID
         switch event.payload {
         case .joined, .stateChanged:
-            guard members[groupID] != nil, let list = try? await memberList(of: groupID) else { return }
-            members[groupID] = list
+            changes[groupID, default: 0] += 1
+            guard members[groupID] != nil else { return }
+            do {
+                members[groupID] = try await memberList(of: groupID)
+            } catch {
+                CallLog.note("the group changed and its members could not be read: \(error)")
+                return
+            }
             await dropNonMembers(of: groupID)
+        case .ended:
+            await forget(groupID)
         case .message(let message):
             guard let (sessionID, signal) = CallSignal.parse(kind: message.kind, content: message.content)
             else { return }
@@ -316,7 +339,7 @@ public final class VoiceRoomModel {
         links[peer] = link
         publish()
         Task {
-            try? await Task.sleep(for: timing.connectTimeout)
+            try? await wait(timing.connectTimeout)
             if let current = links[peer], current.engineID == link.engineID, !current.hasConnected { fail(link) }
         }
     }
@@ -345,9 +368,11 @@ public final class VoiceRoomModel {
     // MARK: Links
 
     private func apply(_ update: CallLinkUpdate) {
-        guard let peer = links.first(where: { $0.value.engineID == update.link })?.key else { return }
-        links[peer]?.state = update.state
+        guard let (peer, link) = links.first(where: { $0.value.engineID == update.link }), link.state != .failed
+        else { return }
         CallLog.note("link to \(peer.accountID.prefix(8)) is \(update.state)")
+        guard update.state != .failed else { return fail(link) }
+        links[peer]?.state = update.state
         if update.state == .connected { links[peer]?.hasConnected = true }
         publish()
     }
@@ -368,8 +393,10 @@ public final class VoiceRoomModel {
         }
     }
 
+    /// Closes this end of the link, so that it stays failed whatever the engine would still say.
     private func fail(_ link: Link) {
-        guard let peer = links.first(where: { $0.value.engineID == link.engineID })?.key else { return }
+        guard let (peer, link) = links.first(where: { $0.value.engineID == link.engineID }), link.state != .failed
+        else { return }
         links[peer]?.state = .failed
         links[peer]?.screenIsOn = false
         CallLog.note("link to \(peer.accountID.prefix(8)) failed")
@@ -378,7 +405,7 @@ public final class VoiceRoomModel {
     }
 
     private func closeLink(to peer: CallPeer) {
-        guard let link = links.removeValue(forKey: peer) else { return }
+        guard let link = links.removeValue(forKey: peer), link.state != .failed else { return }
         Task { await engine.close(link: link.engineID) }
     }
 
@@ -407,17 +434,23 @@ public final class VoiceRoomModel {
 
     private func dropNonMembers(of groupID: String) async {
         guard let current = members[groupID] else { return }
+        guard current[account.id] != nil else { return await forget(groupID) }
         hints[groupID] = hints[groupID]?.filter { current[$0.accountID] != nil }
         if groupID == joinedGroupID {
-            if current[account.id] == nil {
-                // Removed from the group: nothing this device sends would reach it any more.
-                endRoom()
-                await engineSwitch.stop()
-            } else {
-                for peer in links.keys where current[peer.accountID] == nil { closeLink(to: peer) }
-            }
+            for peer in links.keys where current[peer.accountID] == nil { closeLink(to: peer) }
         }
         publish()
+    }
+
+    /// The account is out of the group: nothing this device sends would reach it any more.
+    private func forget(_ groupID: String) async {
+        members[groupID] = nil
+        hints[groupID] = nil
+        let isHere = joinedGroupID == groupID || joining?.groupID == groupID
+        if joining?.groupID == groupID { joining = nil }
+        if joinedGroupID == groupID { endRoom() }
+        publish()
+        if isHere { await engineSwitch.stop() }
     }
 
     // MARK: Helpers

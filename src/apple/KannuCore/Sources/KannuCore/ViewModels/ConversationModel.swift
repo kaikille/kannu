@@ -52,6 +52,10 @@ public final class ConversationModel {
         conversation?.canSend == true && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
+    /// Joining the voice room and making a guest room begin with an event in the group, and only
+    /// a member's device is a host in a guest room.
+    public var canJoinRoom: Bool { conversation?.canSend == true }
+
     /// Follows the chat until the view goes away, then stores the draft and waits for the sends
     /// under way, so a quit does too.
     public func observe() async {

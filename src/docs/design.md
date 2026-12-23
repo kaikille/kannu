@@ -793,7 +793,9 @@ as MarmotKit reports it. The session is the device's own claim.
 
 What a device ignores:
 
-- an event it cannot parse, and an event of its own account under a session it used itself;
+- an event it cannot parse, and an event of its own account under a session it used itself. On the
+  Mac and the iPhone an event with an account of more than 64 bytes in `to` does not parse, for the
+  reason in [Events in the room](#events-in-the-room);
 - an event whose sender is not a member of the group now. The device asks MarmotKit for the
   members when it joins, again when a sender is not among them, and again at every change of the
   group, when it closes its links to accounts that are members no longer. Removed itself, it ends
@@ -804,7 +806,8 @@ What a device ignores:
   without asking for the members. So does a `GROUP_STATE_CHANGED` whose `change` is
   `group_disbanded`: an admin of another Marmot app ended the group for all, and its list still
   names who was in it. Marmot can say that again at the app's next start, which changes nothing. A
-  list that cannot be read at any other change leaves the call as it is;
+  list that cannot be read at any other change leaves the call as it is. Every app has this. No
+  group was disbanded in a test of the Mac's;
 - a join, an offer or an answer whose sender's timestamp is more than 60 seconds from its own
   clock, earlier or later. A device that comes online hours later starts nothing from what it
   missed, and two devices whose clocks differ by more than that cannot call each other;
@@ -828,10 +831,9 @@ What a device in the room does:
 - At a leave it closes the link to that device.
 - A link that has not connected 30 seconds after it was opened has failed, and so has one WebRTC
   gives up on. Since 2026-12-23, Claude's: a device closes its end of a failed link, which stays
-  failed whatever WebRTC still says of it. Android and Linux do, and Windows shares Linux's code;
-  the Mac and the iPhone do not yet. A failed link is shown and not tried again, unless its device
-  says its join again, see the next rule. Leaving and joining anew, as a new session, makes every
-  device offer again.
+  failed whatever WebRTC still says of it. Every app does, and Windows shares Linux's code. A
+  failed link is shown and not tried again, unless its device says its join again, see the next
+  rule. Leaving and joining anew, as a new session, makes every device offer again.
 - Since 2026-12-23, Claude's reading, in the Mac build, on Android and on Linux, whose library
   Windows shares: a device sends its join again, under the session it has, when its app runs again
   after it did not run for more than 60 seconds, the time an event stays fresh. The others' links to
@@ -858,8 +860,10 @@ Join is off in a chat this account cannot write to, where the conversation's `ca
 taken out of the group, on its way out of it or not in it yet. So are making a guest room there and
 sharing a location with it, since each begins with an event in the group. Found on 2026-12-23: after
 a removal Send was off and Join was not, and a press ended in an error. Claude. Built on
-2026-12-23 for Join on Android, which has no guest rooms, and for Join and making a guest room on
-Linux, and in no other app yet.
+2026-12-23 for Join on Android, which has no guest rooms, for Join and making a guest room on Linux
+and Windows, and for both of these and joining a guest room on the Mac and the iPhone. Joining a
+guest room sends the group nothing, so Linux and Windows leave it on. The Mac and the iPhone turn it
+off all the same, since a host is a device of a member.
 `canSend` is false too right after a chat is opened, until Marmot has loaded the group, read in its
 code. So the text field stays on then, or nobody could type at once.
 
@@ -882,8 +886,7 @@ and takes the `a=ssrc` and `a=ssrc-group` lines out of the audio section before 
 description to WebRTC. With them left in, WebRTC holds a track's switch for the announced streams
 alone: in a test on Linux a program that announced one number and sent under another was heard on a
 link that was silenced. The sender of such a description is a guest's own program, or a changed app.
-Android, Linux and the guests' page do both, and Windows shares Linux's code. The Mac and the iPhone
-do not yet.
+Every app and the guests' page do both, and Windows shares Linux's code.
 
 ### What is authenticated
 
@@ -930,6 +933,12 @@ call's events from a chat's by, such as their size and timing.
 | Where the room lives | One `VoiceRoomModel` for the account, beside the chat list | A call goes on while another chat is open, and on the iPhone while the chat list is |
 | A join under way | Since 2026-12-23 leaving, or entering a guest room, ends it: the join looks after each wait whether it is still the newest tap, and stops if not. The engine starts and stops in the order asked, through `EngineSwitch`, and `leave()` returns once the engine is stopped | The last tap wins, however late a relay, the member list or the answer about the microphone is |
 | A pause | Since 2026-12-23 `PauseWatch` reads the clock every 5 seconds while the device is in a room. More than 60 seconds between two looks is a pause, whatever caused it, so also a Mac that slept | No news from the system is needed, and none has to be trusted to arrive |
+| Mute | Since 2026-12-23 through `EngineSwitch` too, after the mute asked for before it | Two quick taps could reach the engine in the other order, and leave the microphone on with the app showing it off |
+| When the window closes | Since 2026-12-23 the leave runs in a task of its own, so the 4811 goes out | See the guest rooms' row [When the view goes away](#the-mac-and-iphone-build-2) |
+| A failed link | Since 2026-12-23 the model closes the engine's link when it fails, for whatever reason, takes the device's screen off show and ignores what the engine still says of that link | The rule on a failed link |
+| Join | Since 2026-12-23 off while `ConversationModel.canJoinRoom` is false, with the guest room's Join and Make. A question that is up closes then, and its button does nothing | The rule on `canSend` |
+| A change of the group | Since 2026-12-23 `Mapping` passes on what another member changed as `stateChanged`, and `localGroupCopyTerminated` and the change `group_disbanded` as `ended`. A join that waits for the member list reads it again when the group changed meanwhile | The rule on members. The list read before a change may still hold a member who is out |
+| A description from another device | Since 2026-12-23 `WebRTCCallEngine.received` checks and cleans it before WebRTC gets it, for the voice room and guest rooms alike. A second audio section makes the link fail | The rule on one audio stream |
 | Microphone | Asked for at the first join. Refused, the device does not join and says why. Since 2026-12-23 that alert has a button beside OK: on the iPhone it opens the app's page in Settings, through `UIApplication.openSettingsURLString`, and on the Mac it opens System Settings, whose way to the switch the text names: Privacy & Security, Microphone | Nobody sits in a room unheard without knowing. Claude found no address of the Mac's microphone page in Apple's documentation: the one `x-apple.systempreferences` address in the macOS 27.3 SDK, in EndpointSecurity's `ESClient.h`, opens the page for full disk access |
 | iPhone audio | Play and record, voice chat mode, the speaker unless a headset is connected, Bluetooth hands-free allowed. Background mode `audio`, so a call goes on with the screen locked | Claude's judgement: a room people drop into is used hands-free. Not run on an iPhone |
 | Mac sandbox | Entitlements for audio input and, beside outgoing connections, for incoming ones | A link receives the other device's packets on a port it opened, and the sandbox profile allows packets in only with `network.server` (`network-server` in `/System/Library/Sandbox/Profiles/appsandbox-common.sb`). Not checked on a signed build whether a link connects without it |
@@ -1070,6 +1079,28 @@ a pause and a join that is left:
 - [Guest rooms](#what-the-tests-showed-2) has the tests of both rooms together, the counts and the
   builds.
 
+Later on 2026-12-23, on the M5 Mac, for a member who is taken out of the group, mute, the closing
+window and one audio stream:
+
+- Three new accounts on a Docker test relay, in one group and its voice room, every device linked to
+  both others over real engines without an audio device. The first removed the second through
+  MarmotKit's own call. Within 2 seconds, in each of 3 runs, the third device had dropped the
+  removed one, and the removed device had ended its call with no link left. The link between the two
+  that stayed was still connected. The third device got no 4811. With `Mapping` made to drop another
+  member's change again, the third device kept the removed one and the test failed.
+- Against the fakes: at `ended` a device in the room, or with a join under way that waited for the
+  member list, the microphone or the relay, was out of it with its engine off, sent no 4811 and
+  showed no fault, though the member list could no longer be read. Another group's `ended` changed
+  nothing, and neither did a change after which the list could not be read. Marmot's change
+  `group_disbanded` was read as `ended`; no group was disbanded.
+- A link the engine reported failed was closed once, its screen went off show, and a later
+  `connected` for it changed nothing.
+- With the engine slow to take the first of two mutes, it ended up as the second said. A device
+  whose observing task was cancelled sent its 4811.
+- Real engines refused an offer and an answer with two audio sections. The offer left no link open,
+  and the same link then took the answer as it was made.
+- The counts and the builds are with [the guest rooms](#what-the-tests-showed-2).
+
 Not shown, since only a real phone can: whether and when iOS pauses the app in a room, what WebRTC
 reports about its links after that and how soon, a second join between two devices over a relay, and
 the page the alert's button opens. Nor did anyone see the alert or press its button on the Mac.
@@ -1084,6 +1115,7 @@ which network each device was on in the test of 2026-12-07, and which addresses 
   network. The person leaves and joins again.
 - A leave when the iPhone app is ended or a device loses its network: the others see the link fail.
   The Mac app sends one when it quits, since 2026-12-23, see [The chat](#the-chat).
+- Removing a member. The apps act on a removal, and no Kannu app can make one yet.
 - Ringing, notifications and CallKit.
 - Who is speaking, who is muted, and a choice of microphone and speaker.
 - The relay for pairs of networks that cannot connect directly.
@@ -2204,7 +2236,12 @@ that.
 Claude's, 2026-12-23: while the device is in a guest room of a group, or on its way into one, the
 group shows that room and its link in place of its newest, also once the room's 4820 is over 12
 hours old, until a 4821 names it. A room being made has no link before its own 4820 is out. Linux
-does this, and Windows shares its code; the other apps do not yet.
+does this, and Windows shares its code; so do the Mac and the iPhone.
+
+The second review of 2026-12-23, see the next section: a 4820 whose time is later than the device's
+clock counts from its arrival, for the 12 hours and for which room is the newest. Otherwise a member
+could keep a room on show, before every later one, for as long as they like. The Mac and the iPhone
+do this; Linux does not yet.
 
 #### Events in the room
 
@@ -2213,7 +2250,9 @@ which the registry of kinds lists for nothing (read on 2026-12-14) [40].
 
 Rules marked "the review of 2026-12-23", here and in [Rules in the room](#rules-in-the-room), are
 Claude's, from a review of the Linux code and the guests' page, and not put to Akira. Linux, whose
-library Windows shares, and the page have them since that day, the Mac and iPhone not yet.
+library Windows shares, the page, the Mac and the iPhone have them since that day. Those marked "the
+second review of 2026-12-23" are Claude's too, from a review of the Mac's code later that day. The
+Mac and the iPhone have them, and each says how far the others do.
 
 | Part | Value |
 | --- | --- |
@@ -2233,6 +2272,12 @@ id some time after that, since anybody can fill a longer memory with events unde
 own. A `leave` dated outside that time may come through more than once and changes nothing the
 second time.
 
+The second review of 2026-12-23: a device drops an event whose `content` has a length that is no
+multiple of 4, or a `=` anywhere but as its last character or its last two. So padding to spare
+makes no second reading of one event. Linux, whose code Windows shares, and the page have done so
+since their first build. All of them read a text whose last character sets bits that no byte needs,
+such as `WR==` for `WQ==`.
+
 A device asks every relay for `{"kinds":[24810],"#h":["<id>"],"since":<now less 60>}`, sends
 each event to every relay it is connected to, and has joined once one relay took its join, which
 is that relay's `OK` with `true`. A relay hands a device its own events back, and the device
@@ -2251,6 +2296,16 @@ another type, also where the event's `t` does not use that field: a `name` that 
 an `at` that is no whole number within plus or minus 2^53 - 1, a `host` without a text `key` and a
 text `sig`. A whole number may be written `1.0`. A field that is `null` counts as absent, and one no
 table names is ignored, whatever it holds.
+
+Claude's, 2026-12-23, for the Mac and the iPhone alone: they check the first word of a relay's
+message, an event's `id` and tag, the id in a relay's `OK`, `t` and every key of an object by their
+bytes and their length before anything hashes or compares them as text. Swift compares and hashes a
+text in its normal form, which took over 4 seconds for one letter with 160 kB of combining marks
+behind it and grows with the square of their number, so a relay, or a guest with a changed page,
+could hold up a room for as long as it went on. C++ and JavaScript compare a text as it is: with
+1 MB of such marks a message cost Linux 80 to 130 milliseconds and the page 1 to 43, measured the
+same day from the Linux build. The two apps read both rooms' events in the group by the JSON rules
+above too, and check their texts in the same way.
 
 The JSON object has `v`, which is 1, and `t`:
 
@@ -2316,12 +2371,12 @@ taken, the 60 seconds of a timestamp and the 30 seconds of a link. Beside them:
   its came meanwhile. A `remove` for each event would let a changed page make every host send as
   fast as the relays take events, until they take none of its offers and answers either. The wait
   holds back nothing said of another device, the time the device sleeps counts in it, and it ends
-  with the stay. A `remove` a person chose goes out at once and starts none, and one that no relay
-  took counts as said. So a device that joins may hear such a guest for up to 5 seconds. Linux does
-  this since that day, and Windows shares its code. If the guest had only left, the host counts it
-  as put out from then on. A device makes a new key for each stay, so one that goes on under its old
-  key is hiding from the hosts, who no longer list it. Every other device ignores such an event, as
-  after a leave in the voice room.
+  with the stay. A `remove` a person chose goes out at once. On Linux it starts no wait, on the Mac
+  and the iPhone it does. One that no relay took counts as said. So a device that joins may hear
+  such a guest for up to 5 seconds. Linux, whose code Windows shares, the Mac and the iPhone do this
+  since that day. If the guest had only left, the host counts it as put out from then on. A device
+  makes a new key for each stay, so one that goes on under its old key is hiding from the hosts, who
+  no longer list it. Every other device ignores such an event, as after a leave in the voice room.
 - The same review: a host takes a join, an offer and an answer dated up to 120 seconds off its
   clock, earlier or later, and does with one all it does with a fresh one, the `remove` of the rule
   before among it. A device whose clock is 60 seconds off the host's takes events up to 120 seconds
@@ -2358,6 +2413,8 @@ taken, the 60 seconds of a timestamp and the 30 seconds of a link. Beside them:
   hosts when they leave at the same moment: each still knows the other, so each sends a `leave`, and
   the room stays listed until a member ends it or its 4820 is 12 hours old. Still open: a host that
   finds the room full hears of no host there and may end it. Ending the room by hand is unchanged.
+- The second review of 2026-12-23: an event of a host that arrives after that host's `leave` does
+  not make it known again. Linux does so too.
 - Since 2026-12-23, Claude's reading in the Mac build: when Leave, or joining a voice room or
   another guest room, would be such a leave, the app asks its user first and says that the guests
   are put out. It asks nothing when it knows another host there, nor at a quit, nor when the iPhone
@@ -2365,16 +2422,17 @@ taken, the 60 seconds of a timestamp and the 30 seconds of a link. Beside them:
   Linux app asks too, since that day, and not when its window closes. Claude's, that day: one value,
   `leavingEndsRoom`, holds what a leave would be, and the leave reads it again when it runs, so the
   two differ only when another host comes or goes, or the 30 seconds end, in between. It turns by
-  itself when the 30 seconds end, for which the time the device sleeps counts. The question goes
-  away when the value turns while it is up. A host whose join no relay has taken yet sends a `leave`
-  and never an `end`, since it has not heard who is there.
+  itself when the 30 seconds end, for which the time the device sleeps counts. A pause of more than
+  60 seconds begins the time anew. The question goes away when the value turns while it is up. A
+  host whose join no relay has taken yet sends a `leave` and never an `end`, since it has not heard
+  who is there.
 - Claude's, 2026-12-23: a device that is in its group no more, or whose group an admin disbanded,
   leaves the group's guest room at once, if it is in it as a host, with a `leave`, never an `end`,
   and without a 4821, since the group can no longer be told. It asks nothing first, stops its engine
   and forgets the group's open room and its code. The same holds for the only host: the guests then
   leave on their own within 30 seconds, and a member still in the group can join the room or end it.
-  A guest room of another group, and one the device joined as a guest, go on. Linux does this since
-  that day, and Windows shares its code. The other apps do not yet.
+  A guest room of another group, and one the device joined as a guest, go on. Linux, whose code
+  Windows shares, the Mac and the iPhone do this since that day. Android has no guest rooms.
 - Open on 2026-12-23: the program of a person taken out of the group can be a changed one that keeps
   the room's key and acts as a host until the room ends, and no host can put a host out. So when
   removing a member is built, the app that removes also ends the group's open guest room, after
@@ -2403,6 +2461,22 @@ taken, the 60 seconds of a timestamp and the 30 seconds of a link. Beside them:
   cost is that of a host that has just joined: when the last one leaves within those 30 seconds, the
   room stays listed until its 4820 is 12 hours old. Linux does so since that day, and Windows shares
   its code.
+
+  The Mac and the iPhone do it too since that day, from a review of the Mac's code that found the
+  same three, and differ from Linux in one point: after a pause that every link outlived, a leave of
+  theirs is an `end` again once the 60 seconds of looks after it are over, since WebRTC notices only
+  after a while that a link is dead. On each of them a loss brings one join at most. When no relay
+  takes it in 60 seconds, as when the network is gone for longer, the host sends a `leave` for the
+  rest of its stay or until the next pause or lost link. The same holds for a host that joined
+  within 60 seconds after one whose app ended without a `leave`: a relay that keeps events, as the
+  Pi does for 300 seconds, hands it an event of that host, and the link to that host never connects,
+  so it counts as there for good. The guests leave by themselves each time, and End still ends the
+  room.
+
+  One case is known on the Mac and the iPhone in which a `leave` still ends the room for a host in
+  it: a host that had no connected link when its network went away. Nothing tells it of the loss, and
+  it asks a relay for the last 60 seconds alone when it is back, so it may not know of a host that
+  joined before that. Found by reading, not run.
 - A guest with no connected link to a host for 30 seconds, counted from its join or from the
   loss of its last such link, leaves and says that the room is over. So a guest who opens the
   link of a room that has ended, or not begun, hears nobody.
@@ -2411,8 +2485,8 @@ taken, the 60 seconds of a timestamp and the 30 seconds of a link. Beside them:
   build: a failed link is not counted among the 8. The review of 2026-12-23: a device whose link has
   failed keeps its row while the room is full, so a host can still silence it or put it out. A join
   or an offer from it then opens no link and closes none, and a host says its decisions at such a
-  join once for each failed link. Linux, whose library Windows shares, and the page do so; the Mac
-  and the iPhone do not yet.
+  join once for each failed link. Linux, whose library Windows shares, the page, the Mac and the
+  iPhone do so.
 - The review of 2026-12-23: with one device, a device opens at most 8 new links in any 30 seconds,
   its own offers and those it answers counted together. Each counts for 30 seconds from the moment
   it was opened, also when it has failed or was closed or replaced since. Over that, it sends no
@@ -2508,17 +2582,26 @@ role exists in `KannuCore` too, where the tests use it.
 | Where the rules are | `GuestRoomModel`, over the `CallEngine` the voice room uses, with an engine of its own that has no screen source | The rules are tested against the fake engine and the fake transport |
 | Signing and checking | Off the main thread, as the 600000 rounds are | A debug build takes milliseconds for each, see below, and the unit tests of other models, which share the main thread, raced their own timeouts while the room's tests signed there |
 | Silencing | `CallEngine.setPlaying`, which switches off the track a link receives on. The link and its packets go on | A `mute` lifts without a new offer |
-| Mutes | Since 2026-12-23 the rules on mutes of 2026-12-16 and of that day: `at` and its limit, the newest decision standing, a host saying its decisions again once to each device that joins, and none held against a device that proves to be a host. A `mute` without `at` does not parse, so this app ignores the mutes of a Mac or iPhone app built before. The engine is told to play a link or not by the newest decision at the moment it is told | The spec. Of two quick decisions the older one is never played |
-| Names | Since 2026-12-23 every offer and every answer carries the device's own `name`, and a device takes a name from either as from a join. One without, as an app built before sends both and the Linux app and the page an answer, still links and takes no known name away | The spec |
-| The group's side | `GuestRoomsModel`: it reads 4820 and 4821 from `ChatService.groupEvents()`, shows each group's open room, makes, joins, leaves and ends one | One way in and out for group events, as the voice room has |
+| Mutes | Since 2026-12-23 the rules on mutes of 2026-12-16 and of that day: `at` and its limit, the newest decision standing, a host saying every decision it holds at the first fresh event it takes from a device and again when that device says its join again and its link lives no more, and none held against a device that proves to be a host. A `mute` without `at` does not parse, so this app ignores the mutes of a Mac or iPhone app built before. The engine is told to play a link or not by the newest decision at the moment it is told | The spec. Of two quick decisions the older one is never played |
+| Names | Since 2026-12-23 every offer and every answer carries the device's own `name`, and a device takes a name from either as from a join. One without, as an app built before sends both, still links and takes no known name away. `GuestSignal.shown` makes one line of a name, its own before the cut and every other when it arrives | The spec |
+| What an event is read with | Since 2026-12-23 `GuestJSON`, a reader of its own, for the relay's message, the encrypted object and both rooms' events in the group. Its keys are bytes, and `text(upTo:)` gives a text only within a length. The padding of a `content` is checked before Foundation decodes it | Foundation's `JSONSerialization` and `JSONDecoder`, tried that day on macOS 27.3, both take a key written twice, a byte order mark at the start and 40 levels, and hash a key as text. Its base64 reader takes padding to spare, and a `=` in the middle |
+| How old an event may be | Since 2026-12-23 `GuestEventFilter` keeps the ids of events dated within 120 seconds of now, and `GuestRoomModel` takes a join, an offer and an answer that far off as a host, a leave at any age, and all else within 60. A relay is asked for events from 60 seconds back | The rule on 120 seconds. A guest gets an event dated 60 to 120 seconds off once too, and drops it unless it is a leave |
+| Failed links | Since 2026-12-23 as in the voice room. In a full room the row of a failed link stays, a join or an offer opens and closes nothing, and the device still gets its name | The rule on 8 links. A host can then still silence that device or put it out, by its name |
+| `remove` said again | Since 2026-12-23 `GuestRoomModel` answers a device that is out at once and then waits 5 seconds, and answers what came meanwhile at their end | The spec |
+| Links with one device | Since 2026-12-23 `GuestRoomModel` keeps the time of each link it opened in the last 30 seconds, by device, and opens no ninth | The spec. A second join from a device whose link is dead closes that link only when another may be opened |
+| The group's side | `GuestRoomsModel`: it reads 4820 and 4821 from `ChatService.groupEvents()`, shows each group's open room, makes, joins, leaves and ends one. Since 2026-12-23 the room the device is in or enters is the one shown, a room it ended or saw end is not entered again, a 4820 dated ahead counts from its arrival, and the wait for a room's 12 hours looks at the clock again at its end and goes on while time is left | One way in and out for group events, as the voice room has |
 | What an app knows | The 4820 and 4821 that arrive while it runs. An app started later shows no open room | As the voice room's list. Not built: reading the group's stored events at start |
 | Where the room lives | One `GuestRoomsModel` for the account, beside the chat list and the voice room's model | A room goes on while another chat is open |
 | One room at a time | Making or joining a guest room leaves the voice room, and joining a voice room leaves the guest room, through `VoiceRoomModel.beforeJoining`. Since 2026-12-23 that holds for a room whose join is still under way too, and the second room's engine starts only once the first one's is stopped. A move from one guest room to another leaves the first at the tap, before the keys of the second are derived. When the second cannot be entered, the person is in no room | The spec's rule. The two models share no engine, so neither needs the other to work. The derivation takes 0.35 to 0.45 seconds, see below, in which another host may leave: a leave after it could end a room the person was not asked about |
+| A 4821 while joining | Since 2026-12-23 it ends the join of that room, with a `leave` when the join was handed to the transport | A host in a room whose 4821 arrives leaves it, and one on its way in would otherwise enter a closed room |
+| The last host | Since 2026-12-23 `GuestRoomModel` keeps the hosts it knows apart from its links, and `leavingEndsRoom` turns true 30 seconds after a relay took the join, or at once for the device that makes the room. After a pause that cost a link, after the loss of a link to a host and after that of the last link, both kinds of host count the 30 seconds from the join they say again. After a pause that every link outlived they count 60 seconds from the look that saw it. `Task.sleep(for:)` measures them | The spec. By Apple's documentation that call's clock goes on while the device sleeps. Not run through a sleep |
+| The group's 4821 | Since 2026-12-23 it goes out beside the room's `end`, not after it | A guest relay that does not answer held it up for as long as 10 seconds |
+| Out of the group | Since 2026-12-23, when MarmotKit says that the device's copy of the group is over or that the group was disbanded, it leaves that group's guest room with a `leave`, or ends the join under way, and forgets the group's open room. It never ends the room and sends no 4821 | A host is a device of a member. The room is the group's, whose members go on. The removed member still knows the room's secret key, so only a new room keeps them from hosting |
 | When the view goes away | Since 2026-12-23 `GuestRoomsModel` leaves the room, as at Leave, so a host alone ends it and the group gets the 4821. The leave runs in a task of its own | Until then the room ended and the group was not told. The view's task is cancelled by then, and MarmotKit's Swift code gives up a call made in a cancelled task before its first step, as read in `uniffiRustCallAsync` |
 | A host's name | The account's name as the chat shows it, cut to 32 code points | The spec's `name` |
 | The link | `GuestRoom.link`, from `KannuConfiguration.guestPage`, shown with a copy button in the group's chat while the room is open | The page's address changes in one place |
 | Views | In a group's chat, under the voice room's bar: make a guest room, its link, join, and in the room the devices with their names, a mark on members, mute and remove on guests, the microphone, leave and end. No share button | Sound alone, as the spec has it |
-| The question | Since 2026-12-23 a dialog, "End the guest room?", at Leave and at joining or making another room, and before the Mac's window closes, when `GuestRoomsModel.leavingEndsRoom` is true. Its button says what follows, such as "End the room and join". At Leave, joining and making it closes when leaving would no longer end the room, as when another host joins while it is up. End asks nothing, as before | The rule on a host that leaves. End already says what it does |
+| The question | Since 2026-12-23 a dialog, "End the guest room?", at Leave and at joining or making another room, and before the Mac's window closes, when `GuestRoomsModel.leavingEndsRoom` is true. Its button says what follows, such as "End the room and join". At Leave, joining and making it closes when leaving would no longer end the room, as when another host joins while it is up. It closes too once the room it leads to can be joined no more. The model turns `leavingEndsRoom` when the 30 seconds have passed, so the view follows, and the button looks at both again when it is pressed: a leave that has come to end the room is asked about first. End asks nothing, as before | The rule on a host that leaves. End already says what it does |
 | Test relay | Started with `-KannuTestRelay`, a debug build sends a guest room's events to that relay alone | No test event reaches a public relay. Not run in the app |
 
 Not built: a notice to the user when a room's `end` arrives, which closes the room without a
@@ -2638,13 +2721,75 @@ before a leave that ends the room:
   failed, and false with another host, for a guest and while joining.
 - The Mac app and the iPhone app for the simulator were built, unsigned. Neither was started.
 
+Last on 2026-12-23, on the M5 Mac, with the rules marked "the review of 2026-12-23" and "the second
+review of 2026-12-23" built in. The tests of the times below move a clock of their own:
+
+- The unit tests: 231, all passing in 3 runs of 3. 68 of them are new. With the chat's tests of the
+  same day beside them they were 330, all passing in one run.
+- The code of the first review was broken in 126 ways, one at a time in a copy. For 124 of them at
+  least one test failed. The other two change nothing a device does: a `v` of another type read as
+  none, which is no version 1 either, and no limit where the device itself offers, since the join
+  that leads there has met the limit already. The code of the second, and of the rules that came
+  from Linux that day, was broken in 56 ways in place, and each time at least one test failed. 14 of
+  them were tried on the code of that round, the other 42 before the tests moved the clock of the 30
+  seconds a link has to connect. The code on a pause that every link outlives, on the loss of the
+  last link and on padding was then broken in 18 ways in place, and the limit on new links in one
+  more. Each time at least one test failed.
+- A host that did not make the room was not yet the last one 29 seconds after a slow relay took its
+  join, and was after 30. The maker was at once. Another host counted as there though the link to it
+  never connected, until its leave, and a late event of it changed nothing.
+- After a pause that left no link, both kinds of host were settled no more, not while relays refused
+  the join said again, not while one held it, and again 30 seconds after one took it. With every
+  link alive no join went out, and both were settled no more until 60 seconds after the look that
+  saw the pause. A host that joined during such a pause was not put out by a leave right after it.
+- A link to a host that had connected failed, and that host said no more: one join went out, 30
+  seconds after a relay took it the device was the last host there, and no further join came. The
+  host's next join made it known again and got a new link. A failed link that never connected
+  brought no join, and neither did a guest's while another that had connected lived or was only
+  losing its packets. When that one failed too, one join went out, and 30 seconds after a relay took
+  it the device was the last host again. With the relay cut off for 300 seconds after that failure,
+  a host that joined meanwhile was not put out by a leave right after them.
+- An event whose `content` had padding to spare was neither sound nor opened. The Mac's reader
+  agreed with the code of Linux and of the page on each of 21,222 texts, most of them made at
+  random. Foundation's alone differed on 473.
+- A guest that went on after its leave, or after it was put out, was put out at its next event, and
+  what it sent in the 5 seconds after that was answered by one `remove` at their end. Its `leave`
+  and an event dated 121 seconds off got none, one dated 120 seconds off did. A host that went on
+  after its leave got none, and a guest put nobody out.
+- A host took a join and an offer dated 61 and 120 seconds off, earlier and later, but not 121, and
+  no `mute` or `end` dated 61 seconds off.
+- A host said each decision it held once to each device, at that device's first event, also when
+  that was an answer to somebody else.
+- With eight live links, a device whose link had failed kept its row, took a new name from a join
+  and an offer, heard the decisions once more and got no link, until another device left.
+- A device opened eight links with another in 30 seconds. The ninth offer got no answer, closed
+  nothing and still brought its name. 30 seconds after the first the next link opened, and a third
+  device had eight of its own all the while.
+- A text of 160 kB of combining marks in each place the rule on Swift's texts names was refused, or
+  ignored as a key, in under a second of processor time.
+- The group had the 4821 while the room's relay still held the `end` back. A 4821 and the room's own
+  `end` each ended the join of that room, which then showed as open no more. A person who pressed
+  Join while the room they had ended still closed its engine did not enter it.
+- A group showed the room the device was in while a newer one was announced, and after 13 hours. The
+  newer one showed once it left, and a room being made not before its 4820 was out. A room listed
+  while the clock was set back by an hour went away an hour later, and one announced a day ahead 12
+  hours after it arrived.
+- At `ended` a host alone in its guest room left with a `leave`, sent no 4821 and showed the room as
+  open no more. At another group's `ended` it stayed.
+- The relay tests: 5 of 5 passed, in 48.8 seconds, all on a Docker relay of their own. Nothing went
+  to a public relay or to the Pi.
+- Both apps were built, unsigned, with all of this and the chat of the same day, the iPhone app for
+  the simulator. Neither was started.
+
 Not shown: a guest from a browser; a room between this build and the Linux app; an iPhone, the
 simulator's test run or a signed app; a microphone, and whether a silenced device is in fact not
-heard, since the test engines play nothing; more than two devices in a room over a relay; and, for
-the changes of later on 2026-12-23, anything over a relay, and the pause of a real phone, for which
-see the voice room's list. Claude drew the bars of both rooms and the Mac's text on the microphone
-to a picture, with no window, and looked at it. Nobody has seen the question or the alert, on the
-Mac or the iPhone, and no test covers that the question closes by itself.
+heard, since the test engines play nothing; more than two devices in a guest room over a relay; a
+device that leaves its guest room because it is out of the group, or whose group is disbanded, other
+than against the fakes; the 30 seconds and the 12 hours through a device's sleep; and the pause of a
+real phone, for which see the voice room's list. Claude drew the bars of both rooms and the Mac's
+text on the microphone to a picture, with no window, and looked at it. Nobody has seen the question
+or the alert, on the Mac or the iPhone, and no test covers that the question closes by itself or
+that Join, Make and the question's button are off where the account cannot write.
 
 ### Guest rooms on Linux
 

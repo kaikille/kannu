@@ -3,8 +3,9 @@ import Foundation
 /// What carries a guest room's events between its devices. `RelayGuestRoomTransport` is the
 /// real one, over Nostr relays; tests use a fake. One transport serves one stay in one room.
 public protocol GuestRoomTransport: Sendable {
-    /// Starts taking the room's events, from 60 seconds back. The stream gives each event
-    /// once, with its id and signature checked, and ends at `close`.
+    /// Starts taking the room's events, from 60 seconds back. The stream gives an event dated
+    /// within 120 seconds of now once, and any other maybe more often, with its id and signature
+    /// checked, and ends at `close`.
     func open(roomID: String) async -> AsyncStream<GuestRoomEvent>
     /// Returns once one relay took the event. Throws `KannuError.guestRelaysUnreachable`
     /// when none did.
@@ -12,20 +13,60 @@ public protocol GuestRoomTransport: Sendable {
     func close() async
 }
 
-/// Lets an event of the room through once, and only whole and signed.
+/// Lets an event of the room through once, and only whole and signed. One dated too far from
+/// now comes through each time: the room acts only on a leave then, and a second one changes
+/// nothing.
 struct GuestEventFilter {
-    private var seen: Set<String> = []
+    /// How far from now a host acts on an event.
+    static let maxEventAge: TimeInterval = 120
 
-    mutating func takes(_ event: GuestRoomEvent, roomID: String) -> Bool {
-        guard !seen.contains(event.id), event.isSound(inRoom: roomID) else { return false }
-        seen.insert(event.id)
+    /// By the id of an event, the time it is dated.
+    private(set) var seen: [String: Int] = [:]
+    private var sweptAt: TimeInterval = 0
+
+    mutating func takes(_ event: GuestRoomEvent, roomID: String, now: Date) -> Bool {
+        guard seen[event.id] == nil, event.isSound(inRoom: roomID) else { return false }
+        let now = now.timeIntervalSince1970
+        guard abs(now - Double(event.createdAt)) <= Self.maxEventAge else { return true }
+        // Anybody can fill it with events under a key of their own. Kept twice as long as an
+        // event is acted on, for a clock that is set back a little.
+        if abs(now - sweptAt) >= Self.maxEventAge {
+            seen = seen.filter { abs(now - Double($0.value)) <= 2 * Self.maxEventAge }
+            sweptAt = now
+        }
+        seen[event.id] = event.createdAt
         return true
+    }
+}
+
+/// What a relay says about a room, as far as a device needs it.
+enum GuestRelayMessage {
+    case event(GuestRoomEvent)
+    /// Whether the relay took an event of this device.
+    case answer(id: String, took: Bool, reason: String)
+    /// The relay ended the subscription.
+    case closed
+
+    init?(_ text: String) {
+        guard let message = GuestJSON(text.utf8)?.array else { return nil }
+        switch message.first?.text(upTo: 6) {
+        case "EVENT":
+            guard message.count == 3, let event = GuestRoomEvent(message[2]) else { return nil }
+            self = .event(event)
+        case "OK":
+            guard message.count >= 3, let id = message[1].text, GuestSignal.isKey(id), let took = message[2].bool
+            else { return nil }
+            self = .answer(id: id, took: took, reason: message.last?.text ?? "")
+        case "CLOSED": self = .closed
+        default: return nil
+        }
     }
 }
 
 /// A guest room's events over every relay of a list at once: each event goes to all that are
 /// connected, and arrives from whichever delivers it first.
 public actor RelayGuestRoomTransport: GuestRoomTransport {
+    /// How far back a relay is asked for events.
     public static let maxEventAge: TimeInterval = 60
 
     private let relays: [URL]
@@ -144,29 +185,16 @@ public actor RelayGuestRoomTransport: GuestRoomTransport {
 
     /// Handles one message of a relay. False when the relay ended the subscription.
     private func take(_ text: String, from relay: URL, roomID: String) -> Bool {
-        guard self.roomID == roomID,
-            let message = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [Any],
-            let type = message.first as? String
-        else { return true }
-        switch type {
-        case "EVENT":
-            guard message.count == 3, JSONSerialization.isValidJSONObject(message[2]),
-                let data = try? JSONSerialization.data(withJSONObject: message[2]),
-                let event = try? JSONDecoder().decode(GuestRoomEvent.self, from: data),
-                filter.takes(event, roomID: roomID)
-            else { return true }
-            feed?.yield(event)
-        case "OK":
-            guard message.count >= 3, let id = message[1] as? String, let took = message[2] as? Bool
-            else { return true }
-            if took {
-                settle(id, took: true)
-            } else {
-                CallLog.note("guest room: \(relay.host ?? "relay") refused \(id.prefix(8)): \(message.last ?? "")")
-                refuse(id, by: relay)
-            }
-        case "CLOSED": return false
-        default: break
+        guard self.roomID == roomID, let message = GuestRelayMessage(text) else { return true }
+        switch message {
+        case .event(let event):
+            if filter.takes(event, roomID: roomID, now: Date()) { feed?.yield(event) }
+        case .answer(let id, true, _):
+            settle(id, took: true)
+        case .answer(let id, false, let reason):
+            CallLog.note("guest room: \(relay.host ?? "relay") refused \(id.prefix(8)): \(reason)")
+            refuse(id, by: relay)
+        case .closed: return false
         }
         return true
     }

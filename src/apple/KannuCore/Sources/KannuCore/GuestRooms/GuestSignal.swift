@@ -2,7 +2,7 @@ import Foundation
 
 /// A guest room's event as it travels through a relay: a Nostr event of kind 24810 with the
 /// room's id as its one tag and the encrypted signal as its content.
-public struct GuestRoomEvent: Sendable, Equatable, Codable {
+public struct GuestRoomEvent: Sendable, Equatable, Encodable {
     public static let kind = 24810
 
     public var id: String
@@ -29,11 +29,32 @@ public struct GuestRoomEvent: Sendable, Equatable, Codable {
         self.content = content
         id = ""
         sig = ""
-        guard Data(hex: roomID)?.count == 32, Data(base64Encoded: content) != nil else { return nil }
+        guard Data(hex: roomID)?.count == 32, Data(paddedBase64: content) != nil else { return nil }
         let hash = GuestRoomCrypto.sha256(serialized)
         guard let signature = key.signature(over: hash) else { return nil }
         id = hash.hex
         sig = signature.hex
+    }
+
+    /// An event as a relay's message has it. Nil when a field is missing or of another type, or
+    /// the id is none.
+    init?(_ json: GuestJSON) {
+        let words = { (tag: GuestJSON) -> [String]? in
+            guard let words = tag.array?.map(\.text), !words.contains(nil) else { return nil }
+            return words.compactMap(\.self)
+        }
+        guard let id = try? json.field("id", \.text), GuestSignal.isKey(id), let pubkey = try? json.field("pubkey", \.text),
+            let createdAt = try? json.field("created_at", \.whole), let kind = try? json.field("kind", \.whole),
+            let tags = try? json.field("tags", { $0.array?.map(words) }), !tags.contains(nil),
+            let content = try? json.field("content", \.text), let sig = try? json.field("sig", \.text)
+        else { return nil }
+        self.id = id
+        self.pubkey = pubkey
+        self.createdAt = createdAt
+        self.kind = kind
+        self.tags = tags.compactMap(\.self)
+        self.content = content
+        self.sig = sig
     }
 
     /// What NIP-01 hashes for the event's id.
@@ -42,10 +63,12 @@ public struct GuestRoomEvent: Sendable, Equatable, Codable {
     }
 
     /// Whether this is an event of the room, whole and signed by the key it names: its kind,
-    /// its one tag, its id and its signature.
+    /// its one tag, a time that every device reads alike, its id and its signature.
     public func isSound(inRoom roomID: String) -> Bool {
-        guard kind == Self.kind, tags == [["h", roomID]], let key = Data(hex: pubkey), key.count == 32,
-            let signature = Data(hex: sig), signature.count == 64, Data(base64Encoded: content) != nil
+        guard kind == Self.kind, tags.map({ $0.map { Array($0.utf8) } }) == [[Array("h".utf8), Array(roomID.utf8)]],
+            (-GuestJSON.maxWhole...GuestJSON.maxWhole).contains(createdAt),
+            let key = Data(hex: pubkey), key.count == 32,
+            let signature = Data(hex: sig), signature.count == 64, Data(paddedBase64: content) != nil
         else { return false }
         let hash = GuestRoomCrypto.sha256(serialized)
         return hash.hex == id && GuestKey.isValid(signature: signature, over: hash, publicKey: key)
@@ -73,14 +96,42 @@ public enum GuestSignal: Sendable, Equatable {
     case mute(device: String, on: Bool, at: Int)
     case end
 
+    /// Whether it is one of the signals that make a link. A host takes these up to twice as far off
+    /// its clock as others, and nobody takes them from a device that has left.
+    var opensLinks: Bool {
+        switch self {
+        case .join, .offer, .answer: true
+        case .leave, .remove, .mute, .end: false
+        }
+    }
+
     static let version = 1
     static let maxNameLength = 32
-    /// The largest whole number that JavaScript, and so the guests' page, holds exactly.
-    static let maxAt = 9_007_199_254_740_991
+    static let maxAt = GuestJSON.maxWhole
 
-    /// A name as an event may carry it: its first 32 Unicode code points.
+    /// A device's own name as its events carry it: on one line, then cut to 32 Unicode code
+    /// points. Empty when nothing is left to see.
     public static func name(_ text: String) -> String {
-        String(String.UnicodeScalarView(text.unicodeScalars.prefix(maxNameLength)))
+        guard let line = shown(text) else { return "" }
+        let cut = String(String.UnicodeScalarView(line.unicodeScalars.prefix(maxNameLength)))
+        return shown(cut) == nil ? "" : cut
+    }
+
+    /// A name as the room shows it, on one line whatever its sender put in it. Nil for one with
+    /// nothing to see.
+    static func shown(_ name: String) -> String? {
+        var line = String.UnicodeScalarView()
+        for scalar in name.unicodeScalars {
+            let properties = scalar.properties
+            if properties.isWhitespace || properties.isBidiControl || properties.generalCategory == .control {
+                if let last = line.last, last != " " { line.append(" ") }
+            } else {
+                line.append(scalar)
+            }
+        }
+        if line.last == " " { line.removeLast() }
+        guard line.contains(where: { $0 != " " && !$0.properties.isDefaultIgnorableCodePoint }) else { return nil }
+        return String(line)
     }
 
     /// The signal as an event of `key` in the room. `host` goes into every event of a host.
@@ -125,9 +176,9 @@ public enum GuestSignal: Sendable, Equatable {
     /// another version and for a malformed signal. The event's id and signature are the
     /// transport's to check.
     static func open(_ event: GuestRoomEvent, in room: GuestRoom) -> (signal: GuestSignal, host: GuestHostProof?)? {
-        guard let sealed = Data(base64Encoded: event.content), let device = Data(hex: event.pubkey),
+        guard let sealed = Data(paddedBase64: event.content), let device = Data(hex: event.pubkey),
             let plaintext = GuestRoomCrypto.open(sealed, key: room.contentKey, associatedData: device),
-            let wire = try? JSONDecoder().decode(Wire.self, from: plaintext), wire.v == version,
+            let json = GuestJSON(plaintext), let wire = try? Wire(json), wire.v == version,
             let signal = signal(of: wire)
         else { return nil }
         return (signal, wire.host)
@@ -159,13 +210,14 @@ public enum GuestSignal: Sendable, Equatable {
         }
     }
 
+    /// Whether the text is 32 bytes in lowercase hex, as a key and an event's id are.
     static func isKey(_ text: String) -> Bool {
         Data(hex: text)?.count == 32
     }
 
-    private struct Wire: Codable {
-        var v: Int
-        var t: String
+    fileprivate struct Wire: Encodable {
+        var v: Int?
+        var t: String?
         var name: String?
         var to: String?
         var device: String?
@@ -174,6 +226,27 @@ public enum GuestSignal: Sendable, Equatable {
         var on: Bool?
         var at: Int?
         var host: GuestHostProof?
+    }
+}
+
+extension GuestSignal.Wire {
+    /// Every field is read, so that one of another type makes the event not parse also where its
+    /// signal does not use it.
+    fileprivate init(_ json: GuestJSON) throws {
+        v = try json.field("v", \.whole)
+        t = try json.field("t") { $0.text(upTo: 6) }
+        name = try json.field("name", \.text)
+        to = try json.field("to", \.text)
+        device = try json.field("device", \.text)
+        link = try json.field("link", \.text)
+        sdp = try json.field("sdp", \.text)
+        on = try json.field("on", \.bool)
+        at = try json.field("at", \.whole)
+        host = try json.field("host") { host in
+            guard let key = try? host.field("key", \.text), let sig = try? host.field("sig", \.text)
+            else { return nil }
+            return GuestHostProof(key: key, sig: sig)
+        }
     }
 }
 
@@ -208,8 +281,8 @@ public enum GuestRoomNotice: Sendable, Equatable {
     /// not the code of its secret key.
     public static func parse(kind: UInt64, content: String) -> GuestRoomNotice? {
         guard kind == openKind || kind == closedKind,
-            let wire = try? JSONDecoder().decode(Wire.self, from: Data(content.utf8)),
-            wire.v == GuestSignal.version, let code = GuestRoomCode(reading: wire.code)
+            let json = GuestJSON(content.utf8), let wire = try? Wire(json),
+            wire.v == GuestSignal.version, let code = wire.code.flatMap(GuestRoomCode.init(reading:))
         else { return nil }
         if kind == closedKind { return .closed(code: code) }
         guard let secret = wire.secret, let key = GuestKey(secretHex: secret), GuestRoom.code(of: key) == code
@@ -217,9 +290,17 @@ public enum GuestRoomNotice: Sendable, Equatable {
         return .open(code: code, secret: secret)
     }
 
-    private struct Wire: Codable {
-        var v: Int
-        var code: String
+    fileprivate struct Wire: Encodable {
+        var v: Int?
+        var code: String?
         var secret: String?
+    }
+}
+
+extension GuestRoomNotice.Wire {
+    fileprivate init(_ json: GuestJSON) throws {
+        v = try json.field("v", \.whole)
+        code = try json.field("code", \.text)
+        secret = try json.field("secret", \.text)
     }
 }

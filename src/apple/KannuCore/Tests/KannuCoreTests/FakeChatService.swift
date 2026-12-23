@@ -55,6 +55,7 @@ actor FakeChatService: ChatService {
     private var holdsEvents = false
     /// The kinds of the events that wait, in the order they came.
     private(set) var waitingEvents: [UInt64] = []
+    private(set) var waitingMembers = 0
     /// Carries what this account sends to the other accounts of a test.
     var hub: FakeGroupHub?
 
@@ -252,9 +253,12 @@ actor FakeChatService: ChatService {
     }
 
     func members(ofGroup groupID: String, account: Account) async throws -> [GroupMember] {
+        // The list as it was when asked for, however late the answer.
+        let list = groupMembers[groupID] ?? []
+        if holdsMembers { waitingMembers += 1 }
         while holdsMembers { try await Task.sleep(for: .milliseconds(5)) }
         try failIfAsked()
-        return groupMembers[groupID] ?? []
+        return list
     }
 
     func sendGroupEvent(
@@ -338,6 +342,8 @@ extension SignInProgress {
 final class TestClock: @unchecked Sendable {
     private let lock = NSLock()
     private var date: Date
+    private var elapsed = Duration.zero
+    private var waits: [UUID: Duration] = [:]
     private var reads = 0
 
     init(_ date: Date) { self.date = date }
@@ -349,9 +355,37 @@ final class TestClock: @unchecked Sendable {
         }
     }
 
-    func advance(by seconds: TimeInterval) { lock.withLock { date += seconds } }
+    func advance(by seconds: TimeInterval) {
+        lock.withLock {
+            date += seconds
+            elapsed += .seconds(seconds)
+        }
+    }
 
-    /// Moves the clock and waits until the room that watches for pauses has seen it.
+    /// Moves the clock once something waits that long.
+    func advance(by seconds: TimeInterval, inWaitOf duration: Duration) async {
+        _ = await eventually { waits(for: duration) }
+        advance(by: seconds)
+    }
+
+    /// Sets the time by hand, as a person may: no time passes.
+    func set(by seconds: TimeInterval) { lock.withLock { date += seconds } }
+
+    /// Waits until the test has let that much time pass.
+    func wait(_ duration: Duration) async throws {
+        let id = UUID()
+        let end = lock.withLock {
+            waits[id] = duration
+            return elapsed + duration
+        }
+        defer { lock.withLock { waits[id] = nil } }
+        while lock.withLock({ elapsed < end }) { try await Task.sleep(for: .milliseconds(5)) }
+    }
+
+    func waits(for duration: Duration) -> Bool { lock.withLock { waits.values.contains(duration) } }
+
+    /// Moves the clock and waits until the room that watches for pauses has seen it. Two moves it
+    /// does not see between are one pause to it.
     func pass(_ seconds: TimeInterval) async {
         advance(by: seconds)
         let before = lock.withLock { reads }
