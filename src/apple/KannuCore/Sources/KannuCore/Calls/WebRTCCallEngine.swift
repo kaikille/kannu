@@ -58,6 +58,18 @@ public actor WebRTCCallEngine: CallEngine {
         var packetsReceived: Int
     }
 
+    /// The screen a link sends and the one it receives, as WebRTC's statistics count them, the
+    /// formats by name, such as VP8.
+    struct ScreenCounters: Sendable, Equatable {
+        var formatSent: String?
+        var picturesSent = 0
+        var bytesSent = 0
+        var formatReceived: String?
+        var picturesReceived = 0
+        /// Whether the sender's parameters ask to keep the rate and the size.
+        var keepsRateAndSize = false
+    }
+
     private let options: Options
     private var factory: LKRTCPeerConnectionFactory?
     private var audioTrack: LKRTCAudioTrack?
@@ -88,6 +100,7 @@ public actor WebRTCCallEngine: CallEngine {
             try Self.setAudioSession(active: true)
         }
         _ = Self.ssl
+        _ = Self.fieldTrials
         if forwarding == nil {
             let reports = self.reports
             forwarding = Task { [weak self] in
@@ -252,6 +265,13 @@ public actor WebRTCCallEngine: CallEngine {
         return await link.connection.audioCounters()
     }
 
+    func screenCounters(link id: String) async -> ScreenCounters? {
+        guard let link = links[id] else { return nil }
+        var counters = await link.connection.screenCounters()
+        counters.keepsRateAndSize = link.screen?.sender.parameters.degradationPreference == Self.keepsRateAndSize
+        return counters
+    }
+
     var openLinks: [String] { Array(links.keys) }
 
     // MARK: Links
@@ -315,6 +335,8 @@ public actor WebRTCCallEngine: CallEngine {
         // more of the pictures that follow a large one.
         let sending = transceiver.sender.parameters
         sending.encodings.first?.maxFramerate = 30
+        // WebRTC would send fewer pictures of a screen once it finds the encoder busy.
+        sending.degradationPreference = Self.keepsRateAndSize
         transceiver.sender.parameters = sending
         transceiver.sender.track = share?.track
         return Screen(sender: transceiver.sender, track: track, renderer: renderer)
@@ -448,7 +470,14 @@ public actor WebRTCCallEngine: CallEngine {
     // MARK: Platform
 
     private static let ssl = LKRTCInitializeSSL()
+    /// For the whole process, and only for a factory made after it. What waits over 2 seconds to
+    /// be sent, WebRTC would send faster than it measured the connection to carry, and on a poor
+    /// one the voice's packets are then lost with the picture's.
+    private static let fieldTrials: Void = LKRTCPeerConnectionFactory.configureFieldTrials(
+        "WebRTC-Pacer-DrainQueue/Disabled/")
     private static let assumedBitrate: NSNumber = 1_500_000
+    private static let keepsRateAndSize = NSNumber(
+        value: LKRTCDegradationPreference.maintainFramerateAndResolution.rawValue)
 
     private static func microphoneAllowed() async -> Bool {
         switch AVCaptureDevice.authorizationStatus(for: .audio) {
@@ -742,6 +771,32 @@ extension LKRTCPeerConnection {
                         counters.packetsSent += (entry.values["packetsSent"] as? NSNumber)?.intValue ?? 0
                     } else if entry.type == "inbound-rtp" {
                         counters.packetsReceived += (entry.values["packetsReceived"] as? NSNumber)?.intValue ?? 0
+                    }
+                }
+                continuation.resume(returning: counters)
+            }
+        }
+    }
+
+    fileprivate func screenCounters() async -> WebRTCCallEngine.ScreenCounters {
+        await withCheckedContinuation { continuation in
+            statistics { report in
+                func number(_ name: String, of entry: LKRTCStatistics) -> Int {
+                    (entry.values[name] as? NSNumber)?.intValue ?? 0
+                }
+                func format(of entry: LKRTCStatistics) -> String? {
+                    let codec = (entry.values["codecId"] as? String).flatMap { report.statistics[$0] }
+                    return (codec?.values["mimeType"] as? String)?.split(separator: "/").last.map(String.init)
+                }
+                var counters = WebRTCCallEngine.ScreenCounters()
+                for entry in report.statistics.values where entry.values["kind"] as? String == "video" {
+                    if entry.type == "outbound-rtp" {
+                        counters.formatSent = format(of: entry)
+                        counters.picturesSent = number("framesEncoded", of: entry)
+                        counters.bytesSent = number("bytesSent", of: entry)
+                    } else if entry.type == "inbound-rtp" {
+                        counters.formatReceived = format(of: entry)
+                        counters.picturesReceived = number("framesDecoded", of: entry)
                     }
                 }
                 continuation.resume(returning: counters)

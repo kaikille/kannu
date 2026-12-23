@@ -1302,8 +1302,10 @@ its number of threads. With all twelve cores of that desktop named and a load of
 work, one watcher got 2 to 24 pictures a second at 1920 by 1080, with four named 17 to 30, and with
 two 26 to 30, on 2026-12-23. Not measured on an idle computer.
 
-Two settings of WebRTC keep a share going on Linux and Windows, both Claude's, 2026-12-23. Measured
-that day on the same busy desktop, over loopback, with a generated picture of 1920 by 1080:
+Two settings of WebRTC keep a share going on Linux and Windows, both Claude's, 2026-12-23. The app
+for the Mac and the iPhone has both since that day, and what they did on a Mac is under
+[What the tests showed](#what-the-tests-showed). The figures here were measured that day on the same
+busy desktop, over loopback, with a generated picture of 1920 by 1080:
 
 - **A busy computer sends no fewer pictures of sharp text.** WebRTC would send a fraction of them
   once the encoder is busy. Told to keep both the rate and the size, one watcher got 27 to 30
@@ -1320,8 +1322,8 @@ that day on the same busy desktop, over loopback, with a generated picture of 19
 
 At about 400 kbit/s and below, a whole page at rest still arrives as single pictures, one every 2
 to 3 seconds. Not tried: whether a watcher's app then turns the screen off now and then by the rule
-of 3 seconds, a real network, several watchers on one, and the same setting on a Mac, an iPhone or
-an Android device.
+of 3 seconds, a real network, several watchers on one, and the same setting on an iPhone or an
+Android device.
 
 One encoding shared by every watcher works in WebRTC m150: the app's factory hands out stand-ins
 around a single real encoder, with a second, smaller one for a watcher on a slow connection. It was
@@ -1401,6 +1403,8 @@ a second agent. Nothing here is in the app yet, and the plan is Claude's.
 | Capture | ScreenCaptureKit, at most 30 pictures a second, the longer side at most 1920 pixels, the pointer shown | Claude's judgement, not measured |
 | Still screen | ScreenCaptureKit sends no picture while nothing on the screen changes, so the app sends the last one again: every 100 milliseconds for 3 seconds after the newest picture, then every second | The rule above, and the first test below |
 | Sending | At most 30 pictures a second, and every link, with a screen on it or not, starts from an assumed 1.5 Mbit/s where WebRTC's own start is 300 kbit/s | The first test below |
+| Busy encoder | Since 2026-12-23 every link asks WebRTC to keep both the picture rate and the size, `maintainFramerateAndResolution`, as Linux does for sharp text | Claude's choice. The app has no choice between text and movement, and WebRTC treats its picture as a screen's: it keeps the size and would send fewer pictures. That this helps on a Mac is not shown, see the tests |
+| Poor connection | Since 2026-12-23 `WebRTC-Pacer-DrainQueue` is off for the whole process, set before the first call engine makes its WebRTC factory | As on Linux: a page sent in a burst takes the voice's packets with it. Measured on the Mac, see the tests |
 | Codec | H.264 offered first, VP8 second, each with the entries that resend and protect its packets. VP9, AV1 and H.265 are left out | Both devices encode and decode H.264 in hardware. VP8 is for a platform whose WebRTC has no H.264. Fewer codecs keep the session description small. [Which format goes which way](#which-format-goes-which-way) rests on this order and leaves it as it is |
 | What the picker allows | One display, one app or one window. The whole display stays on offer: Akira, 2026-12-10, "Yes, keep it", when asked "Should the Mac's sharing picker keep offering the whole display?". Changing the content from the menu bar while sharing is switched off | A full-screen game or the whole desktop is shared as a display. The running capture is not moved to new content |
 | Drawing | The call engine hands the decoded pictures on as pixel buffers, and a view of the app draws them with `AVSampleBufferDisplayLayer` | WebRTC stays in the one file that imports it |
@@ -1480,8 +1484,44 @@ On 2026-12-10, from the signed Mac app to the iPhone XR, both on their normal ac
   showed. The session read the phone's log, not its display. Which codec the two agreed on is
   not checked.
 
-Not tested: a share stopped from the menu bar, landscape, the iPhone staying awake, VP8, a
-share to more than one device, and two devices on different networks.
+On 2026-12-23, on the Mac, between engines in one process over loopback, with generated pictures and
+silent sound. The watcher was the app's own engine with its list of formats rewritten to that of the
+Linux app, so no Linux program took part. The formats are those WebRTC's statistics name at both
+ends:
+
+- H.264 stands before VP8 in the Mac's offer and in its answer, also in the answer to an offer that
+  lists VP8 first. An offer with VP8 alone is answered with VP8 alone and its rtx, red and ulpfec
+  entries.
+- A watcher that lists VP8 alone got VP8, and so did one that lists VP8 and then H.264, whichever
+  side made the offer. Pictures arrived at their size, 640 by 360.
+- Two watchers at once, one with VP8 alone and one with the Mac's own list, got VP8 and H.264.
+- A VP8 encoder that fails during a share, brought about with a picture 16400 pixels wide, which VP8
+  cannot hold and the app never captures: no picture left the Mac from then on, the watcher's screen
+  went off, after 1 second here where the app waits 3, the sound went on, and the engine gave the
+  app nothing to tell the person sharing. Once the pictures had their old size the screen came on
+  again in VP8 by itself. To a watcher that lists H.264 too, WebRTC changed to H.264 and stayed with
+  it. Not tried: an encoder that fails for good, that hangs, or that fails at a picture of ordinary
+  size.
+- The setting for a poor connection arrives: with 200 kbit/s allowed, the first 50,000 bytes of a
+  page of 1920 by 1080 took 3.3 to 3.7 seconds, and 0.8 to 0.9 without it.
+- What it does, one run each, through a program that let 400 kbit/s through each way and is not in
+  the repository, for a page that was scrolled for 5 seconds and then rested. The Mac's load was 6
+  to 8 from other work:
+
+  | Format | Voice packets lost, before | With the setting | First picture, before | With the setting |
+  | --- | --- | --- | --- | --- |
+  | H.264 | 16.9 % | 0.2 % | 14.7 s | 8.2 s |
+  | VP8 | 32.8 % | 0.3 % | 15.4 s | 8.3 s |
+
+- The setting for a busy encoder reads back from the sender on a link the Mac offered and on one it
+  answered. No gain from it was seen: a page of small changes, 1920 by 1080, went out in H.264 at 30
+  pictures a second with and without it, and in VP8 at 12 to 19 with it and 12 to 15 without, three
+  runs each at a load of 7 to 10. In the one run each way whose log was read, WebRTC counted no cut
+  for a busy encoder, so the case the setting is for did not come up.
+
+Not tested: a share stopped from the menu bar, landscape, the iPhone staying awake, VP8 between two
+real devices or with a Linux, Windows or Android app, a share to more than one real device, and two
+devices on different networks.
 
 ### Screen sharing on Linux
 

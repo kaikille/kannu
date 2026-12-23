@@ -185,8 +185,7 @@ import CoreAudio
             #expect(description.utf8.count <= CallSignal.maxDescriptionBytes)
             let video = try #require(description.components(separatedBy: "m=video").dropFirst().first)
             #expect(video.contains("a=sendrecv"))
-            let codecs = video.components(separatedBy: "\r\n").filter { $0.hasPrefix("a=rtpmap:") }
-                .compactMap { $0.split(separator: " ").last?.split(separator: "/").first.map(String.init) }
+            let codecs = try Self.videoFormats(of: description).map(\.name)
             #expect(codecs.first == "H264")
             #expect(codecs.contains("VP8"))
             #expect(Set(codecs).isSubset(of: ["H264", "VP8", "rtx", "red", "ulpfec"]))
@@ -413,6 +412,178 @@ import CoreAudio
         #expect((odd.width, odd.height) == (5, 3))
     }
 
+    /// The order by which two Apple devices send each other H.264. It holds in an answer whatever
+    /// the offer's order.
+    @Test(.timeLimit(.minutes(1)))
+    func anOfferAndAnAnswerListH264BeforeVP8() async throws {
+        let alice = WebRTCCallEngine(options: Self.options)
+        let bob = WebRTCCallEngine(options: Self.options)
+        try await alice.start()
+        try await bob.start()
+        let offer = try await alice.offer(link: "to-bob")
+        let vp8First = try Self.listing(["VP8", "H264"], in: offer)
+        #expect(try Self.videoFormats(of: vp8First).first?.name == "VP8")
+        for description in [
+            offer, try await bob.answer(link: "to-alice", offer: offer),
+            try await bob.answer(link: "to-alice", offer: vp8First),
+        ] {
+            let formats = try Self.videoFormats(of: description).map(\.name)
+            let vp8 = try #require(formats.firstIndex(of: "VP8"))
+            let h264 = try #require(formats.lastIndex(of: "H264"))
+            #expect(formats.first == "H264")
+            #expect(h264 < vp8)
+        }
+        let answer = try await bob.answer(link: "to-alice", offer: try Self.listing(Self.linuxFormats, in: offer))
+        #expect(Set(try Self.videoFormats(of: answer).map(\.name)) == Set(Self.linuxFormats + ["rtx"]))
+        await alice.stop()
+        await bob.stop()
+    }
+
+    /// The watcher is this same engine with its description's list rewritten, so the list is
+    /// Linux's and the rest of the description is not.
+    @Test(
+        .timeLimit(.minutes(1)),
+        arguments: [WebRTCCallEngineTests.linuxFormats, ["VP8", "H264", "red", "ulpfec"]], [true, false])
+    func aWatcherWhoseListStartsWithVP8GetsVP8(list: [String], watcherOffers: Bool) async throws {
+        let alice = WebRTCCallEngine(options: Self.options(screen: GeneratedScreenSource(.moving)))
+        let bob = WebRTCCallEngine(options: Self.options)
+        try await alice.start()
+        try await bob.start()
+        let listed = { (sdp: String) in try Self.listing(list, in: sdp) }
+        if watcherOffers {
+            try await Self.link(bob, "to-alice", alice, "to-bob", offer: listed)
+        } else {
+            try await Self.link(alice, "to-bob", bob, "to-alice", answer: listed)
+        }
+        #expect(try await alice.startScreenShare())
+        #expect(await until { await (bob.screenCounters(link: "to-alice")?.picturesReceived ?? 0) > 5 })
+        #expect(await alice.screenCounters(link: "to-bob")?.formatSent == "VP8")
+        #expect(await bob.screenCounters(link: "to-alice")?.formatReceived == "VP8")
+        let picture = try #require(await Self.first(of: await bob.screenFrames(link: "to-alice")))
+        #expect(picture.width == GeneratedScreenSource.width)
+        #expect(picture.height == GeneratedScreenSource.height)
+        await alice.stop()
+        await bob.stop()
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func twoWatchersAtOnceGetTheFirstFormatOfTheirLists() async throws {
+        let alice = WebRTCCallEngine(options: Self.options(screen: GeneratedScreenSource(.moving)))
+        let bob = WebRTCCallEngine(options: Self.options)
+        let carol = WebRTCCallEngine(options: Self.options)
+        for engine in [alice, bob, carol] { try await engine.start() }
+        try await Self.link(
+            alice, "to-bob", bob, "to-alice", answer: { try Self.listing(Self.linuxFormats, in: $0) })
+        try await Self.link(alice, "to-carol", carol, "to-alice")
+        #expect(try await alice.startScreenShare())
+        for (watcher, link, format) in [(bob, "to-bob", "VP8"), (carol, "to-carol", "H264")] {
+            #expect(await until { await (watcher.screenCounters(link: "to-alice")?.picturesReceived ?? 0) > 5 })
+            #expect(await alice.screenCounters(link: link)?.formatSent == format)
+            #expect(await watcher.screenCounters(link: "to-alice")?.formatReceived == format)
+        }
+        // Bob's go on beside Carol's.
+        let before = await bob.screenCounters(link: "to-alice")?.picturesReceived ?? 0
+        #expect(await until { await (bob.screenCounters(link: "to-alice")?.picturesReceived ?? 0) > before + 5 })
+        for engine in [alice, bob, carol] { await engine.stop() }
+    }
+
+    /// A VP8 picture has 14 bits for each side, so the encoder refuses a wider one. The app never
+    /// sends one, see `ScreenCapture.size`.
+    @Test(.timeLimit(.minutes(1)))
+    func aScreenGoesOffWhileItsVP8EncoderFailsAndTheSharerIsNotTold() async throws {
+        let screen = GeneratedScreenSource(.moving)
+        let alice = WebRTCCallEngine(options: Self.options(screen: screen))
+        let bob = WebRTCCallEngine(options: Self.options)
+        let aliceScreens = Screens(await alice.screenUpdates())
+        let bobScreens = Screens(await bob.screenUpdates())
+        try await alice.start()
+        try await bob.start()
+        try await Self.link(
+            alice, "to-bob", bob, "to-alice", answer: { try Self.listing(Self.linuxFormats, in: $0) })
+        #expect(try await alice.startScreenShare())
+        #expect(await until { await bobScreens.all == [.screen(link: "to-alice", isOn: true)] })
+
+        await screen.resize(width: 16400, height: 16)
+        #expect(await until { await bobScreens.all.last == .screen(link: "to-alice", isOn: false) })
+        let sent = await alice.screenCounters(link: "to-bob")?.picturesSent
+        let heard = await bob.audioCounters(link: "to-alice")?.packetsReceived ?? 0
+        #expect(await until { await (bob.audioCounters(link: "to-alice")?.packetsReceived ?? 0) > heard + 20 })
+        #expect(await alice.screenCounters(link: "to-bob")?.picturesSent == sent)
+        #expect(await aliceScreens.all.isEmpty)
+        #expect(await screen.stopCount == 0)
+
+        // WebRTC tries the encoder again at the next size, with nothing done in the app.
+        await screen.resize(width: GeneratedScreenSource.width, height: GeneratedScreenSource.height)
+        #expect(await until { await bobScreens.all.last == .screen(link: "to-alice", isOn: true) })
+        #expect(await alice.screenCounters(link: "to-bob")?.formatSent == "VP8")
+        await alice.stop()
+        await bob.stop()
+    }
+
+    /// WebRTC's own way out of a failing encoder, the next format of the watcher's list.
+    @Test(.timeLimit(.minutes(1)))
+    func aFailingVP8EncoderMovesAWatcherThatListsH264ToIt() async throws {
+        let screen = GeneratedScreenSource(.moving)
+        let alice = WebRTCCallEngine(options: Self.options(screen: screen))
+        let bob = WebRTCCallEngine(options: Self.options)
+        let aliceScreens = Screens(await alice.screenUpdates())
+        try await alice.start()
+        try await bob.start()
+        try await Self.link(
+            alice, "to-bob", bob, "to-alice", answer: { try Self.listing(["VP8", "H264"], in: $0) })
+        #expect(try await alice.startScreenShare())
+        #expect(await until { await (bob.screenCounters(link: "to-alice")?.picturesReceived ?? 0) > 5 })
+        #expect(await bob.screenCounters(link: "to-alice")?.formatReceived == "VP8")
+
+        await screen.resize(width: 16400, height: 16)
+        #expect(await until { await alice.screenCounters(link: "to-bob")?.formatSent == "H264" })
+        await screen.resize(width: GeneratedScreenSource.width, height: GeneratedScreenSource.height)
+        let before = await bob.screenCounters(link: "to-alice")?.picturesReceived ?? 0
+        #expect(await until { await (bob.screenCounters(link: "to-alice")?.picturesReceived ?? 0) > before + 5 })
+        #expect(await bob.screenCounters(link: "to-alice")?.formatReceived == "H264")
+        #expect(await aliceScreens.all.isEmpty)
+        await alice.stop()
+        await bob.stop()
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func everyLinkIsAskedToKeepAScreensRateAndSize() async throws {
+        let alice = WebRTCCallEngine(options: Self.options(screen: GeneratedScreenSource(.moving)))
+        let bob = WebRTCCallEngine(options: Self.options)
+        let carol = WebRTCCallEngine(options: Self.options)
+        for engine in [alice, bob, carol] { try await engine.start() }
+        try await Self.link(alice, "to-bob", bob, "to-alice")
+        try await Self.link(carol, "to-alice", alice, "to-carol")
+        #expect(try await alice.startScreenShare())
+        for link in ["to-bob", "to-carol"] {
+            #expect(await until { await (alice.screenCounters(link: link)?.picturesSent ?? 0) > 0 })
+            #expect(await alice.screenCounters(link: link)?.keepsRateAndSize == true)
+        }
+        for engine in [alice, bob, carol] { await engine.stop() }
+    }
+
+    /// What the engine's field trial is for: without it the same bytes left in 0.8 seconds.
+    @Test(.timeLimit(.minutes(1)))
+    func aPageIsSentNoFasterThanItsLinkAllows() async throws {
+        let screen = GeneratedScreenSource(.still, width: 1920, height: 1080)
+        let alice = WebRTCCallEngine(options: Self.options(screen: screen))
+        let bob = WebRTCCallEngine(options: Self.options)
+        try await alice.start()
+        try await bob.start()
+        try await Self.link(
+            alice, "to-bob", bob, "to-alice",
+            answer: { try Self.allowing(kilobits: 200, in: try Self.listing(Self.linuxFormats, in: $0)) })
+        #expect(try await alice.startScreenShare())
+        #expect(await until { await (alice.screenCounters(link: "to-bob")?.picturesSent ?? 0) > 0 })
+        let start = ContinuousClock.now
+        #expect(await until { await (alice.screenCounters(link: "to-bob")?.bytesSent ?? 0) > 50_000 })
+        let taken = ContinuousClock.now - start
+        #expect(taken > .seconds(2))
+        print("[webrtc test] at 200 kbit/s the first 50,000 bytes of a page took \(taken)")
+        await alice.stop()
+        await bob.stop()
+    }
+
     @Test func aCaptureIsAtMost1920PixelsOnItsLongerSide() {
         #expect(ScreenCapture.size(of: CGSize(width: 1512, height: 982), scale: 2) == (1920, 1246))
         #expect(ScreenCapture.size(of: CGSize(width: 1920, height: 1080), scale: 1) == (1920, 1080))
@@ -422,13 +593,16 @@ import CoreAudio
         #expect(ScreenCapture.size(of: .zero, scale: 2) == (2, 2))
     }
 
-    /// Links two started engines and waits until both say so.
+    /// Links two started engines and waits until both say so. Each gets the other's description
+    /// as rewritten.
     @discardableResult
     static func link(
-        _ offering: WebRTCCallEngine, _ offeringLink: String, _ answering: WebRTCCallEngine, _ answeringLink: String
+        _ offering: WebRTCCallEngine, _ offeringLink: String, _ answering: WebRTCCallEngine, _ answeringLink: String,
+        offer rewrittenOffer: (String) throws -> String = { $0 },
+        answer rewrittenAnswer: (String) throws -> String = { $0 }
     ) async throws -> (offer: String, answer: String) {
-        let offer = try await offering.offer(link: offeringLink)
-        let answer = try await answering.answer(link: answeringLink, offer: offer)
+        let offer = try rewrittenOffer(try await offering.offer(link: offeringLink))
+        let answer = try rewrittenAnswer(try await answering.answer(link: answeringLink, offer: offer))
         try await offering.accept(answer: answer, link: offeringLink)
         #expect(await until { await (offering.audioCounters(link: offeringLink)?.packetsReceived ?? 0) > 0 })
         #expect(await until { await (answering.audioCounters(link: answeringLink)?.packetsReceived ?? 0) > 0 })
@@ -453,6 +627,46 @@ import CoreAudio
 
     static func fourCharacters(_ code: OSType) -> String {
         String(bytes: [24, 16, 8, 0].map { UInt8(code >> $0 & 0xff) }, encoding: .ascii) ?? "\(code)"
+    }
+
+    /// What `preferScreenCodecs` of the Linux engine lists, apart from the rtx entries.
+    static let linuxFormats = ["VP8", "red", "ulpfec"]
+
+    /// The formats of a description's video section, the last one, in the order of its first
+    /// line, by which a sharer picks.
+    static func videoFormats(of sdp: String) throws -> [(payload: String, name: String)] {
+        let lines = sdp[try #require(sdp.range(of: "m=video")).lowerBound...].components(separatedBy: "\r\n")
+        return try lines[0].split(separator: " ").dropFirst(3).map { payload in
+            let map = "a=rtpmap:\(payload) "
+            let line = try #require(lines.first { $0.hasPrefix(map) })
+            return (String(payload), String(line.dropFirst(map.count).prefix { $0 != "/" }))
+        }
+    }
+
+    /// A description whose video section lists these formats alone and in this order, each before
+    /// the rtx entry that resends it.
+    static func listing(_ names: [String], in sdp: String) throws -> String {
+        let start = try #require(sdp.range(of: "m=video")).lowerBound
+        var lines = sdp[start...].components(separatedBy: "\r\n")
+        let formats = try videoFormats(of: sdp)
+        let listed = names.flatMap { name in formats.filter { $0.name == name }.map(\.payload) }
+            .flatMap { payload in
+                [payload] + formats.map(\.payload).filter { lines.contains("a=fmtp:\($0) apt=\(payload)") }
+            }
+        lines = lines.filter { line in
+            guard ["a=rtpmap:", "a=fmtp:", "a=rtcp-fb:"].contains(where: { line.hasPrefix($0) }) else { return true }
+            return listed.contains(String(line.drop { $0 != ":" }.dropFirst().prefix { $0 != " " }))
+        }
+        lines[0] = (lines[0].split(separator: " ").prefix(3).map(String.init) + listed).joined(separator: " ")
+        return sdp[..<start] + lines.joined(separator: "\r\n")
+    }
+
+    /// A description that allows its video section so many kilobits a second.
+    static func allowing(kilobits: Int, in sdp: String) throws -> String {
+        let video = try #require(sdp.range(of: "m=video")).lowerBound
+        let address = try #require(sdp.range(of: "c=IN", range: video..<sdp.endIndex)).lowerBound
+        let end = try #require(sdp.range(of: "\r\n", range: address..<sdp.endIndex)).upperBound
+        return sdp[..<end] + "b=AS:\(kilobits)\r\n" + sdp[end...]
     }
 
     /// The audio section again after the others, under a name of its own.

@@ -19,8 +19,8 @@ actor GeneratedScreenSource: ScreenSource {
     static let width = 640
     static let height = 360
 
-    let width: Int
-    let height: Int
+    private(set) var width: Int
+    private(set) var height: Int
     private let script: Script
     private(set) var startCount = 0
     private(set) var stopCount = 0
@@ -35,7 +35,7 @@ actor GeneratedScreenSource: ScreenSource {
 
     func start() async throws -> AsyncStream<ScreenFrame>? {
         startCount += 1
-        let (script, width, height) = (self.script, self.width, self.height)
+        let script = self.script
         if case .nothingPicked = script { return nil }
         let (stream, continuation) = AsyncStream.makeStream(of: ScreenFrame.self, bufferingPolicy: .bufferingNewest(1))
         pictures = continuation
@@ -50,6 +50,12 @@ actor GeneratedScreenSource: ScreenSource {
             }
         }
         return stream
+    }
+
+    /// The size of the pictures drawn from now on.
+    func resize(width: Int, height: Int) {
+        self.width = width
+        self.height = height
     }
 
     func stop() async {
