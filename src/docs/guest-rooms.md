@@ -910,6 +910,20 @@ started, since it talks to public relays.
   room" went off. The two pages on a copied secret key, one for the account's own and one for that
   of an account signed out of earlier, stood whole at 640 by 400.
 - Windows shut down in the middle of a sign-out in that run: it was off after 21 seconds.
+- The test version's installer, made in that run's evening from 3246362: Visual Studio compiled the
+  Release build, and of the 368 tests of `ctest` 355 passed, 13 were skipped, 8 of them over a
+  relay, and none failed. The setup's first page showed its whole text. It installed, installed over
+  itself, and its removal left no program, start menu entry or list entry, and kept the account's
+  files. Without a window it left nothing either, 3 tries of 3.
+- Reading, with that build: a message that came while the window was minimised, or after Kannu had
+  been told that Windows was locked, stayed unread until the window was back or Windows unlocked.
+  The newest message stayed in sight as the window went to 700 by 450 and back. A message sent from
+  further up took the chat to its end. In a chat of more than 200 messages the picture moved down by
+  one pixel once as a message came, and by nothing else.
+- Of 30 messages sent right after the account had joined, none was lost, but the list showed no
+  number beside them. The same 30 sent later were counted within 10 seconds, twice. See "Unread from
+  the start" under [What the other apps lack in
+  the chat](design.md#what-the-other-apps-lack-in-the-chat).
 
 Not checked, with what would settle it:
 
@@ -920,17 +934,8 @@ Not checked, with what would settle it:
 - A relay whose certificate a public authority signed: every relay of the app is one, and the tests
   used an authority of their own.
 - A PC that really sleeps: the test stopped Kannu's process and not Windows.
-- When a message counts as read with the window minimised, with Windows locked, after the window
-  changed its size, and after sending from further up: `15-read.sh`, which stopped before them.
-- A few pages above the end of a long chat, among short messages, 2 percent of the chat's picture
-  differed after a message came, which was unread. Whether the text moved is not known:
-  `18-long-chat.sh` takes a picture before and after since then.
 - Whether an account is gone after Windows shut down in the middle of its sign-out: Windows was not
   started again after that test, `19-real-shutdown.sh`.
-- The first page of the setup since its empty line came back, and a removal without a window:
-  `22-first-page.sh`, whose setup did not show in time, and `17-silent-removal.sh`, never run.
-- A Release build with the evening's changes, and any build with the shared engine and Linux files
-  newer than 18:45: the next build in Windows, with the whole `ctest`.
 
 ## The guests' page
 

@@ -619,6 +619,14 @@ bfb3cd4, after Linux and Windows had changed both, and brought up to 4e993e6 fro
 The chat list of all three would show no last message for a chat that has a draft in MarmotKit's
 store. None of them writes one there today.
 
+A limit of Marmot, so likely one on every platform, found on 2026-12-23 by the relay test of the row
+"Unread from the start": someone who has just joined misses a message whose sender's device had not
+yet taken in that they joined. With two texts sent at once, the one who joined had neither after 60
+seconds in 12 runs of 13, while the group's maker had both. Sent once the sender's member list named
+the new member, both came in 7 runs of 7. That fits MLS, where a message is encrypted to the members
+its sender's device knows of (Claude's reading). No app says so to either of the two. Run on Linux
+alone, with Marmot C 0.21.0.
+
 ### Relays
 
 A new account names `wss://relay.primal.net` as its only relay, for its relay list and for its
