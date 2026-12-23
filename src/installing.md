@@ -28,6 +28,9 @@ holds:
 - `Data/Library/Caches/voice.log`: what the voice room sent and received, written by debug builds
   only. The same lines go to the system log under the subsystem `app.kannu`, where macOS drops
   old entries by itself.
+- Once the app has the map: `Data/Library/Application Support/app.kannu.mac/.mapbox`, the map's data
+  for the areas looked at, at most 50 MB, and for the areas the person saved, up to 50 MB each. And
+  `Data/Library/Application Support/Kannu/places`, the file of shops and other places.
 
 Not checked: what the container holds. It was not listed, so that macOS would put no permission
 question on the screen.
@@ -44,7 +47,10 @@ here, and whether macOS asks about the local network or screen recording too.
 From the code, not checked on the phone:
 
 - The app's container holds MarmotKit's databases under `Library/Application Support/Kannu/marmot`,
-  kept out of backups, and in debug builds `Library/Caches/voice.log`.
+  kept out of backups, and in debug builds `Library/Caches/voice.log`. Once the app has the map, it
+  also holds the map's data under `Library/Application Support/app.kannu.ios/.mapbox`, at most
+  50 MB and up to 50 MB more for each area the person saved, and the file of shops and other places
+  under `Library/Application Support/Kannu/places`.
 - Each account's key is in the iPhone's keychain under the service
   `app.kannu.after-first-unlock-v1`, readable after the first unlock and only on that iPhone, as
   MarmotKit 0.21.0 writes it.
@@ -113,8 +119,12 @@ What the app keeps:
   speaker picked in the app, by the sound system's names for them. There from the first pick on.
 - Each account's key in the desktop's keyring through the Secret Service, under the service
   `app.kannu`, or `app.kannu.test` for the test relay. On KDE Plasma, KWallet holds them.
+- Once the app has the map: `~/.cache/kannu/map`, or `$XDG_CACHE_HOME/kannu/map`, mode 700, the
+  map's pictures of the areas looked at, at most 50 MB, and `places` beside it, the file of shops
+  and other places, 12.5 MB.
 
-Signing out in the app deletes the account's key and the databases, and the settings file.
+Signing out in the app deletes the account's key and the databases, and the settings file. Once the
+app has the map, the map's pictures and the file of places go too.
 
 Linux asks no permission for the microphone. Each screen share goes through the desktop's own
 picker.
@@ -126,9 +136,10 @@ xargs -d '\n' rm -v -- < src/linux/build-release/install_manifest.txt && \
   rmdir ~/.local/lib/kannu
 ```
 
-Then delete `~/.local/share/kannu` and `~/.config/Kannu`, and each account's key from the keyring. Not checked: a
-command that deletes the keys, since the keyring was not read here. An account whose key is saved
-nowhere else is gone for good once its key is deleted.
+Then delete `~/.local/share/kannu`, `~/.config/Kannu` and, where the app has the map,
+`~/.cache/kannu`, and each account's key from the keyring. Not checked: a command that deletes the
+keys, since the keyring was not read here. An account whose key is saved nowhere else is gone for
+good once its key is deleted.
 
 ## On Windows
 
@@ -148,6 +159,8 @@ What the app keeps:
 - `%LOCALAPPDATA%\kannu\marmot`: Marmot C's databases, and beside it the files `marmot.lock` and,
   until a sign-out is over and read, `marmot.sign-out`. A build for a test relay keeps its accounts
   in `marmot-test` there instead.
+- Once the app has the map: `map` and `places` beside `marmot`, the map's pictures of the areas
+  looked at, at most 50 MB, and the file of shops and other places, 12.5 MB.
 - Each account's key in Windows' Credential Manager, under the service `app.kannu`, or
   `app.kannu.test` for the test relay.
 

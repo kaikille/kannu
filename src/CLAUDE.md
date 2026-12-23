@@ -396,7 +396,8 @@ docker stop kannu-test-relay
   "Proof that a relay answered", `ChatService::catchUp` in `kannu_core`.
 - Group events have one way in and one way out: `ChatService.groupEvents()` and
   `ChatService.sendGroupEvent`. The voice room's events go through them, and a location share's
-  start and end.
+  start and end. The feed's posts and statuses do not, since they need a token and every change
+  of a row.
   The chat view skips every event kind it does not draw.
 - The voice room's event kinds, fields and rules, and the rules of screen sharing, are a spec in
   `src/docs/design.md` that Linux, Windows and Android implement too. Change it there first, then in
@@ -413,8 +414,22 @@ docker stop kannu-test-relay
   takes 600000 rounds.
 - The live map's events and rules are a spec in `src/docs/design.md` that every platform implements
   too. Change it there first, then in `LocationShareNotice`, `PositionEvent` and `LocationShares`
-  of `kannu_core`, the one place that has them so far. A position never travels as a group event,
-  and no log names a position, a share's keys or a map picture's address.
+  of `kannu_core`, the one place that has them so far. A member's position never travels as a group
+  event, and no log names a position, a share's keys, a map picture's address or a place someone
+  tapped, searched for or proposed. The map and the file of places are a spec there too, under
+  "Drawing the map" and "Places on the map", and nothing has them yet.
+- On Mac and iPhone nothing in Kannu links `sqlite3` or a static library that needs it: MarmotKit
+  holds an encrypted SQLite under the same names, and a second one can switch the chat database's
+  encryption off without an error.
+- The feed's events and rules are a spec in `src/docs/design.md`, The feed, that every platform
+  implements too. Nothing has them yet: change them there first. No log holds a post or its id.
+- The status's event and rules are a spec in `src/docs/design.md`, The status, that every platform
+  implements too, with the feed's rules on what a row says of a send. Nothing has them yet: change
+  them there first. No log holds a status.
+- The events, states and order before a payment of money between friends are a spec in
+  `src/docs/design.md`, Money between friends, that every platform is to implement too. Nothing has
+  them yet: change them there first. Kannu holds no friend's money and runs no mint. No log holds a
+  bill, a sum, a payment address or a phone number.
 - WebRTC is pinned in `src/apple/KannuCore/Package.swift` by version and checksum. To move it, take
   both from the `Package.swift` of the new release of `livekit/webrtc-xcframework`.
 - `swift-secp256k1` is pinned there at exactly 0.25.1, by its tag. It is the package's one
@@ -895,12 +910,21 @@ src/guest-page/publish.sh
   member's position in an event only a key handed out in the group opens, and a call's sound over
   links whose certificates the group vouched for. A guest reads the guest room they were let into,
   and nothing of the group. Public by design are an account's profile, relay lists and KeyPackage.
-  Two more things reach others, both in the spec's "The live map": the server of the map's pictures
-  sees which area is on the screen, and the maps app a person opens for directions gets that one
-  position.
+  What the map tells others, once an app has it, is in the spec's "The live map" and nowhere else:
+  the server of its pictures sees which area is on the screen, the host of the file of places sees
+  that a device has Kannu, and the maps app a person opens for directions, or a place's website or
+  phone, gets that one position, visit or call. Two more are planned. One is by Akira's words of
+  2026-12-23, "everyone also", the answer to whether only the group should see the feed's posts:
+  what a person posts in the public feed is open to anyone, under a key of its own and never the
+  Kannu account's. It comes after the group's feed, whose posts stay inside the rule, and nothing
+  of a group ever goes there, see the spec's "The public feed". The other is in the spec's "Money
+  between friends", by Claude: at a payment over Lightning the server of the friend's address
+  learns the sum and the payer's network address, and the two servers that give bitcoin's price see
+  that a money screen is open.
 - The app's name is Kannu. The folder, the repository and identifiers are lowercase `kannu`.
 - The code is AGPL-3.0-or-later with the app store exception in `LICENSE-APP-STORE-EXCEPTION` and
   the one for Microsoft's libraries in `LICENSE-WINDOWS-EXCEPTION`, everything else CC BY-SA 4.0.
   A dependency comes under a licence that allows App Store distribution, such as MIT, Apache-2.0,
   BSD or MPL-2.0: a GPL, LGPL or AGPL dependency without an equivalent exception would block the
-  iPhone app's release.
+  iPhone app's release. The map's data is OpenStreetMap's, under the Open Database License 1.0, so
+  it stays a file that the app fetches and is never compiled in.

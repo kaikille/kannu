@@ -28,6 +28,7 @@ Akira's words:
 | Part | Decision | Source |
 | --- | --- | --- |
 | Group size | Small private groups, a few dozen members at most | Akira, above |
+| A group's members | Every app shows who is in a group. An admin removes someone and makes or unmakes an admin, anyone leaves a single group, and the only admin picks another one first, see [A group's members](#a-groups-members). Not built | Claude, 2026-12-23, on what MDK 0.21.0 allows |
 | Protocol | Marmot (MLS over Nostr) through MDK's app runtime | [1] |
 | Toolkits | Each platform's native one, no cross-platform toolkit. A page that a browser runs is not ruled out, see Web below | Akira, above, and 2026-12-14 |
 | Mac and iPhone | Swift and SwiftUI, one codebase, MarmotKit for Swift | [2] |
@@ -43,14 +44,14 @@ Akira's words:
 | Encoding on the graphics card | A choice for the person who shares. AV1 on a card that encodes it, and H.264 through NVENC on an older NVIDIA card such as the RTX 3060, see [Encoding on the graphics card](#encoding-on-the-graphics-card) | Akira, 2026-12-23: "yes av1 but cant rtx 3060 use hevc", then "sorry i meant nvec on rtx 3060". That this means H.264 is Claude's reading: NVENC makes H.264 or HEVC on that card, and few could watch HEVC |
 | Call signalling | Joining and leaving a group's voice room are custom events in the group. Nothing announces a call and nothing rings | Claude, 2026-12-05 |
 | Live map | A location share is announced in the group with a key of its own. Positions travel outside the group's messages, encrypted with that key, in one relay event that each new one replaces and that relays are asked to drop after 24 hours. Phones share, computers watch, see [The live map](#the-live-map). Until 2026-12-23 the plan was a custom event in the group for each position | Akira, 2026-12-23: "also implement mismeet there". The rest is Claude's reading of that, the same day |
-| The map itself | OpenStreetMap on every platform, with the shops and other places on it and what is known of each, such as opening hours. The aim is everything Google Maps shows of a place, an area and a way there, as far as open sources have it; which parts have one is being researched. The places come from a file that Akira's Linux desktop makes anew each week. The iPhone and the Mac leave Apple's map for it, and with that its satellite pictures, Look Around and 3D view: MapLibre Native draws it there from OpenFreeMap, as on Android. Being designed | Akira, 2026-12-23: "the map should be also openstreetmap but better like there should be info on shops etc", "yes, switch iphone and mac to openstreetmap", and "by shop i meant like literally all data that gmaps would otherwise show" |
+| The map itself | OpenStreetMap on every platform, with the shops and other places on it and what is known of each, such as opening hours. The aim is everything Google Maps shows of a place, an area and a way there, as far as open sources have it, see [What else the map can show](#what-else-the-map-can-show). The places come from a file that holds OpenStreetMap's own data for Finland and that Akira's Linux desktop is to make anew each week, see [Places on the map](#places-on-the-map). Both the places and the map are downloaded to the device and work there without a connection, on Linux and Windows the places alone at first, see [The map on the device](#the-map-on-the-device). The iPhone and the Mac leave Apple's map for it, and with that its satellite pictures, Look Around and 3D view: MapLibre Native draws it there from OpenFreeMap, as on Android. Not built | Akira, 2026-12-23: "the map should be also openstreetmap but better like there should be info on shops etc", "yes, switch iphone and mac to openstreetmap", and "by shop i meant like literally all data that gmaps would otherwise show", and "just do it like comaps does so download to device" |
 | Repository | Public, on GitHub as `kaikille/kannu`, in the organisation that GitHub names Taitoa Kaikille ry. Until 2026-12-14 it was `zululima/kannu`, under Akira's own account, and GitHub sends that address on to the new one | Akira, 2026-12-08: "Public now", after asking "why private?"; 2026-12-14: "Yes, move it", when asked "Shall I move the kannu repository to github.com/kaikille and serve the page from it?" |
 | Relay | Akira's own strfry relay on their Raspberry Pi 5, which every member's device reaches through Tailscale Funnel at `wss://raspi5.tailfe8ffc.ts.net`. It stores what a Kannu group needs from the keys on its member list, see [The Pi relay](#the-pi-relay). Not in `defaultRelays` until the relay test passes on it alone | Akira, 2026-12-12: "ill use this relay for kohina" (Kohina is Kannu), then "a, Funnel", when asked how the group's other members reach it |
 | Guest rooms | A temporary voice room that people outside the group join from a browser by a link, with direct links as in the group's room, see [Guest rooms](#guest-rooms) | Akira, 2026-12-08, below |
 | Signing out | Removes everything from the device, in every app: the account leaves its groups, and its key and messages are deleted, after a warning to save the key first, see [Signing out](#signing-out) | Akira, 2026-12-23: "yes", the answer to "Should signing out delete everything from the device in every Kannu app, as on Android?", whose other option kept everything on the device |
-| Feed | Posts of text, pictures and videos, as Primal shows them. Two feeds, kept apart: the group's, encrypted for its members, first, and a public one on Nostr after it. Not built | Akira, 2026-12-23: "also implement mismeet there and social media feed like a mix of text and media stuff like primal does"; then "everyone also", to the question whether only the group should see the posts, which Claude read as both feeds |
-| Money between friends | A bitcoin wallet in Kannu, from which a person sends money to a friend as with MobilePay. Being designed; who holds the money is not chosen | Akira, 2026-12-23: "kannu shoudl also ahve mobilepay like bitcoin wallet you can send money to friends" |
-| Status | What a member is doing, shown to the group, and on an iPhone also whether Do Not Disturb is on. Being designed | Akira, 2026-12-23: "also way to share status like what youre doing. iphone could also tell if dnd is on etc" |
+| Feed | Posts of text, pictures and videos, as Primal shows them. Two feeds, kept apart: the group's, encrypted for its members, first, and a public one on Nostr after it, see [The feed](#the-feed). Not built | Akira, 2026-12-23: "also implement mismeet there and social media feed like a mix of text and media stuff like primal does"; then "everyone also", to the question whether only the group should see the posts, which Claude read as both feeds |
+| Money between friends | Asking a friend for money and splitting a bill in the chat, paid in each person's own MobilePay or Lightning app. Kannu never holds friends' money and runs no mint. Whether a wallet comes inside later is [open](#the-open-questions-on-money), see [Money between friends](#money-between-friends). Not built | Akira, 2026-12-23: "kannu shoudl also ahve mobilepay like bitcoin wallet you can send money to friends", and "maybe lightning/cashu and mobilepay". How it works is Claude's, not put to Akira |
+| Status | What a member is doing, in one line that ends by itself, shown to the group. Kannu offers one on an iPhone and a Mac while a Focus with Kannu's filter is on, and on Android while Do Not Disturb is on, and the person sets it, see [The status](#the-status). Not built | Akira, 2026-12-23: "also way to share status like what youre doing. iphone could also tell if dnd is on etc" |
 | Big files | A file of gigabytes goes from one device to another over iroh, with its offer as a custom event in the group, see [Big files](#big-files). Not built | Akira, 2026-12-10: "b, iroh" |
 | Licence | The code AGPL-3.0-or-later with an app store exception, in `LICENSE` and `LICENSE-APP-STORE-EXCEPTION`, both as Mismeet has them, and since 2026-12-23 a permission in `LICENSE-WINDOWS-EXCEPTION` to pass the Windows app on together with Microsoft's Visual C++ runtime, Windows App SDK and WebView2 libraries, whose source Kannu cannot offer; the rest, such as the docs and the pictures, CC BY-SA 4.0 in `LICENSE-PROSE`. MDK is MIT, and MarmotKit's generated Swift keeps MDK's licence beside it. The repository of the WebRTC build for Apple platforms is MIT [5], and the framework in it carries WebRTC's own licence, BSD with three clauses (the `LICENSE` file inside the framework archive); the Android build's licence [6] is not checked. White Noise's Mac and iPhone apps are AGPL-3.0; Kannu holds no code of theirs | Akira's licence for their own repositories, with the public repository of 2026-12-08. The permission: Akira, 2026-12-23, "yes" to adding it. The AGPL asks whoever passes a built program on for the source of all of it but its System Libraries, and the Free Software Foundation [counts Microsoft's runtime as one](https://www.gnu.org/licenses/gpl-faq.html#WindowsRuntimeAndGPL) only while it does not come with the program |
 
@@ -122,6 +123,8 @@ flowchart TB
     irohrelay["iroh relay<br/>not chosen"]
     blossom["Blossom media server<br/>not named"]
     pictures["The map's<br/>pictures<br/>OpenFreeMap,<br/>OpenStreetMap"]
+    places["The file of<br/>places<br/>GitHub"]
+    payservers["A friend's<br/>Lightning<br/>address, prices"]
   end
 
   subgraph devices["Devices"]
@@ -134,6 +137,7 @@ flowchart TB
     group["relay.primal.net<br/>the group's relay"]
     guestrelays["relay.primal.net, nos.lol,<br/>nostr.mom, the Pi relay"]
     positionrelays["relay.primal.net,<br/>nos.lol"]
+    publicrelays["Public relays<br/>relay.damus.io,<br/>nos.lol"]
   end
 
   pages -- "the page's files" --> guest
@@ -150,19 +154,25 @@ flowchart TB
   m1 <-- "2 guest room events" --> guestrelays
   guest <-- "2 guest room events" --> guestrelays
   m1 <-. "7 positions" .-> positionrelays
+  m1 <-. "9 public posts" .-> publicrelays
   pictures -. "8 the map" .-> m1
+  places -. "10 places" .-> m1
+  m1 -. "11 payments" .-> payservers
 ```
 
 | Line | What | How | Who can read it |
 | --- | --- | --- | --- |
-| 1 | Chat, the voice room's join, leave, offer and answer, a guest room's open and closed, invitations; later a location share's start and end and big file offers | Marmot group events through the group's relay, see [Relays](#relays). The Pi relay is to replace it, at a time still [open](#open) | The group's members, by MLS. An account's profile, relay lists and KeyPackage are public |
+| 1 | Chat, the voice room's join, leave, offer and answer, a guest room's open and closed, invitations; later a location share's start and end, the posts, comments and reactions of [the feed](#the-feed), [statuses](#the-status), the bills and answers of [money between friends](#money-between-friends), and big file offers | Marmot group events through the group's relay, see [Relays](#relays). The Pi relay is to replace it, at a time still [open](#open) | The group's members, by MLS. An account's profile, relay lists and KeyPackage are public |
 | 2 | A guest room's join, leave, offer, answer, mute, remove and end | Ephemeral events of kind 24810, each sent to every relay of [the room's list](#relays-1) | Whoever has the room's code, by AES-GCM under a key derived from it |
 | 3 | Sound and shared screens of a group's voice room | WebRTC, device to device, every device in the room to every other | The two ends, by WebRTC's own encryption; the certificate fingerprints arrive in line 1 |
 | 4 | Sound of a guest room, between members and guests alike | WebRTC, device to device | The two ends; the fingerprints arrive in line 2 |
 | 5 | Files of gigabytes. Not built | iroh, QUIC between the two devices, through an iroh relay where hole punching fails, see [Big files](#big-files) | The two ends, by TLS |
-| 6 | Pictures and small files. Not used yet: Kannu names no media server, so a group is text only | An encrypted Blossom attachment and a group message that points to it | The group's members |
+| 6 | Pictures and small files. Not used yet: Kannu names no media server, so a group is text only | An encrypted Blossom attachment and a group message or a post of [the feed](#pictures-and-videos-in-a-post) that points to it | The group's members. The server sees the account's key at an upload, sizes, times and addresses |
 | 7 | Positions of the members who share where they are. Not built in any app yet | One event of kind 34830 for each share, which the next one replaces, at every relay of [a fixed list](#the-relays-for-positions) | The group's members, by AES-GCM under the share's key, which arrives in line 1 |
-| 8 | The map's pictures or their data, while a person has the map open. Not built in any app yet | HTTPS from OpenFreeMap on Android, iPhone and Mac and from OpenStreetMap on Linux and Windows, see [Drawing the map](#drawing-the-map) | That server sees which area is on the screen, and no member and no position |
+| 8 | The map's pictures or their data, while a person has the map open or saves an area. Not built in any app yet | HTTPS from OpenFreeMap on Android, iPhone and Mac and from OpenStreetMap on Linux and Windows, see [Drawing the map](#drawing-the-map) | That server sees which area is on the screen and that Kannu asks, and no member and no position, see [Who learns what of the map](#who-learns-what-of-the-map) |
+| 9 | Posts of [the public feed](#the-public-feed), built after the group's. Not built | Nostr events signed by a key of their own, at public relays the person can change | Anyone, for good: they are not encrypted |
+| 10 | The file of places, the same for everyone, when a person opens the map and the one on the device is old. Not built in any app yet | HTTPS from a release on GitHub, checked by a signature, see [Places on the map](#places-on-the-map) | Anyone: the file is public. Its host sees that the device has Kannu, and nothing of what is looked at |
+| 11 | A payment over Lightning, after a press on Pay, and bitcoin's price while a money screen is open. Not built | HTTPS to the server of the friend's Lightning address, and to Kraken and mempool.space. The money itself goes from the payer's own wallet app and never through Kannu | That server: the sum, the time and the payer's network address. The other two: that somebody looked, see [Who learns what of a payment](#who-learns-what-of-a-payment) |
 
 Signing in with an existing key also looks up that key's relay lists, which are public, on
 `relay.damus.io`, `nos.lol` and `purplepag.es`. The STUN server learns each device's public
@@ -206,17 +216,25 @@ flowchart LR
 | Place | What it holds | Who can read it |
 | --- | --- | --- |
 | A member's keychain | The account's secret key: in the Keychain on the Mac; on the iPhone for that device only, so neither iCloud nor a backup moves it to another [41]; in the Secret Service on Linux and in Credential Manager on Windows; on Android in the app's preferences, encrypted by a key in the Android Keystore. Kannu uses no recovery service | That device alone |
-| A member's database | Groups, members and messages, and the voice room's joins, offers and answers, which hold the public address of each device that was in a call. Under `Application Support/Kannu/marmot` on the Mac and iPhone, kept out of backups; under `~/.local/share/kannu/marmot` on Linux; under `%LOCALAPPDATA%\kannu` on Windows; under `no_backup/marmot` in the app's own directory on Android, kept out of backups | That device alone: each database's key is derived from the account's secret key [22]. Whether the call events should stay there is [open](#open) |
+| A member's database | Groups, members and messages, once an app has [the feed](#the-feed) its posts, also the first text of an edited or deleted one, once it has [the status](#the-status) every status a member set, also an ended one, once it has [money between friends](#money-between-friends) every bill, payment and answer, and the voice room's joins, offers and answers, which hold the public address of each device that was in a call. Under `Application Support/Kannu/marmot` on the Mac and iPhone, kept out of backups; under `~/.local/share/kannu/marmot` on Linux; under `%LOCALAPPDATA%\kannu` on Windows; under `no_backup/marmot` in the app's own directory on Android, kept out of backups | That device alone: each database's key is derived from the account's secret key [22]. Whether the call events should stay there is [open](#open) |
 | A sharing phone's own store, once an app has [the live map](#the-live-map) | The keys of the shares this phone runs, the group and end of each, the members' device counts, the group's epoch and the time of the last event, and no position. In the iPhone's Keychain for that device only; on Android in a file under `no_backup`, encrypted by a key in the Android Keystore. A computer runs no share. When its Stop for a share of the phone has not reached the group yet, it keeps that share's id, group and end and no key, beside the account's key: in the Keychain on the Mac, for that device only, in the Secret Service on Linux and in Credential Manager on Windows | That device alone |
 | The map's stored pictures, once an app has the map | The areas the person looked at, at most 50 MB: under `~/.cache/kannu/map` on Linux, `%LOCALAPPDATA%\kannu\map` on Windows and in MapLibre's store in the app's own directory on Android, iPhone and Mac | Whoever can read that user's files |
+| The file of places, once an app has it | 12.5 MB of shops and other places from OpenStreetMap, the same for everyone, and nothing of the person: under `~/.cache/kannu/places` on Linux, `%LOCALAPPDATA%\kannu\places` on Windows, `no_backup/places` on Android and `Application Support/Kannu/places` on the Mac and iPhone, kept out of backups | Anyone: the file is public |
+| The feed's own notes, once an app has [the feed](#the-feed) | The latest post seen in each group, the people muted, what is being sent, with its files, and on a phone the post being written: in a folder `feed` beside Marmot's, see [What the feed keeps](#what-the-feed-keeps) | Whoever can read that user's files |
+| The notes of changes to a group, once an app has [A group's members](#a-groups-members) | Which group, what was done to whom, when and how far it came, until the change is settled, see [When a change does not go through](#when-a-change-does-not-go-through). Where they lie is not specified yet | Whoever can read that user's files |
+| The notes on money, once an app has [money between friends](#money-between-friends) | The payments tried and how far each came, what the person can pay with, and the bills and addresses seen, with a phone number where someone showed theirs. No key and no balance. A file beside Marmot's databases, whose name is not specified yet | Whoever can read that user's files |
 | A guest's browser | Nothing: the page uses none of the browser's storage. The room's code is in the page's address after `#`, which the browser never sends to GitHub; the page leaves it there, so the browser's history may keep it | The guest |
 | The group's relay, open | Each account's profile with its name, its follow list, relay lists and KeyPackage, which every account publishes when it is made, and the account each invitation names | Anyone who asks the relay |
-| The group's relay, encrypted | Messages, invitations and every group event: the voice room's joins, offers and answers, and a guest room's open and closed | Messages and events: the group's members, by MLS. An invitation: the account it names. Anyone sees the group's id and each event's time and size. The relay's information document names no limit on how long it keeps them |
+| The group's relay, encrypted | Messages, invitations and every group event: the voice room's joins, offers and answers, a guest room's open and closed, and later [statuses](#the-status) too | Messages and events: the group's members, by MLS. An invitation: the account it names. Anyone sees the group's id and each event's time and size. The relay's information document names no limit on how long it keeps them |
 | The guest relays | A guest room's events: each device's name, its offers and answers with its addresses, and a host's mutes and removals | Whoever has the room's code, by AES-GCM. The Pi relay deletes them after 300 seconds. NIP-01 says relays are not expected to store such ephemeral events [51], and on 2026-12-17 none of the three public ones handed out a stored one when asked for kind 24810 |
 | The STUN server | The public address of each device that asks it, at each call | Cloudflare. Its docs say nothing on how long it keeps them [52] |
 | GitHub Pages | The address of each guest who loads the page | GitHub, which logs and stores it for security purposes [53] |
 | The relays for positions, once an app has [the live map](#the-live-map) | Each position of a location share, under a key that names nobody. The relays are asked to keep only the newest and to drop it after 24 hours, and may keep them all [51] [66] | The group's members, by AES-GCM. Anyone sees when that key sent |
-| The map's server, once an app has it: OpenFreeMap on Android, iPhone and Mac, OpenStreetMap on Linux and Windows | The part of the map on the screen, and the device's address | That server |
+| The map's server, once an app has it: OpenFreeMap on Android, iPhone and Mac, OpenStreetMap on Linux and Windows | The part of the map on the screen, the device's address and the app's name | That server, see [Who learns what of the map](#who-learns-what-of-the-map) |
+| GitHub, which hands out the file of places, once an app has it | The device's address, the time and that Kannu asked | GitHub |
+| The server of a friend's Lightning address, once an app has [money between friends](#money-between-friends) | The sum, the time and the address of the device that pays | Whoever runs that server |
+| The media server, once Kannu names one, see [Open](#open) | Pictures and videos, encrypted, with the public key of who uploaded each, its size and time, and the address of everyone who fetches it | The files: the group's members. The rest: whoever runs the server, who can match it with the group's relay by times and addresses when they run both |
+| The public relays, once an app has [the public feed](#the-public-feed) | Public posts, likes, the people followed and the public name, under a key that is not the account's | Anyone |
 
 Every relay also sees the address a device connects from, and the Pi relay lets anyone read what
 it stores, see [The Pi relay](#the-pi-relay). Sound and shared screens are kept nowhere: they go
@@ -236,7 +254,10 @@ Claude's, 2026-12-23, from that answer and from MDK's docs at 0.21.0:
   outside that directory goes too: a share's keys and notes, in the iPhone's Keychain, on Android
   in their file under `no_backup` and on a computer beside the account's key; the map's pictures,
   on a computer as well, under `~/.cache/kannu/map`, `%LOCALAPPDATA%\kannu\map` and in
-  MapLibre's store; and a file that names an account, such as the debug log on the Mac and iPhone.
+  MapLibre's store; the file of places, under `places` beside them; the notes on
+  [money](#money-between-friends); the feed's notes, in the folder `feed` beside Marmot's, see
+  [What the feed keeps](#what-the-feed-keeps); and a file that names an account, such as the debug
+  log on the Mac and iPhone.
 - That call leaves a cache of profiles, `shared.sqlite3` in the storage's directory, not encrypted,
   with the id, npub and name of the account and of the people it met. MDK 0.21.0 has no call that
   clears it: read in the Android emulator on 2026-12-23, and `libmarmot_c.so` of that release holds
@@ -249,6 +270,18 @@ Claude's, 2026-12-23, from that answer and from MDK's docs at 0.21.0:
 - The key is shown only when asked for, and copied only by a press of its button, marked for the
   system's clipboard as a secret wherever the system has such a mark. Nothing else shows, logs or
   copies it.
+- Once an app has [the feed](#the-feed), the question also says how many posts, comments, edits,
+  hides and reports have not been sent yet and will be lost, that a post whose delete still waits
+  can stay visible to the others for good, and that posts this admin hid may be shown again. The
+  account's folder in `feed` is deleted after the mark below is written and before the library's
+  call, and a start deletes what an ended sign-out left there. The rules are in
+  [Several devices, leaving and coming back](#several-devices-leaving-and-coming-back).
+- Once an app has [money between friends](#money-between-friends), the question names each payment
+  that still waits and offers the export of one's payments, since the notes on them go with the
+  account.
+- Once an app has [the public feed](#the-public-feed), the question names the public key as a
+  second one to save, and signing out deletes it too. The public posts stay on the relays under
+  that key, and without it nobody can ask for them to be deleted.
 - A group's only admin cannot leave it. Where another member is an admin too, MDK takes the
   account off the admin list and then leaves. So the question names each group where the account is
   the only admin among other members, before anything is deleted, and says that the group would
@@ -326,8 +359,8 @@ Decided while building chat, the first slice. All rows: Claude, 2026-12-05.
 | Project | XcodeGen spec `src/apple/project.yml`, Swift 6, as in Mismeet | The project file is generated, so it is never merged by hand |
 | MarmotKit | Release 0.21.0, pinned by checksum: its binary for each platform, its generated Swift and its privacy manifest, in the local package `KannuCore` | The way its distribution guide gives for a Swift package [11] |
 | Where MarmotKit is used | One object, `KannuClient`, behind the protocol `ChatService`. Views and view models never import MarmotKit | View models are tested against a fake, with no relay and no keychain |
-| Group events | One stream in, `groupEvents()`, and one call out, `sendGroupEvent`, both on `ChatService` | The voice room's events travel this way, and a location share's start and end. Positions do not, see [The live map](#the-live-map) |
-| Storage | MarmotKit's databases under `Application Support/Kannu/marmot`, kept out of backups. The app keeps no store of its own, apart from the keys and notes of the shares this device runs and of the Stops still to be told, in the Keychain, once it has [the live map](#the-live-map) | A second store drifts from the first. The database keys stay on the device, so a restored copy could not be read |
+| Group events | One stream in, `groupEvents()`, and one call out, `sendGroupEvent`, both on `ChatService` | The voice room's events travel this way, and a location share's start and end. Positions do not, see [The live map](#the-live-map). The feed's posts, comments and hides, and [statuses](#the-status), go another way, since they need a token and every change of a row, see [The list and its order](#the-list-and-its-order) |
+| Storage | MarmotKit's databases under `Application Support/Kannu/marmot`, kept out of backups. The app keeps no store of its own, apart from the keys and notes of the shares this device runs and of the Stops still to be told, in the Keychain, once it has [the live map](#the-live-map), the notes on [money](#money-between-friends), the few notes of [the feed](#what-the-feed-keeps), which hold no post but one being written or sent, and those of [changes to a group](#when-a-change-does-not-go-through) | A second store drifts from the first. The database keys stay on the device, so a restored copy could not be read |
 | Account keys | In the system keychain, through MarmotKit, under the service `app.kannu` | MarmotKit's default on both platforms [2] |
 | Services | MarmotKit's neutral settings: none of White Noise's media, picture, ranking or recovery services. A new group is text only until Kannu names a media server | Nothing falls back to another project's servers [2] |
 | What others can see | No client name on the published KeyPackage, and no fetching of profile pictures or attachments | A client name tells every relay which app a key uses; a fetch tells a server who looks at whom |
@@ -771,6 +804,361 @@ a copy of the relay's data that leaves the Pi.
 The alternative, the Pi shared to each member's tailnet, keeps strangers off it, at the cost of
 a Tailscale account and Tailscale switched on for every member on every device, one VPN at a
 time on a phone, and Akira seeing each member's Tailscale email address.
+
+## A group's members
+
+Planned, not built, as of 2026-12-23. It needs none of the other planned parts first and goes in by
+steps of its own beside them, see [Names, order and tests](#names-order-and-tests): seeing the
+members and what a removed device shows come before anyone can be removed. Removing someone needs
+the stored events of [guest rooms](#guest-rooms) read, on Android too, which has no guest rooms
+yet. What it says of the live map, the feed and the status holds once those are built.
+
+Seeing who is in a group, removing someone, saying who is an admin, and leaving one group. On
+`main` on 2026-12-23 every app can add someone to a group that exists, where Marmot says
+the account may, and Android alone lists the members, by name. No app removes anyone, changes an
+admin or leaves a single group.
+
+A rule that ends in "Claude." is Claude's, 2026-12-23. The others are MDK's, read at its tag
+`marmotc-v0.21.0` and not run: "the guide" is `crates/marmot-uniffi/README.md` there, "the engine"
+is `crates/cgka-engine`, "the app layer" is `crates/marmot-app`, and "the header" is Marmot C's
+`marmot.h`.
+
+### Who may change what
+
+| Act | Who may | What stops the others |
+| --- | --- | --- |
+| Add or remove someone, make or unmake an admin | An admin, towards any other admin too, and towards whoever made the group | Every member's device refuses such a change from someone who is no admin, by the same check that the sender's own device makes: the engine's `src/commit_class.rs` |
+| Stop being an admin | An admin, while there is another one | `MARMOT_STATUS_WOULD_REMOVE_LAST_ADMIN` in the header |
+| Leave | Everyone but the only admin | The header, at `marmot_leave_group` |
+
+- The app shows an act where the header's `MarmotGroupManagementState` allows it: `can_invite`,
+  `can_leave`, and each other member's `can_remove`, `can_promote` and `can_demote`. The last is
+  always false on one's own row, by the app layer's `src/conversation_presentation/capabilities.rs`.
+  So Stop being an admin shows there while `can_invite` holds and `is_last_admin` does not. Claude.
+- A hidden button guards nothing, the members' devices do, so a refusal is shown in words. Claude.
+- A member who is no admin sees the same list, who the admins are, Leave, and the line "Only an
+  admin can add or remove people." The other acts are left out, not greyed. Claude.
+- Whoever makes a group is its only admin until they make another: no app names more at the start.
+
+### The list
+
+- Members is a button in the chat's title bar, as Android has it. On a phone and in a narrow window
+  it opens a page of its own, in a wide window a column to the right of the chat. Claude.
+- One's own row comes first, then the others by name. A row, one for each account, shows the name,
+  the short npub, since two people can choose one name, "You" or "Admin" where it is so, and "2
+  devices" where Marmot counts more than one. Claude.
+- A row says "Invitation not delivered yet", or "Invitation not delivered" once Marmot has given it
+  up, after 7 days at most, from `marmot_invite_deliveries`. That lists only people this account
+  invited, and does not know who joined: the guide, "Invite delivery". Claude.
+- A press on a row, or its menu button on a computer, opens its acts: Remove from group, and Make
+  admin or Remove as admin. One's own row has Stop being an admin,
+  `marmot_self_demote_admin_detailed`. Add people stands above the list and opens the Invite that
+  exists. Leave group stands under it. Claude.
+- The app reads the list when it opens, at `GROUP_STATE_UPDATED`, at every `GROUP_EVENT` but a
+  message, and at `INVITE_DELIVERY_CHANGED` and `GROUP_CHANGE_SUPERSEDED`, which are events of their
+  own. `kannu_core` does not pass on those two today, nor the kinds `QUEUED_INTENT_REFUSED` and
+  `GROUP_CHANGE_NOT_DELIVERED` of a `GROUP_EVENT`. Claude.
+
+Every question names the group, has Cancel, and its button says the act again. Claude, all of them:
+
+| Act | Question |
+| --- | --- |
+| Remove | "Remove Bob from Friends? Bob gets no new messages. What Bob has already received stays with Bob. To come back, Bob needs a new invitation." |
+| Remove, with a guest room open | The same after this first sentence: "The open guest room ends first, for everyone in it, guests too." |
+| Make admin | "Make Bob an admin of Friends? Bob can then add and remove people, you too, and choose who is an admin." |
+| Remove as admin | "Remove Bob as an admin of Friends? Bob stays in the group." |
+| Stop being an admin | "Stop being an admin of Friends? Only another admin can make you one again." |
+| Leave | "Leave Friends? You get no new messages, and the others keep yours. The old messages stay on this device until you delete them. To come back, you need a new invitation." |
+| Leave, as the only host in the guest room | The same after this first sentence: "The guest room ends, and its guests are put out." |
+| Leave, where one's own row counts more than one device | The same, then "Your other device stays in the group.", and for an admin "Your other device stays in the group, but you are no longer an admin there." |
+| Delete chat | "Delete Friends from this device? Its messages go from here for good. The others keep theirs. To come back, you need a new invitation." |
+| Delete chat, while a leave is under way | The same after these first sentences: "Your leave may not have reached the others yet. If you delete now, they may go on seeing you in the group until an admin removes you." |
+| Delete chat, where a stuck change holds back Leave | The same, then "The others are not told. They go on seeing you in the group until an admin removes you." |
+| Delete chat, with nobody else in the group | "Delete Friends from this device? Nobody else is in it, so its messages may exist nowhere else.", or, with another device of the account in it, "Delete Friends from this device? Your other device stays in the group." |
+
+Where an admin goes or stops being one, the feed's design adds a sentence to the question: "Posts
+Bob hid may be shown again", or "Posts you hid may be shown again". For Leave it also counts the
+posts and deletes that still wait, see
+[Several devices, leaving and coming back](#several-devices-leaving-and-coming-back).
+
+### Removing someone
+
+1. The app reads the group's stored 4820 and 4821 with `marmot_messages`, by its `kinds`: the guest
+   rooms' model holds only what arrived while the app ran. A room is open when no 4821 names it and
+   its 4820 is less than 12 hours old, also when its maker has left the group since. When they
+   cannot be read, the app says that it cannot tell whether a guest room is open, and offers Try
+   again and Remove anyway. Claude.
+2. With a room open, it reads what would make Marmot refuse the change, since `can_remove` does not
+   tell. `marmot_group_pending_commit` gives a commit, `marmot_group_commit_delivery` has a relay
+   that refused or a `since` two minutes old, or `marmot_account_recovery_status` lists the group as
+   catching up, which is only a hint. Then it shows that row of the
+   [answers](#when-a-change-does-not-go-through) and ends no room. With none open, Marmot's answer
+   to the call counts. Claude.
+3. It asks Marmot again whether the account may, then asks the person. Claude.
+4. It ends every open room, not only the newest, which is the one the app shows. A removed person's
+   changed program holds each one's key and could go on as its host, and no host can put a host out.
+   The app does not join for this and opens no microphone: under a fresh key it sends a host's `end`
+   to the room's relays, then the 4821 in the group, which guests do not see. Linux, the Mac and the
+   page take such an `end`, read in their code on 2026-12-23. Claude.
+5. When no relay takes an `end`, the app says so before it removes anyone, sends no 4821 for that
+   room yet, and offers Try again and Remove anyway, which says that Bob could keep the guest room
+   open. Android, without guest rooms yet, cannot send an `end`. It says "This app cannot end the
+   guest room for the guests. The members in it leave, but Bob could keep it open for guests.", and
+   offers Remove anyway and Cancel. Remove anyway always sends the 4821 of each room it knows,
+   before the removal, so that the members' devices leave. Claude.
+6. It calls `marmot_remove_members_detailed` for that one account. MDK takes out all the account's
+   devices, and its place as an admin, in one change: the engine's `src/message_processor/send.rs`.
+7. Then it ends a room opened in between, and later, looked for at each start too, any whose 4820
+   was sent under an epoch before the removal, by the message's `source_epoch`. Its maker's device
+   had not heard of the removal, so the removed person could read its key. Claude.
+
+What the rest of Kannu does at a removal:
+
+- The voice room: every device closes its links to the account, by [the room's rules](#rules).
+- The live map: whoever shares changes the key, and the removed person's own shares end, by
+  [What the device that shares does](#what-the-device-that-shares-does).
+- The feed: judges the group's admins, and so which posts are hidden, again.
+- The status: shown only of those the group lists now, so the removed person's goes.
+
+### What each side sees
+
+The others see a line in the chat, from the kind 1210 row MDK writes on each device. Claude's words:
+
+| `system_type` | Line | When Marmot names no actor |
+| --- | --- | --- |
+| `member_removed` | "Alice removed Bob." | "Bob was removed." |
+| `member_left` | "Bob left." | the same |
+| `member_added` | "Alice added Bob." | "Bob joined." |
+| `admin_added` | "Alice made Bob an admin." | "Bob is now an admin." |
+| `admin_removed` | "Alice removed Bob as an admin.", or, when Bob did it, "Bob is no longer an admin." | "Bob is no longer an admin." |
+
+- The last two read "The group changed." today. One's own account is "you" in every line, found by
+  its id and not its name. The app never guesses an actor. Claude.
+- Removing an admin gives two rows from one change, `admin_removed` and `member_removed`, with the
+  same actor and person. When they stand side by side, in either order, the app draws only "Alice
+  removed Bob." Claude.
+- A line is drawn only for a row with the provenance `AUTHENTICATED_GROUP_STATE`, since the other
+  kind is a member's own claim: the guide, "Group-system previews". And none is drawn for a row
+  with an `invalidation_status`, so a withdrawn removal loses its line. Since
+  2026-12-23 the Mac and iPhone app does both, and Android, Linux and Windows only the second.
+  Claude.
+
+A device whose account is out of the group, or on its way out:
+
+- It learns that it is out from `LOCAL_GROUP_COPY_TERMINATED`, `GroupLeft` in `kannu_core`. It ends
+  its voice room, and leaves the group's guest room with a `leave`, never an `end`. Claude.
+- Today the chat would then vanish without a word: every app opens Marmot's list `CHATS`, which
+  leaves such a group out, by `crates/storage-sqlite/src/app/chat_list/pages.rs`. So the app also
+  shows the list `LEFT`, folded, after its own, as "Groups you are no longer in". `LEFT` also holds
+  a group whose leave is under way, and the app keeps that one among the chats. Claude.
+- In place of the text field stands the first row here that holds. What else is off then is in
+  [the voice room's rules](#rules). Claude:
+
+| Marmot says | The chat says |
+| --- | --- |
+| `disbanded` in the group's record, which an admin with another Marmot app can bring about | "This group was closed for everyone." |
+| `self_membership` is `REMOVED` | "Alice removed you from this group.", or with no actor "You were removed from this group." |
+| `DEVICE_REMOVED` | "This device was taken out of the group. Your account is still in it on another." |
+| `disbanding` | "This group is being closed for everyone." |
+| `leave_blocked` | "You are now the only admin, so you are still in the group.", with Cancel leaving |
+| `leave_request_pending`, or the app's own note of a leave that waits | "Leaving this group, not confirmed yet. The others may still see you in the group. An admin can remove you." |
+| `LEFT` | "You left this group." |
+
+- Old messages stay readable, since MDK keeps the history: the engine's
+  `src/message_processor/ingest.rs`. Members shows who the others were, and says so. Claude.
+- Delete chat calls `marmot_forget_group_local`: the messages and the group's keys go from this
+  device, nothing is sent, a leave under way is dropped, and only a later invitation brings the
+  group back. After `marmot_delete_group_local` a late event could. By the header and the engine's
+  `src/engine.rs`. It is offered during a leave too, or the chat would stay for good when nobody
+  carries the leave out. Claude.
+
+### When a change does not go through
+
+"Removed" is said only once the change is settled: the call answered `PUBLISHED`, or Marmot later
+has no commit under way, no record of a failure, and a list that has the change. `PUBLISHED` means
+that a relay took the change, or that there was nothing to send: the app layer's `src/groups.rs`.
+Until then the row stays, with these words. Claude, all of them:
+
+| Act | Not confirmed | Not done | Cannot tell |
+| --- | --- | --- | --- |
+| Remove | "Removing Bob, not confirmed yet" | "Bob was not removed" | "Kannu could not tell whether Bob was removed." |
+| Make admin | "Making Bob an admin, not confirmed yet" | "Bob was not made an admin" | "Kannu could not tell whether Bob is an admin." |
+| Remove as admin | "Removing Bob as an admin, not confirmed yet" | "Bob is still an admin" | "Kannu could not tell whether Bob is still an admin." |
+| Stop being an admin | "Stopping being an admin, not confirmed yet" | "You are still an admin" | "Kannu could not tell whether you are still an admin." |
+| Leave | The chat's words above | "You are still in the group" | "Kannu could not tell whether you left." |
+
+| Marmot answers or tells | The row or the notice says | What happens next |
+| --- | --- | --- |
+| `ACCEPTED_PENDING` or `COMPLETION_UNKNOWN` | Not confirmed | Nothing is sent again, as the header asks. The app reads `marmot_group_pending_commit` every 5 seconds while the list is open, since no event says that it ended well |
+| That commit is `STUCK`: ten minutes, and no relay has confirmed it | "No relay has confirmed this yet. Kannu keeps trying.", and the relays' names | MDK sends it on and never gives it up: the guide. Until it ends, no act here works from this device, nor the leave of a member who is no admin, who is offered Delete chat instead. Messages still go out |
+| `PUBLISH`, `GROUP_CHANGE_NOT_DELIVERED`, or a record or refusal with `not_delivered` or `refused` | Not done, then ": no relay took it." | Try again, a new press |
+| `EVENT_TOO_LARGE`, or a record or refusal with `event_too_large` | Not done, then ": the change is too large for the group's relays." | No Try again |
+| `NO_USABLE_RELAY` | Not done, then ": this device may not use any of the group's relays." | No Try again: it fails the same way while the relays stay the same, by the header |
+| `GROUP_COMMIT_PENDING` | "Another change of yours is still on its way.", or, when that commit has no `intent_kind`, "A change is still on its way to the group." | The acts are off until it ends |
+| `GROUP_CATCHING_UP` | "This device is still catching up with the group." | Try again. The app does not offer to go on: the header warns that it can split the group |
+| `GROUP_COMMIT_UNDELIVERED` | "Your last change has not reached every relay. Some members may not follow the next one.", and the relays' names, from `marmot_group_commit_delivery` | Wait, only while its `refused_relays` is empty, since MDK never sends the change again to a relay that refused it. Or Go on, which calls `marmot_acknowledge_group_commit_undelivered` and makes the change again at once. That lets one attempt through, also when it fails |
+| `NOT_GROUP_ADMIN`, or `QUEUED_INTENT_REFUSED` with `not_group_admin` | Not done, then ": you are no longer an admin." | The list is read again |
+| `WOULD_REMOVE_LAST_ADMIN` | Not done, then ": the group needs another admin first." | The list is read again |
+| `MEMBER_NOT_IN_GROUP` at a removal, `ALREADY_ADMIN`, `NOT_ADMIN` | Nothing | The list is read again: the change is there already |
+| `MEMBER_NOT_IN_GROUP` at an admin change | "Bob is no longer in the group." | The list is read again |
+| `GROUP_REMOVED` | What a removed device shows | No Try again |
+| Anything else, a timeout too | Cannot tell | The list is read again, and it decides. Try again while the change is not in it |
+
+- A record is one of `marmot_group_changes_not_delivered`, a refusal is `QUEUED_INTENT_REFUSED`. The
+  app acknowledges a record once shown. An error that the call itself gives leaves none: the guide.
+- The app keeps a note of its own from the press: the group, the act, the person, the time, how far
+  it came (asked, guest room ended, called, queued) and whether a leave follows. The row is drawn
+  from it: MDK's records and events name no person, and Marmot's list leaves the person out once the
+  change is made, and puts them back if it fails. Signing out deletes the notes. Claude.
+- No commit under way proves nothing: after `ACCEPTED_PENDING` the change may still wait to be made.
+  So with no commit and no record the list decides. With the change in it, it is done, also after a
+  refusal. Without it, it still waits. But a refusal can be lost when the app ends at that moment,
+  so at the next start the row says what the list shows, such as "Bob is still in the group.", with
+  Try again, and the note ends. A second removal does no harm. Claude.
+- A note that never came to the call says at the next start Not done, then ": Kannu was closed
+  first.", with Try again. Wherever a removal fails after a guest room has ended, the notice says
+  that too. Claude.
+- Two admins at once: one change wins, and MDK withdraws the other, also after it was published, up
+  to 5 changes back. It sends a removal again while the person is still a member, twice at most, and
+  an admin change only if the admin list is still as it was: the engine's spec,
+  `docs/marmot-architecture/cgka-engine-spec.md`, "Superseded own commits". A device that had
+  already taken a removal withdrawn later stays out until a new invitation: the guide, "Device-local
+  membership events".
+- So a done note stays, with the group's epoch, until the group is more than 5 changes past it. At
+  `GROUP_CHANGE_SUPERSEDED`, and at each start, the app reads the list again. Someone noted as
+  removed who is listed was not removed after all if their "removed" line has an
+  `invalidation_status`. If not, they were invited again, and the note goes. For an admin change the
+  list of admins counts the same way. Claude.
+- That event's outcome gives the words: `reissued` Not confirmed, `already_satisfied` nothing,
+  `not_member` what a removed device shows, and any other Not done, then ": the group changed at the
+  same time." with Try again. For the kind `invite`, MDK invites the person again by itself at
+  `reinvite_required`, and the app says nothing. At `abandoned` it says "Someone you invited is not
+  in the group: the group changed at the same time. Invite them again.", since the event names
+  nobody. Claude.
+- A device that never gets its removal shows the group as before, and nobody is told. Claude.
+
+### Leaving
+
+- First the location shares stop and both rooms are left, then comes `marmot_leave_group`. An open
+  guest room goes on, though the person keeps its key, unless they are in it as the only host. Then
+  leaving ends it, by [Rules in the room](#rules-in-the-room), after the look at Marmot in step 2 of
+  a removal, and the 4821 goes out before the call, since the device cannot send in the group
+  afterwards. Claude.
+- Leaving can be refused: a member's with `GROUP_COMMIT_PENDING`, an admin's with
+  `GROUP_CATCHING_UP` or `GROUP_COMMIT_UNDELIVERED`. The notice uses the words of the table above,
+  then "You are still in the group. Your location sharing and the calls have ended." Claude.
+- A member's leave is a request that another member's device carries out, so the others list the
+  person until one of them is online: the engine's spec, "Auto-publish lifecycle". An admin's is
+  only recorded by the call. The step down from the admin list goes out afterwards, then the
+  request, also after a restart: `crates/traits/src/engine.rs`.
+
+| `marmot_leave_group` answers | What it means | `leaveGroup` gives |
+| --- | --- | --- |
+| `PUBLISHED`, with `published` at least 1 | A relay took a member's request | `sent` |
+| `COMPLETION_UNKNOWN` | No relay has confirmed it | `notConfirmed` |
+| `PUBLISHED`, with `published` 0 | An admin's leave is recorded | `recorded` |
+| `ACCEPTED_PENDING` | It waits behind an earlier change | `recorded` |
+| `MARMOT_STATUS_PUBLISH` | Every relay refused it. It stays recorded, and MDK asks again after the group's next change | `recorded` |
+
+- None of these says that the person has left, nor does `self_membership`, which is `LEFT` from the
+  call on. So the app goes by `leave_request_pending`, and the chat reads as left only once it
+  clears. A leave that waits gets that flag when MDK reaches it, and the app's note stands in until
+  then. Claude.
+- A request that crosses a change to the group made without it counts for nothing. While the account
+  is on this device, MDK asks again under the new epoch, also after a restart:
+  `auto_repropose_leave_request` in the engine's `src/message_processor/send.rs`, and its test
+  `selfremove_leave_request_reproposes_when_later_epoch_keeps_member`. `leave_request_pending` holds
+  all that time, so the chat's words stay true.
+- At [signing out](#signing-out) such a leave is lost. MDK sends a member's request once, counts
+  the group in `groups_left`, and deletes the account with the request in it: `sign_out_and_wipe`
+  in the app layer's `src/runtime/mod.rs`. So the question before signing out says that the others
+  may still see one afterwards, and with step 4 it adds "An admin there can remove you." Claude.
+- `leave_blocked` comes when the last two admins leave at once. Cancel leaving calls
+  `marmot_cancel_leave` while `can_cancel_leave` holds: the guide, "Linked devices".
+- The only admin among others gets a choice first: "You are the only admin of Friends. Choose who
+  takes over, then you can leave.", with the Leave question's sentences after its first, and the
+  button Make admin and leave. The app leaves only once the promotion is settled. If it closes
+  before that, the next start says "Bob is now an admin. You are still in Friends.", with Leave, and
+  never leaves by itself. Claude.
+- That choice leaves out someone whose invitation was not delivered. It puts first those from whom
+  this device has a message or another event in the group. Anyone else carries "Has not been seen in
+  the group yet", since a delivered invitation does not show that they joined, and choosing them
+  asks: "Bob may not have joined yet. If Bob never does, nobody can add or remove people in Friends.
+  Make Bob an admin and leave?" Claude.
+- The only admin of a group with nobody else in it is offered Delete chat in place of Leave, only
+  while no change of the group is pending, since it would drop an unsent removal. Claude.
+- Closing a group for everyone, `marmot_disband_group`, is not offered: it cannot be undone, and an
+  admin has to turn it on in the group first. Claude.
+- Leaving takes along the devices that Marmot holds in the account's device group. The same key
+  typed in on two devices makes no such group, and then this device leaves alone: the guide, "Linked
+  devices". Kannu links no devices yet, so the question names the other device. It stops being an
+  admin with this one, since the admin list names accounts. Claude.
+- Taking out one device of one's own, `marmot_remove_linked_device`, belongs to a list of the
+  account's devices, which Kannu does not have. Claude.
+
+### What a removal cannot do
+
+- A removed person keeps every message, picture and name they received. By how MLS keeps its keys,
+  they can also read what a member sends whose device has not heard of the removal yet. Claude.
+- No relay keeps a guest room's `end` for long. Someone who opens the old link later could meet the
+  removed person's changed program there, shown as the host. So the notice says to send a new link.
+  Claude.
+- An admin who joined after a guest room was made cannot read its 4820. That admin's app does not
+  know of the room and does not end it, which leaves it open for 12 hours at most. Claude.
+- Coming back takes a new invitation from an admin. What was sent in between stays closed.
+
+### The members' open questions
+
+Both are Akira's to settle, and neither has an answer as of 2026-12-23. The section has the
+recommended one of each, and the recommendations are Claude's.
+
+1. Who is an admin from the start?
+   - a. Whoever makes the group, alone. Recommended: it is what the apps do now, and only a person
+     someone chose can remove others.
+   - b. Everyone who is added. Then anybody can put anybody out, and a group is never left without
+     an admin by one person going.
+2. May an admin close a group for everyone, with `marmot_disband_group`?
+   - a. No. Recommended: it cannot be undone.
+   - b. Yes, after an admin has turned it on in the group.
+
+### Names, order and tests
+
+The names are `kannu_core`'s, and `KannuCore` and Android's `core` take the same. Claude:
+
+| Name | What it is |
+| --- | --- |
+| `groupMembers(groupId, account)`, giving `GroupMembers` | `members`, `canInvite`, `canLeave`, `isOnlyAdmin`, `membership` and `change`. `members()`, which the voice room asks, stays as it is |
+| `MemberDetails` | `id`, `npub`, `displayName`, `isAdmin`, `isSelf`, `deviceCount`, `canRemove`, `canMakeAdmin`, `canRemoveAdmin`, `invitation`, `hasBeenSeen` |
+| `OwnMembership` | `member`, `leaving`, `leaveBlocked`, `left`, `removed`, `deviceRemoved`, `closing`, `closed`; also on `Conversation` |
+| `MemberChange`, the note | `kind` (`remove`, `makeAdmin`, `removeAdmin`, `leave`), `memberId`, `startedAt`, `step`, `epoch`, `leaveFollows`, `state` (`notConfirmed`, `stuck`, `done`, `notDone` with its reason, `unknown`) |
+| `removeMember`, `setAdmin`, `leaveGroup`, `cancelLeave`, `forgetGroup` | The calls. The first two give a `MemberChange` |
+| `changesNotDone`, `acknowledgeChange`, `departedChats` | What to show at a start, and the list of groups left |
+| `GuestRooms::openRooms(groupId)`, `GuestRooms::endAllWithoutJoining(groupId)` | Steps 1 and 4 of a removal. The second gives the codes of the rooms whose `end` no relay took |
+| `SystemEvent` | Gains `actorId` and `subjectId`, and the kinds `adminAdded` and `adminRemoved` |
+| `MembersModel` | The screen's view model in every app; Android has one to build on |
+
+The steps: (1) the list and the lines, (2) what a removed device shows, before anyone can be
+removed, (3) admins, (4) reading the stored 4820 and 4821, on Android too, then removing, (5)
+leaving. Linux first, whose `kannu_core` Windows shares, with Android beside it, then the iPhone and
+the Mac, which first learn to read `LOCAL_GROUP_COPY_TERMINATED`. Claude.
+
+The tests that show it. Claude:
+
+- A relay test with three accounts over the loopback relay. Alice makes a group with Bob and Carol.
+  Bob asks Marmot to remove Carol and is refused. Alice makes Carol an admin, and Carol removes Bob.
+  Alice and Carol have the same list and the line "Carol removed Bob." Bob's device says `removed`,
+  reads the old messages, cannot send, and gets nothing sent after. Alice leaves, Carol then cannot,
+  and Bob comes back by a new invitation.
+- The same with the relay cut off by a forwarder that the test closes: nothing says "removed", and
+  once it is open again the change settles by itself or shows as not done.
+- Alice and Carol each change the group while cut off from each other: afterwards all lists are the
+  same, and no line of a withdrawn change is left.
+- Bob leaves while Alice, who has not got his request, changes the group: his chat says "Leaving
+  this group" until both lists lack him, without a second press.
+- A guest is out of the guest room at the `end`, and the device that sent it made no call engine.
+  With two rooms open both end, also when Alice's app restarts between the 4820 and the removal.
+- Over the fake service, in every app: each row of the tables above, a row that a member wrote and
+  one that was withdrawn. The new screens get pictures in `view_shots.cpp` and `Shots.kt`.
 
 ## The voice room
 
@@ -3229,8 +3617,7 @@ Stop works there for a share that the person's phone runs.
 
 Left out of the first build, Judgement: a street address or a place's name beside a member, an
 estimate of where a moving person is now, a history, alerts for arriving and the battery level.
-Shops and other places on the map are a design of their own, see the row The map itself in
-[Decisions](#decisions).
+Shops and other places are in [Places on the map](#places-on-the-map).
 
 ### A share and its end
 
@@ -3330,7 +3717,8 @@ A 4840 reads, on one line and with every digit written out:
   in Marmot C, `messages(accountRef:groupIdHex:limit:kinds:)` in MarmotKit.
 
 4840 and 4841 stand for nothing in the registry of kinds [40], read on 2026-12-23. Kannu uses 4810
-to 4813, 4820 and 4821. 4830 and 4831 are kept free for the feed, which is not designed here yet.
+to 4813, 4820 and 4821, the feed's design takes 4830 and 4831, [the status](#the-status) 4850, and
+[money between friends](#money-between-friends) 4860 to 4863.
 
 ### A position's event
 
@@ -3886,34 +4274,463 @@ The battery's cost is not measured on either phone, and no store text gives a fi
 
 | Platform | Drawn with | Pictures from |
 | --- | --- | --- |
-| Android | MapLibre Native 13.8.1, the OpenGL build, BSD with two clauses [80] | OpenFreeMap's vector tiles, styles Liberty and Dark, free and without a key [81] |
-| iPhone | MapLibre Native 7.1.0 for iOS [93], not tried yet | The same |
-| Mac | MapLibre Native 7.0.0 for macOS [94], not tried yet | The same |
+| Android | MapLibre Native 13.8.1, the OpenGL build, BSD with two clauses [80] | OpenFreeMap's vector tiles, free and without a key [81], in styles of Kannu's own made from its Liberty and Dark |
+| iPhone | MapLibre Native 7.1.0 for iOS [93] | The same |
+| Mac | MapLibre Native 7.0.0 for macOS [94], once [the first try on the Mac](#the-first-try-on-the-mac) has held | The same |
 | Linux | Kannu's own code: which pictures to show, their store and the maths in `kannu_core`, drawn by an item in C++ as `ScreenView` is | OpenStreetMap's own server, 256 pixel pictures [82] |
 | Windows | The same core, drawn on a WinUI canvas | The same |
 
 None is a web view. Google's Maps SDK needs a key, a project with billing and Google Play services;
-WinUI's map control needs an account at Azure Maps; Qt Location would serve Linux alone. Until
-2026-12-23 the iPhone and the Mac were to have Apple's map [79], see [Decisions](#decisions).
+WinUI's map control needs an account at Azure Maps; Qt Location would serve Linux alone. MapLibre's
+Qt version needs Qt Location for its ready item [124], and for Windows it has only its bare core
+[125].
 
+Until 2026-12-23 the iPhone and the Mac were to have Apple's map [79], see [Decisions](#decisions).
+What is lost with it: its satellite pictures, Look Around and its 3D view [126]. The two archives
+for Apple have the same file name, so each is to be a binary target of its own in
+`src/apple/KannuCore/Package.swift`, by address and checksum, as MarmotKit's two are. Not tried:
+MapLibre on an iPhone or a Mac, and whether Swift Package Manager takes two whose archives hold a
+framework of the same name.
+
+| | iPhone | Mac |
+| --- | --- | --- |
+| Address | `https://github.com/maplibre/maplibre-native/releases/download/ios-v7.1.0/MapLibre.dynamic.xcframework.zip` | `https://github.com/maplibre/maplibre-native/releases/download/macos-v7.0.0/MapLibre.dynamic.xcframework.zip` |
+| SHA-256 | `a1b648c78f3a226fbf3c615da67a1abcafa793f7f66cf9835c51808499647e6b` | `0379312ae349e362c2a70a65e69963fc61440c40387b8c98bd06040b013fcd3e` |
+| Archive | 166,524,092 bytes | 114,139,281 bytes |
+| In the app | 8.0 MB | 15.9 MB, for Apple's and Intel's processors |
+| Runs from | iOS 15.5 | macOS 14.3 |
+
+- On Mac and iPhone only MapLibre's dynamic framework is used, never the static archive, and nothing
+  in Kannu links `sqlite3`. MarmotKit's library holds an encrypted SQLite under the usual names, and
+  its makers warn that an app with a second one can end up with the wrong one and no encryption,
+  without an error [127]. The dynamic framework takes SQLite from the system inside itself. The
+  static archive leaves 31 of its functions to the app's linker. Both read from the archives on
+  2026-12-23, not run.
+- The styles are carried in the app. Out of Liberty come its layers of places, and names show in the
+  local language, where it prefers English. Dark needs more: OpenFreeMap calls it not yet complete
+  and abandoned by its makers [128], and it prefers English names too.
+- MapLibre asks OpenFreeMap for the letters of each text it draws. So the names of people and places
+  are drawn by the app's own views and never handed to MapLibre, and Kannu's icons are in the app.
 - The credit is always visible on the map, with the real copyright sign in place of (c). On Android,
   iPhone and Mac it reads "OpenFreeMap (c) OpenMapTiles Data from OpenStreetMap", whose last two
   parts the licences ask for [81]. MapLibre's own shows it only behind an icon, so Kannu draws a
-  line of its own. On Linux and Windows it reads "(c) OpenStreetMap contributors", with a "Report a
-  map issue" link [82].
+  line of its own. OpenStreetMap's guideline would allow it to fold away after five seconds [129];
+  that it stays is Kannu's choice. On Linux and Windows it reads "(c) OpenStreetMap contributors",
+  with a "Report a map issue" link, and may not be hidden [82].
 - What OpenStreetMap's server asks for [82]: a `User-Agent` that names Kannu and its page, no
-  `Referer`, each picture kept as long as the server's headers say or 7 days, only pictures that
-  are on the screen, and an address that can be changed without a new version, so it is a setting.
-  An old picture is asked for with its `ETag` in `If-None-Match` or its `Last-Modified` in
+  `Referer`, each picture kept as long as the server's headers say or 7 days, only pictures that are
+  on the screen, and an address that can be changed without a new version, so it is a setting. An
+  old picture is asked for with its `ETag` in `If-None-Match` or its `Last-Modified` in
   `If-Modified-Since`, so both are stored with it, and an answer of 304 keeps the one there is.
 - When no picture comes, the map still shows the people on a plain ground with a scale, and says
   that the map did not load.
-- No picture is fetched before the person opens the map. The first view is framed on the people and
-  never closer than a few streets, and no position is sent to a server to be drawn or named.
+- No picture is fetched before the person opens the map, and none because a message arrived. The
+  first view is framed on the people and never closer than a few streets. Opened on a place, it
+  follows [the rule of the square](#who-learns-what-of-the-map).
 - The pictures on Linux and Windows are kept in a folder of Kannu's own that only the user can read,
-  `~/.cache/kannu/map` and `%LOCALAPPDATA%\kannu\map`, at most 50 MB. On Android, iPhone and Mac
-  MapLibre's own store gets the same limit. A sign-out empties it, on Android with `OfflineManager`
-  and on iPhone and Mac with `MLNOfflineStorage`.
+  `~/.cache/kannu/map` and `%LOCALAPPDATA%\kannu\map`, at most 50 MB. MapLibre's own store gets the
+  same limit. A sign-out empties it, on Android with `OfflineManager`, on iPhone and Mac with
+  `MLNOfflineStorage`, whose `resetDatabaseWithCompletionHandler:` does it. There it is
+  `Library/Application Support/<bundle identifier>/.mapbox`, and MapLibre's requests leave nothing
+  in the system's cache of web requests, by its code at both releases.
+
+#### The first try on the Mac
+
+MapLibre's release for the Mac is the first since 2021, and its guide calls the platform "not
+actively maintained" [130]. By its file it does not start as released: for Apple's processors it
+asks for `libpng16.16.dylib`, `libjpeg.8.dylib` and `libwebp.7.dylib` under `/opt/homebrew/opt`. A
+Mac without Homebrew's three libraries refuses to load it. With them macOS is expected to refuse
+too, since the hardened runtime wants them signed by the same team. It uses none of the three: they
+come from three flags in its build file [131]. Read on 2026-12-23 on Linux, not run on a Mac.
+
+So the Mac gets one sitting of its own before its map is built. It opens a window, so Akira is asked
+first:
+
+1. A bare window outside the checkout, built with Kannu's Xcode, sandbox, hardened runtime and
+   signing, with one `MLNMapView` on the centre of Helsinki and the Mac's archive as a binary
+   target.
+2. If it does not start, for the trial alone: an empty library put in place of the three with
+   `install_name_tool -change`, and the framework signed again.
+3. OpenFreeMap's Liberty, then Dark, and one mark that can be tapped.
+4. The memory with `footprint`: the empty window, the map at rest, and after a minute of moving it.
+5. MarmotKit linked into the same window: `otool -L` names no `libsqlite3` for the program, and the
+   database of an account made there does not begin with `SQLite format 3`. `shared.sqlite3` is
+   never encrypted and proves nothing.
+
+It has held when 1 or 2, and 3 and 5 work, and the map takes under 300 MB more than the empty
+window, Judgement. The app then takes a framework built from the source at that tag without the
+three flags, about 10 GB of disk and 1 to 2 hours by one user's account [132], or a later release
+without them.
+
+If it does not hold, the Mac draws OpenStreetMap's pictures as Linux and Windows do, by the same
+rules, through `MKTileOverlay` [133]. Not checked: whether Apple's map view then still asks Apple
+for the area. If so, a view of Kannu's own draws them. The iPhone stays on MapLibre either way.
+
+### The map on the device
+
+Planned, not built, as of 2026-12-23. Akira, 2026-12-23, to the question where the weekly copy of
+OpenStreetMap's places should lie: "lol what then just do it like comaps does so download to
+device". Claude's reading: a person downloads the map and the places once, and then they work
+without a connection.
+
+CoMaps does it with files it makes from OpenStreetMap's data, one for each area. The app asks a
+server of CoMaps' which map servers have them, and fetches them from there [151]. All of Finland is
+8 files, 853 MB in the version 261105 [152]. So the device needs no server after the download, and
+the download needs one. Kannu does the same in two parts. The rules are Claude's:
+
+| | The places | The map under them |
+| --- | --- | --- |
+| What | All of Finland in one file, 4.1 MB packed: names, hours, phones, the search | The streets, buildings and water of an area the person picks |
+| From | Kannu's own release on GitHub, see [Places on the map](#places-on-the-map) | OpenFreeMap, which lets an app do it [81] |
+| On | Every platform | Android, iPhone and Mac. Not yet Linux and Windows |
+
+- The map's first opening offers "Download Finland's shops and places, 4 MB". Without it the map
+  works and has no cards and no search. After the first press newer files come by the rule under
+  [Places on the map](#places-on-the-map).
+- "Download this area" saves what is on the screen, by MapLibre's own offline download. OpenFreeMap
+  allows at most 3,000 tiles and 50 MB for one download, each started by the person, with
+  MapLibre's default settings and a `User-Agent` that names the app [81]. The app counts the tiles
+  before it starts and asks the person to zoom in when there are more.
+- That is a square of about 55 km a side in the south of Finland. From samples of OpenFreeMap's
+  tiles on 2026-12-23, zoom 12 to 14 of 57 km around Helsinki is about 42 MB in 2,929 tiles, and
+  around Tampere about 17 MB. The saving itself was not tried in an app.
+- MapLibre stops at 6,000 saved tiles unless the app raises that [153], so Kannu raises it: two
+  towns would fill it.
+- A list shows each saved area with its size and date, to fetch again or remove. Nothing is fetched
+  again by itself. The limit of 50 MB under [Drawing the map](#drawing-the-map) is for areas that
+  were only looked at.
+- A sign-out removes the areas and the file, as it does the map's other data.
+- It also tells less: OpenFreeMap sees which area was saved, once, and not what is looked at there
+  afterwards.
+
+**Linux and Windows**
+
+They have the places on the device, with the search and the hours, and the pictures under them only
+online. OpenStreetMap's own server forbids any "download for offline" button [82]. A saved map there
+means drawing OpenFreeMap's data in place of ready pictures, which MapLibre does on Linux through Qt
+[124]. On Windows nothing was tried. It is a step of its own after the first version of the map.
+
+**Turned down**
+
+- CoMaps' own files: its guide has a fork set up servers of its own [151], and its format is read
+  by its own map engine.
+- One file with the whole map of Finland, made by Kannu. It is what CoMaps has, and could lie on the
+  same release, where a file may be up to 2 GiB [150]. The desktop would make hundreds of
+  megabytes each week and every phone fetch them, for towns a person may never open. It can come
+  later if areas prove too small.
+
+### Places on the map
+
+Planned, not built, as of 2026-12-23. No app shows a place, no program in the repository makes the
+file, and its weekly job is neither built nor scheduled. The map's panel with the people of
+[the live map](#the-live-map) comes first, see [Order of work](#order-of-work). Publishing the file
+also waits for its repository, see the first of
+[the map's open questions](#the-maps-open-questions).
+
+The first part of the map that [Decisions](#decisions) names: shops, places to eat and other
+places, with what OpenStreetMap knows of each. Reviews, photos, routes, timetables, traffic and
+addresses come after it, see [What else the map can show](#what-else-the-map-can-show). Every rule
+here is Claude's of 2026-12-23, and "Judgement" marks one with no source. The figures come from a
+trial file of Finland made that day.
+
+**Why there is a file at all**
+
+Akira, 2026-12-23: "lol what shouldnt that be data in openstreetmap", to the question whether to
+create a public repository for this file. It is: the file is OpenStreetMap's data, a weekly copy of
+Finland's part, cut down to what a card needs. Kannu adds no place of its own, and who finds a
+mistake mends it in OpenStreetMap. The apps do not read it live, for these reasons:
+
+- OpenStreetMap's own editing API is not for projects that only read [154].
+- The public Overpass servers, which answer questions on the data, discourage apps that only use it
+  [155] [156].
+- The map tiles of OpenFreeMap, which Android, iPhone and Mac load anyway, hold a place's name and
+  kind but no opening hours and no phone [143].
+
+So the hours, the phone and the search need a copy, which each device downloads whole, see
+[The map on the device](#the-map-on-the-device).
+
+**What a person sees**
+
+- People are always on top. Under them come at most about 60 places, the more useful kinds first and
+  no two on top of each other: from a view of 930 m on a phone supermarkets, malls, department
+  stores, hospitals, pharmacies, museums, libraries, theatres and cinemas; from 460 m places to eat,
+  bakeries, kiosks, fuel, post, police, hotels and sights; from 230 m every shop; from 120 m the
+  rest.
+- On Android, iPhone and Mac Kannu draws every mark from the file. On Linux and Windows the pictures
+  hold places that nothing can take out: a hospital has an icon there from zoom 15; museums,
+  libraries, theatres, cinemas, supermarkets and department stores from 16; pharmacies from 17; and
+  most shops and cafes only a dot until 18 [134]. So Kannu draws its marks there up to zoom 17,
+  apart from those kinds, and from 18 only the place that was found or tapped.
+- A tap opens the card of the nearest place within a finger's width, found in the file by position.
+  Places close together open a short list, with the floor beside each name.
+- The card has the name, the kind, whether it is open, the week's hours, the street, the town, the
+  floor, wheelchair access, the distance to oneself and to members who share, the phone, the
+  website, directions on a phone, and a link to the place at openstreetmap.org. A line with nothing
+  known is left out, apart from the hours, whose absence is said. A town that was guessed from its
+  neighbours reads "near Helsinki". Phone and website show the number or address before they open,
+  and only `tel`, `http` and `https` are opened, since anyone can edit OpenStreetMap.
+- The card says how old the hours are by their own check date. Without one it says "No check date
+  for the hours", and names a check of the place as that. Of 24,380 places with hours 2,024 have the
+  first.
+- A search by name, brand, kind, street, district or town, in Finnish, Swedish and English, sorts by
+  distance from the middle of the map. Every word has to be found. A whole word of the place's own
+  name, street or area counts as four times nearer, a hit only inside a word as ten times farther,
+  Judgement.
+- Three buttons, Open now, Food and Shops, narrow the marks. On Linux and Windows they cannot hide a
+  shop that a picture shows, so there Kannu marks the ones that fit at every zoom.
+
+**Open or closed**
+
+- The app never reads OpenStreetMap's text for hours. The file holds for each place a normal week
+  and the days that differ in the next 56 days, as minutes of the wall clock in the file's time
+  zone.
+- Hours past midnight belong to the day they began, also when the next day has hours of its own.
+- On Finland's 13 public holidays, Midsummer Eve, Christmas Eve and New Year's Eve a place whose
+  entry says nothing of holidays gets its usual hours with "hours may differ", and never "open". The
+  card says so the day before too. Only 448 of the 24,380 entries say anything of holidays.
+- A text with a remark, or one that could not be read, is shown as it was written, with no open or
+  closed. A file over 56 days old says open or closed of no place.
+
+**The file**
+
+Plain text in UTF-8, a line for each thing, tabs between columns. No SQLite, on any platform, for
+the reason under [Drawing the map](#drawing-the-map). The first line is `kannu-places` and the
+number 1. Then come lines of a name and its value: `country`, `zone`, `made` in Unix time, `from`,
+`days`, `credit` and `licence`. Then the sections in this order, each opened by its name in
+brackets, a tab and its number of lines:
+
+| Section | Columns |
+| --- | --- |
+| `holidays` | The date, `h` for a public holiday or `e` for an eve, its name |
+| `kinds` | OpenStreetMap's tag, how useful from 1 to 4, the name in Finnish, Swedish and English, the search words |
+| `areas` | The town, the districts, both as search text |
+| `hours` | Seven days from Monday, split by a bar, each with its intervals as minutes such as `420-1260`; the days that differ, such as `20261225:` |
+| `find` | The search text of each place, in the order of `places` |
+| `places` | `n`, `w` or `r` and OpenStreetMap's number; latitude and longitude times 100,000; the line of its kind, of its area and of its hours, from 0; the hours as written, where they are shown; the month the hours were checked; the month anything was; the name, and in Finnish, Swedish and English where it differs; the brand; street and number; postcode; floor; phone; website; wheelchair access; kitchen; one letter for each of outdoor seating, takeaway, delivery, internet, vegan, vegetarian, gluten-free and a guessed town |
+
+- Search text is in lower case without accents, by one table that every platform has.
+- A reader skips a section whose name it does not know and columns after the ones it knows, so other
+  kinds of data can be added and an older app goes on reading. The number goes up only when an older
+  app would read the file wrongly, and the program then makes both files until every app is new.
+- A reader trusts nothing in it. A known section that is missing, twice or out of order, a number
+  out of range or a cut last line refuses the whole file.
+- 84,201 places take 12.5 MB, 4.1 MB with gzip. On the CachyOS desktop with a load of 42 to 51 on 12
+  threads, on 2026-12-23: 11 ms of processor time to check the whole file, 3.9 MB of memory beside
+  the file, and 1.3 to 5.4 ms of processor time for a search, at most 18 ms of waiting. Not
+  measured: a reader in Swift or Kotlin, and a phone.
+
+**How it is made**
+
+Akira's CachyOS desktop is to make it each Monday, and does not yet: Akira, 2026-12-23, "yeah", the
+answer to "Can this desktop make the map's weekly shop file, downloading 782 MB each Monday?". A
+program in Rust, not written yet, reads Geofabrik's file of Finland [135] with `osmpbf` [136],
+works the hours out with `opening-hours` [137], both under MIT or Apache-2.0, and takes the kinds'
+names from iD's list, ISC [138]. The holidays are Kannu's own list, since that crate counts two
+eves as public holidays. A run that gives fewer than nine tenths of last week's places stops,
+Judgement, and a failed run or a file over 10 days old is reported.
+
+**How it is fetched and trusted**
+
+- It lies on GitHub as a release, and the first download is the person's press, see
+  [The map on the device](#the-map-on-the-device). After that it is never fetched in the background
+  or because a message arrived: only when a person opens the map, the file is over 14 days old and
+  nothing was asked in the last 24 hours. The app then reads a short description of the newest
+  file, and the file when it is newer.
+- The description is text too: the line `kannu-places-list` and 1, then `country`, `file`, `made`,
+  `bytes`, `sha256` of the packed file, `key` and `sig`, a name, a tab and a value on each. `sig` is
+  a signature by BIP-340 [139] over the SHA-256 of every byte before its line, which every app can
+  check since guest rooms or positions need the same. The app carries two public keys: one in use,
+  and a spare whose secret half lies elsewhere, for the day the first is lost.
+- An app refuses a file that neither key signed, one made earlier than the one it has or more than a
+  day ahead of its clock, one over 64 MB packed or 256 MB unpacked, and one whose SHA-256 differs.
+  The old one stays until the new one has been read whole.
+- It goes at a sign-out, see [Signing out](#signing-out).
+
+**Licences**
+
+The file is a derivative of OpenStreetMap's database and stays under the Open Database License 1.0
+[140], which its lines `credit` and `licence` say. Its section 2.3(a) keeps programs out of it. The
+Free Software Foundation calls that licence incompatible with the GNU GPL for software and sees "no
+reason to avoid using data released this way" [141]. So the data stays a file of its own that the
+app fetches, never compiled in. That is a reading: no lawyer was asked.
+
+**Turned down**
+
+Asking a server at each tap or letter: it would learn the place, and the free one, Nominatim,
+forbids completing words as they are typed and collecting the places of an area [142]. The places in
+the map's tiles alone: they have a name, a kind and a floor, and no hours or phone [143]. They
+are what the map has until the person downloads the file.
+
+**A meeting place in the chat, a later step**
+
+Built once every app has its map and card. Until then a member could only open it as a web address,
+and that server would learn where the group meets.
+
+- It is an ordinary chat message, kind 9, with one line that holds only a `geo:` address [144], such
+  as `geo:60.16920,24.94169;osm=n1985595324`: latitude and longitude with five decimals, and
+  OpenStreetMap's number where the spot is a place in the file. `osm` is Kannu's own name. The
+  button puts it into the message box under "Let's meet here:", the name and the street, and the
+  person adds what they like.
+- An app draws a card in place of that line when exactly one line has that form, with a latitude
+  from -90 to 90 and a longitude from -180 to 180, the number is in its own file and the file has it
+  within 100 m, Judgement. The card's name comes from the file, never from the message, and the rest
+  of the message stays as written. In every other case the whole message is text, with a button to
+  show the spot on the map.
+- The card asks for nothing, and a tap on it opens Kannu's map by the rule of the square.
+- A long press on the map offers a bare spot. Before it goes into the message box a sheet says that
+  it stays in the chat for everyone, also after the sender leaves.
+
+### What else the map can show
+
+Planned, not built, as of 2026-12-23. Akira, 2026-12-23: "by shop i meant like literally all data
+that gmaps would otherwise show". This is how near open sources come to it, read and counted that
+day. Nothing was compared with Google's own data, no layer was drawn and nothing here was run in an
+app. The choices are Claude's, apart from [the open questions](#the-maps-open-questions). It comes
+after the card of [Places on the map](#places-on-the-map).
+
+Two parts have no open source: what people think of a place, and how busy it is. Of the rest:
+
+| Google Maps shows | Kannu's map can show | From | Who learns what |
+| --- | --- | --- | --- |
+| A place's hours, phone and website | Partly. In the trial file 47% of shops, 53% of restaurants and 45% of cafes have hours, and 42% of all places a website | The file of places; phones and websites also from Overture, question 5 | Nobody |
+| Outdoor seating, kind of food, wifi, menu link, booking | Partly, as OpenStreetMap has them: 49% of cafes have at least one such line | More columns in the file of places | Nobody |
+| Reviews, stars and photos | Partly, question 3. Mangrove's open reviews are 117 for all of Finland [166], so they are not shown | The group itself, or Google | By the answer |
+| Stops and planned departures | Yes, for all of Finland. 83% of the places lie within 500 m of a stop with a departure on an ordinary Wednesday | The national timetable, made new every night, CC BY 4.0 [174] [175] | Nobody, with a weekly file of 1.4 to 1.8 MB |
+| Delays | The Helsinki region [159] and all trains [176] | One live answer for the whole region or country | HSL and Fintraffic: that somebody looked |
+| Directions by bus, tram and train | Yes in kind, not tried | Transitous, no key, run by volunteers who may stop at any time [160] | Transitous: start, destination, time and address, kept up to 2 days [161] |
+| Directions on foot, by bicycle and by car | The phone's own maps app, or worked out on the device later | Valhalla, MIT [168] | That app, or nobody |
+| Chargers for electric cars, with free ones and prices | Yes: 5,633 sites | Fintraffic, no key [158]. Most prices come without value added tax, so the app adds the rate the list gives, and shows none where it cannot | Fintraffic: that somebody looked |
+| Traffic, road works | Road works and accidents on main roads, and 520 measuring points. No colours for city streets | Fintraffic [162] | The same |
+| Search for a street address | For the 1,121,009 objects with a house number in OpenStreetMap [165] | A file of its own, about 10 MB, an estimate | Nobody |
+| Satellite pictures, hills | On phones, about 10 m to a dot | Mapterhorn, no key [163] | Mapterhorn: address and area, kept up to 30 days [164] |
+| Street View | No. Google forbids its pictures beside any map for a customer in the European Economic Area [169] | - | - |
+| Weather and air quality | By town | The Finnish Meteorological Institute, CC BY 4.0 [167] | The Institute: that somebody looked |
+| A paragraph and a photo of a sight | For 2,876 places with an article | Wikipedia, and Wikimedia Commons after a tap | Wikimedia: which photo |
+| Saved places | Yes | The group's own messages | The group |
+
+Every live server also learns the device's address and the time. A live layer is off until the
+person turns it on, and asks only while it or its card is open.
+
+"Open in Google Maps" is the last line of every card. Google allows such a link without a key or a
+permission [157]. Before the tap Google learns nothing; at the tap it learns the place, the time,
+the address and, for someone signed in, who they are. Google finds the place by its name, so it can
+open another branch. No link was tried.
+
+The steps, after the seven of [Order of work](#order-of-work). Each is built on Linux first,
+Judgement:
+
+- A. The fuller card, and the line to Google Maps. Small. After step 2.
+- B. Stops and planned departures. After step 2 and an answer to question 4.
+- C. What stands still: car parks, toilets, bike stations, chargers' places and addresses in
+  search. After step 3.
+- D. Phones and websites from Overture. After step 2 and an answer to question 5.
+- E. What happens now: delays, free chargers, road works, weather. After step 3 and an answer to
+  question 2.
+- F. The group's reviews and saved places. Large. After steps 4 to 6 and an answer to question 3.
+- G. Sights: the paragraph, a photo on a tap and Helsinki's events. After step 3.
+- H. Directions by public transport. Large. After steps 4 to 6 and an answer to question 2.
+- I. Satellite pictures, hills and cycling routes on phones. After steps 4 and 5.
+
+Each further kind of data is a file of its own in the form of the file of places, signed, checked
+and deleted at a sign-out as that one is. Data from others stays in sections of its own, with its
+source named on the card. A planned time says "planned", since outside the Helsinki region and the
+trains a cancelled bus still stands there, and a file over 56 days old shows no times.
+
+Not designed: places outside Finland.
+
+Not checked: the national timetable was read in parts, 18% of its stop times; whether the live
+answers match the cut timetable trip by trip; Transitous was sent nothing, since it asks for an
+app's name and contact; how many of Overture's numbers are right; and the terms of several of the
+smaller sources.
+
+### The map's open questions
+
+The first is answered but for one yes. The other four are Akira's to settle, and none has an answer
+as of 2026-12-23. The recommendations are Claude's, and the recommended answers fit together.
+
+1. Where does the weekly copy of OpenStreetMap's places lie? Asked on 2026-12-23 as "Shall I create
+   the public repository kaikille/kannu-places for the weekly OpenStreetMap copy?", and answered
+   with "lol what then just do it like comaps does so download to device". So each device downloads
+   it, and as with CoMaps it lies ready on a server of the app's. Which server is Claude's pick, a.
+   What is left is Akira's yes to making that public repository, asked for once the weekly job is
+   built and not before. The ways that were weighed:
+   - a. A repository of its own under `kaikille`, as a release. Free, without a limit
+     on traffic [150], and the data stays apart from the code under its own licence. It is one more
+     public repository under the association's name, and GitHub sees who fetches the file.
+   - b. The app's own repository, as a release. Nothing to set up, but the app's releases and a
+     weekly data file stand in one list, and "latest release" would often be the data. GitHub sees
+     the same.
+   - c. The Raspberry Pi of [the Pi relay](#the-pi-relay). GitHub sees nothing, and members'
+     devices are to connect to it for the chat anyway. Tailscale limits the traffic through Funnel
+     without saying how much [34], and no new file comes while the Pi or its line is down.
+   - d. No copy at all. iPhone, Mac and Android then show the names and kinds that their map tiles
+     hold, Linux and Windows what the map's pictures show, and nothing shows hours, a phone or a
+     search.
+2. May the map ask other servers for live data, and for a route when Directions is pressed? Steps E
+   and H wait for it.
+   - a. Yes, both. Recommended. A live answer covers the whole country or region, so its server
+     learns that somebody looked. Two exceptions come only on a press: a road camera's picture, and
+     Directions, where Transitous learns start, destination and time. More than 720 route requests
+     a day for the whole app take the volunteers' consent first, in Akira's own words, since their
+     rules ask people not to write to them with an AI [177].
+   - b. Live data yes, routes worked out on the device from planned times. The most work, in five
+     apps.
+   - c. Live data yes, directions by the phone's maps app. None on Linux, Windows and Mac.
+   - d. No, only what lies in the weekly files.
+3. Where do the reviews and photos of a shop come from? Step F waits for it.
+   - a. The group: stars, a line and a photo that only members see. Recommended. On every platform,
+     and empty until members write. Google's own are one tap away.
+   - b. Google's Places UI Kit inside Kannu, on Android and iPhone alone [172]. It takes an account
+     with billing, a closed library that breaks the project's rule on licences, a key that may not
+     lie in an open source repository [173], and terms of service for Kannu. 10,000 loads a month
+     are free, then 1 US dollar for each 1,000 [171].
+   - c. Both.
+   - d. Only the line to Google Maps.
+4. Where do departure times outside the Helsinki region come from? Step B waits for it.
+   - a. A weekly timetable of all Finland, made on the desktop. Recommended. Works without a
+     connection, and nobody learns which stop was opened. Planned times only, apart from trains.
+   - b. Transitous, asked for each stop that is opened. It learns which stop.
+   - c. Both, with a button "Live times".
+   - d. None.
+5. May Overture, an open list of places [170], fill in missing phones and websites? Step D waits
+   for it.
+   - a. Yes, marked as from Overture, and only for places already on the map. Recommended. Some
+     numbers will be old, so a hundred are compared with the shops' own pages first.
+   - b. Yes, and add the shops that OpenStreetMap lacks, marked "not confirmed". Closed and doubled
+     shops come with them.
+   - c. No: whoever notices adds it to OpenStreetMap.
+
+#### Who learns what of the map
+
+What is typed, what is tapped, the distances and "open now" stay on the device. The ground under a
+place does not, since the server hands it out in squares. At Helsinki's latitude:
+
+| | Android, iPhone, Mac | Linux, Windows |
+| --- | --- | --- |
+| Server | OpenFreeMap, through Cloudflare [145] | OpenStreetMap |
+| Smallest square it is asked for | 1,217 m, at any zoom: its tiles stop at 14 [143] | 152 m at zoom 17, 76 m at 18, 38 m at 19 |
+| Its logs | Access logs without address or square. Error logs may hold both, for 7 days. In an attack or a fault addresses may be kept for up to 30 days [145] | Address, square, time and app name [146] [147]. For how long was not found |
+| What it publishes | Nothing found | Each square asked for at least 10 times from at least 3 addresses in a day, without them [147] |
+
+- Every request names Kannu: OpenStreetMap's rules ask for it [82], and MapLibre sends the app's
+  name by itself [148].
+- So when several members open one place within minutes, the server sees as many addresses that name
+  Kannu ask for the same squares: a circle of friends, a place and roughly a time. Counted from the
+  trial file, half of all places share their square with at most one other at zoom 18 and two at 17.
+  In a square of 1,217 m the same middle figure is 34 places, and the centre of Helsinki has 1,514.
+- **The rule of the square.** When the app itself opens the map on a place, for a search result, a
+  card opened from elsewhere or a meeting place, it shows the whole square of zoom 14 that the place
+  lies in, centred on the square and not on the place, with the place marked. That is zoom 15 for
+  pictures. Only the person's own hand zooms closer. Pictures that are stored are used again for at
+  least 7 days. 7 of 100 places are alone in their square all the same.
+- Cards and lists draw no map of their own and fetch nothing. The map's first opening says in a line
+  that its server sees the area one looks at.
+- The host of the file learns an address, a time and that Kannu is there, since nothing else fetches
+  it. If it is GitHub, which logs those [149], anyone also sees how often it was fetched.
+- A shop's website or phone, openstreetmap.org and the maps app for directions get what any visit,
+  call or route tells them, once the person presses. Several members who ask for directions to one
+  place show the maps app that same circle, with the exact place.
+- Never logged: a place tapped, searched for or proposed, and the address of a picture.
 
 ### Who learns what of a share
 
@@ -3926,18 +4743,19 @@ WinUI's map control needs an account at Azure Maps; Qt Location would serve Linu
 | The group's own relays | A new connection from the phone's address about 3 seconds before each position, see [Proof that a relay answered](#proof-that-a-relay-answered), and so that this account's device shares and when it sends | The position and the share's key |
 | relay.primal.net, which is also the group's relay | It can put the above beside the group's messages and the public profiles that come from the same address at the same time, and so work out which account and group a key belongs to | The position |
 | The maps app a person opens for directions | The exact position of the member it was opened for | Who that is |
-| OpenFreeMap or OpenStreetMap | The part of the map on the screen and the device's address. The map starts framed on the people, so that is a hint of where they are | The members, and that these points are people |
+| OpenFreeMap or OpenStreetMap | The part of the map on the screen, the device's address and that Kannu asks, see [Who learns what of the map](#who-learns-what-of-the-map). The map starts framed on the people, so that is a hint of where they are | The members, and that these points are people |
 
 A member's device, or one of a former member, together with events that a relay or anyone else kept,
 gives the positions sent under each key it was given, see
 [Why a position is no group event](#why-a-position-is-no-group-event).
 
 What a device keeps: the two share events in Marmot's encrypted database like any message, which
-hold keys and times and no position; on the phone that shares, the share's keys, its group, its end,
-the members' device counts, the group's epoch and the time of its last event; on a device whose Stop
-for another one's share has not reached the group yet, that share's id, group and end; positions in
-memory only, others' and its own; and the map's pictures. Never logged: a position, a share's keys
-and the address of a picture.
+hold keys and times and no position; on the phone that shares, the share's keys, its group, its
+end, the members' device counts, the group's epoch and the time of its last event; on a device
+whose Stop for another one's share has not reached the group yet, that share's id, group and end;
+positions in memory only, others' and its own; the map's pictures; and the file of places. Never
+logged: a position, a share's keys, the address of a picture, and a place someone tapped, searched
+for or proposed.
 
 ### What the stores ask of a share
 
@@ -3952,6 +4770,1657 @@ and the address of a picture.
   location button [91]. The reason: friends look for each other on foot, where a rough position is
   too far off, and a share goes on for hours without a press.
 - Kannu has no privacy policy yet. Mismeet's is the base.
+
+## The feed
+
+Planned, not built, as of 2026-12-23: no app has any code for it. It comes after
+[the live map](#the-live-map), whose work changes the same files of `kannu_core`, and after
+[the status](#the-status), which brings sending with a token and what a row says of a send, see
+[Order of work](#order-of-work). Posts of text need nothing else first. Pictures and videos need a
+media server, which is not chosen, and the public feed needs the group's feed and someone who
+answers reports, see [The feed's open questions](#the-feeds-open-questions).
+
+Members post for their group, and everyone in it reads, reacts and comments in one list. Akira,
+2026-12-23: "also implement mismeet there and social media feed like a mix of text and media stuff
+like primal does", then "everyone also", to the question whether only the group should see the
+posts. Claude read that as two feeds kept apart: the group's, encrypted for its members, which this
+section specifies, and after it a public one, see [The public feed](#the-public-feed).
+
+It is a spec that every platform implements alike, as [The voice room](#the-voice-room) is for a
+group's room. Every rule, row and figure is Claude's of that day. "Judgement" marks one with no
+source. "Tested" means run that day with Marmot C 0.21.0, throwaway accounts and a relay on the
+same computer, see [What the feed's tests showed](#what-the-feeds-tests-showed).
+
+Text posts are built first and need nothing new on any server. What depends on the media server
+stands under [Pictures and videos in a post](#pictures-and-videos-in-a-post) alone.
+
+| Question | Decision | Why |
+| --- | --- | --- |
+| How many lists | One over all the person's groups, each post with its group's name, and a filter for one group | A person with four groups would otherwise look in four places. The cost is a post sent to the wrong group, which [Sending a post](#sending-a-post) guards against |
+| What carries a post | A Nostr comment, kind 1111 [95], with a number of Kannu's own that says it belongs to the feed | Marmot lets an author edit such an event and send files with it, which it does for no kind of Kannu's own, and one without a lowercase `e` tag stays out of the chat's unread count, preview and notifications [96]. A chat message with a mark would show in every member's chat, and in other Marmot apps |
+| Who can post | Every member of the group | A small private group |
+| Which device posts | Any, phone or computer | Nothing in it needs a phone |
+
+### What a person does in the feed
+
+1. On a phone two tabs at the bottom switch between Chats and Feed. On a computer a row "Feed"
+   above the list of chats opens the feed where a chat would be. Either has a dot while there is a
+   post the person has not seen on this device.
+2. At the top are a filter, "All groups" or one group by name, and the button "New post".
+3. A post shows its author's name, its group, its time as the chat list shows times, and "Edited"
+   when it was. Then come the text, the first 300 characters and "Show more", the post it quotes,
+   the reactions with the number of each, and the number of comments.
+4. A press on a post opens it, in place of the list and with a way back to where the list was, with
+   its comments and a field for a new one.
+5. A menu on each post and comment: Edit and Delete on one's own; Mute, Block and Report on
+   another's; Quote on a post, Answer on a comment, and Copy text on both; and for an admin "Hide
+   for everyone" on another's.
+6. A quoted post stands in a box with its author, its time, "Edited" when it was, and the first 300
+   characters of its text as it is now, and a press opens it. A quote inside it is not shown.
+7. In the editor Enter starts a new line, and Ctrl+Enter, on a Mac Cmd+Enter, posts. The field for
+   a comment works as the chat's does.
+8. A web address in the text is a link that opens in the browser when pressed: `https://` or
+   `http://`, in capitals or not, and what follows up to the next space or line end, without any of
+   `.,;:!?)]}'"` at its end. Every other text stays text, such as `file:` or another program's
+   address. Kannu fetches no preview of a page, which would tell that site who reads the post.
+9. Two groups can have the same name. Then who is in it stands after the name wherever a group is
+   named or chosen, in the roster's order and without oneself: "Cabin, with Anna, Bob and 3
+   others".
+
+Left out of the first build, Judgement: notifications, mentions, sending a post on to another
+group, polls, search, and who has seen a post. A name typed with `@` stays plain text.
+
+### The feed's events
+
+A post, a comment and a hide are custom events that the app makes, with the tags below. Marmot
+makes the others from a call, and adds the id, the author and the time to every one. An event's id
+is Marmot's `message_id_hex`, 64 lowercase hex digits, the same on every member's device. It is
+never `source_message_id_hex`, which names the relay's event around it. The same id can stand in
+two groups, when one person sends the same text to both in one second. So an app keeps and looks up
+every row by its group's id and its own together.
+
+| What | Kind | Content | Tags |
+| --- | --- | --- | --- |
+| Post | 1111 | The text, up to 5,000 characters | `K` 4830, `k` 4830, `v` 1; when it quotes a post, `q` with that post's id; with files, those of [Pictures and videos in a post](#pictures-and-videos-in-a-post) |
+| Comment | 1111 | The text, up to 2,000 characters | `E` the post's id, `K` 1111, `P` the post's author as 64 lowercase hex digits, `k` 1111, `v` 1; when it answers another comment, `q` with that comment's id |
+| Hide by an admin | 4831 | A JSON object with four required fields. `at`: when it was sent, in whole milliseconds since 1970-01-01 UTC, from 0 to 2^53 - 1. `hidden`: true or false. `post`: the id of a post or a comment in the same group. `v`: 1 | None |
+| Reaction | 7 | One emoji | Made by `marmot_react_to_message` |
+| Edit, own | 1009 | The new text, whole | Made by `marmot_edit_message` |
+| Delete, own | 5 | Empty | Made by `marmot_delete_message`: an `e` tag with the id |
+| Report | 1984 | The explanation | Made by `marmot_report_message` |
+| Report settled by an admin | 1985 | An explanation, left empty | Made by `marmot_dismiss_reports` |
+
+A post, a comment that answers another, and a hide, with the ids cut short:
+
+```json
+{"kind":1111,"content":"First snow at the cabin","tags":[["K","4830"],["k","4830"],["v","1"]]}
+{"kind":1111,"content":"How deep?",
+ "tags":[["E","5e.."],["K","1111"],["P","9c.."],["k","1111"],["v","1"],["q","77.."]]}
+{"kind":4831,"content":"{\"at\":1766480000000,\"hidden\":true,\"post\":\"5e..\",\"v\":1}","tags":[]}
+```
+
+- 4830 is no event of its own. It is the number that tells a post of the feed from another app's
+  comment. Neither 4830 nor 4831 is in the registry of kinds [40], read on 2026-12-23.
+- Kind 1111 is used outside its own rules. NIP-22 wants every comment to name a root with `E`, `A`
+  or `I` and its parent with a lowercase `e`, `a` or `i` [95]. A post here has no root, and neither
+  a post nor a comment has a lowercase `e`, `a`, `i` or `p`: with an `e` Marmot counts it as an
+  answer in the chat [96]. So an app writes the tags as the table has them, never with a library's
+  helper for comments.
+- The text is plain, not JSON as in Kannu's other events, so that Marmot's own edit works on it. It
+  is shown as it is, never as Markdown or HTML.
+- A character here is a Unicode code point, counted alike on every platform: `unicodeScalars` in
+  Swift, `codePointCount` in Kotlin, and in C++ the bytes of the UTF-8 text outside 0x80 to 0xBF. A
+  flag counts as two. Before counting and sending, U+0000 is taken out everywhere, and these at the
+  start and the end: U+0009 to U+000D, U+0020, U+0085, U+00A0, U+1680, U+2000 to U+200A, U+2028,
+  U+2029, U+202F, U+205F and U+3000. No system's own trimming is used, since they differ. At least
+  one character has to be left, unless a post has a file, and a reader counts what is left the same
+  way.
+- Limits, Judgement: 5,000 characters fill several screens of a phone, and 2,000 one. A text at the
+  limit fits the relays the group may use, see
+  [What the feed's tests showed](#what-the-feeds-tests-showed).
+
+What a reader does with them:
+
+- A post is an event of kind 1111 with each of `K`, `k` and `v` exactly once, with the values
+  above, and with no `e` or `E`. A comment has each of `E`, `K`, `P`, `k` and `v` exactly once,
+  with the values above, and no `e`. Any other event of kind 1111, one with another `v` too, is not
+  the feed's and is not shown there.
+- Tags can come in any order. An app ignores a tag it does not know, and whatever stands in a tag
+  after its second part.
+- `P` is written for other Nostr software. A reader does not compare it with the post's author.
+- A comment counts when its `E` names a post, by the rule above, of the same group. While the
+  device does not have that post, the comment is not shown, and it is judged again when the post
+  comes.
+- `q` in a post names a post of the same group, and in a comment another comment on the same post.
+  When it names anything else, or stands there twice, the text is shown without a quote. When it
+  names an event that is not among the rows read so far, the app reads every row of kinds 5 and
+  1111 of that group before a box in the quote's place says that it is not on this device. Until
+  then the box says "Loading posts...". A quote never crosses groups, since it would hand one
+  group's words to another.
+- A text over the limit, from another program, is cut at it and ends in three dots. A post with
+  neither text nor a file is not shown.
+- In a hide the keys can come in any order, and an app ignores one it does not know. It ignores a
+  hide with another `v`, with a field missing, of another type or out of its range, with a `post`
+  that is not 64 lowercase hex digits, with a key twice, or whose text is not valid UTF-8. A hide's
+  tags are ignored.
+- MLS vouches for the sender of each. Marmot lets a delete count only from the account that sent
+  the post or comment, and refuses an edit by anyone else.
+- A row that Marmot marks as invalidated counts for nobody, whether a post, a comment, a hide, an
+  edit, a delete or a reaction. Its own author alone still sees what became of it, see
+  [Sending a post](#sending-a-post). Marmot marks one when it gives up on sending it, or when the
+  group went on without the change it was sent after, and may do so later. So an app keeps no
+  result of its own from a row, and judges the rows again when the feed opens and when a group
+  changes.
+
+### Sending a post
+
+The button names the group: "Post to Cabin". With one group there is nothing to choose, and with
+the filter on a group that one is chosen. Otherwise none is, and the button says "Choose a group"
+until the person picks one, so that no post goes to a group nobody chose.
+
+1. The app checks the limits and makes a token, 16 random bytes in lowercase hex.
+2. It sends with `marmot_send_custom_event_with_client_token`, `sendCustomEventWithClientToken` in
+   MarmotKit. The answer comes within a moment, 8 to 49 ms when tested, with a relay or without
+   one, and gives the event's id. It means that Marmot has the post in its own queue, which
+   outlives the app. It does not mean that the post was sent.
+3. Then the editor closes. When the call fails, the editor stays open with the text and says why,
+   see [The feed's texts](#the-feeds-texts). The button does nothing while the call runs.
+4. The post stands in the list at once, from its row in Marmot's timeline, and that row says how it
+   went:
+
+| State | The row has | What the author sees |
+| --- | --- | --- |
+| Waiting | No `source_message_id_hex`, `recipient_confirmed` false and no `invalidation_status` | "Sending..." until 10 seconds after its `timeline_at`, Judgement, then "Not sent yet. Kannu keeps trying." |
+| Sent | `source_message_id_hex`, or `recipient_confirmed` true, and no `invalidation_status` | Nothing |
+| Not sent | Any `invalidation_status` | "This may not have reached everyone", with Try again and Discard |
+
+- "Not sent" never means that nobody has it. A relay can take an event and answer that it did not:
+  the others then had it, tested with a post, an edit, a delete, a hide and a report.
+- Only the row's word counts. `marmot_local_send_status` says completed for a post that no relay
+  has, tested. `invalidated` in `marmot_messages` stays true for a post that a member's reaction
+  has shown to be sent, also tested.
+- The token belongs to the group, the text and the tags. When the call fails and the person presses
+  the button again, the app makes the same call with the same token: Marmot then answers with the
+  first post's id in place of a second post, also after a restart, tested. Any change to the text,
+  the quote or the group makes a new token, since Marmot refuses the old one with other content.
+- The same text and tags from the same account to the same group twice within one second is one
+  event to Marmot, which refuses the second: "message identity collision", tested. It has no status
+  of its own for that, only the general `MARMOT_STATUS_RUNTIME`. So the app looks for those words
+  in the error, waits a second and sends once more with a new token. A test holds the words to the
+  Marmot release in use.
+- About 256 events can wait. After that the call fails with "local submission queue is full",
+  tested.
+
+An app can be ended between a press and Marmot's answer. A text would then be lost, and an edit or
+a delete can leave a row that looks as if it waits and never goes out, tested. So on every platform
+the app writes a note before the first call that sends or removes anything: what was asked and
+when, the group, the text and tags or the id it is about, and the token. The note goes once Marmot
+has answered, with yes or no. A start that finds one makes its calls again, for Discard and Try
+again from step 3 below:
+
+- A post, a comment and a hide go with the token of the note, so Marmot never sends them twice.
+- An edit, a delete, a report and "Nothing wrong" have no token. They are sent again unless the
+  account has a row of that kind about that post, no older than the note, with a `source_epoch`.
+  One sent twice does no harm.
+- When a call fails then, the note goes as well, and the text of a post or a comment stands in its
+  editor the next time the person writes there.
+
+Discard and Try again. From the press until the last step has answered, both do nothing:
+
+1. Read the row again. When it is sent by now, the app says so and stops. When it is gone, it stops
+   without a word.
+2. Write the note, for Try again with the text as it is now, from the timeline, the tags, from
+   `marmot_messages`, and a new token.
+3. Call `marmot_delete_message` with the post's id. The row goes here, and whoever got the post
+   after all no longer sees it, both tested. Members who never got it receive a delete that names
+   nothing they have. When the call fails, as with a relay that refuses it, call
+   `marmot_discard_failed_send`, which takes the row away here alone, tested. When the post is
+   still there after both, nothing is sent and it keeps its buttons.
+4. Try again sends the text and the tags, the quote's too, as a new post with the new token, since
+   Marmot answers the old one with the old id and sends nothing, tested. When that call fails, the
+   editor opens with the text.
+
+Marmot's docs advise the discard alone, so that the group does not hear of a post nobody has. Kannu
+calls the delete first, since no device can know that nobody has it.
+
+While a post waits:
+
+- Nothing is lost when the app or the computer is closed: the post goes out when Kannu runs again
+  and a relay answers, by Marmot's docs [97]. With the app open, one went out 6 seconds after the
+  relay came back, tested.
+- It cannot be called back: Marmot's discard answers that nothing failed. It can be edited, and
+  both go out. It can be deleted, and goes out followed by its delete: the others never see the
+  text in Kannu, and it stays in their databases. So the question before that delete says that the
+  post was already on its way.
+- It is encrypted when it goes out, for whoever is a member then.
+
+A comment is sent the same way and has the same states. A hide is sent with a token too, and the
+rest with calls of their own. Their state is in their own row of `marmot_messages`: with
+`invalidated` true it is marked not sent, also when it has a `source_epoch`, which was read and not
+run; else it is sent with a `source_epoch`, which can be 0, and waits without one, tested, "Nothing
+wrong" only while it waits. The post or comment it is about then has a line, for this person alone:
+
+| Kind | While it waits | Marked not sent |
+| --- | --- | --- |
+| Edit, 1009 | The new text, and "Edit not sent yet" | The text before it, and "This edit may not have reached everyone" with Try again |
+| Delete, 5 | In place of the post: "Deleted here. The others may still see it until this device is connected." For a post that waits itself, or was marked not sent, nothing at all | The post, and "This delete may not have reached everyone" with Try again |
+| Report, 1984 | "Report not sent yet" | "This report may not have reached everyone" with Try again |
+| "Hide for everyone", "Show again" and "Keep hidden", all 4831 | "Not sent yet" | "This may not have reached everyone". On a post that is shown, with both Hide for everyone and Show again. On a hidden one the two buttons after Read it do the same, see [Deleting, hiding and muting](#deleting-hiding-and-muting) |
+| "Nothing wrong", 1985 | "Not sent yet" | "This may not have reached everyone" with Nothing wrong |
+
+- Only the account's latest of each kind about a post counts here, by `recorded_at` and then by id,
+  and of hides the one with the highest `at`. An earlier one can look as if it waits for good, see
+  the notes above. A post that waits or is marked not sent itself has its own line alone. The line
+  of a hide also ends when a hide with a higher `at` counts, whoever sent it.
+- While one waits and the feed is on the screen, the app reads these rows again every 10 seconds,
+  since the subscription brings only the post's own row, tested.
+- Try again makes the same call anew, with the text and the reason of its row. A call that fails
+  and leaves a row shows only the line. One that leaves none says "Could not change this. Try
+  again."
+- A reaction has no line and no note. One that did not go out is gone from the post again.
+
+A post being written stays in memory on a computer, and Kannu asks before it closes with one. A
+phone may end the app at any time, so there the text, its group and its quote are kept in the app's
+own notes until it is posted or thrown away, and stand in the editor the next time the person
+writes in that group.
+
+### The list and its order
+
+An app keeps no list of posts of its own. It reads Marmot's storage at every start and whenever the
+feed opens:
+
+| Read | With | For |
+| --- | --- | --- |
+| The feed's groups | The list of chats, `marmot_presented_chat_list` with the archived ones: the rows whose `self_membership` is member and whose `pending_confirmation` is false | The filter, the names, and whose rows count at all |
+| The admins of each of them | `marmot_group_roster` | Whose hides count |
+| Changes from now on | `marmot_subscribe_timeline_messages` without a group, opened before the reads below, and then `marmot_timeline_subscription_next_update`, `nextUpdate()` in MarmotKit | New rows, and each change of one: an edit, a reaction, a delete, a report, a sending that went through. One subscription covers every group, tested |
+| The newest 200 rows of kinds 5 and 1111 | `marmot_messages` with `kinds` and without a group, `messages(accountRef:groupIdHex:limit:kinds:)` in MarmotKit | What is a post and what a comment, by the first tags, and which are deleted |
+| All rows of kind 4831 | The same call, without a limit | The hides, see [Deleting, hiding and muting](#deleting-hiding-and-muting) |
+| All of the account's own rows of kinds 5, 1009, 1984 and 1985 | The same call, without a limit | Which of them wait or were marked not sent |
+| The row of each shown post and comment | `marmot_timeline_messages` with its group, `since` its `recorded_at`, `until` one second later and `limit` 200, then found by id. While it is not there and the page is full, the next page by `before` and `before_message_id` | The text as it is now, the edits, the reactions, the state of sending, `deleted` and `has_reports` |
+| The reports of a post that has some | `marmot_content_reports`, page after page | Whether a report is open |
+
+- The two lists differ, tested. `marmot_messages` gives what was sent: the first text, also after
+  an edit or a delete, and every tag. The timeline gives what holds now, and for a deleted row an
+  empty text without tags. So the tags come from the first and the text from the second.
+- A group whose invitation the person has not accepted is not one of the feed's groups. Marmot
+  joins it at once, brings its rows and even lets the device post there, tested. Its posts are in
+  no list, number, dot or filter, it cannot be posted to, and no file of it is fetched. Once the
+  person accepts, the app reads everything again as at the start.
+- `marmot_messages` has no place to go on from, only a number of rows. The app shows 20 posts at a
+  time. While the rows it has hold too few and as many came as it asked for, it asks again for
+  twice as many.
+- Those rows come by the sender's clock, and the list goes by another time, below. So while not
+  every row has been read, the app shows only posts whose time is not before the oldest
+  `recorded_at` it has read. Otherwise older posts would come in between later.
+- Before it shows a post's comments, the app reads every row of kinds 5 and 1111 of that group. In
+  the list, the number of comments comes from the rows read so far.
+- A row is deleted when its row in the timeline has `deleted` true. `marmot_messages` tells the
+  same before that is read: a row of kind 5 from the same account, in the same group and not
+  invalidated, has an `e` tag with its id.
+- A post is not shown when it is deleted, but for its author's line while the delete waits, hidden,
+  invalidated and not one's own, or from someone the person muted, unless the person is an admin
+  and it has an open report, when its group is not one of the feed's groups, and when its
+  `retention_expires_at` is reached. That field is there when another Marmot app turned
+  disappearing messages on in the group. Marmot clears a row whose time is up only when the group's
+  next message is sent or received, tested, so the feed looks at the time itself.
+- A hide and a delete count as long as their row is there, also past a `retention_expires_at` of
+  their own.
+- An update from the subscription is of one of two kinds. A projection names one group and the rows
+  that changed: each replaces the one the app has, and a row it takes away leaves the list. A page
+  comes when Marmot cannot say what changed, such as after a block and its end, both tested, or
+  when the app was slow to ask. Then the app reads everything again as at the start, and so it does
+  when the subscription ends. The page itself is not used, since it holds only the latest rows.
+  `marmot_timeline_subscription_next` does not tell the two apart.
+- A row of kind 4831 or 1210, or a change in the list of chats, has the app read the feed's groups
+  and their admins and judge the hides again. Rows of kind 1210 are Marmot's word that a group
+  changed. The app takes them only as a reason to look, and never reads who is an admin from them.
+- Every call here can wait on Marmot, so none runs on the thread that draws.
+- When the group the filter names is one the account is no longer in, the filter goes back to "All
+  groups".
+- `ChatService.groupEvents()` is not enough for the feed: it brings new events and no edit,
+  reaction, delete or change of state.
+
+The order is newest first, by the earlier of two times of the row: `recorded_at`, which is the
+sender's clock, and `received_at`, which is this device's. Posts of the same second go by their id,
+the higher first. That time is also the one shown.
+
+- A post from a clock that is ahead stands where it arrived, and does not stay on top until its
+  date comes.
+- A post from a clock that is behind stands further down, at the time that clock said. Two devices
+  can show two such posts in a different order.
+- Reactions, comments and edits do not move a post.
+- New posts never move what is being read. A button at the top says "1 new post" or "3 new posts"
+  and counts every post that arrived since, wherever it belongs, with a filter on only that
+  group's. A press puts them in their places and goes to the topmost of them. One's own post goes
+  in at once.
+- The dot is there while a post of another member that would be shown has a `received_at` later
+  than the one noted. The app notes one for each group: the latest among its posts that are in
+  their places while the list is on the screen, scrolled to or not. A post still behind the button
+  is not, nor one of a group the filter leaves out. Before a group's first note every such post
+  counts.
+
+### Comments and reactions
+
+- The comments on a post are one list, oldest first, by the same time and then by id, the lower
+  first. There are no levels. An answer shows the first 100 characters of the comment it answers.
+- A comment is not shown for the same reasons as a post. A deleted one leaves the line "Comment
+  deleted" in its place, until its time is up. Comments on a post that is not shown are not shown
+  either.
+- The number on the post counts only comments whose text is shown, or covered by a report. It
+  leaves out a deleted one, a hidden one, for an admin and its author too, and one of the person's
+  own that was not sent.
+- While the comment that an answer names is not among the rows read, the same holds as for a quoted
+  post, see [The feed's events](#the-feeds-events).
+- A comment has no files in the first version.
+- One press on the heart gives a heart, U+2764 U+FE0F. A longer press, or the menu, opens a row
+  with that, thumbs up U+1F44D, tears of joy U+1F602, open mouth U+1F62E, crying U+1F622 and party
+  popper U+1F389, and the system's own emoji picker. Judgement.
+- A post shows each emoji once with its number, and a press on the number lists who. The emoji a
+  person has given is marked, and a press on it takes it back with `marmot_unreact_matching`. One
+  person can give several different ones.
+- Marmot lets any short text through as a reaction, words too, tested, and nobody could report or
+  hide those. So the app draws and counts only one emoji, and the heart. Everything else is left
+  out: words, `-`, which NIP-25 calls a dislike [98], and a name between colons, another app's
+  picture. One emoji is one character as a reader sees it, a grapheme cluster, of at most 16 code
+  points, that holds U+FE0F or begins with a code point of Unicode's general category So. Every
+  system can tell both, Android from version 8 on. Of the 1,193 emoji of one code point in Unicode
+  17 the rule leaves out seven, counted with Node 26: two small squares and the five skin tones by
+  themselves.
+- `+`, a like in NIP-25, and U+2764 without U+FE0F count as the heart, and one person's hearts
+  count once. Taking the heart back calls `marmot_unreact_matching` once for each form that the
+  row's `user_reactions` has from the person.
+- With no relay, a reaction, an edit or a delete goes to the others later, see
+  [Sending a post](#sending-a-post). The call itself can take half a second to 13 seconds to
+  answer, tested, so the app shows the change before that.
+
+### Editing
+
+- One's own post or comment can be edited at any time with `marmot_edit_message`, within the limits
+  of a new one. Marmot refuses an empty text. Files and a quote stay as they were.
+- Everyone sees the newest text and "Edited". The earlier texts stay in each member's database, and
+  Kannu shows them in one place, to an admin, under a post or comment with an open report, see
+  [Reports](#reports).
+- An edit neither settles a report nor lifts an admin's hide.
+
+### Deleting, hiding and muting
+
+Delete is for one's own, after a question, with `marmot_delete_message`.
+
+- The post leaves every member's feed, with its comments and reactions, as soon as their app hears
+  of it. A post that quotes it shows "Deleted post" in the quote's place.
+- The words do not leave the devices. Marmot keeps the row in each member's encrypted database, and
+  gave the first text back after the delete on every device, tested. The relays keep the encrypted
+  event as long as they like, and nobody can take back what a member has copied. The question says
+  so in short.
+
+An admin can hide another member's post or comment for everyone, and show it again. Marmot lets an
+admin delete only chat messages [99], so this is Kannu's own event, and it hides without deleting.
+
+- A hide counts only for a post or comment of the group it was sent in, and only while its sender
+  is an admin of that group now, by `marmot_group_roster` on the device that reads it.
+- Of the hides that count for one post, the one with the highest `at` holds. Of two with the same
+  `at`, one with `hidden` true holds, and then the higher id. With `hidden` false the post is shown
+  again.
+- A device sends the time now as `at`, or one more than the highest it knows when that is not
+  lower, and never above 2^53 - 1. The highest is that of the hides that count for the post and of
+  all the account's own, those marked not sent too.
+- While the roster cannot be read, a post that any hide with `hidden` true names stays hidden.
+- What is shown follows from these rules alone, also while one's own hide waits. A hidden post
+  leaves the list with its comments, and one that quotes it shows "Hidden post". A hidden comment
+  is treated the same way.
+- Its author still sees it, with "Hidden by an admin" and no button, also when the author is an
+  admin.
+- Every other admin sees "Hidden by Bob", or "Hidden by you", in its place, with Read it. That
+  opens the post on this device until the app closes, with its earlier texts as under a
+  [report](#reports), since its author can have changed it. Only there are the buttons "Show again"
+  and "Keep hidden", so no admin decides about a text they have not seen. "Keep hidden" sends a new
+  hide, also after one's own, for a member who was away.
+- A hide of a post the device does not have does nothing until the post comes.
+
+Claude's choice, 2026-12-23: who is an admin now decides, and not who was one when the hide was
+sent. The list of admins is the one thing that Marmot makes the same on every member's device. Who
+was an admin earlier stands only in rows of kind 1210, which a member with a changed app can write,
+by Marmot's code, which can be invalidated, and which are missing after a time away or a block.
+Devices that judged by them would show different posts. And an admin who is taken off the list for
+misusing it takes their hides with them.
+
+What it costs: when an admin steps down, leaves, is taken out or signs out, the posts that only
+they hid are shown again, and a post they had shown again can be hidden by an older hide of another
+admin. When the same account becomes an admin again, its hides count again. So before an admin
+steps down, leaves, signs out or is taken off the list or out of the group, the question adds
+"Posts you hid may be shown again", or "Posts Bob hid may be shown again". It does so when a hide
+of theirs counts on this device, or when this device has blocked them and so has none of their
+hides. "Keep hidden" is for another admin to press before that.
+
+Mute hides one person's posts and comments in the feed on this device. They are not told, and their
+chat messages stay. The list is in the app's own notes, and "Muted and blocked people" in the
+filter's menu shows both lists, each name with a button that takes it off.
+
+Block is Marmot's own, `marmot_block_user`, and goes further: the person's messages, posts,
+comments and reactions vanish from every group, and come back after an unblock, tested. It writes
+the account's list of blocked people to the relays, encrypted: they see whose list changed and
+when, and not who is on it. It needs a relay, and the app says so when none answers.
+`marmot_unblock_user` ends it and `marmot_get_blocked_users` gives the list. The person is not
+told.
+
+### Reports
+
+- Report sends one of seven reasons with an explanation of up to 1,000 characters, Judgement, which
+  may be empty. The reasons are "Nudity", "Harmful link or file", "Rude or hateful", "Illegal",
+  "Spam", "Pretends to be someone else" and "Something else", for Marmot's nudity, malware,
+  profanity, illegal, spam, impersonation and other.
+- Marmot gives a report to every member, not to the admins alone [99]. So the page before sending
+  says that everyone in the group can see who reported the post and why.
+- A report is open while its `dismissed` in `marmot_content_reports` is false. `has_reports` on the
+  post's row says only that there was one, and stays true after it is settled, tested.
+- A post or comment with an open report is covered: "Reported: Spam", with Show, which uncovers it
+  until the app closes. With several open, the reason is that of the one with the latest
+  `reported_at`, then the higher id. Its author sees it uncovered, with that line above it. In a
+  quote's box the line stands in place of the text.
+- An admin also sees who reported it, when and in which words, with two buttons: "Nothing wrong",
+  which settles every open report with `marmot_dismiss_reports`, up to 100 in one call, and "Hide
+  for everyone". Under their own post they have neither, unless the group has no other admin, and
+  then "Nothing wrong" alone. Until that is sent, the report stays open on their own device too,
+  tested. Someone can report the post again.
+- When what was reported has been edited, an admin sees every earlier text under it too, oldest
+  first and each with its time, so that nobody can change the words after a report: the first from
+  the row of kind 1111, the others from `marmot_message_edit_history`.
+- Removing a member, changing who is an admin and leaving a group are in no Kannu app yet, by its
+  code on 2026-12-23. Until they are, only signing out asks what this section has it ask, and an
+  admin who wants a member out needs another Marmot app.
+- Reporting to Kannu's makers comes before a store release, see
+  [What the stores ask of a feed](#what-the-stores-ask-of-a-feed).
+
+### Pictures and videos in a post
+
+This part waits for the media server, which is [open](#open). Until an app has it, a post with
+files from another app shows its text and "1 file this version of Kannu cannot show", which counts
+no picture that stands for a video. Nothing here was run: it is read in Marmot's code and docs at
+0.21.0.
+
+Marmot encrypts a file on the device, puts it on the media server that the group names, and the
+event points to it. A group that was made before Kannu named a server is "text-only for life", as
+Marmot's code puts it, and nobody can add one later [113]. The app sees that in the group's
+`encrypted_media`, whose `required` is false. In a group that has a server, an admin can put
+another in its place with `marmot_replace_encrypted_media_blob_endpoints`.
+
+A post then has up to ten more tags `imeta`, each made with `marmot_build_media_imeta_tag` from one
+uploaded file, and these two of Kannu's own:
+
+| Tag | Second part | Third part |
+| --- | --- | --- |
+| `media-alt` | The place of a file among the post's `imeta` tags, from 0, as a decimal number | Its description, up to 1,000 characters |
+| `media-poster` | The place of a video | The place of the picture that stands for it until it plays. That picture is not shown by itself |
+
+- Places count every `imeta` tag, one that Marmot rejects too. Of two tags for one place the first
+  counts. A tag whose place is no such number, or names no file, is ignored, and so is a
+  `media-poster` whose third part names anything but a picture.
+- A file that Marmot rejects shows "This file cannot be opened", and the rest of the post stays.
+  Any `imeta` after the tenth is ignored.
+- A file is called `picture-1.jpg`, `video-2.mp4` and so on, never by its own name, which can hold
+  a date.
+- The post has to fit in one event. So the content and the tags together, written as JSON without
+  spaces, are at most 40,000 bytes of UTF-8. An `imeta` is made only once its file is uploaded, so
+  the app counts twice: before the upload with 1,500 bytes in place of each, Judgement, to be
+  measured on real ones when this part is built, and before the sending with the tags as they are.
+  A quotation mark, a backslash, a tab and a line end count two bytes each there, any other
+  character below U+0020 six, and everything else its bytes in UTF-8. That makes about 54,300 bytes
+  at the relay, whose usual limit is 65,536 in strfry [92]. Text alone cannot come near it, so the
+  check starts with this part.
+
+| | Limit, Judgement | Why |
+| --- | --- | --- |
+| Files in a post | 10, with the pictures that stand for videos | |
+| Picture | 2,048 pixels on the longer side, and 10 MB | Sharp on a phone and a laptop, and mostly well under 1 MB |
+| Video | 100 MB | The reader fetches it whole before it plays |
+
+- A picture is decoded, turned upright, made smaller and written anew from its pixels, as JPEG at
+  quality 85, or as PNG where parts are see-through. So the position, the camera, the time and any
+  other hidden field are never copied. The original stays as it was. A moving GIF goes as its first
+  picture, and the editor says so. The tools are the system's: ImageIO on Apple's, `ImageDecoder`
+  on Android, `BitmapDecoder` and `BitmapEncoder` on Windows, `QImageReader` and `QImageWriter` on
+  Linux.
+- Kannu never asks for the whole photo library, nor for `ACCESS_MEDIA_LOCATION` on Android. The
+  system's picker hands over what the person picked.
+- A blurred placeholder and the size go in the picture's `imeta`, so that the list keeps its place
+  while pictures load. `thumbhash` is the ThumbHash [100] of the picture as it is sent, its bytes in
+  lowercase hex, the form that Marmot's command line names. `dim` is `<width>x<height>` in pixels,
+  such as `2048x1536`. Marmot hands both on unread. The source has the code in Swift, Java and Rust
+  and none in C++, so Linux and Windows port it, and the first app that has it puts one picture's
+  bytes and hash here for the others' tests. A value that does not decode is drawn as a grey box in
+  the shape `dim` gives, and without a valid `dim` as a square.
+- One picture stands in its own shape, up to 5 high for 4 wide. Two or three stand side by side,
+  and four or more in a grid of four with the number of the rest.
+- A picture of up to 10 MB loads by itself when it comes on the screen, and everything else on a
+  press. The media server sees that, see [Who learns what of a post](#who-learns-what-of-a-post).
+- Nothing loads by itself from a server that is not the group's own. The address of a file is its
+  sender's choice, and Marmot tries that before the group's server, by its code. Otherwise a member
+  could put a picture on a server of their own and learn the address of everyone who reads the
+  post, and when. So before `marmot_download_media` the app compares the scheme, host and port of
+  each of the file's `locators` with the group's `default_blob_endpoints`, and hands Marmot a copy
+  of the reference with only those that match. With none left it fetches nothing: "This picture is
+  on another server: example.com" stands in its place, with a button Load, and beside it that the
+  server will see this device's address. Only that press hands Marmot the reference whole.
+- Videos come after pictures: MP4 with H.264 and AAC, without the position in its metadata. None
+  starts by itself. How one plays from Marmot's encrypted store without an open copy on the disk is
+  not settled, and no way was tried.
+
+How a post with files goes out. A file's key belongs to the epoch in which it was uploaded, and
+Marmot checks that the epoch is still the same for a chat message with files and not for a custom
+event [114]. Without a check of Kannu's own, a change in the group between the upload and the
+sending gives a post whose pictures nobody can open:
+
+1. Prepare the files, and keep the text, the prepared files and a token in the app's own notes, see
+   [What the feed keeps](#what-the-feed-keeps).
+2. Upload with `marmot_upload_media_files` and `send` 0. Each file comes back as a reference with
+   its `source_epoch` and `source_epoch_identity`, and the notes keep the reference whole.
+3. Read the group's epoch with `marmot_group_roster`. When it is not the files' own, go back to 2.
+4. Send the post with its token.
+5. Wait until the row is sent and compare its `source_epoch` with the files'. When they differ,
+   delete the post and go back to 2 with a new token, at most three times. Then it is not sent,
+   with Try again and Discard.
+6. After a restart, go on at the step the notes show. Try again goes on at step 3. Once step 5 has
+   passed, or on Discard, the notes and the prepared files are deleted.
+
+Two members can change the group in the same moment, which gives two branches with the same number.
+Step 5 cannot see that. It is rare, and only Marmot can close it.
+
+### Descriptions for a screen reader
+
+- Every picture and video has a field "Describe this for people who cannot see it", never required.
+  A screen reader says the description, or "Picture 1 of 3 from Anna, no description".
+- A post is one thing to a screen reader, read in this order: the author, the group, the time,
+  "edited", the text, the number of files, reactions and comments. Its buttons and its menu are
+  reached from it.
+- A covered post says "Reported post" and the reason, and never its text.
+- A reaction says its emoji's name, its number and whether the person gave it. The button for new
+  posts and each change from sending to not sent are announced and never take the focus.
+- The dot has words too: "Feed, new posts".
+
+| Platform | Set through |
+| --- | --- |
+| Linux | `Accessible.name` and `Accessible.description` in QML, and `Accessible.announce` for what is announced |
+| Windows | `AutomationProperties.Name`, and `LiveSetting` for what is announced |
+| Android | `contentDescription`, and `liveRegion` in the semantics |
+| Mac and iPhone | `accessibilityLabel`, and an announcement through `AccessibilityNotification` |
+
+### What the feed keeps
+
+| What | Where | For how long |
+| --- | --- | --- |
+| Posts, comments, reactions, edits, hides and reports | Marmot's encrypted database, on every member's device | As long as the chat: until signing out. When another Marmot app turned disappearing messages on in the group, until the group's next message after their time is up |
+| The same, encrypted | The group's relays | As long as each relay likes. relay.primal.net names no limit |
+| The app's own notes: the latest post seen in each group, the people muted, a note of each send under way, with its files, and on a phone the post being written | One folder `feed` beside Marmot's, and in it a folder for each account, named by its public key in hex, with the notes and the prepared files and nothing of theirs anywhere else: `~/.local/share/kannu/feed` on Linux, `%LOCALAPPDATA%\kannu\feed` on Windows, `Application Support/Kannu/feed` on the Mac and iPhone, kept out of backups, and `no_backup/feed` on Android. Only the user can read the folder | Until signing out, also one that was cut short. The note of a send goes once Marmot has answered, and a post being written when it is posted or thrown away |
+| Pictures and videos | The media server, encrypted, and copies on each device in Marmot's store, encrypted too | On the server one year from the upload, which the choice in [Open](#open) may change; then the post says "This picture is no longer on the server". On a device six months, which the person can change. Judgement |
+
+- The form of the notes is each app's own, since no other app reads them. They name the account by
+  its public key and hold nothing a member wrote but what this person is writing or sending. No log
+  holds a post, a name or an id of a post.
+- A deleted post's file stays on the server, encrypted, until its time is up. Marmot has no call
+  that deletes it.
+
+### Several devices, leaving and coming back
+
+- Each device of an account gets the posts from when that device joined the group. A new one starts
+  with an empty feed. One's own posts from another device are one's own there too, to edit and to
+  delete.
+- What was seen and who was muted stay on each device. Blocks belong to the account.
+- Someone who joins a group sees posts from then on, and no earlier post, comment or hide, tested.
+  A comment on an earlier post is not shown to them.
+- A member who is removed, or leaves, no longer sees that group's posts in the feed, as its chat
+  leaves the list of chats. With [A group's members](#a-groups-members) the chat stands among the
+  groups one is no longer in, folded, and the feed still leaves its posts out. The rows stay in the
+  device's database until signing out, or until Delete chat there. Once the device has heard of it,
+  Marmot refuses a post there with `MARMOT_STATUS_GROUP_REMOVED`, tested. A post from before that
+  shows as sent although nobody in the group can read it, seen once.
+- When they are invited again and accept, the earlier posts are there again on the same device,
+  those from the time away are missing, and new ones arrive, tested. A delete, an edit and a hide
+  made meanwhile are missing too, the first two tested, so that device shows a post the others no
+  longer have.
+- The others keep the posts of someone who left, with their name.
+- Signing out deletes everything here, by the rules and with the one mark of
+  [Signing out](#signing-out). In that order: the mark is written, the location shares are stopped,
+  the account's folder in `feed` is deleted, then Marmot is called. Never another account's folder.
+  An app that is ended before the call has lost only its notes, such as who was muted.
+- A start deletes from `feed` each folder whose account Marmot neither lists nor has a directory
+  for under `accounts`, which has the same name, seen in a test. While that cannot be read it
+  deletes nothing. When no account is left, the whole of `feed` goes with the storage's directory.
+- What still waits when signing out is lost, a delete too, and then the post stays for good:
+  tested, the other member still had it 25 seconds after the relay was back. So the question at
+  signing out counts, for each post and comment, the account's latest row of each kind that waits,
+  as in [Sending a post](#sending-a-post): first the deletes, but not of a post that waits itself,
+  then everything else together, see [The feed's texts](#the-feeds-texts). Leaving a group asks the
+  same for that group.
+
+### The feed's texts
+
+In English, as every text of the apps. An app puts the group's or the person's name in the place of
+Cabin and Anna.
+
+| When | Text |
+| --- | --- |
+| The account is in no group | "No groups yet. Create one or ask a friend to invite you, and your group's posts show up here." |
+| No post in any group | "No posts yet. Write the first one." and below it "Posts from before you joined are not shown." |
+| No post with the filter on a group | "No posts in Cabin yet." and the same line below |
+| Two groups have the same name | "Cabin, with Anna, Bob and 3 others" wherever the group is named |
+| Reading takes longer than a second | "Loading posts..." |
+| The storage could not be read | "Could not load the feed." with Try again |
+| No relay answers | A line above the list: "No connection. You see what this device already has." |
+| Under the button of the editor | "Everyone in Cabin can read this, and only they can." |
+| The text is within 200 characters of the limit, or over it | "150 left", or "20 too many", and the button does nothing |
+| With files, the event would be too large | "This post is too long. Shorten the text or a description." |
+| The same words twice in a second, also after the second try | "You just posted the same text. Wait a moment and try again." |
+| The queue is full | "Too many messages are waiting for a connection. Try again once some are sent." |
+| The account is not in the group any more | "You are no longer in Cabin. Your text is still here." |
+| Any other failure of the call | "Could not post. Your text is still here, try again." |
+| Discard or Try again for a post that did go out | "This was sent after all." |
+| Something waits, or was marked not sent | The lines in the two tables of [Sending a post](#sending-a-post) |
+| Closing with a post being written | "Throw this post away?" with Throw away and Keep writing |
+| Delete, for a post that was sent | "Delete this post for everyone in Cabin? It goes from Kannu, but a copy stays in each member's app storage, and someone may have saved it." |
+| Delete, for one that waits | "This post is already on its way. It will be sent and deleted right after, and a copy stays in each member's app storage." |
+| Any other change of a post failed and left no line | "Could not change this. Try again." |
+| A post with files, until an app can show them | "1 file this version of Kannu cannot show", or "3 files this version of Kannu cannot show" |
+| A deleted comment | "Comment deleted" |
+| A quote whose post is not there | "Deleted post", "Hidden post", "A post from someone you muted" or "This post is not on this device" |
+| Hide for everyone | "Hide this for everyone in Cabin? Anna will see that an admin hid it. It stays hidden while you are an admin, and an admin can show it again." |
+| A hidden post, for its author | "Hidden by an admin" |
+| The same, for another admin | "Hidden by Bob", or "Hidden by you", with Read it, and then Show again and Keep hidden |
+| Before an admin steps down, leaves or signs out | "Posts you hid may be shown again." |
+| Before another admin is taken off the list or out of the group | "Posts Bob hid may be shown again." |
+| Signing out or leaving a group while a delete waits | "1 post you deleted may still be visible to the others. After this you can no longer delete it. Connect first, and wait until it is sent." |
+| The same while anything else waits | "3 posts, comments, edits, hides or reports have not been sent yet and will be lost." |
+| Before a report | "Everyone in Cabin can see that you reported this, and why." |
+| After it | "Reported. The admins of Cabin see it once it is sent." |
+| Mute | "You no longer see Anna's posts on this device. Anna is not told." with Undo |
+| Block | "Block Anna? You no longer see Anna's messages, posts and comments in any group. Anna is not told." For an admin also: "You see no reports about Anna either." |
+| Block with no relay | "Could not block Anna. Check the connection and try again." |
+| With files, before the post is in Marmot's queue | "Preparing..." and "Uploading...", with no percentage, since Marmot says that its count of bytes is none |
+| The upload failed | "Could not upload the files. Your post is still here, try again." |
+| A picture the device cannot read, or one over the limit | "Kannu cannot read this picture." or "This file is too large. The limit is 100 MB.", with the limit that holds |
+| A picture on a server that is not the group's | "This picture is on another server: example.com" with Load, and below it "That server will see this device's address." |
+| A file in a group without a server | "This group is text only. It was made before Kannu could send pictures. A new group can." |
+
+For a comment the texts say comment in place of post. A new text comes into this table first, so
+that four apps say the same.
+
+### Who learns what of a post
+
+| Who | Learns | Does not learn |
+| --- | --- | --- |
+| The group's relays, and anyone who asks them | The group's id, the time and the size of each event. A post is about 1,000 bytes and four thirds of its text and tags, tested, so a long one can be told from a short one. A relay also sees the address of the device that sends, and which account changed its list of blocked people, and when | The words, who wrote them, and that it is a post and no chat message |
+| Every member | Each post, comment, reaction, earlier text and deleted text, who reported what and why, and who hid a post, though the apps show only some of it. With a file on a server of their own: the address of whoever presses Load, and when | Who read a post, who muted or blocked them |
+| Someone who was removed, or a lost device | All that was sent while it was in the group. A lost device goes on getting posts until it is taken out | What is sent after the removal has reached the sender's device |
+| Someone who joins | What is sent after that | The earlier posts |
+| The media server, once there is one | The account's public key at each upload, the size, the time, the address, and the address of everyone who fetches it and when. So it can tell who shares pictures with whom | The picture, the text and the group |
+| One who runs both a relay of the group and the media server, or can read both logs | The two together: by times and addresses, which account posted a picture in which group, and who its members are | The words and the pictures |
+
+Nothing makes a relay or a media server delete what it was given, whatever Kannu asks. They promise
+neither to keep an event nor to deliver it soon.
+
+### The feed's limits that stay
+
+Each would take a rule that costs more than it gives. Judgement, Claude, 2026-12-23:
+
+- A device that was out of the group for a time has no rows of what changed meanwhile. It goes on
+  showing a post that was deleted or hidden, or its text from before an edit. An admin can send a
+  hide once more with "Keep hidden". For a deleted post only its author could help: a second delete
+  took it away there, tested, but the first version has no button for it.
+- What an admin hid is shown again when nobody who hid it is an admin any more, see
+  [Deleting, hiding and muting](#deleting-hiding-and-muting). A group's only admin who signs out
+  stays on the list, tested, so what they hid stays hidden and nobody can show it again.
+- An admin with a changed app can send a hide with the highest `at` there is. No "Show again" beats
+  it until they are off the list.
+- A block removes all of the person's rows on the device, an admin's hides among them. So whoever
+  blocks an admin sees what only that admin hid, and an admin who blocked someone sees no report
+  about them.
+- With disappearing messages on, Marmot clears a hide when its time is up, tested, and keeps a
+  delete, by its code. So a post from before they were turned on, hidden after it, is shown again.
+- What a relay took and answered for with an error, or not at all, holds for the others while the
+  author's device says otherwise. After Discard or Try again they have the first post until its
+  delete arrives. When a relay refuses that delete too and nobody gets it, they keep it, and its
+  author no longer has it to delete.
+- A reaction given right before the app is ended can look given on that device and never go out.
+  Read, not run.
+- One member can cover any post by reporting it. It takes a press to read it, and the report has
+  their name.
+- A post's time is the word of its author's device. One dated back, by a clock that is behind or on
+  purpose, stands at that time with no sign, and can lie so deep in the list that nobody finds it.
+  The button for new posts counts it all the same.
+- A device whose clock is far ahead may not get its posts out: strfry's own settings refuse an
+  event dated more than 15 minutes ahead [92]. The chat has the same limit.
+- A comment sent by a device that has not heard of a new member yet cannot be opened by that
+  member.
+- No relay promises to keep an event until every device has fetched it, so a device that was off
+  for long can miss posts, as it can miss messages.
+- A post, a comment and a hide are rows of the group beside its messages. The chat skips them, and
+  they still count among the latest 200 rows it reads, so a busy feed shortens the chat until the
+  chat can page back.
+
+### What the stores ask of a feed
+
+Kannu's chat already carries other people's words, so most of this holds without a feed. It has to
+be there before a store release, not before the first build:
+
+| Store | Asks | Kannu's answer |
+| --- | --- | --- |
+| Apple, 1.2 [83] | A way to keep objectionable material from being posted, a way to report with timely answers, blocking, published contact information, and that the developer removes what breaks the rules. It does not take apps for random or anonymous chat | Reported posts are covered until pressed, and an admin hides; a list of words on the device that cover a post; report; block; an address in the app and on its page. Kannu's makers cannot take a group's post away from outside, so Apple is asked before a release, about that and about guest rooms |
+| Google Play [101] | Terms accepted before the first post, what is not allowed, reporting and blocking of posts and people in the app, and action on what is reported. An app that allows incidental sexual content also needs a filter that takes two presses to turn off, and an age screen | The same, and one page with the rules before the first post or message. The filter and the age screen are needed only if those rules, not written yet, allow such content |
+| Google, child safety [102] | Published standards, a way to give feedback in the app and a named contact, from an app declared Social or Dating, or one "whose core functionality" is random or anonymous chat | Kannu is declared under Communication. By the page's words a guest room, which a member's link opens, does not make it an anonymous chat app. Google was not asked |
+| Microsoft, 11.12 [103] | The rules in the app and on a page, reporting to the developer for review and removal, or finding such content without a report, respect for the person's safety, parental and content settings, and taking content away when Microsoft asks | The same. Microsoft is asked before a release about removal, as Apple is, and which of Windows' settings are meant |
+
+- Reporting to Kannu's makers: Marmot can send them an encrypted report about a person,
+  `marmot_submit_moderation_report`, once Kannu names a key and someone reads what arrives. Until
+  then a published mail address does. Neither exists, see [Open](#open).
+- The list of words, the page with the rules and the address to write to are not made yet.
+- No store was asked whether covering posts on the device is enough in an encrypted app.
+
+### What the feed's tests showed
+
+2026-12-23, on the CachyOS desktop: seven runs of a small program over the Linux library's own
+client and Marmot C 0.21.0, with one to three throwaway accounts and nostr-rs-relay [23] in a
+container on loopback. For a relay that takes an event and answers that it did not, a small proxy
+stood before it. Seven more runs, made when these rules were checked, are counted in below.
+
+Run, and seen as the rules above say:
+
+- An event of kind 1111 with `K` and `k` 4830 and `v` arrived with its tags and changed neither the
+  chat's unread count nor its preview. A reaction, an edit, a report and a delete of it worked as
+  on a chat message, and an admin's delete of another's was refused.
+- Sending: the row's fields while it waits, is sent and is not sent, for a post, a comment, a hide,
+  an edit and a delete. The queue without a relay, the full queue, the same text twice in a second,
+  the same token twice and after a restart. Discard for a post that waits, one that was not sent,
+  one that did go out and one that is gone. A delete of a post marked not sent, before and after
+  its discard, with a relay that is well, refuses or is gone. An app ended during a delete and an
+  edit, and the same call after the start.
+- Reading: the two lists after an edit and a delete, one subscription for every group, its
+  projections, and its pages after a block and its end.
+- An invitation that was not accepted: its posts came in, and the device could post there.
+- A member who joined, was removed and came back, with a delete and an edit made meanwhile. A
+  second delete of the post, which took it away there. Expiring rows, and the message after them
+  that clears them, a hide among them. Signing out with a delete and with a report that waits, and
+  by the only admin.
+- Marmot C refuses to send a row of kind 1210: "reserved for Marmot protocol use".
+- Size at the relay: 5,000 emoji, 20,000 bytes, made an event of 27,672 bytes. The largest text,
+  5,000 characters that JSON writes in six bytes each, makes about 41,000. So a text at the limit
+  fits the 65,536 that strfry comes with [92]. What the Pi relay and relay.primal.net are set to
+  was not read.
+- Speed on the loaded desktop: 261 rows of `marmot_messages` in 2 ms, and one second of the
+  timeline with about a hundred posts in it in 51 ms. Not measured: thousands of rows, and a phone.
+- A device that started again got what it had missed, the first post after 16 seconds in one run.
+  In another it had not heard of a removal for more than 10 seconds, and its post showed as sent.
+
+Read in Marmot's code and not run:
+
+- A row of kind 1210 that a member with a changed app sends, and how it is received.
+- A row invalidated because the group went on without the change it was sent after, and a delete of
+  it, and the discard that answers "Still sending".
+- A subscription's page when the app is slow to ask, and the earlier texts from
+  `marmot_message_edit_history`.
+- That a file's own address is tried before the group's server, and every other row about files.
+
+Not run at all: the rules for hides and for the notes as code, of which only the rows, the roster
+and the single calls were seen, two devices of one account, and MarmotKit, of which only the names
+of the calls were read.
+
+### The feed's open questions
+
+These are Akira's to settle, and none has an answer as of 2026-12-23. The first build, with text
+alone, waits for none. The recommendations are Claude's.
+
+1. Where do the encrypted pictures and videos go? What each way costs is under [Open](#open). A
+   group made before a server is named has to be made again to get pictures, in the chat too.
+   - a. A server of Kannu's own on the Raspberry Pi, recommended if a device in the Pi's own
+     Tailscale network can use it, which has to be tried first.
+   - b. A rented server.
+   - c. The two public servers that the White Noise app uses.
+2. Who reads what people report to Kannu's makers, and who answers for the public feed? Needed
+   before a store release and before the public feed is built.
+   - a. A mail address made for Kannu, read by Akira. Recommended: it works at once and in every
+     store's form. It costs the time to read and answer.
+   - b. A key of Kannu's own that takes encrypted reports from inside the app. Someone has to build
+     and look after that inbox, and the stores still ask for an address.
+   - c. Nobody. Then the public feed is not built, and a store release of the group's feed is at
+     risk.
+3. How long do files stay on the server? Only with a or b in the first question.
+   - a. One year from the upload. Recommended, and what the spec has.
+   - b. For good.
+   - c. 90 days.
+4. One feed, or one for each group?
+   - a. One list over all the person's groups, with a filter. Recommended, and what the spec has.
+   - b. One inside each group: no post in the wrong group, and several places to look.
+
+### The public feed
+
+Built after the group's feed. Akira, 2026-12-23: "everyone also". What stands here is settled as
+far as it goes, by Claude the same day, and is no full spec yet: fields, limits, texts and tests
+are written before the first line of its code.
+
+- A person can post in public on Nostr, where anyone can read it with any Nostr app, for good. It
+  is off until the person turns it on and makes a public name.
+- Its key is one of its own, new unless the person brings one. It is never the Kannu account's:
+  that key is in every group and on the relay's list of members, so a public post under it would
+  tie the person's groups to all they say in public. It is no Marmot account and has no KeyPackage,
+  so nobody can invite it to a group. It lies in the same keychain as the account's under a name of
+  its own, and has its own copy to save and its own place in the question at signing out.
+- A person who signs in there with a key they already have can use any but that of a Kannu account
+  on the device, which is refused. The other way round, Kannu refuses to sign in as a member with
+  the key that is the public one on the device.
+- Whom the person muted there goes out only in the encrypted part of the list of kind 10000, which
+  its rules allow [115], and never in its tags, which anyone can read.
+
+| What | Kind | From |
+| --- | --- | --- |
+| Post, and an answer to one | 1 | [104] |
+| Pictures and their descriptions | `imeta` with `alt` in the post | [105] |
+| Sending on, like, delete, report | 6, 7, 5, 1984 | [14] |
+| Name, people followed, relays, muted people, media servers | 0, 3, 10002, 10000, 10063 | [14] |
+
+What everyone sees, and the page before the first post says it: every word, picture and time, whom
+the person likes and follows, and that all of it is one person's. A relay and a picture's server
+also see the device's address and what it reads. Deleting is a request that others may ignore
+[106].
+
+How the two are kept apart, so that nothing private goes public by mistake:
+
+- They are two places in the app, "Feed" for the groups and "Public" for the other, never one list.
+  No filter mixes them.
+- The public side has its own colour, and a line that stays at the top: "Public. Anyone can read
+  this, for good."
+- An editor belongs to the side it was opened on. It has no switch between them, and no text or
+  file moves from one to the other.
+- The button reads "Post to everyone", with the public name beside it, and the first post asks once
+  more.
+- Nothing of a group can be quoted, sent on or shared to the public side: those menus have no such
+  row.
+- In the code the two have separate types, stores and connections. What sends in public takes no
+  group and no Kannu account, and tests hold that.
+- A group's posts, members or name never stand in a public event. The Pi relay stays for groups,
+  and the public relays are others than the group's: a relay that serves both could match the two
+  keys by the device's address. relay.primal.net is the group's today, so the public side starts
+  with `wss://relay.damus.io` and `wss://nos.lol`. Both also answer a sign-in's lookup of the
+  account's lists, and nos.lol carries guest rooms and positions, so this narrows what one server
+  can match and does not end it. relay.damus.io answered neither of Kannu's tests, see
+  [Relays](#relays), so the list is tried before it is built. The person can change it.
+
+Its pictures go to a media server that takes them as they are, since nothing hides them. Which one
+is part of its full spec.
+
+What it shows at first: posts of the people the person follows, newest first. No trending, no
+strangers' answers by default, and pictures load by themselves only from people the person follows.
+True counts, search and suggestions need a server that reads all of Nostr, as Primal runs one, and
+Kannu has none.
+
+What it brings with it:
+
+- Strangers' words come into Kannu, so the duties in
+  [What the stores ask of a feed](#what-the-stores-ask-of-a-feed) fall on Kannu's makers in full:
+  someone reads the reports and answers in time. Who that is is [open](#open).
+- The age rating in each store is answered anew, and the privacy policy names the public relays.
+  What the law asks of whoever publishes such an app is not checked.
+- A client for public relays, a list of people followed, handling of spam, and a second key to look
+  after.
+- Its events are the first thing Kannu sends that anyone can read on purpose. `src/CLAUDE.md` has
+  the exception.
+
+## The status
+
+Planned, not built, as of 2026-12-23: no app has any code for it. It comes after
+[the live map](#the-live-map), whose work changes the same files of `kannu_core`, and before
+[the feed](#the-feed), see [Order of work](#order-of-work). It needs nothing new on a server. It is
+built with what the feed needs too: sending with a token, and what a row says of a send. The offer
+from a Focus or Do Not Disturb is a step of its own after it.
+
+A member says in one line what they are doing, with an emoji if they like. The group sees it, and
+it ends by itself. Akira, 2026-12-23: "also way to share status like what youre doing. iphone could
+also tell if dnd is on etc". Claude's reading: the first sentence asks for a line that a person
+types and sends, the second that a Focus, one of Apple's modes such as Do Not Disturb, can become
+one.
+
+It is a spec that every platform implements alike. Where the status and [the feed](#the-feed) do
+the same, it links to the feed's rule, so that an app has one piece of code for both. Every rule
+and figure is Claude's of that day. "Judgement" marks one with no source, and "tested" means run
+that day, see [What the tests of the status showed](#what-the-tests-of-the-status-showed).
+
+Claude's choices, 2026-12-23, not put to Akira:
+
+| Question | Choice | Why, and what it costs |
+| --- | --- | --- |
+| How a status travels | As a group message, a custom event | It needs no server, key or file of its own. The cost: every member's device keeps each status as it keeps a message, and who joins later sees only the next one. The way of [a position](#why-a-position-is-no-group-event) would keep only the newest, and needs a key handed out again at each change of members. Nostr's own status, NIP-38 [116], is no message for a group |
+| How long it lasts | Until an end the person picks, 7 days at most | An old status misleads, Judgement. The cost: a longer one is set again each week |
+| A Focus on an iPhone or a Mac | Kannu offers the person's own words for it when they open Kannu, and they press Set | An iPhone suspends an app shortly after it leaves the screen [117]. Whether Kannu can still tell both the start and the end of a Focus by itself waits for a test on a real iPhone, see [Open](#open) |
+| Do Not Disturb on Android | The same offer, and nothing by itself | Android tells a closed app of a change only when that app has Do Not Disturb access, with which it could also change the setting [118] |
+| The game a computer runs | Not told | Kannu would have to read the list of running programs, and a Flatpak cannot see other programs [119] |
+
+### What a person does with a status
+
+1. A row of people stands above a group's chat: one's own entry first, then each current member who
+   has a status or [the voice room's mark](#the-voice-rooms-mark), by name and then by public key.
+   An entry shows the emoji and as much of the text as fits. A press on another's shows all of it
+   with the name and the end, and Report and Block, see [Reports](#reports).
+2. A person has one status at a time, the same in every group that sees it. Their own entry says
+   "Set a status" while this device knows of none in that group. A press opens the status sheet,
+   which starts with the status they have, the one with the highest `at` if groups differ, else
+   empty: an emoji, a line of text, an end, the groups that see it, and the buttons Set and Clear.
+3. The emoji is none, one the person picks, or one of eight, Judgement: game controller U+1F3AE,
+   laptop U+1F4BB, books U+1F4DA, fork and knife U+1F374, sleeping face U+1F634, person walking
+   U+1F6B6, face with thermometer U+1F912 and palm tree U+1F334.
+4. The end is in 1 hour, in 4 hours, at the end of the day, which is the next midnight on the
+   device's own clock, or in 7 days, which is 604,800 seconds, also when the clocks change in
+   between. The end of the day is chosen at first, and from 20:00 to 3:59 the 4 hours, so that a
+   status set at 23:40 does not end 20 minutes later. When the sheet starts with a status that has
+   not ended, that status's own end stands first among the choices, such as "until Friday 12:00",
+   and is chosen. Once that end has passed, the choice goes, and the end chosen at first takes its
+   place.
+5. Ticked at first are the groups the last status went to: among all the statuses of the account in
+   the rows the app has read, clears left out, those with the highest `at`. Without any, it is the
+   group the sheet was opened from. So a group joined later is never ticked by itself.
+6. Set needs a ticked group, and an emoji or a text. Clear can be pressed while any group shows a
+   status of one's own.
+
+There is no online mark and no last seen. A new status rings nowhere, writes no line in the chat,
+and changes neither its unread count nor its preview, tested.
+
+### The status event
+
+One custom event of kind 4850 without tags. Neither the registry of kinds [40] nor another part of
+this file has that number, both read on 2026-12-23. Its content is a JSON object with these five
+fields, all required, written in this order:
+
+| Field | Value |
+| --- | --- |
+| `at` | When Set or Clear was pressed, in whole milliseconds since 1970-01-01 UTC, from 0 to 9007199254740991. It can be later than the clock, see [Setting and clearing](#setting-and-clearing) |
+| `emoji` | One emoji by the rule of [Comments and reactions](#comments-and-reactions), or empty |
+| `text` | One line of at most 80 characters, counted as in [The feed's events](#the-feeds-events), or empty |
+| `until` | The end, in whole seconds since 1970-01-01 UTC, from 0 to 604800 more than `at` / 1000 rounded down |
+| `v` | 1 |
+
+An event with an empty `emoji` and an empty `text` is a clear, and its `until` is 0. A status for
+four hours and a clear, without the spaces that follow each:
+
+```json
+{"at":1798016000000,"emoji":"","text":"Playing a game","until":1798030400,"v":1}
+{"at":1798020000000,"emoji":"","text":"","until":0,"v":1}
+```
+
+A sender writes:
+
+- The text cleaned as a name is in [Events in the room](#events-in-the-room): each run of white
+  space, direction marks and control characters becomes one space, none stays at either end, and a
+  text with nothing visible left is empty. The field takes no character past the 80th.
+- In a string only the quotation mark and the backslash escaped, each with one backslash.
+- After the closing brace spaces, until the content's bytes in UTF-8 plus the number of quotation
+  marks and backslashes in it are exactly 512. Marmot puts the content into another JSON text,
+  where each of those takes one byte more. So a clear and every status have the same size at the
+  relay, tested. The longest possible one takes 470.
+
+A reader:
+
+- Ignores an event with another `v`, a field missing, of another type or out of its range, a key
+  twice, or text that is not valid UTF-8, and takes fields in any order and unknown ones, as for a
+  hide in [The feed's events](#the-feeds-events). It checks neither the tags nor the length.
+- Cleans the text in the same way, and cuts one of more than 80 characters there, with three dots.
+  It does not draw an `emoji` that is not one emoji. When nothing is left of either, the event is a
+  clear, whatever its `until`.
+- Takes, for each group and account, the event with the highest `at`. At the same `at` a status
+  goes before a clear, and then the higher id. So an event that arrives late changes nothing, and
+  one that has ended gives its place to no older one.
+- Shows a status until the first of three times: its `until`, 7 days after the row's `received_at`,
+  and the row's `retention_expires_at` when it has one.
+- Counts only the feed's groups, see [The list and its order](#the-list-and-its-order), and in each
+  only the members its roster lists now. A row marked `invalidated` counts only on the device that
+  sent it, see [What became of it](#what-became-of-it).
+
+The app keeps no status beside Marmot's rows:
+
+- At its start it asks `marmot_messages` for every row of kind 4850, without a group and without a
+  limit, as the feed does for the hides. A limit goes by the sender's clock, and the event that
+  ends a status can have a `recorded_at` far from its `at`: one pressed while a clock was behind,
+  or one whose `at` had to go above a highest that lies ahead.
+- Changes come through the feed's one subscription, a friend's new status and each change of one's
+  own row alike, tested. A row of kind 4850, a page, the end of the subscription and a change in
+  the list of chats each have the app read and judge the rows again.
+- It judges them again too 10 seconds after the `recorded_at` of each of its own rows that waits,
+  whatever sent it, when the next status ends, also one that only a line is about, when the app
+  comes to the front, and when the computer wakes up.
+- Each time it judges the rows, it asks `marmot_content_reports` for every status it shows, with
+  the group and the row's id, page after page, since a row of `marmot_messages` does not say that
+  it was reported. A new report and its settling each bring a row of kind 4850 through the
+  subscription, read in Marmot's code. While a report is open, the emoji and the text in the entry
+  are covered, as a post is in [Reports](#reports).
+
+### Setting and clearing
+
+Set sends the status to every ticked group, and a clear to every other group that shows one of the
+person's. Clear sends a clear to every group that shows one, whatever is ticked. A group shows one
+here also while the row waits or was marked not sent.
+
+1. All events of one press have the same `at`: the clock, or the highest `at` of the account's own
+   events in any group, those marked not sent included, plus a random number from 1 to 1000,
+   whichever is higher. The random step makes it unlikely that two devices pick the same `at` while
+   the highest lies ahead of their clocks. `until` is counted from the same reading of the clock,
+   rounded down to a whole second, and not from an `at` that is higher than the clock. An end kept
+   from the status before stays as it was.
+2. The app sends the clears first and then the statuses, each as [Sending a post](#sending-a-post)
+   sends a post: with `marmot_send_custom_event_with_client_token` and a token of its own for each
+   event, and with the feed's rules for the same content twice within a second and for a full
+   queue. No note is written.
+3. The sheet closes once every call has been answered with yes. Otherwise it stays open and names
+   each group whose call failed. Set and Clear do nothing while the calls run. Pressing again is a
+   new press with a new `at`, for every group.
+
+One more rule keeps it at one status when a press was cut short, or when an older status arrives
+late, such as one set on a phone without a connection. When the app starts, when it comes to the
+front, and when an event of the account's arrives from another device, it waits 10 to 20 seconds,
+picked at random, Judgement, and reads the rows. Each group that then shows a status of the account
+with an `at` lower than the highest of the account's events in any group gets a clear with exactly
+that highest `at`.
+
+- That clear can do no harm to a status of the newest press that is still on its way to the group:
+  at the same `at` the status goes before the clear.
+- It ends by itself: after it, the group shows nothing older than the highest `at`. Two devices
+  that both send one change nothing either.
+- When the call fails, or the app is closed during the wait, the next such moment does it. A moment
+  during a wait starts no second one.
+
+When the person accepts an invitation to a group that already holds events of the account, the app
+sends one clear there with exactly the highest `at` of the account's events in any group, whatever
+that group shows. An event sent after the removal and before the device had heard of it reached
+nobody and still shows as sent, and a status changed in other groups meanwhile left the old one
+here. A current status is not lost, since it goes before a clear with the same `at`. The app sends
+it before it tells Marmot of the acceptance, which works, tested with a comment on a first
+invitation: closed in between, it sends one again at the next press on Accept. A call that fails
+holds up no acceptance.
+
+### What became of it
+
+One's own row says it, as for a hide in [Sending a post](#sending-a-post): with `invalidated` true
+it is marked not sent, also when it has a `source_epoch`; else it is sent with a `source_epoch`,
+which can be 0, and waits without one. `marmot_local_send_status` is never asked: its state was
+completed for a status that no relay had, and still engine-owned for one that had been sent after a
+restart, both tested.
+
+- For the person's own entry, the rows this device sent, whose `direction` is sent, count also when
+  they are marked not sent, since the others may have them. What follows is about the event that
+  counts by the reader's rule with these rows in it. When several rows have its `at` and its
+  content, as after Try again, it is sent when one of them is, else it waits when one waits. A
+  clear with the same `at` says nothing of a status.
+- Every state has a way out. A relay that never answers leaves a row waiting, and Marmot sends it
+  again by itself: in one run it was sent 4 seconds after the relay answered again, in the other
+  33. One whose app was killed before the answer was sent once the app ran again. All tested.
+- A line for this person alone stands under the row of people in that group's chat, and under the
+  group's name in the sheet. It stands while that event is not sent and the others could see a
+  status that has not ended. They could see the event itself, the newest of the person's events
+  there that was sent, and each one between the two:
+
+| The event | Waits | Marked not sent |
+| --- | --- | --- |
+| Any, until 10 seconds after its `recorded_at` | "Sending..." | The line below |
+| A status that has not ended | "Not sent yet. Kannu keeps trying." | "This may not have reached everyone" with Try again |
+| A clear, or a status that has ended, when one of the others has not | "The others may still see your last status until this device is connected." | "The others may still see your last status" with Try again |
+
+- Try again sends the same content once more, with the same `at` and a new token. So it never goes
+  before a later press on another device.
+- Kannu does not try again by itself after Marmot gave up. Each try is one more row in every
+  member's storage, and a relay that refuses would be asked for days.
+
+### The status's texts
+
+In English, as every text of the apps. An app puts the group's or the person's name in the place of
+Cabin and Anna.
+
+| When | Text |
+| --- | --- |
+| No status of one's own | "Set a status" |
+| The offer, see [The offer from a Focus](#the-offer-from-a-focus) | "Tell your friends "At work"?" with Not now |
+| The end of a status, on the reader's own clock | "until 22:00" when it is today, "until midnight" when it is the next midnight, "until Friday 12:00" on one of the six days after today, and from the seventh day on the date, "until 30 December 14:00" |
+| The ends in the sheet | "1 hour", "4 hours", "End of the day", "7 days" |
+| Under the groups in the sheet | "Everyone in the groups you tick can read this. Their devices keep it, as they keep a message." |
+| In the sheet on an iPhone and a Mac | "To be offered a status while a Focus is on, add Kannu's filter to that Focus in the system's settings." |
+| Kannu's Focus filter in the system's settings | "Offer a status", and its field "What to tell your friends" |
+| A call failed | "Could not set it in Cabin. Try again." or "Could not clear it in Cabin. Try again." |
+| The queue is full | "Too many messages are waiting for a connection. Try again once some are sent." |
+| The account is not in the group any more | "You are no longer in Cabin." |
+| The voice room's mark | "Joined the voice room at 20:10" |
+| One entry, to a screen reader | "Anna, Playing a game, until 22:00", with the emoji's name before the text: for the eight the name above, for another the system's where it has one |
+
+### Several devices, joining, leaving and signing out
+
+- An event is one's own by its sender, whichever device sent it. So a status set on the computer is
+  shown and cleared on the phone, tested with two devices of one account. Which of two presses was
+  the later one is judged by the clocks of the two devices.
+- A new member, and a new device, sees nobody's status until the next one is set, and nobody sends
+  theirs again for them. That holds for one's own status too: the others go on seeing one that was
+  set before the new device joined, while the new device says "Set a status" and has no Clear for
+  it. It ends at its own time, when a new status is set in that same group, or when an older device
+  of the account runs and has heard of a later press.
+- Once the device has heard that the account was removed, Marmot refuses the call and leaves no
+  row, tested. The others show nothing of someone who is not on the roster. When the person is
+  invited again, a status from before that has not ended is there again, and those set meanwhile
+  are missing on their device, tested. Accepting ends that status when it is not the account's
+  newest. One set after the removal and before the device had heard of it shows on that device
+  alone, without a line, until its end or the next press.
+- Signing out sends no clear. An account that leaves its groups is no longer shown, and where
+  another device keeps it in them, that device can clear. An event that still waits is lost, and
+  the question at signing out does not count it. What the offer remembers goes too.
+- A block takes a person's statuses out of `marmot_messages`, and its end brings them back, both
+  tested. Muting someone in the feed hides their posts and not their status.
+- Marmot takes a report of a status as of a post, tested, and [Reports](#reports) holds for it,
+  apart from "Hide for everyone": a status ends by itself.
+
+### The voice room's mark
+
+A member without a status has the mark "Joined the voice room at 20:10" while they may be in
+[the voice room](#the-voice-room). Nothing is sent for it: it comes from the stored events of kinds
+4810 and 4811.
+
+- A session counts while its latest join is less than 4 hours old, Judgement, and the group has no
+  leave of it. Of a member's several sessions the one that joined last counts.
+- The time shown is that of the session's first join, since a device can send its join again after
+  a pause. The time of a join is the earlier of its `recorded_at` and `received_at`.
+- The app reads these rows with a call of their own: the newest 500 without a group, and twice as
+  many while as many came as it asked for and the oldest `recorded_at` is less than one day old.
+- The mark says when somebody came and never that they are still there. A device that crashed keeps
+  it for up to 4 hours, and it goes after 4 hours though the person may still be talking. One's own
+  entry has none.
+
+### The offer from a Focus
+
+Kannu looks when it comes to the front and when the sheet opens, and at no other time. While no
+group shows a status of the person's, their entry then has the offer, with Not now beside it. A
+press on it opens the sheet with the words filled in. Nothing is sent before Set, and what is sent
+is a status like any other: it ends when the person said, not when the Focus does.
+
+| Platform | What Kannu reads | What it offers |
+| --- | --- | --- |
+| iPhone and Mac | Its own Focus filter, with `SetFocusFilterIntent.current` [120]. The person adds Kannu's filter to a Focus in the system's settings [121] and types the words there | Those words, cleaned and cut to 80 characters. Nothing for a Focus without the filter or without words, or when the call fails |
+| Android | `getCurrentInterruptionFilter()`, for which the page names no permission [118] | "Notifications silenced" for priority, alarms and none. Nothing for all and unknown |
+| Linux and Windows | Nothing | Nothing |
+
+- After Not now or a Clear, the entry offers nothing for 12 hours, Judgement, or until Kannu has
+  looked and found nothing to offer, whichever comes first. The sheet still has the words as a
+  choice. The app keeps only the time of that press, among its settings.
+- On Android the sheet has a switch, "Offer this when notifications are silenced", on at first. On
+  an iPhone and a Mac the filter is that switch, and a line in the sheet says how to add it.
+- The filter says which words the person chose and not whether notifications are silenced, so there
+  Kannu never says so. Apple's other way, the Focus status, says only yes or no, and needs the
+  person's permission for it and for notifications [122].
+
+### What others learn, and limits that stay
+
+- An end hides a status and deletes nothing: each one stays in every member's encrypted database,
+  and at the relay for as long as it keeps events.
+- The relay sees of a status what it sees of any message, the group's id, the time and the size,
+  see [Where people's information lives](#where-peoples-information-lives). The even size can tell
+  that it is a status, and not whether it was set or cleared. One press sends to several groups at
+  the same moment, which can tie them together for someone who watches the relay.
+- A device with a wrong clock sends a wrong end. When it is behind, the others see the status end
+  early or never see it. When it is ahead, they see it for longer, and 7 days after it arrived at
+  most. Its own device can show it for longer than the others do.
+- Such a clock makes `at` wrong too. After a press with a clock that was ahead, and until that time
+  has passed, chance decides which of two presses counts when neither device had heard of the
+  other's, and a new device that never got that event sets a status the others do not see.
+- A status that was marked not sent, or a press cut short by a crash, can stand in fewer groups
+  than were ticked. The sheet shows in which.
+- When another Marmot app turned disappearing messages on between two of a person's events, Marmot
+  deletes the newer one first, and the older status shows again until its own end or the next
+  event, tested with a clear.
+- Each event is a row of the group, and counts among the latest 200 that the chat reads, as
+  [the feed's](#the-feeds-limits-that-stay) do. Five friends who each set and clear a status once
+  or twice a day write 10 to 20 rows a day, and each start reads all there are, which was not
+  measured.
+
+### What the tests of the status showed
+
+2026-12-23, on the CachyOS desktop: two runs of a small program over the Linux library's own client
+and Marmot C 0.21.0, with two throwaway accounts, one of them on two devices, and nostr-rs-relay
+[23] in a container on loopback. A proxy before the relay refused an event and kept it, kept one
+without an answer, lost one, or cut every connection.
+
+Run, and seen as the rules above say:
+
+- Kind 4850 arrives on a friend's device and on the account's other device with its content
+  unchanged, spaces included.
+- The row of a status that was sent, refused, never answered, lost, or made without a connection.
+  The refused one was marked not sent at once, and the friend and the other device had it all the
+  same. A status and a clear made without a connection were still waiting after a restart, and were
+  sent within 7 seconds of the relay's return.
+- An app killed 3 seconds after the call, with one status given to the relay and one waiting behind
+  it: both were sent within 21 seconds of the next start, whether or not the relay had kept the
+  first.
+- The same content sent again after a refusal is a new row, and is sent. Within the same second
+  Marmot refuses it with "message identity collision".
+- The size at the relay: 1,192 characters of encrypted content for a clear, a one-letter status,
+  and texts of 80 emoji, 80 quotation marks, 80 backslashes and 80 slashes. Without the spaces a
+  one-letter status had 628.
+
+Read in Marmot's code or on the makers' pages and not run: that `marmot_messages` counts its limit
+after the kinds and the blocks, newest first by the sender's clock [123], and all of
+[The offer from a Focus](#the-offer-from-a-focus).
+
+Run as a model of the rules in Python, not as an app's code: two devices of one account, a friend
+and three groups, in random orders of presses, crashes, lost connections, late events, removals and
+new invitations. 20,000 orders had clocks that were right or 500 seconds off, and 20,000 began with
+a press by a clock two hours ahead. In 1 of the 40,000 two presses had the same `at` and both their
+statuses stood, against 290 with a step of 1 in place of the random one. In every order the friend
+and both devices ended with the same in each group and with nothing older than the highest `at`,
+apart from a status that reached nobody after a removal. No clear took the newest status away, and
+none was still being sent. With the clear at an acceptance sent after the word to Marmot, the
+friend still saw an older status in 8, and without that clear in 3,690.
+
+Not run at all: the rules of this section in an app, that clear on a real group after a removal,
+the voice room's mark, a row that Marmot invalidates because the group went on without it, more
+than two members, a phone, and MarmotKit.
+
+### The status's open question
+
+Nothing here waits for Akira. One question is open, and a test answers it: whether an iPhone can
+set and end a status by itself when a Focus turns on and off. The two ways:
+
+- a. Kannu offers the words when the person opens it, and they press Set. Recommended, and what
+  this section has until the test under [Open](#open) passes.
+- b. Kannu sets and ends the status by itself, once that test has passed on a real iPhone.
+
+### Tests the status needs
+
+- One file of contents that every platform's rules judge alike: an unknown field, another order, a
+  key twice, another `v`, each field missing and of another type, `until` one second past its
+  range, 80 and 81 characters, a line break and a direction mark in the text, a text of spaces
+  alone, a word and two emoji in `emoji`, and an emoji of 16 and of 17 code points.
+- The content byte for byte for a clear, and for a text with quotation marks, a backslash, a slash
+  and letters outside ASCII.
+- What counts: an old event that arrives last, a status and a clear with the same `at`, two
+  statuses with the same `at`, a sender a day ahead, an ended status over one that still runs, a
+  member removed and invited again, an `invalidated` row of one's own and of another's, and more
+  than 500 rows with a clear whose `recorded_at` is 60 days back.
+- Setting: two groups on one device and a clear on another, a group unticked, a group joined later,
+  a call that fails for one group of two, a clock set back between two presses, two devices that
+  press without having heard of each other after a clock was ahead, 7 days over the change to
+  winter time, a new text for a status that still runs, with its end kept, one whose end passes
+  while the sheet is open, and the end chosen at first at 19:59, 20:00, 3:59 and 4:00.
+- The end's text: today, the next midnight, the sixth day after today and the seventh.
+- The late status: one that arrives after a later press, a press cut short after the clears, a
+  clear that crosses a status with the same `at`, an invitation accepted after a clear that nobody
+  got, and after a new status in another group, and that nothing more is sent afterwards.
+- Every cell of the table in [What became of it](#what-became-of-it), a row with both a
+  `source_epoch` and `invalidated` true, a refused status beside another device's clear with the
+  same `at`, that the line goes when the earlier status ends, and that a status from before a clear
+  that was sent brings none.
+- A reported status after a restart, and after the report was settled.
+- The voice room's mark: a crash without a leave, a second join after a pause, two sessions of
+  which one leaves, and a leave that arrives before its join.
+- The offer: each of Android's five values, a Focus with words, without words and without the
+  filter, Not now, a Clear, and 12 hours later.
+
+## Money between friends
+
+Planned, not built, as of 2026-12-23: no app has any code for it, no account was made, no money was
+moved and nothing was tried on a phone. First come [the live map](#the-live-map), which brings
+[the proof that a relay answered](#proof-that-a-relay-answered), then [the status](#the-status) and
+the group's [feed](#the-feed), see [Order of work](#order-of-work). Which steps wait for an answer
+from Akira is under [The open questions on money](#the-open-questions-on-money).
+
+Akira, 2026-12-23: "kannu shoudl also ahve mobilepay like bitcoin wallet you can send money to
+friends", and later that day "maybe lightning/cashu and mobilepay", the answer to a question about
+a wallet inside Kannu on Spark, another network for bitcoin. Akira has decided no more than that.
+It reads two ways: friends pay from their own apps, or Kannu gets a wallet inside. The common part
+below serves both, since a wallet would be one more way to pay on the same sheet.
+
+Everything else here is Claude's of 2026-12-23 and not put to Akira, the texts on screen among it.
+"Judgement" marks a figure with no source, and "read" means the page's own text that day. In every
+reading:
+
+- Kannu never holds friends' money and runs no mint. In the common part it has no key to any money,
+  sees no balance and starts no payment.
+- A person asks for money in the chat, and each one who owes pays in an app of their own.
+
+The words used: **Lightning** is the network that most bitcoin wallets pay each other over. A
+**Lightning address** looks like an email address and belongs to one person's wallet. An
+**invoice** is a payment code for one sum that runs out. A **sat** is the smallest unit of bitcoin.
+**Cashu** is bitcoin as digital coins, and the **mint** that issues them keeps the real bitcoin and
+promises to pay it out. A **bill** is one request or one split.
+
+### What each way can do
+
+| Way | What Kannu can do | What it cannot |
+| --- | --- | --- |
+| MobilePay | Show whom to pay and how much, open the app on Android, and take the payer's and the receiver's word | Fill in the receiver or the sum, see that a payment went, or hold euros. MobilePay's terms say that third parties' services may start payments between private people [178]. No public way to become one was found, and nobody has asked Vipps MobilePay |
+| Lightning | Fetch an invoice for the exact sum from the friend's address [179] [180], hand it to the payer's own wallet app or show it as a QR code, and pass on "paid" from the friend's wallet server where that answers it [181] | Pay by itself, prove a payment, stop it or call it back |
+| Cashu | Reach a friend's Cashu app through its Lightning address, if it has one. Minibits has [182] | Pay a Cashu app without one. Hold money without a keeper: whoever runs the mint has the bitcoin [183] |
+
+Kannu cannot turn euros in MobilePay into bitcoin. Someone who has only MobilePay cannot pay a
+friend who takes only Lightning.
+
+A button for Cashu alone is left out until a friend needs it. Cashu has a format for asking for
+money, which few wallets take [184], and it would cost a value more in each bill and a test with
+each of those apps.
+
+MobilePay becomes Vipps on 12 January 2027, and existing codes keep working [185]. So the name
+stands in one place in each app and changes by that date.
+
+Its worth, said plainly: MobilePay's own groups already hold shared costs, who owes whom and a mark
+for what was paid outside the app [186] [187]. Kannu adds something when someone has no MobilePay,
+when the tally should be in this chat, or when Lightning is used. The sheet for asking says so:
+"All on MobilePay? Its own request fills in the sum, and its groups keep the tally."
+
+### What a person does with a bill
+
+**Ask or split** is a button beside the message field: who, the total, a note, and "How can they
+pay you?" with MobilePay, Lightning or neither. One name is a request. Several are a split in equal
+parts, which can be changed, and cents that do not divide stay with the asker: 100 euros by three
+is 33.33, 33.33 and 33.34 for the asker. Under the button: "Everyone in this chat sees this, and it
+cannot be deleted from their devices."
+
+How to pay travels with the bill and is no standing entry in the group. So a new member never lacks
+an address, signing out has nothing to withdraw, and a phone number goes only where money was
+asked.
+
+With MobilePay the asker is found in one of three ways, the first one chosen at the start:
+
+1. "Friends find me from their own contacts." Nothing about the person is sent.
+2. "Show my MobilePay code." The code in a person's MobilePay holds a web address. Kannu takes only
+   the kind that begins with `https://qr.vipps.no/p/`, where the phone number is not in the clear,
+   though a shop with MobilePay's keys can turn it into the number [188]. A Norwegian code has the
+   number in the clear [189], so Kannu refuses it and says why. Hidden until it has been tried on a
+   phone.
+3. "Show my phone number in this chat." Off, and asked for each chat: "Everyone here will see your
+   number. It stays on their devices, also if you change it later." Whether it is there at all is
+   [open](#the-open-questions-on-money).
+
+The row in the chat reads "Anna asks for 37.50 for pizza", with each name and its state, and for
+those who owe the buttons **Pay**, **Paid another way** and **I do not owe this**.
+
+**Pay** opens a sheet that shows whom, how much and the asker's ways before anything is sent. The
+first time ever it says: "Your own app makes this payment. Kannu cannot stop it or call it back,
+and it cannot always see whether it went. If you did not expect this request, ask Anna in person or
+in a call first: someone else may have their phone."
+
+- MobilePay: "1. Open MobilePay. 2. Choose Anna. Check that the name is Anna's. 3. Send 12.50
+  euros", with a button that copies the sum and one that copies the number, if it was given. Above
+  400 euros to one person in a day the sheet names MobilePay's charge of 1 percent on the part
+  above [178], and for a number outside Finland the one of 4 percent [190]. When the person comes
+  back: "Did MobilePay say 12.50 euros went to Anna?" with "Yes", "No, I did not send it" and "I
+  cannot tell".
+- Lightning: "12.50 euros, 28,286 sat, to anna@wallet.example. The server wallet.example will see
+  the sum and your network address." Then "Open my wallet app", "Copy the payment code" and the QR
+  code. When the person comes back: "What does your wallet show?" with "Paid", "It failed, or it
+  shows no such payment" and "Still waiting, or I cannot tell".
+
+The asker has **It arrived** and **Another sum arrived** beside every name that is not settled,
+whatever its state, since a payer may hand over cash or never come back to Kannu. **Not arrived**
+stands beside a payment that waits or is said to be paid. **Let it go** ends one person's part,
+**Cancel** all of them.
+
+**Money**, under the profile, lists what is open and what is settled, and has **Export of your
+payments**: the date, euros, sat, the price used, to whom, the way, and both payments where one
+part was perhaps paid twice. It says that a tax return also needs what the bitcoin cost when it was
+bought, which Kannu does not know.
+
+| Platform | MobilePay | Lightning |
+| --- | --- | --- |
+| Android | Opens the app by its package name, `fi.danskebank.mobilepay` [191]. Below Android 11 a code is offered only when the app that would open it is MobilePay | Opens `lightning:` with Android's own list of apps to choose from [192] |
+| iPhone | MobilePay's address `vipps://` is not for others to open by themselves [191], so the steps stand as text, with buttons to copy | Opens `lightning:`. With two wallets the system does not say which one opens [193], so "Copy the payment code" stands beside it, as large |
+| Mac, Linux, Windows | The name and the sum to type on the phone, or the code to scan with it | The QR code for the phone, and Copy for a wallet in the browser |
+
+The QR codes are to be drawn with Nayuki's QR-Code-generator 1.8.0, under the MIT licence, which
+has C++ and Java [194].
+
+### The bill's events
+
+Custom events without tags, whose content is a JSON object with its keys in alphabetical order. The
+registry of kinds [40] has none of these numbers, read on 2026-12-23. Each has `at`, the
+milliseconds since 1970-01-01 UTC, and `v`, which is 1.
+
+| Kind | Meaning | Other fields |
+| --- | --- | --- |
+| 4861 | A bill | `bill`, 32 random hex digits; `cents`, the total, from 1 to 1,000,000; `from`, a list of `cents` and `who` with each person once; `lightning` and `mobilepay`, how to pay, or empty; `note`, at most 140 characters; `old`, the bill it replaces, or empty |
+| 4862 | My payment | `asker`; `bill`; `cents`; `dev`, 16 random hex digits, this device's own for this bill; `state`, one of `paying`, `paid`, `failed`, and `wrong` for the wrong person; `try`, from 1 up; `way`, one of `lightning`, `mobilepay` and `outside`; `word`, `payer` or `server`; for Lightning also `id`, the payment's number, `rate` and `sat` |
+| 4863 | An answer | `asker`; `bill`; `what`, one of `arrived`, `not-arrived`, `declined` and `cancelled`; `who`. For the first two also `dev` and `try`, empty and 0 when Kannu knows of no payment. For `arrived` also `cents`, all that has come from that person for this debt so far. An empty `who` cancels for everyone |
+| 4860 | How to pay me unasked, one chat at a time. Empty withdraws it. Built last | `lightning`, `mobilepay` |
+
+A bill and a payment, with the ids cut here:
+
+```json
+{"at":1798020000000,"bill":"9f2c...","cents":3750,"from":[{"cents":1250,"who":"a1..."},{"cents":1250,"who":"b2..."}],"lightning":"anna@wallet.example","mobilepay":"contacts","note":"pizza","old":"","v":1}
+{"asker":"c3...","at":1798020060000,"bill":"9f2c...","cents":1250,"dev":"5e1d...","state":"paying","try":1,"v":1,"way":"mobilepay","word":"payer"}
+```
+
+- A reader ignores fields it does not know. A missing or wrong field or a key twice drops the
+  event, apart from the unknown values named below.
+- **One debt.** A bill is the asker's account and its number together, so nobody can take over
+  another's. Bills of one asker tied by `old` are versions of one debt: the highest `at` counts,
+  then the higher event id, and only that one can show Pay. Payments and answers for any version
+  count for the whole debt, so a payment that hangs on the old version keeps Pay away from the new.
+  Only a `declined` holds for its own version alone.
+- **A number sent twice.** Any change takes a new number. Two bills of one asker with the same
+  number and other contents get no Pay on either: "Two versions of this bill came. Ask Anna."
+  Devices can receive the two in different orders, so "the first one counts" would differ between
+  them.
+- **One payment** is `bill`, `dev` and `try`. Its newest event counts. `failed` and `wrong` end it,
+  and another device of the same person may send them. `wrong` is a state of its own, so that
+  nothing says "failed" of money that went. An `arrived` that names the payment ends it too, so the
+  rest can be paid.
+- **Who may say what.** Only the asker cancels and says arrived. Only the one asked declines and
+  pays. Anyone else's event counts for nothing. What someone sent while a member counts after they
+  leave too.
+- **Dates only order the events of one account.** No bill, payment or answer is dropped for its
+  date. A sender's `at` is above the highest it knows of its own account on that debt. Only a 4860
+  more than 7 days ahead is refused, judged once when it arrives.
+- **Rows Marmot invalidated** count for nobody, with one exception: a person's own `paying` or
+  `paid` takes Pay away on that person's devices until a `failed`. The device that sent it sends it
+  again, with a higher `at`.
+- **Newer apps**, from the first version on: an unknown `way` or `state` counts as a payment, shown
+  as "Paid in a newer Kannu". Otherwise a later wallet would make older apps offer Pay twice. An
+  unknown value of `lightning` or `mobilepay` hides that one way and keeps the bill. The known ones
+  of `mobilepay` are empty, `contacts`, a phone number that begins with `+`, and exactly
+  `https://qr.vipps.no/p/` and a code. Nothing else is ever opened, so no member can plant a web
+  address.
+- An event that comes before its bill is kept. A new device gets no old bills and says so, and no
+  Pay stands on a bill that came by a copy of the history.
+- Never in an event: a balance, a key, an invoice or a coin. An event cannot be taken back.
+- **Sent** means that the event's own row in `marmot_messages` has a `source_epoch` and is not
+  invalidated, as in [Sending a post](#sending-a-post). "Not sent" never means that nobody has it.
+
+The state of one person's part is the first of these that fits:
+
+| State | When | Pay |
+| --- | --- | --- |
+| Arrived | The asker's newest `arrived` reaches the part | No |
+| Cancelled | The asker cancelled it, unless a `paid` still waits for an answer | No |
+| Disputed | A `not-arrived` for a payment that has not ended | No |
+| Paid | A `paid` that has not ended | No |
+| Waiting | A `paying` that has not ended | No |
+| Declined | The person said they do not owe it | No |
+| Failed | The last payment ended in `failed` or `wrong` | Yes, for what is still owed |
+| Open | None of the above | Yes, for what is still owed |
+
+Nothing ends by time. A payment over Lightning can hang for hours or days [195], and the bill then
+stays Waiting without Pay. Kannu never offers by itself to pay again.
+
+These rules were run on 2026-12-23 as a small model of the states, 30 cases in every order of
+arrival, with none wrong. It is a model and not Kannu's code.
+
+### The order before every payment
+
+Two devices of one person must not both pay, and a payment cannot be called back. So Kannu takes
+these steps before each one, MobilePay included:
+
+1. As the Pay sheet opens, and again when the app wakes or the sheet has stood for a minute, Kannu
+   gets [the proof that the group's relays answered](#proof-that-a-relay-answered), as before a
+   position. Pay is grey until then: "Checking your other devices".
+2. The person picks a way and presses Pay. For Lightning Kannu fetches the invoice and checks its
+   sum. It writes the try to disk as "ready", sends `paying`, and waits at most 60 seconds,
+   Judgement, until that is sent.
+3. It gets the same proof again and then reads the debt again. If another device is paying, or the
+   debt is paid, settled, cancelled or replaced, it stops.
+4. It marks the try "handed over" on disk, and only then shows or opens anything that can pay.
+
+A device that stops has paid nothing and says so. While its disk says "ready" it sends `failed` for
+its own try: at once, at the next start after a crash, or as soon as it is online again. Two
+devices that stop each other both do this, and Pay comes back.
+
+Two gaps remain. A relay that answers and delivers late can let two devices pay, for as long as it
+holds an event back. And a person can pay in MobilePay without Kannu. Only people looking at their
+accounts catch these.
+
+### When something is off with a payment
+
+| Case | What Kannu does and says |
+| --- | --- |
+| None of the asker's ways is among the payer's | Seen before Pay: "Anna takes only MobilePay. Pay in cash or by bank and press Paid another way." |
+| The proof gives no answer | "Kannu cannot tell whether you already paid this on another device. Nothing was opened. Try again" |
+| The group is on a relay this account does not use, so there is no proof | Once: "Kannu cannot check your other devices in this chat", with Paid another way |
+| Another device of the payer is paying | "Being paid on your other device", no Pay, and "I no longer have that device", which asks what the app shows for this payment |
+| The address does not answer | "Anna's address does not answer. Nothing has left your wallet." The asker presses "Change how to pay me", which sends a new version of the bill |
+| A new or changed address or number | Compared with every one that account gave on this device: "You have not paid this address before", or "Anna gave another address on Monday. Ask Anna in a call first" |
+| The invoice is for another sum | Refused: "The server asked for another sum. Nothing has left your wallet" |
+| The two sources of the price differ by more than 2 percent, Judgement, or are old | No Lightning payment, and the sheet says why. MobilePay goes on |
+| Marmot says that the history may lack something | On bills older than that notice: "This device may lack messages. Check in MobilePay or your wallet that you have not paid this", then "I checked, pay" |
+| The payer says failed though it went | "You may pay twice if your wallet is wrong." While the invoice has 5 minutes left, Judgement, the same one is handed over again |
+| The asker says not arrived | "Anna says it has not arrived", with the sum, way and time. Then "I did pay", "I did not pay" or "I paid the wrong person", after which Pay comes back and the note stays |
+| Another sum arrived | The rest stays open, with Pay for the rest. Too much: "Ben sent 112.50 euros too much" to both |
+| Two payments for one part | "Ben may have paid this twice, by two devices. Check, and send one back" |
+| The asker has left the chat | "Anna is no longer in this chat." No Pay. Paid another way stays, and each person can put the bill away on their own device |
+| The payer has left or was removed | The asker can still press It arrived or Let it go. The payer's Money screen keeps the notes and says "You are no longer in this chat. Settle with Anna directly" |
+| Signing out | Names each payment that still waits, then offers the export, since the notes go with the account |
+
+"Paid" from a server is the server's word. That server made the payment's secret together with the
+invoice, so the secret proves nothing of who paid [181]. The row says "Anna's wallet server says it
+is paid", it does not take the place of It arrived, and the payer can press "I did not pay this".
+Which wallets' servers answer this was not tested with any of them.
+
+### Who learns what of a payment
+
+| Who | What they learn |
+| --- | --- |
+| Everyone in the chat, whether they owe or not | The bill, who owes, the ways to pay it holds, and each payment and answer, for good. Whether all may see who paid is [open](#the-open-questions-on-money) |
+| The group's relay | The time and size of each event, encrypted |
+| The server of the friend's Lightning address | The sum, the time and the payer's network address, and only after a press on Pay. Kannu asks it over https alone, never at a private address, with at most one redirect and 64 kB |
+| Kraken and mempool.space, for the price of bitcoin [196] [197] | The device's address and that a money screen is open |
+| MobilePay or the payer's wallet | What it learns of any payment made in it. Kannu sends it nothing else than the code |
+
+The app keeps a file of notes of its own beside Marmot's databases: the tries with how far each
+came, the answer to "What can you pay with?", and the bills and addresses seen. Its name and form
+are not specified yet. It holds no key and goes at a sign-out. No log holds a bill, a sum, an
+address or a phone number.
+
+### A wallet inside Kannu
+
+Not part of the common part, and built only if Akira picks it, see
+[the open questions](#the-open-questions-on-money). Claude advises against both kinds as a real
+wallet:
+
+- **Lightning inside** leaves the money with the person. The first payment received costs at least
+  0.49 euros on 5 euros at Phoenix, by its list of 1 percent and 1,000 sat [210] and bitcoin's
+  price that day, before mining fees. A phone has to wake up to receive. One wallet on two devices
+  can have its channels closed [211].
+- **Cashu inside** leaves the money with the keeper of the mint. The project's own FAQ calls such
+  wallets custodial [183]. Of the four mints asked on 2026-12-23 two are closing: Coinos [198] and
+  Voltz [199]. Coins left alone for about a year can expire, by the terms of Minibits [200]. And
+  the coins' rules are being rebuilt [201].
+
+What would be defensible is a small purse on Cashu, as pocket money, with these limits:
+
+- At most 20 euros, Judgement. A coin that would go over it is not taken in.
+- One mint, which the person picks. Kannu shows who runs it, its terms and whether its name is in
+  the EU's register, calls none safe and has none chosen beforehand.
+- Every coin sent is locked to the receiver's key and comes back after 7 days, Judgement.
+- One device, and off until it is turned on behind a screen that says: "This is pocket money. The
+  mint you pick holds the bitcoin, not you and not Kannu. If it closes, cheats or is hacked,
+  everything in here is gone."
+
+It is not built before four things hold: Google Play's rules for wallets in Finland can be met
+truthfully [202]; the common part has been used for about a month; a release of the library and at
+least one mint use the new kind of coins with both locks; and Finanssivalvonta's free help desk
+[203] has been asked whether an app with no mint of its own needs a permit.
+
+### Law and stores for money
+
+Read by Claude on 2026-12-23. No lawyer was asked, and no authority.
+
+- The EU's law on crypto-assets asks a permit of those who hold or move them for clients as a
+  business [204]. Its law on payments leaves out technical helpers that never have the money, but
+  not those who start a payment for someone [205]. The common part has no key, no money and no
+  access to an account, and starts no payment, so on its face it is outside both. That is Claude's
+  inference.
+- The law on payments is being replaced. Parliament passed the new regulation on 15 December 2026,
+  and it is not published yet [206]. It has to be read before anything is built that starts a
+  payment.
+- Vero counts each payment in bitcoin as a taxable event, with an exception for small sales [207].
+  It has no example of splitting a bill.
+- Google wants its declaration of financial features from every app, also one with none [208].
+  Microsoft can require a company account for an app that starts crypto payments [103]. Apple lets
+  a gift of money between people go outside its own payments when all of it reaches the receiver,
+  and does not mention paying back a debt [83]. What a reviewer will say is not known.
+
+### The order of building money
+
+1. The core, three times: shared C++ for Linux and Windows, Kotlin and Swift. The events, split
+   sums, states, notes, the order before a payment, and unknown ways.
+2. Ask, split, Paid another way, It arrived, and Money with its export, on Linux and Windows.
+   Useful alone. Waits for the first open question.
+3. The MobilePay sheet there, then steps 2 and 3 on Android, iPhone and Mac. Google's declaration
+   comes before the release. Waits for the second.
+4. Lightning on all five: the address, the prices, the invoice, the QR code and the server's
+   "paid". Waits for the third.
+5. Sending unasked from a friend's name, kind 4860.
+6. A wallet inside, only if the third answer asks for one.
+
+Steps 1 to 3 are the common part.
+
+### The open questions on money
+
+All three are Akira's to settle, and none has an answer as of 2026-12-23. The recommendations are
+Claude's. Step 1 waits for none.
+
+1. When someone asks for money in a group, may everyone there see who has paid?
+   - a. Yes. Recommended: a split is then one shared tally. All see who is late, for good.
+   - b. No, each request goes to a chat of two. There is no shared tally, and a chat of two with
+     each friend comes first.
+2. May a phone number for MobilePay be written into Kannu?
+   - a. Only when its owner turns it on for that chat. Recommended. At the start friends find each
+     other in their own contacts. A number once shown stays on the others' devices.
+   - b. Never. A friend without the number has to ask for it.
+3. Where is the money itself?
+   - a. In the friends' own apps. Recommended. Kannu asks, splits and hands over to MobilePay or to
+     any Lightning app. It takes two apps for each payment, and Kannu often has to ask whether it
+     went.
+   - b. The same, and later a small purse on Cashu in Kannu, at most 20 euros, that also pays any
+     Lightning address. The mint's keeper can lose it all, no mint was found that is both open and
+     in the EU's register [209], and Google Play may refuse it in Finland.
+   - c. The same, and later a real Lightning wallet in Kannu. The first payment received is dear,
+     it lives on one device, and it is the most work.
+   - d. MobilePay and cash only, with nothing of Lightning built, if none of the friends has
+     bitcoin. Building then stops after step 3.
+
+### Tests money needs
+
+None with real money, and none over a public network unless Akira asks for it:
+
+- One file of cases that all three cores judge alike: splits for 1 to 50 people add up; the states
+  in every order of arrival; two devices that stop each other; 60 seconds that run out and a
+  `paying` that lands later; a lost device; a payment that hangs on a replaced bill; two
+  replacements; an unknown way; a reader's clock 8 days behind; a number used twice; an event
+  before its bill; a sum too small and too large; a member who left.
+- A `mobilepay` with another web address, `qr.vipps.no.example`, another path and a script: the way
+  is hidden, the bill stays and nothing opens.
+- A second device that slept through a payment with the Pay sheet open, a relay that keeps the
+  connection open and says nothing, and one that delivers a minute late.
+- The app killed after each of the four steps, an invalidated `paying` read on the other device,
+  and a notice of missing history.
+- A fake address server: another sum, slow, huge, a redirect to a private address, and "paid" for a
+  payment never made.
+- Prices old, missing and 2 percent apart. The name on 11 and on 12 January 2027.
+- Two throwaway accounts over the test relay: ask, split, pay, dispute, arrive, cancel and leave,
+  and a third who joins late.
+- On real phones, by a person: whether a friend's MobilePay code opens the app with the friend
+  chosen, scans from a computer's screen and is the same a week later; which wallet opens when two
+  are installed; and what a wallet does with an invoice it has already paid.
+
+Not checked beyond that: whether a wallet's server says "paid" today; what a payment from a Cashu
+mint over Lightning costs; the proof in Swift and Kotlin and with a group's relay added to the
+account's own list; and what a block in Marmot does to the bills of the person blocked. For
+[the status](#several-devices-joining-leaving-and-signing-out) it hides them, so a bill may go too.
 
 ## The web version
 
@@ -4012,7 +6481,42 @@ no Windows licence [49]. Visual Studio Community builds in it, free for open-sou
 [50]. The container has no graphics card of its own, so sharing a game's picture is tried on a
 Windows PC with one.
 
-Within a platform: chat first, then voice, then screen sharing, then the map.
+Within a platform: chat first, then voice, then screen sharing, then the map, then the status, then
+the group's feed, first with text alone, then the common part of
+[money between friends](#money-between-friends), and the public feed last. The places of the
+status, the two feeds and money are Claude's, 2026-12-23. The status comes before the feed because
+it is smaller and brings what the feed needs too: sending with a token, and a row's state. Its
+offer from a Focus or Do Not Disturb is a step of its own after it. Money follows the feed because
+its payments need the map's proof that a relay answered and the feed's rules on what a row says of
+a send. How far it goes waits for [three answers](#the-open-questions-on-money).
+
+[A group's members](#a-groups-members) go in by steps of their own beside these: the list first,
+removing someone and leaving a group last. That too is Claude's, 2026-12-23.
+
+The map is built in these steps, Claude's of 2026-12-23. No test opens a window, asks a public
+server or uses a real position:
+
+1. Linux: the panel with the people of [the live map](#the-live-map) on OpenStreetMap's pictures,
+   which show shops already, by name from zoom 18. It needs the transport for the two relays, the
+   store of shares, `resume` and `stopAll` in their places, the fetching of pictures with its store
+   and rules, an item that draws them, and the credit. It needs no file of places.
+2. Linux: a tap to a card. It needs the program that makes the file and its weekly run, the reader,
+   the signature and its two keys, zlib in `kannu_core` for gzip, the marks and the card, and to
+   publish the file its repository, see [the first question](#the-maps-open-questions).
+3. Linux: search and the three buttons. They need the middle of the map to sort from, the districts
+   and the kinds in Finnish, all in the file of step 2, and the rule of the square.
+4. Android, with the same parts in Kotlin and MapLibre, and
+   [an area saved on the device](#the-map-on-the-device).
+5. The iPhone, and beside it the Mac after [its first try](#the-first-try-on-the-mac), both with
+   saved areas too.
+6. Windows, on the core of steps 1 to 3.
+7. The meeting place in the chat, once every app has its map and card.
+
+None of the seven is done as of 2026-12-23. Steps 4 and 5 wait only for the file's format, since
+other machines build them. The rest of what [Decisions](#decisions) aims at follows in the lettered
+steps of [What else the map can show](#what-else-the-map-can-show). Whether steps 2 and 3 come
+before or after [the status](#the-status) is not decided: the order above names the map as one
+part.
 
 Sending big files is built after the guest rooms: Akira, 2026-12-10, in another session, "Yes,
 after guest rooms", when asked "Should Kannu build big file sending after the guest rooms?". The
@@ -4098,9 +6602,42 @@ cannot connect directly, store releases, and what [The voice room](#the-voice-ro
   `app.kannu.mac` and `app.kannu` read as that domain turned around. Not checked: whether either
   name is a registered trademark, and whether an app store takes a second app named Kannu. The
   guests' page cannot be served from that domain.
-- Which media server pictures and small files go to. MarmotKit and Marmot C send them as
-  encrypted Blossom attachments, and with no media server named a new group is text only [2].
-  Big files go another way, see [Big files](#big-files).
+- Which media server pictures and small files go to, in the chat and in [the feed](#the-feed).
+  MarmotKit and Marmot C send them as encrypted Blossom attachments, and with no media server named
+  a new group is text only [2]. Such a group stays so for good [113], so every group made before
+  the choice has to be made again to get pictures. Big files go another way, see
+  [Big files](#big-files). Not chosen, and the group's feed starts without it. What each way costs,
+  prices and pages read on 2026-12-23:
+
+  | | A server of Kannu's own on the Pi | A server of Kannu's own, rented | The two public ones White Noise uses |
+  | --- | --- | --- | --- |
+  | Money | No new monthly fee, and the Pi's disk | From 5.49 euros a month before VAT [107], and 6.49 more with 1 TB of storage [108] when its disk is too small | None |
+  | How long files stay | As Kannu sets | As Kannu sets | Neither page promises any time [109] [110] |
+  | Largest file | As Kannu sets | As Kannu sets | Not stated. Whether they take Kannu's files was not tried |
+  | Who can upload | The keys on a list, such as the Pi relay's | The same | Anyone who signs with a Nostr key [109] [110] |
+  | Against it | The Pi is meant to become the groups' relay too, and whoever can read its logs could then match each upload with a group by its time and address. It stands on a home connection and Funnel's limits [34], and nothing copies the Pi's data elsewhere yet. A device in the Pi's own Tailscale network may be given the Pi's private address, which Marmot refuses: not tried | A bill, and a machine to keep updated | Others can delete files or close it at any time. blossom.divine.video calls itself a beta, runs on Cloudflare, scans every upload and can ban a file, and its page offers a list of a key's files with no word of a sign-in [109]: not tried |
+
+  For the first two there is blossom-server, under the MIT licence, which can hold uploads to a
+  list of keys and delete a file a set time after its upload [111]: read, not run. Space, an
+  estimate: ten posts a day with three pictures of 0.6 MB each make 6.6 GB a year, and one video of
+  50 MB a day 18 GB a year. blossom.primal.net is no fourth way: its code refuses files of an
+  unknown type, as an encrypted one is [112]. A later move is a change by an admin in each group
+  and a copy of the files.
+- For [the feed](#the-feed): whether files stay on the media server for a year, as its spec has it,
+  for good or for a shorter time.
+- Whether an iPhone can set and end [a status](#the-offer-from-a-focus) by itself when a Focus
+  turns on and off. It takes a test on a real iPhone, with a test build whose Focus filter runs in
+  an extension that sends one encrypted event to a relay at each call: 20 times on and off with
+  Kannu in the background, 20 with Kannu swiped away, and 20 after a restart with Kannu not opened
+  since. All 120 changes have to reach the relay within 60 seconds, Judgement, since friends would
+  read a Focus that is over when an end is missing. Until it passes, Kannu only offers.
+- For [money between friends](#money-between-friends): who sees who has paid, whether a phone
+  number may be written into Kannu, and where the money itself is, see
+  [The open questions on money](#the-open-questions-on-money). Not checked: whether Vipps MobilePay
+  would let an association's app start a request between two friends.
+- Who reads what is reported to Kannu's makers, at which key or mail address, and how soon they
+  answer. The stores ask for it before a release, and the public feed cannot open without it, see
+  [What the stores ask of a feed](#what-the-stores-ask-of-a-feed).
 - For big files: which iroh relay Kannu uses where two devices cannot reach each other
   directly, which could sit beside the Nostr relay Akira may host; Rust in each platform's
   build, for the crate Claude proposes; and the speed on Kannu's own devices, which nobody
@@ -4117,6 +6654,10 @@ cannot connect directly, store releases, and what [The voice room](#the-voice-ro
   one, as Marmot orders a chat by whole seconds, see
   [What the Linux tests showed](#what-the-linux-tests-showed). Not checked: whether MarmotKit
   orders the same on the Mac, and which order the chat view should show.
+- A group's members, removing one, admins and leaving a single group: specified on 2026-12-23 and
+  not built, see [A group's members](#a-groups-members), which names the order and the tests. What
+  it says of MDK was read and not run, what a leave answers with no relay reached among it. Not
+  checked: whether a chat in Marmot's list `LEFT` opens like any other in the apps.
 - Whether the voice room's events should stay in each member's message database, where MarmotKit
   stores a custom event like a message. Every join leaves a join there, and an offer and an answer
   of about 1.3 kB each for every device already in the room. Not checked: how to keep one out or
@@ -4471,6 +7012,12 @@ cannot connect directly, store releases, and what [The voice room](#the-voice-ro
   Mac directly.
 - Not checked on a device: screen capture on the Mac feeding a WebRTC video track. The code is
   written, see [Screen sharing](#screen-sharing).
+- Four questions on what the map shows, and the yes to the repository for the file of places, see
+  [The map's open questions](#the-maps-open-questions).
+- How Linux and Windows draw a map that is saved on the device, see
+  [The map on the device](#the-map-on-the-device).
+- Whether MapLibre holds on the Mac, see [The first try on the Mac](#the-first-try-on-the-mac), and
+  where the framework built without the three flags lies.
 
 ## Background
 
@@ -4580,3 +7127,120 @@ cannot connect directly, store releases, and what [The voice room](#the-voice-ro
 92. https://github.com/hoytech/strfry/blob/1.1.3/strfry.conf
 93. https://github.com/maplibre/maplibre-native/releases/tag/ios-v7.1.0
 94. https://github.com/maplibre/maplibre-native/releases/tag/macos-v7.0.0
+95. https://github.com/nostr-protocol/nips/blob/521ec773f108784b3670911d64302f5e43c7eb76/22.md
+96. https://github.com/marmot-protocol/mdk/blob/marmotkit-v0.21.0/docs/marmot-architecture/overview/thread-messages.md
+97. https://github.com/marmot-protocol/mdk/blob/marmotkit-v0.21.0/crates/marmot-uniffi/LOCAL-SENDS.md
+98. https://github.com/nostr-protocol/nips/blob/521ec773f108784b3670911d64302f5e43c7eb76/25.md
+99. https://github.com/marmot-protocol/mdk/blob/marmotkit-v0.21.0/docs/marmot-architecture/overview/content-moderation.md
+100. https://github.com/evanw/thumbhash
+101. https://support.google.com/googleplay/android-developer/answer/9876937
+102. https://support.google.com/googleplay/android-developer/answer/14747720
+103. https://learn.microsoft.com/en-us/windows/apps/publish/store-policies
+104. https://github.com/nostr-protocol/nips/blob/521ec773f108784b3670911d64302f5e43c7eb76/10.md
+105. https://github.com/nostr-protocol/nips/blob/521ec773f108784b3670911d64302f5e43c7eb76/92.md
+106. https://github.com/nostr-protocol/nips/blob/521ec773f108784b3670911d64302f5e43c7eb76/09.md
+107. https://www.hetzner.com/cloud/
+108. https://www.hetzner.com/storage/object-storage/
+109. https://blossom.divine.video
+110. https://blossom.ditto.pub
+111. https://github.com/hzrd149/blossom-server/blob/15077dd9ef87b22ed88cccfa2497346d73d8e33e/README.md
+112. https://github.com/PrimalHQ/primal-server/blob/24373e53dee48a6bcd96f3640951ceb88afe2dde/jobs/lib_media/blossom.ml
+113. https://github.com/marmot-protocol/mdk/blob/marmotkit-v0.21.0/crates/marmot-app/src/groups.rs
+114. https://github.com/marmot-protocol/mdk/blob/marmotkit-v0.21.0/crates/marmot-app/src/client/mod.rs
+115. https://github.com/nostr-protocol/nips/blob/521ec773f108784b3670911d64302f5e43c7eb76/51.md
+116. https://github.com/nostr-protocol/nips/blob/521ec773f108784b3670911d64302f5e43c7eb76/38.md
+117. https://developer.apple.com/documentation/uikit/extending-your-app-s-background-execution-time
+118. https://developer.android.com/reference/android/app/NotificationManager
+119. https://docs.flatpak.org/en/latest/basic-concepts.html
+120. https://developer.apple.com/documentation/appintents/setfocusfilterintent/current
+121. https://developer.apple.com/documentation/appintents/defining-your-app-s-focus-filter
+122. https://developer.apple.com/documentation/usernotifications/handling-communication-notifications-and-focus-status-updates
+123. https://github.com/marmot-protocol/mdk/blob/marmotc-v0.21.0/crates/storage-sqlite/src/app/account_projection.rs
+124. https://github.com/maplibre/maplibre-native-qt
+125. https://github.com/maplibre/maplibre-native/blob/main/docs/mdbook/src/platforms/README.md
+126. https://www.apple.com/ios/feature-availability/
+127. https://discuss.zetetic.net/t/important-advisory-sqlcipher-with-xcode-8-and-new-sdks/1688
+128. https://github.com/hyperknot/openfreemap-styles
+129. https://osmfoundation.org/wiki/Licence/Attribution_Guidelines
+130. https://github.com/maplibre/maplibre-native/blob/macos-v7.0.0/docs/mdbook/src/platforms/macos/README.md
+131. https://github.com/maplibre/maplibre-native/blob/macos-v7.0.0/platform/default/BUILD.bazel
+132. https://github.com/maplibre/maplibre-native/issues/4088
+133. https://developer.apple.com/documentation/mapkit/mktileoverlay
+134. https://github.com/openstreetmap-carto/openstreetmap-carto
+135. https://download.geofabrik.de/europe/finland.html
+136. https://crates.io/crates/osmpbf
+137. https://crates.io/crates/opening-hours
+138. https://github.com/openstreetmap/id-tagging-schema
+139. https://github.com/bitcoin/bips/blob/master/bip-0340.mediawiki
+140. https://opendatacommons.org/licenses/odbl/1-0/
+141. https://www.gnu.org/licenses/license-list.html#ODbl
+142. https://operations.osmfoundation.org/policies/nominatim/
+143. https://tiles.openfreemap.org/planet
+144. https://www.rfc-editor.org/rfc/rfc5870
+145. https://openfreemap.org/privacy/
+146. https://osmfoundation.org/wiki/Privacy_Policy
+147. https://github.com/openstreetmap/tilelog
+148. https://github.com/maplibre/maplibre-native/blob/ios-v7.1.0/platform/darwin/core/http_file_source.mm
+149. https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement
+150. https://docs.github.com/en/repositories/releasing-projects-on-github/about-releases
+151. https://codeberg.org/comaps/comaps/src/branch/main/docs/DEPLOY_OWN_MAP_SERVER.md
+152. https://codeberg.org/comaps/comaps/src/branch/main/data/countries.txt
+153. https://github.com/maplibre/maplibre-native/blob/android-v13.8.1/platform/android/MapLibreAndroid/src/main/java/org/maplibre/android/offline/OfflineManager.kt
+154. https://operations.osmfoundation.org/policies/api/
+155. https://wiki.openstreetmap.org/wiki/Overpass_API
+156. https://dev.overpass-api.de/overpass-doc/en/preface/commons.html
+157. https://developers.google.com/maps/documentation/urls/get-started#terms-and-policies
+158. https://www.digitraffic.fi/en/road-traffic/afir/
+159. https://www.hsl.fi/en/hsl/open-data
+160. https://transitous.org/api/
+161. https://transitous.org/privacy/
+162. https://tie.digitraffic.fi/api/traffic-message/v1/messages
+163. https://mapterhorn.com/faq/
+164. https://mapterhorn.com/privacy-policy/
+165. https://taginfo.geofabrik.de/europe:finland
+166. https://api.mangrove.reviews/geo?xmin=19&ymin=59.5&xmax=31.6&ymax=70.1
+167. https://en.ilmatieteenlaitos.fi/open-data-licence
+168. https://github.com/valhalla/valhalla/blob/3.9.3/COPYING
+169. https://cloud.google.com/terms/maps-platform/eea/maps-service-terms
+170. https://docs.overturemaps.org/attribution/
+171. https://developers.google.com/maps/billing-and-pricing/pricing
+172. https://developers.google.com/maps/documentation/places/android-sdk/places-ui-kit-overview
+173. https://developers.google.com/terms
+174. https://www.fintraffic.fi/fi/digitaalisetpalvelut/fintrafficin-datapalvelut/kayttoehdot
+175. https://mobility.mobility-database.fintraffic.fi/fi
+176. https://rata.digitraffic.fi/api/v1/live-trains
+177. https://github.com/public-transport/transitous/blob/main/AI_POLICY.md
+178. https://vippsmobilepay.com/terms-and-conditions/fi/private-user
+179. https://github.com/lnurl/luds/blob/luds/16.md
+180. https://github.com/lnurl/luds/blob/luds/06.md
+181. https://github.com/lnurl/luds/blob/luds/21.md
+182. https://github.com/minibits-cash/minibits_wallet
+183. https://docs.cashu.space/faq
+184. https://github.com/cashubtc/nuts
+185. https://developer.vippsmobilepay.com/docs/knowledge-base/brand-change/
+186. https://help.vippsmobilepay.com/fi-FI/articles/what-is-a-group
+187. https://help.vippsmobilepay.com/fi-FI/articles/can-we-settle-outside-the-app
+188. https://developer.vippsmobilepay.com/docs/APIs/qr-api/api-guide/personal-qr/
+189. https://developer.vippsmobilepay.com/docs/APIs/epayment-api/api-guide/features/personal-qr/
+190. https://help.vippsmobilepay.com/fi-FI/articles/does-it-cost-anything-to-send-money
+191. https://developer.vippsmobilepay.com/docs/knowledge-base/app-flow/
+192. https://developer.android.com/training/basics/intents/sending
+193. https://developer.apple.com/documentation/xcode/defining-a-custom-url-scheme-for-your-app
+194. https://github.com/nayuki/QR-Code-generator/blob/v1.8.0/Readme.markdown
+195. https://phoenix.acinq.co/content/faq-3-lightning.md
+196. https://api.kraken.com/0/public/Ticker?pair=XBTEUR
+197. https://mempool.space/api/v1/prices
+198. https://mint.coinos.io/v1/info
+199. https://mint.lnvoltz.com/v1/info
+200. https://minibits.cash/terms
+201. https://github.com/cashubtc/nuts/tree/main/legacy
+202. https://support.google.com/googleplay/android-developer/answer/16329703?hl=en
+203. https://www.finanssivalvonta.fi/en/financial-market-participants/banks/fintech--financial-sector-innovations/innovation-help-desk-advises-on-licence-issues/
+204. http://publications.europa.eu/resource/celex/32023R1114
+205. http://publications.europa.eu/resource/celex/32015L2366
+206. https://oeil.europarl.europa.eu/oeil/en/procedure-file?reference=2023/0210(COD)
+207. https://www.vero.fi/syventavat-vero-ohjeet/ohje-hakusivu/48411/kryptovarojen-verotus/
+208. https://support.google.com/googleplay/android-developer/answer/13849271?hl=en
+209. https://www.esma.europa.eu/sites/default/files/2024-12/CASPS.csv
+210. https://phoenix.acinq.co/content/faq-1-general.md
+211. https://phoenix.acinq.co/content/faq-6-limitations.md
