@@ -919,7 +919,7 @@ times the bitrate. Untested in this version of WebRTC.
 ### Encoding on the graphics card
 
 Researched on 2026-12-23 from the makers' and WebRTC's own pages and code, each answer read again by
-a second agent. Nothing here is built, and the plan is Claude's.
+a second agent. Nothing here is in the app yet, and the plan is Claude's.
 
 | Card | H.264 | HEVC | AV1 |
 |---|---|---|---|
@@ -954,9 +954,24 @@ a second agent. Nothing here is built, and the plan is Claude's.
   from an open source app. **On an AMD card** it is VA-API on Linux and Media Foundation on Windows,
   which serves Intel's too.
 - **When the card's encoder fails** during a share, the app goes back to VP8 at the lighter quality
-  and says so in one line.
+  and says so in one line. WebRTC goes back to VP8 by itself, at the same quality, so the lighter one
+  and the line are the app's own code. An encoder that gives no picture for 1 second counts as
+  failed: with 2 seconds the watcher's picture stood still for up to 2.8, and a device turns a
+  screen off after 3.
 - NVIDIA allows 12 encodings at a time in one computer. On the RTX 3060 five at once ran at about 66
   pictures a second each, a test pattern at 1920 by 1080, on a busy machine.
+- **A trial on the RTX 3060** on 2026-12-23, outside the app: a share of 1920 by 1080 at 30 pictures
+  a second set to sharpness, over loopback, NVENC and the app's VP8 in turns, three runs each. The
+  load average was 39 to 70 on 12 threads, and another program was encoding on the
+  same card. When the card failed, the watcher's picture stood still for 0.3 to 0.6 seconds, and for
+  1.5 to 2.0 when it hung. Not tried: the two one-way sections, a driver under 570, Windows, and a
+  Mac, an iPhone or an Android device as the watcher.
+
+| Watchers | Pictures a second, card | VP8 | Sharer's share of one core, card | VP8 | Median delay, card | VP8 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | 29.7 to 30.0 | 15.8 to 19.0 | 9 to 11 % | 39 to 44 % | 39 to 66 ms | 144 to 156 ms |
+| 3 | 29.2 to 29.6 | 11.0 to 11.9 | 22 to 24 % | 81 to 86 % | 64 to 79 ms | 202 to 222 ms |
+| 5 | 29.3 to 29.9 | 9.9 to 12.3 | 35 to 36 % | 118 to 146 % | 62 to 77 ms | 203 to 262 ms |
 
 ### The Mac and iPhone build
 
