@@ -6,11 +6,16 @@ export const TIMING = {
   maxEventAge: 60,
   connectTimeout: 30000,
   hostlessTimeout: 30000,
+  // How often the page looks whether it was paused.
+  pauseCheck: 5000,
 };
 export const MAX_LINKS = 8;
 // How many links a device opens to one other within the time a link has to connect. An honest
 // device needs two: its offer and the one that crosses it.
 export const MAX_NEW_LINKS = 8;
+
+// Whether a link carries sound or is being opened. One that lost its packets does not count.
+const isAlive = ({ state, hasConnected }) => state === 'connected' || (state === 'connecting' && !hasConnected);
 
 const randomLinkId = () => signals.toHex(crypto.getRandomValues(new Uint8Array(8)));
 
@@ -103,6 +108,7 @@ export class GuestRoom {
         this.log(`an event failed: ${error.message}`);
       });
     });
+    this.watchForPauses(stay);
     return stay;
   }
 
@@ -192,8 +198,13 @@ export class GuestRoom {
         }
         break;
       case 'join':
-        if (this.gone.has(sender) || !this.hasRoom(sender)) return;
+        if (this.gone.has(sender)) return;
         this.learn(signal.name, sender);
+        // A device says its join again when it was paused and lost a link.
+        if (this.links.has(sender) && !isAlive(this.links.get(sender)) && this.hasRoom(sender) && this.mayOpen(sender)) {
+          this.closeLink(sender);
+          this.publish();
+        }
         break;
       case 'offer':
         if (this.gone.has(sender)) return;
@@ -213,7 +224,7 @@ export class GuestRoom {
   // Takes the name a join, an offer or an answer carried. One that shows nothing counts as none.
   learn(name, device) {
     const shown = signals.shownName(name);
-    if (!shown || !this.hasRoom(device)) return;
+    if (!shown || (!this.links.has(device) && !this.hasRoom(device))) return;
     this.names.set(device, shown);
     this.publish();
   }
@@ -244,10 +255,10 @@ export class GuestRoom {
     this.publish();
   }
 
+  // Whether a new link to the device, in place of the one it may have, finds a place.
   hasRoom(peer) {
-    if (this.links.has(peer)) return true;
     let open = 0;
-    for (const link of this.links.values()) if (link.state !== 'failed') open++;
+    for (const [key, link] of this.links) if (key !== peer && link.state !== 'failed') open++;
     return open < MAX_LINKS;
   }
 
@@ -272,9 +283,8 @@ export class GuestRoom {
       // Both devices offered. The offer of the lower key stands while it can still be answered.
       if (existing.phase === 'offering' && existing.state !== 'failed' && me < peer) return;
     }
-    if (!this.mayOpen(peer)) return;
+    if (!this.mayOpen(peer) || !this.hasRoom(peer)) return;
     this.closeLink(peer);
-    if (!this.hasRoom(peer)) return;
     const link = this.openLink(peer, linkId, 'answering');
     const name = this.name;
     this.negotiate(link, peer, async () => signals.answer(peer, linkId, await link.adapter.answer(sdp), name));
@@ -347,6 +357,31 @@ export class GuestRoom {
     if (!link) return;
     link.adapter.close();
     this.links.delete(peer);
+  }
+
+  // Says the join again once the page runs after a pause, unless every link lives: at the first look
+  // that finds a dead one, in the time that an event stays fresh. A look that comes late by more
+  // than that time shows a pause. Not one that is as long after the last: a hidden tab's timers may
+  // run once a minute. The clock is the wall's, since performance.now() stands still in the
+  // computer's sleep except on Windows, so a clock set forward costs the looks too.
+  watchForPauses(stay) {
+    const { pauseCheck } = this.timing;
+    const longest = this.timing.maxEventAge * 1000;
+    let last = this.now();
+    let until = -Infinity;
+    const look = async () => {
+      if (stay !== this.stay) return;
+      const now = this.now();
+      if (now - last - pauseCheck > longest) until = now + longest;
+      last = now;
+      const links = [...this.links.values()];
+      if (now <= until && this.state.phase === 'in' && !(links.length && links.every(isAlive))) {
+        const took = await this.send(signals.join(this.name), stay).catch(() => false);
+        if (took) until = -Infinity;
+      }
+      if (stay === this.stay) this.after(pauseCheck, look);
+    };
+    this.after(pauseCheck, look);
   }
 
   // Leaves the room: sends a last signal if there is one, and says why the stay ended.

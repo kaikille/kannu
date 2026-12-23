@@ -251,6 +251,42 @@ test('the guest keeps links to eight others, a failed one not counted', async ()
   assert.equal(guest.room.state.devices.filter((device) => device.state === 'failed').length, 1);
 });
 
+test('a device that comes back to a full room keeps its row', async () => {
+  const guest = await makeGuest();
+  const { engine, relay } = guest;
+  const paused = new Other(3, relay);
+  await paused.say(signals.join('Guest'));
+  assert.ok(await eventually(() => engine.links.length === 1));
+  guest.link(0).onState('failed');
+  const others = [];
+  for (let number = 10; number < 18; number++) others.push(new Other(number, relay));
+  for (const other of others) await other.say(signals.join('Other'));
+  assert.ok(await eventually(() => engine.links.length === 9));
+
+  const row = () => [guest.device(paused.id)?.state, guest.device(paused.id)?.name];
+  await paused.say(signals.join('Back'));
+  await settle();
+  assert.deepEqual(row(), ['failed', 'Back']);
+  await paused.say(signals.offer(guest.id, '00000000000000f1', 'one too many', 'Back'));
+  await settle();
+  assert.deepEqual(row(), ['failed', 'Back']);
+  assert.equal(engine.links.length, 9);
+
+  // One of the eight gets its new link in its own place.
+  guest.link(1).onState('connected');
+  guest.link(1).onState('connecting');
+  await others[0].say(signals.join('Other'));
+  assert.ok(await eventually(() => engine.links.length === 10));
+  assert.deepEqual(row(), ['failed', 'Back']);
+
+  await others[0].say(signals.leave());
+  for (let i = 0; i < 2; i++) await paused.say(signals.join('Back'));
+  assert.ok(await eventually(() => engine.links.length === 11));
+  await settle();
+  assert.equal(engine.links.length, 11);
+  assert.deepEqual(row(), ['connecting', 'Back']);
+});
+
 test('one device gets at most eight new links in the time a link has to connect', async () => {
   const guest = await makeGuest();
   await new Other(3, guest.relay, { host: true }).say(signals.join('Host'));
@@ -385,6 +421,117 @@ test('nobody joins without a relay or the microphone', async () => {
   await assert.rejects(silent.room.join(silent.visited, 'Guest'), { name: 'NotAllowedError' });
   assert.equal(silent.room.state.phase, 'out');
   assert.deepEqual(silent.relay.events, []);
+});
+
+test('a page with no link says its join again after a pause', async () => {
+  const guest = await makeGuest();
+  guest.clock.sleep(61000);
+  guest.clock.advance(5000);
+  await settle();
+  assert.equal((await guest.sentOf('join')).length, 2);
+});
+
+test('a page that was paused says its join again', async () => {
+  const guest = await makeGuest();
+  const { clock, engine, relay } = guest;
+  const joins = async () => (await guest.sentOf('join')).length;
+  // The host's link keeps the guest in the room, and lives through the first pause.
+  const host = new Other(3, relay, { host: true });
+  await host.say(signals.join('Host'));
+  assert.ok(await eventually(() => engine.links.length === 1));
+  guest.link(0).onState('connected');
+  // Seconds until the next look, and until it is seen.
+  const pass = async (seconds) => {
+    clock.advance(seconds * 1000);
+    await settle();
+  };
+  await pass(5);
+  await pass(66);
+  assert.equal(await joins(), 1);
+
+  // The browser notices after a while that the link died, and then the join goes out once.
+  await new Other(4, relay).say(signals.join('Guest'), Math.floor(clock.now / 1000));
+  assert.ok(await eventually(() => engine.links.length === 2));
+  guest.link(1).onState('connected');
+  guest.link(0).onState('connecting');
+  relay.takes = false;
+  await pass(5);
+  assert.equal(await joins(), 1);
+  relay.takes = true;
+  await pass(5);
+  assert.deepEqual(await guest.sentOf('join'), [signals.join('Guest'), signals.join('Guest')]);
+  for (let i = 0; i < 3; i++) await pass(5);
+  assert.equal(await joins(), 2);
+  assert.equal(guest.room.state.phase, 'in');
+
+  // A link that dies long after a pause is no reason, nor is anything once the page has left.
+  guest.link(0).onState('connected');
+  await pass(66);
+  for (let i = 0; i < 13; i++) await pass(5);
+  guest.link(1).onState('failed');
+  await pass(5);
+  assert.equal(await joins(), 2);
+  guest.room.leave();
+  await pass(66);
+  assert.equal(await joins(), 2);
+});
+
+test('timers that run once a minute are no pause', async () => {
+  const guest = await makeGuest();
+  const { clock, engine, relay } = guest;
+  await new Other(3, relay, { host: true }).say(signals.join('Host'));
+  await new Other(4, relay).say(signals.join('Guest'));
+  assert.ok(await eventually(() => engine.links.length === 2));
+  guest.link(0).onState('connected');
+  guest.link(1).onState('failed');
+  for (let i = 0; i < 4; i++) {
+    clock.advance(61000);
+    await settle();
+  }
+  assert.equal(guest.room.state.phase, 'in');
+  assert.equal((await guest.sentOf('join')).length, 1);
+});
+
+test('a second join replaces only a dead link', async () => {
+  const guest = await makeGuest();
+  const { engine, relay } = guest;
+  await new Other(3, relay, { host: true }).say(signals.join('Host'));
+  assert.ok(await eventually(() => engine.links.length === 1));
+  guest.link(0).onState('connected');
+  const other = new Other(4, relay);
+  const links = () => engine.links.length - 1;
+  await other.say(signals.join('Other'));
+  assert.ok(await eventually(() => links() === 1));
+  await other.say(signals.join('Other'), guestNow + 1);
+  guest.link(1).onState('connected');
+  await other.say(signals.join('Other'), guestNow + 2);
+  await settle();
+  assert.equal(links(), 1);
+
+  guest.link(1).onState('failed');
+  await other.say(signals.answer(keyOf(5), '00000000000000f1', 'for another', 'Other'));
+  await other.say(signals.join('Other'), guestNow - 61);
+  await settle();
+  assert.equal(links(), 1);
+  await other.say(signals.join('Other'), guestNow + 3);
+  assert.ok(await eventually(() => links() === 2));
+  assert.deepEqual([guest.device(other.id).state, guest.device(other.id).name], ['connecting', 'Other']);
+
+  // Nor does one that lost its packets count, before the browser gives it up.
+  guest.link(2).onState('connected');
+  guest.link(2).onState('connecting');
+  await other.say(signals.join('Other'), guestNow + 4);
+  assert.ok(await eventually(() => links() === 3));
+  assert.ok(guest.link(2).isClosed);
+
+  // A device that lets its links die gets no more of them than one that offers.
+  for (let i = 3; i < 12; i++) {
+    engine.links.at(-1).onState('failed');
+    await other.say(signals.join('Other'), guestNow + 2 + i);
+    await settle();
+    assert.equal(links(), Math.min(i + 1, 8));
+  }
+  assert.equal(guest.device(other.id).state, 'failed');
 });
 
 test('a join left while the microphone opens is undone', async () => {

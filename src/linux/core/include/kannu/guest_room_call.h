@@ -22,6 +22,7 @@ namespace kannu {
 template <typename Value>
 class Listeners;
 class OneRoom;
+class PauseWatch;
 class RoomTurn;
 class Tasks;
 
@@ -35,6 +36,8 @@ struct GuestRoomTiming {
     std::chrono::milliseconds connectTimeout{30000};
     // A guest that has no connected link to a host for this long leaves.
     std::chrono::milliseconds hostlessTimeout{30000};
+    // How often a device in the room looks whether the app was paused.
+    std::chrono::milliseconds pauseCheck{5000};
 };
 
 // One device in a guest room: the room it is in and its links to the other devices there. A
@@ -105,12 +108,14 @@ public:
     using Clock = std::function<std::int64_t()>;
     using MakeId = std::function<std::string()>;
     using MakeKey = std::function<GuestKey()>;
+    // Goes on while the computer sleeps, whatever its clock is set to.
+    using Uptime = std::function<std::chrono::milliseconds()>;
 
     // Follows the engine from here on. An empty clock reads the system's, an empty makeId gives
-    // CallSignal::randomId and an empty makeKey GuestKey::make.
+    // CallSignal::randomId, an empty makeKey GuestKey::make and an empty uptime the computer's.
     GuestRoomCall(std::shared_ptr<CallEngine> engine, GuestRoomTransportFactory makeTransport,
                   Timing timing = Timing(), Clock now = {}, MakeId makeId = {},
-                  MakeKey makeKey = {});
+                  MakeKey makeKey = {}, Uptime uptime = {});
     // Leaves the room it is in, which waits for the leave to be sent.
     ~GuestRoomCall();
 
@@ -172,6 +177,14 @@ private:
         Phase phase = Phase::offering;
         CallLinkState state = CallLinkState::connecting;
         bool hasConnected = false;
+        // Whether a join over this dead link had this host say its decisions again.
+        bool wasToldAgain = false;
+
+        // Whether it carries sound or is being opened. One that lost its packets does not count.
+        bool isAlive() const {
+            return state == CallLinkState::connected ||
+                   (state == CallLinkState::connecting && !hasConnected);
+        }
     };
 
     // The newest mute this device took or made for a device.
@@ -218,7 +231,10 @@ private:
     void drop(const std::string& device);
     void silence(const std::string& device);
     void learn(const std::string& name, const std::string& device);
+    void tellDecisions();
     void tell(const std::string& device);
+    // Says the join again after a pause, unless every link lives.
+    void watchForPauses();
     bool mayOpen(const std::string& peer);
     void startOffer(const std::string& peer);
     void receiveOffer(const std::string& sdp, const std::string& linkId, const std::string& peer,
@@ -290,6 +306,7 @@ private:
     std::set<std::string> toTell_;
     bool isTelling_ = false;
     int nextEngineLink_ = 0;
+    const std::unique_ptr<PauseWatch> pauses_;
     bool isWatchingHosts_ = false;
     std::uint64_t hostWatch_ = 0;
 

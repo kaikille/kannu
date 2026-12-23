@@ -29,13 +29,15 @@ bool lists(const std::vector<GuestRooms::OpenRoom>& rooms, const GuestRoomCode& 
 
 GuestRooms::GuestRooms(Account account, std::shared_ptr<ChatService> service,
                        std::shared_ptr<GuestRoomCall> room, std::shared_ptr<VoiceRoom> voice,
-                       std::chrono::seconds lifetime, Clock now)
+                       std::chrono::seconds lifetime, Clock now,
+                       std::chrono::milliseconds ageCheck)
     : account_(std::move(account)),
       service_(std::move(service)),
       room_(std::move(room)),
       voice_(std::move(voice)),
       lifetime_(lifetime),
       now_(now ? std::move(now) : Clock(systemNow)),
+      ageCheck_(ageCheck),
       listeners_(std::make_shared<Listeners<State>>()),
       oneRoom_(voice_ ? voice_->oneRoom() : std::make_shared<OneRoom>()),
       tasks_(std::make_unique<Tasks>()) {
@@ -134,8 +136,11 @@ void GuestRooms::make(const std::string& groupId, const std::shared_ptr<RoomTurn
 
 std::function<void()> GuestRooms::joining(const std::string& groupId) {
     std::lock_guard lock(mutex_);
+    if (isAsked(groupId)) return [] {};
+    // The list may still hold a room whose time ended while the computer slept.
+    publish();
     const auto found = state_.open.find(groupId);
-    if (isAsked(groupId) || found == state_.open.end()) return [] {};
+    if (found == state_.open.end()) return [] {};
     const OpenRoom opened = found->second;
     return [this, groupId, opened, turn = ask(groupId, opened.code)] {
         const Working working{*this, turn};
@@ -320,13 +325,13 @@ void GuestRooms::announce(const OpenRoom& opened, const std::string& groupId) {
     publishOnceOver(opened);
 }
 
-// Publishes when the room's time is over, which a clock set back meanwhile puts off.
+// Publishes when the room's time is over. Looks again and again until then: the wait's own clock
+// stands still while the computer sleeps, and the one the time is counted on may be set.
 void GuestRooms::publishOnceOver(const OpenRoom& room) {
-    const auto wait = remaining(room);
-    if (wait <= std::chrono::seconds::zero()) return;
-    tasks_->after(wait, [this, room] {
+    const auto left = remaining(room);
+    if (left <= std::chrono::seconds::zero()) return publish();
+    tasks_->after(std::min<std::chrono::milliseconds>(left, ageCheck_), [this, room] {
         std::lock_guard lock(mutex_);
-        publish();
         publishOnceOver(room);
     });
 }

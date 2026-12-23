@@ -138,6 +138,12 @@ export class Clock {
     this.timers = this.timers.filter((timer) => timer.at > this.now);
     for (const timer of due) timer.fn();
   }
+
+  // As in the computer's sleep: the wall's clock goes on, and the timers wait.
+  sleep(ms) {
+    this.now += ms;
+    for (const timer of this.timers) timer.at += ms;
+  }
 }
 
 // The guest under test, with the key made from a number at its first join and random keys after.

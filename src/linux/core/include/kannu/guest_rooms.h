@@ -56,12 +56,15 @@ public:
     using Clock = std::function<Timestamp()>;
 
     static constexpr std::chrono::seconds defaultLifetime{12 * 3600};
+    // How often a room is looked at for whether its time is over.
+    static constexpr std::chrono::minutes defaultAgeCheck{1};
 
     // Follows the groups' events and the room from here on. With a voice room, a device is in
     // one of the two at a time. An empty clock reads the system's.
     GuestRooms(Account account, std::shared_ptr<ChatService> service,
                std::shared_ptr<GuestRoomCall> room, std::shared_ptr<VoiceRoom> voice = nullptr,
-               std::chrono::seconds lifetime = defaultLifetime, Clock now = {});
+               std::chrono::seconds lifetime = defaultLifetime, Clock now = {},
+               std::chrono::milliseconds ageCheck = defaultAgeCheck);
     // Leaves the room it is in.
     ~GuestRooms();
 
@@ -139,6 +142,7 @@ private:
     const std::shared_ptr<VoiceRoom> voice_;
     const std::chrono::seconds lifetime_;
     const Clock now_;
+    const std::chrono::milliseconds ageCheck_;
     const std::shared_ptr<Listeners<State>> listeners_;
     const std::shared_ptr<OneRoom> oneRoom_;
 

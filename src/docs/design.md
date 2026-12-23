@@ -583,30 +583,24 @@ What a device in the room does:
   the Mac and the iPhone do not yet. A failed link is shown and not tried again, unless its device
   says its join again, see the next rule. Leaving and joining anew, as a new session, makes every
   device offer again.
-- Since 2026-12-23, Claude's reading, in the Mac build and on Android: a device sends its join
-  again, under the session it has, when its app runs again after it did not run for more than 60
-  seconds, the time an event stays fresh. The others' links to it have failed, and of what they
-  sent meanwhile it acts only on the last 60 seconds. It sends the join when it has no link or when
-  one of its links lives no more, also when another one lives, such as one to a device that joined
-  at the end of the pause. While every link lives it sends nothing. A link lives while it is
-  connected or is being opened for the first time; one that was connected and lost its packets does
-  not. After such a pause the device looks for 60 seconds, since WebRTC notices only after a while
-  that a link is dead, and sends the join once in that time. A join that MarmotKit refuses with an
-  error is tried again within the same 60 seconds. Any other answer counts as sent, as at the first
-  join, also when the event has not gone out yet, see what MarmotKit answers under [Open](#open).
-- Since 2026-12-23, Claude's reading, in the Mac build and on Android: a device in the room that
-  takes a second join of a session it knows does nothing while its link to that device lives. With
-  no link it opens one and offers, as at any event. A link that lives no more it closes, opens a
-  new one and offers. The 60 seconds and the leave hold as for a first join: one that is too old,
-  or whose session has left, is ignored. Outside the room a second join is recorded like a first
-  one: it adds the device if it is not on the record, and changes nothing if it is.
-- The Linux app does not take a second join that way yet. Read on 2026-12-23 in
-  `src/linux/core/src/voice_room.cpp`, which the Windows app builds too: `VoiceRoom::receive`
-  offers to the sender of any fresh event it has no link to, a second join among them, and leaves
-  a link that lives alone, both as the rule has it. But a link that failed or lost its packets
-  stays in its list, so it sends no new offer to a device that comes back. It takes that device's
-  offer in place of such a link, by the rule on a new `link` above. Nor does it send its own join
-  again.
+- Since 2026-12-23, Claude's reading, in the Mac build, on Android and on Linux, whose library
+  Windows shares: a device sends its join again, under the session it has, when its app runs again
+  after it did not run for more than 60 seconds, the time an event stays fresh. The others' links to
+  it have failed, and of what they sent meanwhile it acts only on the last 60 seconds. It sends the
+  join when it has no link or when one of its links lives no more, also when another one lives, such
+  as one to a device that joined at the end of the pause. While every link lives it sends nothing. A
+  link lives while it is connected or is being opened for the first time; one that was connected and
+  lost its packets does not. After such a pause the device looks for 60 seconds, since WebRTC
+  notices only after a while that a link is dead, and sends the join once in that time. A join that
+  MarmotKit refuses with an error is tried again within the same 60 seconds. Any other answer counts
+  as sent, as at the first join, also when the event has not gone out yet, see what MarmotKit
+  answers under [Open](#open).
+- Since 2026-12-23, Claude's reading, in the Mac build, on Android and on Linux: a device in the
+  room that takes a second join of a session it knows does nothing while its link to that device
+  lives. With no link it opens one and offers, as at any event. A link that lives no more it closes,
+  opens a new one and offers. The 60 seconds and the leave hold as for a first join: one that is too
+  old, or whose session has left, is ignored. Outside the room a second join is recorded like a
+  first one: it adds the device if it is not on the record, and changes nothing if it is.
 
 One account in the room on two devices is two devices like any other two: they link to each
 other and to everyone else, and each shows the other as its own account on another device.
@@ -2036,12 +2030,11 @@ taken, the 60 seconds of a timestamp and the 30 seconds of a link. Beside them:
   device that says its join again and whose link lives no more, as after a pause, the host says them
   again, since the device may have missed some. Each repeat needs a link that failed or lost its
   packets first. A guest with a changed page can make its own link fail at will and so call for the
-  repeats. A host ends that by removing the guest, which holds for that key only. The Linux app does
-  not say them again after a pause yet. The review of 2026-12-23: a host does so at the first event
-  within the 60 seconds that it takes from that device, whatever its `t` other than a `leave`, also
-  when it has no place for a link to it, and it says every decision it holds, also for devices it
-  has no link to. A join can be lost on the way, and a silenced guest that hides from the hosts was
-  heard by everyone who joined later.
+  repeats. A host ends that by removing the guest, which holds for that key only. The review of
+  2026-12-23: a host does so at the first event within the 60 seconds that it takes from that
+  device, whatever its `t` other than a `leave`, also when it has no place for a link to it, and it
+  says every decision it holds, also for devices it has no link to. A join can be lost on the way,
+  and a silenced guest that hides from the hosts was heard by everyone who joined later.
 - The review of 2026-12-23: a host that gets an event within the 60 seconds, other than a `leave`,
   from a guest that was put out or has left sends a `remove` for that guest, each time. If the guest
   had only left, the host counts it as put out from then on. A device makes a new key for each stay,
@@ -2088,19 +2081,21 @@ taken, the 60 seconds of a timestamp and the 30 seconds of a link. Beside them:
   are put out. It asks nothing when it knows another host there, nor when the view goes away, as
   when its window closes. The Linux app does not ask yet. A host whose join no relay has taken yet
   sends a `leave` and never an `end`, since it has not heard who is there.
-- Since 2026-12-23, Claude's reading in the Mac build, not yet in the Linux app or the page: the
-  voice room's two rules on the join after a pause hold here too, for a host and a guest, with the
-  same key and name, and a join that no relay took is the one tried again. Nothing in this section
-  stands against it: the guests have left by then if the paused device was the only host, since
-  they wait 30 seconds for one, but the room is not ended and its link works. `GuestRoomCall` in
-  the Linux app and `room.js` of the page, read that day, offer to a sender they have no link to
-  and leave a failed link as it is, as the Linux voice room does.
+- Since 2026-12-23, Claude's reading in the Mac build: the voice room's two rules on the join after
+  a pause hold here too, for a host and a guest, with the same key and name, and a join that no
+  relay took is the one tried again. Nothing in this section stands against it: the guests have left
+  by then if the paused device was the only host, since they wait 30 seconds for one, but the room
+  is not ended and its link works.
 - A guest with no connected link to a host for 30 seconds, counted from its join or from the
   loss of its last such link, leaves and says that the room is over. So a guest who opens the
   link of a room that has ended, or not begun, hears nobody.
 - A device keeps links to 8 other devices at most and ignores the join and the offer of a
   ninth. Claude's judgement, as the call's size in [Decisions](#decisions) is. Since the first
-  build: a failed link is not counted among the 8.
+  build: a failed link is not counted among the 8. The review of 2026-12-23: a device whose link has
+  failed keeps its row while the room is full, so a host can still silence it or put it out. A join
+  or an offer from it then opens no link and closes none, and a host says its decisions at such a
+  join once for each failed link. Linux, whose library Windows shares, and the page do so; the Mac
+  and the iPhone do not yet.
 - The review of 2026-12-23: with one device, a device opens at most 8 new links in any 30 seconds,
   its own offers and those it answers counted together. Each counts for 30 seconds from the moment
   it was opened, also when it has failed or was closed or replaced since. Over that, it sends no
@@ -2349,11 +2344,12 @@ it. The rules of 2026-12-23 are built since that day, those from the review of t
 | Where the rules are | `GuestRoomCall` in `kannu_core`, over the `CallEngine` the voice room uses, with an engine of its own that has no screen source. Its sends, signing and checking run on threads of its own; the models call it, and the 600000 rounds, from Qt's thread pool. Since 2026-12-23 a room's time limits wait on one thread, in the voice room too | As the voice room's calls, see Threads in the models under [The Linux build](#the-linux-build). A thread for each limit gave every new link one for 30 seconds, and a guest can offer links without end |
 | Reading JSON | `core/src/json.cpp`, which reads the relays' messages and the decrypted events, refuses since 2026-12-23 text that is not UTF-8, a key written twice in one object and more than 32 levels | The page's `readJson` refuses the same, so a guest cannot write an event that only one of them takes |
 | A leave and an end | Since 2026-12-23 the 4821 goes to the group while the room's own `leave` or `end` still waits for its relays. A host that knows no other one sends an `end` only when a relay took its join and it made the room or was in it for 30 seconds, and a `leave` in every other case | A slow guest relay took up to 10 seconds of the time the group's event needs when the app closes. A host whose link to another host was not up yet ended the room for everyone |
+| A pause | Since 2026-12-23 `PauseWatch` in `core/src/pause_watch.h` reads the computer's uptime every 5 seconds while the device is in a room, the voice room too. More than 60 seconds between two looks is a pause. On Linux it reads `CLOCK_BOOTTIME`, on Windows `steady_clock` | Both go on while the computer sleeps, and neither moves when a person sets the time. Linux's `steady_clock` stands still in a sleep. Windows' is `QueryPerformanceCounter`, which [Microsoft's page](https://learn.microsoft.com/en-us/windows/win32/sysinfo/acquiring-high-resolution-time-stamps), read that day, says includes standby and hibernation |
 | Silencing | `CallEngine::setPlaying`, through `kannu_call_engine_set_playing` of `libkannu_webrtc.so`, which switches off the track a link receives on. The link and its packets go on | As on the Mac |
-| Mutes | The rules of 2026-12-16 and, since 2026-12-23, of that day: `at` and its limit, the newest decision standing, a host saying its decisions once to each device, at the first event it takes from it, and none held against a device that proves to be a host. One thread sends them, each device's newest decision, so a guest that floods the room holds back no answer. A `mute` without `at` does not parse, so a Linux device ignores the mutes of a Mac or iPhone app built before 2026-12-23 | The spec |
+| Mutes | The rules of 2026-12-16 and, since 2026-12-23, of that day: `at` and its limit, the newest decision standing, a host saying its decisions once to each device, at the first event it takes from it, and again when it says its join again and its link lives no more, and none held against a device that proves to be a host. One thread sends them, each device's newest decision, so a guest that floods the room holds back no answer. A `mute` without `at` does not parse, so a Linux device ignores the mutes of a Mac or iPhone app built before 2026-12-23 | The spec |
 | Two quick changes | The engine is told to play a link or not by the newest decision at the moment it is told, and since 2026-12-23 to mute the microphone or not by the newest choice | Two calls at once could leave the engine with the older of two choices for the microphone |
 | Names | Since 2026-12-16 every offer, and since 2026-12-23 every answer, carries the device's own `name`, and a device takes a name from either as from a join. One without, as an app built before that day sends an answer, still links and takes no known name away | The spec |
-| The group's side | `GuestRooms` in `kannu_core`, with `GuestRoomsModel` in `kannu_models` as its view model, one for the account, which `SessionModel` makes when it is given a factory for it and an engine. Since 2026-12-23 a 4820 dated more than 68 years off counts as 68 years off, and a room whose 12 hours should be over is looked at again when the clock was set back meanwhile | As on the Mac. A 4820 can carry any time, and the sums with one far off overflowed |
+| The group's side | `GuestRooms` in `kannu_core`, with `GuestRoomsModel` in `kannu_models` as its view model, one for the account, which `SessionModel` makes when it is given a factory for it and an engine. Since 2026-12-23 a 4820 dated more than 68 years off counts as 68 years off, and whether a room's 12 hours are over is looked at every minute and when Join is pressed | As on the Mac. A 4820 can carry any time, and the sums with one far off overflowed. One wait of 12 hours stood still while the computer slept, so a room of the evening before could still have its Join in the morning |
 | One room at a time | `GuestRooms` and the account's `VoiceRoom` share one `OneRoom` since 2026-12-23. The room the person asked for last is the one the device ends up in: one that is still opening is given up, the next one opens the microphone only once the other's engine has stopped, and a room left while it opens does not come up. While either kind opens, `VoiceRoomModel::isOpeningRoom` is true and the views disable Make and both Join buttons. A make or a join still on its way when its model goes, as at the app's end, is given up on the thread pool | The spec's rule. Until then a join left the other room only if that one was up, so one of each kind asked for within a slow relay's time left the device in both, with two open microphones and controls for one |
 | Views | `GuestRoomBar.qml` in a group's chat under the voice room's bar: make a guest room, its link with a copy button, join, and in the room the devices with their names, a mark on members, mute and remove on guests. `GuestRoomControls.qml` below the chat list while the device is in a guest room: the microphone, leave and end. A device whose name has not arrived shows as "A member" or "A guest" | As on the Mac, sound alone |
 | Test relay | `--test-relay` sends a guest room's events to that relay alone too | No test event reaches a public relay. Not run in the app |
@@ -2361,10 +2357,10 @@ it. The rules of 2026-12-23 are built since that day, those from the review of t
 What the tests showed, on 2026-12-16 on the CachyOS desktop but where a line names another day.
 Every engine used the silent device and loopback addresses.
 
-- On 2026-12-23, 100 tests without network, all passing: rows 0, 1, 3, 5, 6 and 8 of BIP-340's
+- On 2026-12-23, 105 tests without network, all passing: rows 0, 1, 3, 5, 6 and 8 of BIP-340's
   test vectors, the code and both derivations against the values the Mac's tests use, the events
-  and what does not parse, 44 tests of the rules against the fake engine and the fake transport,
-  the rules on mutes and a name taken from an offer and from an answer among them, 23 of the
+  and what does not parse, 48 tests of the rules against the fake engine and the fake transport,
+  the rules on mutes and a name taken from an offer and from an answer among them, 24 of the
   group's side over the fake service, the room of the voice room and the guest rooms asked for last
   among them, 10 of `RelayGuestRoomTransport` against a WebSocket server on 127.0.0.1 inside the
   test process, 7 of the models and one of the engine, in which a link that plays nothing keeps
@@ -2373,7 +2369,8 @@ Every engine used the silent device and loopback addresses.
   purpose, one part at a time in 15 ways, at least one test failed for each. The test of two
   quick mutes of the microphone meets the old fault by chance: it failed in 39 of 40 runs. The same
   for the one room and the order of mutes in 23 ways, of which one, a check that nothing reaches,
-  failed no test, and for the rules from the review in 80 ways, each of which failed one.
+  failed no test, and for the rules from the review in 80 ways and what a pause calls for in 28,
+  each of which failed one.
 - On 2026-12-23, with that day's rules, the three guest room relay tests passed again on a Docker
   relay. The answer, which now carries a name, was 6932 bytes.
 - With four faults put into `RelayGuestRoomTransport` on purpose, one at a time, the transport's
@@ -2427,6 +2424,7 @@ The published page has none of this until `publish.sh` runs again.
 | Where the rules are | `GuestRoom` in `room.js`, a guest's side of every rule as `GuestRoomCall` on Linux has it, over an engine and relays that the tests replace | The rules are tested against a fake engine and fake relays |
 | Reading JSON | `readJson` in `signal.js`, over `JSON.parse`, refuses since 2026-12-23 a key written twice in one object, half a surrogate pair and more than 32 levels, and the text is decoded with its byte order mark kept, which `JSON.parse` then refuses | `JSON.parse` alone takes the last of two keys and has no limit, so a guest's program could write an event that the page took and the apps dropped |
 | The link | `engine.js`: one `RTCPeerConnection` for each link, the microphone's track added with `addTrack` so that an offer's audio section takes it over, a video section that sends nothing, and a description sent once its candidates are gathered or after 2 seconds; STUN at `stun.cloudflare.com:3478`. The microphone is asked for with the browser's echo cancellation, noise suppression and gain control | As the apps' engines |
+| A pause | Since 2026-12-23 the page looks at `Date.now()` every 5 seconds. A look that comes more than 60 seconds late shows a pause | Only browsers on Windows let `performance.now()` go on in the computer's sleep, by [MDN's page](https://developer.mozilla.org/en-US/docs/Web/API/Performance/now), read that day. A browser may run a hidden tab's timers once a minute, which is no pause. A clock set forward by over a minute counts as one, and costs looks at the links and at most one join, sent only when a link is dead or there is none |
 | Silencing and muting | A received track's `enabled` flag silences a device; the microphone track's mutes the page, which then sends silence. Since 2026-12-23 `received` in `engine.js` refuses a description with more than one audio section and takes the lines that announce its audio streams out, before the browser gets it | As `setPlaying` and the apps' microphone switch, and the voice room's rule of one audio stream for a link. Not known: whether Chrome or Firefox plays a stream sent under a number no line announced on a track whose `enabled` is off. It was not run in either |
 | The code | Read from the address after `#`, which the browser never sends to the server, or typed in a field when the address has none | The spec's link |
 | Test relays | `?relay=` in the address names relays at `ws://127.0.0.1` or `ws://localhost` alone, and a page started so asks no STUN server | The tests run the page against the Docker relay; a link cannot send a guest's page to another relay |
@@ -2437,18 +2435,19 @@ The published page has none of this until `publish.sh` runs again.
 What the tests showed, on 2026-12-16 on the CachyOS desktop with Node 26.15 and Chrome
 159.0.8154.58, but where a line names another day. No test touched a public relay or the Pi.
 
-- On 2026-12-23, 52 tests without network: rows 0, 1, 3, 5, 6 and 8 of BIP-340's test vectors, whose
+- On 2026-12-23, 57 tests without network: rows 0, 1, 3, 5, 6 and 8 of BIP-340's test vectors, whose
   keys and signatures `schnorr.js` makes and checks as the file has them, signatures with fresh
   randomness that hold too, the code and both derivations against the values the Mac's and Linux's
   tests use, the host proof, the written form of each signal and event, the JSON that the page and
-  the apps both refuse, 23 tests of the rules against a fake engine and fake relays, 8 of
+  the apps both refuse, 28 tests of the rules against a fake engine and fake relays, 8 of
   `relays.js` against a fake socket, 3 of what `engine.js` hands to a stand-in for the browser's
   WebRTC, and one that parses every module of the page.
 - With 15 of the rules broken in `room.js` on purpose, one at a time, at least one test failed
   for each, among them the offer of the higher key standing, a tie of two mutes that lifts, a
   `remove` from a guest, nine links and no time limit on a link that does not connect. The same
   on 2026-12-23 with the rules of that day broken in 9 ways in `room.js` and `signal.js`, and with
-  those from the review in 31 ways in those two, `relays.js` and `engine.js`.
+  those from the review in 31 ways in those two, `relays.js` and `engine.js`, and with what a pause
+  calls for in 17 ways in `room.js`.
 - On 2026-12-23 the test with the Linux host below, in Node, passed with that day's rules on both
   sides, and with the page as published before them against a host that has them.
 - The 600000 rounds took 160 to 170 milliseconds in Node's `crypto.subtle`, and 153 to 167 in

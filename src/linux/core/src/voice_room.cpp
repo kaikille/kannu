@@ -6,6 +6,7 @@
 
 #include "kannu/listeners.h"
 #include "one_room.h"
+#include "pause_watch.h"
 #include "tasks.h"
 
 namespace kannu {
@@ -50,7 +51,8 @@ bool inOrder(const VoiceRoom::Participant& left, const VoiceRoom::Participant& r
 }  // namespace
 
 VoiceRoom::VoiceRoom(Account account, std::shared_ptr<ChatService> service,
-                     std::shared_ptr<CallEngine> engine, Timing timing, Clock now, MakeId makeId)
+                     std::shared_ptr<CallEngine> engine, Timing timing, Clock now, MakeId makeId,
+                     Uptime uptime)
     : account_(std::move(account)),
       service_(std::move(service)),
       engine_(std::move(engine)),
@@ -59,6 +61,7 @@ VoiceRoom::VoiceRoom(Account account, std::shared_ptr<ChatService> service,
       makeId_(makeId ? std::move(makeId) : MakeId(CallSignal::randomId)),
       listeners_(std::make_shared<Listeners<State>>()),
       oneRoom_(std::make_shared<OneRoom>()),
+      pauses_(std::make_unique<PauseWatch>(timing.maxEventAge, std::move(uptime))),
       tasks_(std::make_unique<Tasks>()) {
     events_ = service_->groupEvents([this](const GroupEvent& event) { handle(event); });
     engineUpdates_ = engine_->updates([this](const CallLinkUpdate& update) { apply(update); });
@@ -149,6 +152,8 @@ void VoiceRoom::enter(const std::string& groupId, const std::shared_ptr<RoomTurn
             state_.joinedGroupId = groupId;
             hints_.erase(groupId);
             publish();
+            pauses_->start();
+            watchForPauses(sessionId);
         }
     }
     if (!isIn) {
@@ -397,6 +402,10 @@ void VoiceRoom::receive(const CallSignal& signal, const CallPeer& peer,
         receiveOffer(signal.sdp, signal.link, peer, me);
     else if (signal.type == CallSignal::Type::answer && signal.to == me)
         receiveAnswer(signal.sdp, signal.link, peer);
+    // A device says its join again when it was paused and lost a link.
+    if (signal.type == CallSignal::Type::join)
+        if (auto held = links_.find(peer); held != links_.end() && !held->second.isAlive())
+            closeLink(peer);
     // Any fresh event shows its sender is in the room, also when its join never arrived.
     if (!links_.contains(peer)) startOffer(peer);
 }
@@ -543,6 +552,35 @@ void VoiceRoom::closeLink(const CallPeer& peer) {
     if (found == links_.end()) return;
     tasks_->spawn([this, engineId = found->second.engineId] { engine_->close(engineId); });
     links_.erase(found);
+}
+
+void VoiceRoom::watchForPauses(const std::string& session) {
+    tasks_->after(timing_.pauseCheck, [this, session] {
+        std::string groupId;
+        {
+            std::lock_guard lock(mutex_);
+            if (session_ != session) return;
+            const bool eachLives =
+                !links_.empty() && std::all_of(links_.begin(), links_.end(), [](const auto& entry) {
+                    return entry.second.isAlive();
+                });
+            if (!pauses_->look() || state_.isJoining || eachLives) {
+                watchForPauses(session);
+                return;
+            }
+            groupId = *state_.joinedGroupId;
+        }
+        bool isSent = false;
+        try {
+            send(CallSignal::join(), session, groupId);
+            isSent = true;
+        } catch (...) {
+        }
+        std::lock_guard lock(mutex_);
+        if (session_ != session) return;
+        if (isSent) pauses_->answer();
+        watchForPauses(session);
+    });
 }
 
 std::optional<VoiceRoom::Departure> VoiceRoom::depart() {

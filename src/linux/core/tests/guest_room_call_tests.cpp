@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <filesystem>
+#include <fstream>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -20,9 +21,11 @@
 
 #include "fake_call_engine.h"
 #include "fake_guest_room_transport.h"
+#include "fake_uptime.h"
 #include "gate.h"
 #include "guest_test_rooms.h"
 #include "kannu/guest_room_call.h"
+#include "pause_watch.h"
 #include "tasks.h"
 
 // A guest room's rules against a fake engine and a relay in memory, as GuestRoomTests.swift has
@@ -130,7 +133,8 @@ struct Device {
                 GuestKey key = **first;
                 first->reset();
                 return key;
-            });
+            },
+            [uptime = uptime] { return uptime->read(); });
         if (role) {
             call->join(*role == Role::host ? hostedRoom() : visitedRoom(), *role, "Device",
                        nullptr, isMaker);
@@ -201,6 +205,7 @@ struct Device {
 
     std::shared_ptr<FakeGuestRelay> relay;
     std::shared_ptr<FakeCallEngine> engine = std::make_shared<FakeCallEngine>();
+    std::shared_ptr<test::FakeUptime> uptime = std::make_shared<test::FakeUptime>();
     // The key of the device's first stay in the room.
     std::string id;
     std::unique_ptr<GuestRoomCall> call;
@@ -1472,6 +1477,201 @@ TEST(GuestRoomCall, aDecisionEndsWhenItsDeviceProvesToBeAHost) {
     ASSERT_TRUE(eventually([&] { return device.state().participants.size() == 3; }));
     settle();
     EXPECT_EQ(device.count(Type::mute), 1u);
+}
+
+TEST(PauseWatch, aPauseCountsForAsLongAsAnEventStaysFresh) {
+    std::chrono::milliseconds now = 1h;
+    PauseWatch watch(60s, [&] { return now; });
+    watch.start();
+    const auto looksAfter = [&](std::chrono::milliseconds time) {
+        now += time;
+        return watch.look();
+    };
+    EXPECT_FALSE(looksAfter(60s));
+    EXPECT_TRUE(looksAfter(61s));
+    EXPECT_TRUE(looksAfter(60s));
+    EXPECT_FALSE(looksAfter(1ms));
+    EXPECT_TRUE(looksAfter(61s));
+    watch.answer();
+    EXPECT_FALSE(looksAfter(1s));
+}
+
+TEST(PauseWatch, theClockIsTheComputersUptime) {
+    // Linux counts its sleep in the first number of this file. Windows has none.
+    std::ifstream file("/proc/uptime");
+    double seconds = 0;
+    if (!(file >> seconds)) GTEST_SKIP();
+    EXPECT_NEAR(static_cast<double>(uptime().count()) / 1000, seconds, 1);
+}
+
+TEST(GuestRoomCall, aDeviceThatWasPausedSaysItsJoinAgain) {
+    auto times = timing();
+    times.pauseCheck = 5ms;
+    for (const Role role : {Role::host, Role::guest}) {
+        Device device(2, role, std::make_shared<FakeGuestRelay>(), times);
+        const Signals once{GuestSignal::join("Device")};
+        const Signals twice{GuestSignal::join("Device"), GuestSignal::join("Device")};
+        device.uptime->pass(60s);
+        settle();
+        EXPECT_EQ(device.sent(Type::join), once);
+
+        // Right after a pause the relays may not be connected yet.
+        device.relay->setRefuses(true);
+        device.uptime->pass(61s);
+        settle();
+        EXPECT_TRUE(device.state().room);
+        EXPECT_EQ(device.sent(Type::join), once);
+        device.relay->setRefuses(false);
+        EXPECT_TRUE(eventually([&] { return device.sent(Type::join) == twice; }));
+
+        // While every link lives it says nothing, and a new one does not make up for a dead one.
+        Other host(1, device.relay, true);
+        Other guest(3, device.relay);
+        host.say(GuestSignal::join("Host"));
+        const auto toHost = device.engineLink(host.id());
+        ASSERT_TRUE(toHost);
+        device.engine->report(CallLinkState::connected, *toHost);
+        device.uptime->pass(61s);
+        settle();
+        EXPECT_EQ(device.count(Type::join), 2u);
+        guest.say(GuestSignal::join("Guest"));
+        device.engine->report(CallLinkState::connecting, *toHost);
+        EXPECT_TRUE(eventually([&] { return device.count(Type::join) == 3; }));
+
+        EXPECT_EQ(device.count(Type::leave) + device.count(Type::end), 0u);
+        device.call->leave();
+        device.uptime->passed += 61'000;
+        settle();
+        EXPECT_EQ(device.count(Type::join), 3u);
+    }
+}
+
+TEST(GuestRoomCall, aSecondJoinReplacesOnlyADeadLink) {
+    Device device;
+    Other guest(3, device.relay);
+    guest.say(GuestSignal::join("Guest"));
+    const auto link = device.engineLink(guest.id());
+    ASSERT_TRUE(link);
+    guest.say(GuestSignal::join("Guest"));
+    device.engine->report(CallLinkState::connected, *link);
+    guest.say(GuestSignal::join("Guest"));
+    settle();
+    EXPECT_EQ(device.engine->offered(), std::vector{*link});
+
+    device.engine->report(CallLinkState::failed, *link);
+    guest.say(GuestSignal::answer(keyOf(4), "00000000000000f1", "for another"));
+    guest.say(GuestSignal::join("Guest"), guestNow - 121);
+    settle();
+    EXPECT_EQ(device.engine->offered().size(), 1u);
+    guest.say(GuestSignal::join("Guest"));
+    EXPECT_TRUE(eventually([&] { return device.engine->offered().size() == 2; }));
+    EXPECT_EQ(device.links(), States{CallLinkState::connecting});
+    EXPECT_EQ(device.participant(guest.id())->name, "Guest");
+
+    // Nor does one that lost its packets count, before WebRTC gives it up.
+    const std::string second = device.engine->offered().back();
+    device.engine->report(CallLinkState::connected, second);
+    device.engine->report(CallLinkState::connecting, second);
+    guest.say(GuestSignal::join("Guest"));
+    EXPECT_TRUE(eventually([&] { return device.engine->offered().size() == 3; }));
+    EXPECT_TRUE(eventually([&] {
+        const auto closed = device.engine->closed();
+        return std::find(closed.begin(), closed.end(), second) != closed.end();
+    }));
+
+    // A guest that lets its links die gets no more of them than one that offers.
+    for (std::size_t i = 3; i < 12; ++i) {
+        device.engine->report(CallLinkState::failed, device.engine->offered().back());
+        guest.say(GuestSignal::join("Guest"));
+        const auto links = std::min(i + 1, GuestRoomCall::maxNewLinks);
+        EXPECT_TRUE(eventually([&] { return device.engine->offered().size() == links; }));
+    }
+    settle();
+    EXPECT_EQ(device.engine->offered().size(), GuestRoomCall::maxNewLinks);
+    EXPECT_EQ(device.links(), States{CallLinkState::failed});
+}
+
+TEST(GuestRoomCall, aHostSaysItsDecisionsAgainToADeviceThatComesBack) {
+    Device device;
+    Other guest(3, device.relay);
+    Other paused(4, device.relay);
+    for (const Other* other : {&guest, &paused}) other->say(GuestSignal::join("Guest"));
+    const auto link = device.engineLink(paused.id());
+    ASSERT_TRUE(link);
+    device.engine->report(CallLinkState::connected, *link);
+    device.call->setSilenced(true, guest.id());
+    const auto decision = device.sent(Type::mute).at(0);
+
+    // While its link lives it hears the decision once, by the mute itself.
+    paused.say(GuestSignal::join("Guest"));
+    settle();
+    EXPECT_EQ(device.sent(Type::mute), Signals{decision});
+
+    device.engine->report(CallLinkState::failed, *link);
+    paused.say(GuestSignal::join("Guest"));
+    const Signals twice{decision, decision};
+    EXPECT_TRUE(eventually([&] { return device.sent(Type::mute) == twice; }));
+    paused.say(GuestSignal::join("Guest"));
+    settle();
+    EXPECT_EQ(device.sent(Type::mute), twice);
+
+    // A device there was no place for has no dead link, so its joins call for no repeats.
+    auto said = twice.size();
+    for (unsigned number = 5; number < 12; ++number) {
+        Other(number, device.relay).say(GuestSignal::join("Guest"));
+        ++said;
+        ASSERT_TRUE(eventually([&] { return device.count(Type::mute) == said; }));
+    }
+    ASSERT_EQ(device.state().participants.size(), GuestRoomCall::maxLinks);
+    ASSERT_FALSE(device.participant(keyOf(11)));
+    Other(11, device.relay).say(GuestSignal::join("Guest"));
+    settle();
+    EXPECT_EQ(device.count(Type::mute), said);
+}
+
+TEST(GuestRoomCall, aDeviceThatComesBackToAFullRoomKeepsItsRow) {
+    Device device;
+    Other paused(3, device.relay);
+    paused.say(GuestSignal::join("Guest"));
+    const auto link = device.engineLink(paused.id());
+    ASSERT_TRUE(link);
+    device.engine->report(CallLinkState::connected, *link);
+    device.engine->report(CallLinkState::failed, *link);
+    std::vector<Other> others;
+    for (unsigned number = 10; number < 18; ++number) others.emplace_back(number, device.relay);
+    for (const auto& other : others) other.say(GuestSignal::join("Other"));
+    ASSERT_TRUE(eventually([&] { return device.engine->offered().size() == 9; }));
+    device.call->setSilenced(true, others[1].id());
+    ASSERT_EQ(device.count(Type::mute), 1u);
+
+    // The host can still put it out or silence it, and tells it once what stands.
+    paused.say(GuestSignal::join("Back"));
+    EXPECT_TRUE(eventually([&] { return device.count(Type::mute) == 2; }));
+    for (int i = 0; i < 5; ++i) paused.say(GuestSignal::join("Back"));
+    paused.say(GuestSignal::offer(device.id, "00000000000000f1", "one too many"));
+    settle();
+    EXPECT_EQ(device.count(Type::mute), 2u);
+    EXPECT_EQ(device.engine->offered().size(), 9u);
+    EXPECT_TRUE(device.engine->answered().empty());
+
+    // One of the eight gets its new link in its own place.
+    const auto lost = device.engineLink(others[0].id());
+    ASSERT_TRUE(lost);
+    device.engine->report(CallLinkState::connected, *lost);
+    device.engine->report(CallLinkState::connecting, *lost);
+    others[0].say(GuestSignal::join("Other"));
+    EXPECT_TRUE(eventually([&] { return device.engine->offered().size() == 10; }));
+    const auto row = device.participant(paused.id());
+    ASSERT_TRUE(row);
+    EXPECT_EQ(row->link, CallLinkState::failed);
+    EXPECT_EQ(row->name, "Back");
+
+    others[0].say(GuestSignal::leave());
+    for (int i = 0; i < 2; ++i) paused.say(GuestSignal::join("Back"));
+    EXPECT_TRUE(eventually([&] { return device.engine->offered().size() == 11; }));
+    settle();
+    EXPECT_EQ(device.engine->offered().size(), 11u);
+    EXPECT_EQ(device.participant(paused.id())->link, CallLinkState::connecting);
 }
 
 TEST(GuestRoomCall, noDecisionOfAHostGoesPastTheLastMoment) {

@@ -15,6 +15,7 @@
 
 #include "fake_call_engine.h"
 #include "fake_chat_service.h"
+#include "fake_uptime.h"
 #include "gate.h"
 #include "kannu/voice_room.h"
 
@@ -53,7 +54,8 @@ std::string hex(unsigned long long value) {
 class Room {
 public:
     explicit Room(const std::string& account = "alice", bool joined = true,
-                  std::chrono::milliseconds connectTimeout = 30s) {
+                  std::chrono::milliseconds connectTimeout = 30s,
+                  std::chrono::milliseconds pauseCheck = 5s) {
         const unsigned long long first = account == "alice" ? 0xa0 : 0xc5;
         me = {account, hex(first)};
         service->setMembers({"alice", "bob", "carol"}, group);
@@ -62,12 +64,14 @@ public:
         const Timestamp fixed = now;
         VoiceRoom::Timing timing;
         timing.connectTimeout = connectTimeout;
+        timing.pauseCheck = pauseCheck;
         model = std::make_unique<VoiceRoom>(
             test::testAccount(account), service, engine, timing, [fixed] { return fixed; },
             [next, ids] {
                 std::lock_guard lock(*ids);
                 return hex((*next)++);
-            });
+            },
+            [uptime = uptime] { return uptime->read(); });
         if (joined) {
             model->join(group);
             EXPECT_EQ(model->state().joinedGroupId, std::optional<std::string>(group));
@@ -104,6 +108,16 @@ public:
         for (const auto& event : service->sentEvents())
             if (event.kind == kind) contents.push_back(event.content);
         return contents;
+    }
+
+    // The session of each join this device sent.
+    std::vector<std::string> joins() {
+        std::vector<std::string> sessions;
+        for (const auto& event : service->sentEvents())
+            if (auto parsed = CallSignal::parse(event.kind, event.content);
+                parsed && parsed->signal.type == CallSignal::Type::join)
+                sessions.push_back(parsed->session);
+        return sessions;
     }
 
     // The engine's name for the link this device offered to another, once it has.
@@ -151,6 +165,7 @@ public:
     const Timestamp now = 1'800'000'000;
     std::shared_ptr<test::FakeChatService> service = std::make_shared<test::FakeChatService>();
     std::shared_ptr<test::FakeCallEngine> engine = std::make_shared<test::FakeCallEngine>();
+    std::shared_ptr<test::FakeUptime> uptime = std::make_shared<test::FakeUptime>();
     std::unique_ptr<VoiceRoom> model;
     CallPeer me;
 
@@ -823,6 +838,112 @@ TEST(VoiceRoom, ofTwoQuickMutesTheEngineKeepsTheNewer) {
     first();
     EXPECT_FALSE(room.model->state().isMuted);
     EXPECT_FALSE(room.engine->isMuted());
+}
+
+TEST(VoiceRoom, aDeviceThatWasPausedSaysItsJoinAgain) {
+    Room room("alice", true, 30s, 5ms);
+    // As long as an event stays fresh is no pause.
+    room.uptime->pass(60s);
+    Room::settle();
+    EXPECT_EQ(room.joins().size(), 1u);
+
+    room.uptime->pass(61s);
+    EXPECT_TRUE(eventually([&] { return room.joins().size() == 2; }));
+    Room::settle();
+    EXPECT_EQ(room.joins(), (std::vector{room.me.sessionId, room.me.sessionId}));
+    EXPECT_EQ(room.model->state().joinedGroupId, std::optional<std::string>(group));
+    EXPECT_TRUE(room.sentContents(CallSignal::leaveKind).empty());
+
+    // Out of the room nothing is said.
+    room.model->leave();
+    room.uptime->passed += 61'000;
+    Room::settle();
+    EXPECT_EQ(room.joins().size(), 2u);
+}
+
+TEST(VoiceRoom, aPausedDeviceSaysNothingWhileEveryLinkLives) {
+    Room room("alice", true, 30s, 5ms);
+    room.receive(CallSignal::join(), bob);
+    room.receive(CallSignal::join(), carol);
+    const auto toBob = room.engineLink(bob);
+    const auto toCarol = room.engineLink(carol);
+    ASSERT_TRUE(toBob && toCarol);
+    // One that is being opened lives too.
+    room.engine->report(CallLinkState::connected, *toBob);
+    room.uptime->pass(61s);
+    Room::settle();
+    EXPECT_EQ(room.joins().size(), 1u);
+    room.engine->report(CallLinkState::connected, *toCarol);
+
+    // WebRTC notices after a while that a link died, and the first to go counts.
+    room.engine->report(CallLinkState::connecting, *toCarol);
+    EXPECT_TRUE(eventually([&] { return room.joins().size() == 2; }));
+    room.engine->report(CallLinkState::failed, *toBob);
+    Room::settle();
+    EXPECT_EQ(room.joins().size(), 2u);
+}
+
+TEST(VoiceRoom, aLinkLostLongAfterAPauseIsNoReasonToJoinAgain) {
+    Room room("alice", true, 30s, 5ms);
+    room.receive(CallSignal::join(), bob);
+    const auto link = room.engineLink(bob);
+    ASSERT_TRUE(link);
+    room.engine->report(CallLinkState::connected, *link);
+    for (const auto time : {61s, 31s, 31s}) room.uptime->pass(time);
+    room.engine->report(CallLinkState::failed, *link);
+    Room::settle();
+    EXPECT_EQ(room.joins().size(), 1u);
+}
+
+TEST(VoiceRoom, aJoinAfterAPauseIsTriedUntilItIsSent) {
+    Room room("alice", true, 30s, 5ms);
+    room.service->setFailure(Error(Error::Code::other, "offline"));
+    room.uptime->pass(61s);
+    Room::settle();
+    EXPECT_EQ(room.joins().size(), 1u);
+    EXPECT_TRUE(room.model->state().joinedGroupId);
+    room.service->setFailure(std::nullopt);
+    EXPECT_TRUE(eventually([&] { return room.joins().size() == 2; }));
+
+    // After as long as an event stays fresh it gives up.
+    room.service->setFailure(Error(Error::Code::other, "offline"));
+    for (const auto time : {61s, 31s, 31s}) room.uptime->pass(time);
+    room.service->setFailure(std::nullopt);
+    Room::settle();
+    EXPECT_EQ(room.joins().size(), 2u);
+}
+
+TEST(VoiceRoom, aSecondJoinReplacesOnlyADeadLink) {
+    Room room;
+    room.receive(CallSignal::join(), bob);
+    const auto link = room.engineLink(bob);
+    ASSERT_TRUE(link);
+    room.receive(CallSignal::join(), bob);
+    room.engine->report(CallLinkState::connected, *link);
+    room.receive(CallSignal::join(), bob);
+    Room::settle();
+    EXPECT_EQ(room.engine->offered(), std::vector{*link});
+
+    room.engine->report(CallLinkState::failed, *link);
+    // Another event of the device does not reopen it, nor does a join that is too old.
+    room.receive(CallSignal::answer(carol, "00000000000000f1", "for carol"), bob);
+    room.receive(CallSignal::join(), bob, room.now - 61);
+    Room::settle();
+    EXPECT_EQ(room.engine->offered().size(), 1u);
+    room.receive(CallSignal::join(), bob);
+    EXPECT_TRUE(eventually([&] { return room.engine->offered().size() == 2; }));
+    EXPECT_EQ(room.links(), States{CallLinkState::connecting});
+
+    // Nor does one that lost its packets count, before WebRTC gives it up.
+    const std::string second = room.engine->offered().back();
+    room.engine->report(CallLinkState::connected, second);
+    room.engine->report(CallLinkState::connecting, second);
+    room.receive(CallSignal::join(), bob);
+    EXPECT_TRUE(eventually([&] { return room.engine->offered().size() == 3; }));
+    EXPECT_TRUE(eventually([&] {
+        const auto closed = room.engine->closed();
+        return std::find(closed.begin(), closed.end(), second) != closed.end();
+    }));
 }
 
 TEST(VoiceRoom, theRoomLeavesWhenItGoesAway) {

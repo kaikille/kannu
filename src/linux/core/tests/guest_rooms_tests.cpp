@@ -85,7 +85,8 @@ struct Device {
     Device(const std::string& name, std::shared_ptr<FakeGuestRelay> relay,
            std::shared_ptr<FakeGroupHub> hub = nullptr,
            std::chrono::seconds lifetime = GuestRooms::defaultLifetime,
-           GuestRooms::Clock now = {})
+           GuestRooms::Clock now = {},
+           std::chrono::milliseconds ageCheck = GuestRooms::defaultAgeCheck)
         : name(name) {
         service->setMembers({"alice", "bob", "carol"}, group);
         if (hub) {
@@ -97,7 +98,7 @@ struct Device {
             return std::make_shared<FakeGuestRoomTransport>(relay);
         });
         rooms = std::make_unique<GuestRooms>(testAccount(name), service, call, voice, lifetime,
-                                             std::move(now));
+                                             std::move(now), ageCheck);
         microphones.watch(*engine, opening, closing);
         microphones.watch(*voiceEngine, voiceOpening, voiceClosing);
     }
@@ -368,6 +369,28 @@ TEST(GuestRooms, aRoomStopsShowingWhenItIsAsOldAsItsLifetime) {
     EXPECT_TRUE(bob.open());
     *now += 1;
     EXPECT_TRUE(eventually([&] { return !bob.open(); }));
+}
+
+TEST(GuestRooms, aRoomsTimeEndsAlsoWhileTheComputerSleeps) {
+    const auto now = std::make_shared<std::atomic<Timestamp>>(1'800'000'000);
+    const auto clock = [now] { return now->load(); };
+    const auto relay = std::make_shared<FakeGuestRelay>();
+    const Announced room;
+    Device alice("alice", relay, nullptr, GuestRooms::defaultLifetime, clock, 20ms);
+    Device bob("bob", relay, nullptr, GuestRooms::defaultLifetime, clock);
+    for (Device* device : {&alice, &bob}) {
+        device->receive(room.open(), "carol", *now);
+        ASSERT_TRUE(eventually([&] { return device->open().has_value(); }));
+    }
+    // The waits have all of the 12 hours to go, as after a night's sleep.
+    *now += 12 * 3600;
+    EXPECT_TRUE(eventually([&] { return !alice.open(); }));
+
+    // Bob's app has not looked yet.
+    EXPECT_TRUE(bob.open());
+    bob.rooms->join(group);
+    EXPECT_FALSE(bob.open());
+    EXPECT_TRUE(bob.isInNoRoom());
 }
 
 TEST(GuestRooms, aGroupShowsTheRoomThisDeviceIsIn) {

@@ -8,6 +8,7 @@
 #include "kannu/listeners.h"
 #include "kannu/models.h"
 #include "one_room.h"
+#include "pause_watch.h"
 #include "tasks.h"
 
 namespace kannu {
@@ -67,7 +68,7 @@ bool inOrder(const GuestRoomCall::Participant& left, const GuestRoomCall::Partic
 
 GuestRoomCall::GuestRoomCall(std::shared_ptr<CallEngine> engine,
                              GuestRoomTransportFactory makeTransport, Timing timing, Clock now,
-                             MakeId makeId, MakeKey makeKey)
+                             MakeId makeId, MakeKey makeKey, Uptime uptime)
     : engine_(std::move(engine)),
       makeTransport_(std::move(makeTransport)),
       timing_(timing),
@@ -76,6 +77,7 @@ GuestRoomCall::GuestRoomCall(std::shared_ptr<CallEngine> engine,
       makeKey_(makeKey ? std::move(makeKey) : MakeKey(GuestKey::make)),
       listeners_(std::make_shared<Listeners<State>>()),
       ownRoom_(std::make_shared<OneRoom>()),
+      pauses_(std::make_unique<PauseWatch>(timing.maxEventAge, std::move(uptime))),
       tasks_(std::make_unique<Tasks>()) {
     engineUpdates_ = engine_->updates([this](const CallLinkUpdate& update) { apply(update); });
 }
@@ -170,6 +172,8 @@ void GuestRoomCall::join(const GuestRoom& room, Role role, const std::string& na
             state_.role = role;
             state_.deviceKey = key.publicKey();
             publish();
+            pauses_->start();
+            watchForPauses();
         }
     }
     if (stay == 0) {
@@ -364,8 +368,7 @@ std::optional<GuestRoomCall::Departure> GuestRoomCall::take(const GuestSignal& s
     }
     if (!gone_.contains(sender)) {
         if (isHost) hostsHere_.insert(sender);
-        if (state_.role == Role::host && told_.insert(sender).second)
-            for (const auto& [device, decision] : decisions_) tell(device);
+        if (state_.role == Role::host && told_.insert(sender).second) tellDecisions();
     }
     switch (signal.type) {
     case GuestSignal::Type::end:
@@ -390,8 +393,19 @@ std::optional<GuestRoomCall::Departure> GuestRoomCall::take(const GuestSignal& s
         }
         break;
     case GuestSignal::Type::join:
-        if (gone_.contains(sender) || !hasRoom(sender)) return std::nullopt;
+        if (gone_.contains(sender)) return std::nullopt;
         learn(signal.name, sender);
+        // A device says its join again when it was paused and lost a link. It may have missed
+        // decisions meanwhile, also when the room is full and the dead link stays.
+        if (auto held = links_.find(sender);
+            held != links_.end() && !held->second.isAlive() && mayOpen(sender)) {
+            if (state_.role == Role::host && !std::exchange(held->second.wasToldAgain, true))
+                tellDecisions();
+            if (hasRoom(sender)) {
+                closeLink(sender);
+                publish();
+            }
+        }
         break;
     case GuestSignal::Type::offer:
         if (gone_.contains(sender)) return std::nullopt;
@@ -417,11 +431,10 @@ bool GuestRoomCall::namesAHost(const std::string& device) const {
            (key_ && device == key_->publicKey() && state_.role == Role::host);
 }
 
-// Whether a link to the device exists or one more may be opened.
+// Whether a new link to the device, in place of the one it may have, finds a place.
 bool GuestRoomCall::hasRoom(const std::string& peer) const {
-    if (links_.contains(peer)) return true;
-    const auto open = std::count_if(links_.begin(), links_.end(), [](const auto& entry) {
-        return entry.second.state != CallLinkState::failed;
+    const auto open = std::count_if(links_.begin(), links_.end(), [&](const auto& entry) {
+        return entry.first != peer && entry.second.state != CallLinkState::failed;
     });
     return static_cast<std::size_t>(open) < maxLinks;
 }
@@ -458,9 +471,13 @@ void GuestRoomCall::silence(const std::string& device) {
 // Takes the name a join, an offer or an answer carried. One that shows nothing counts as none.
 void GuestRoomCall::learn(const std::string& name, const std::string& device) {
     std::string shown = GuestSignal::shownName(name);
-    if (shown.empty() || !hasRoom(device)) return;
+    if (shown.empty() || (!links_.contains(device) && !hasRoom(device))) return;
     names_[device] = std::move(shown);
     publish();
+}
+
+void GuestRoomCall::tellDecisions() {
+    for (const auto& [device, decision] : decisions_) tell(device);
 }
 
 // Says to the room what stands about a device: that it was put out, or the newest decision. One
@@ -539,9 +556,8 @@ void GuestRoomCall::receiveOffer(const std::string& sdp, const std::string& link
             existing->second.state != CallLinkState::failed && me < peer)
             return;
     }
-    if (!mayOpen(peer)) return;
+    if (!mayOpen(peer) || !hasRoom(peer)) return;
     closeLink(peer);
-    if (!hasRoom(peer)) return;
     Link link{linkId, "link-" + std::to_string(++nextEngineLink_), Link::Phase::answering};
     open(link, peer);
     negotiate(link, peer, [engine = engine_, link, peer, sdp, name = name_] {
@@ -656,6 +672,35 @@ void GuestRoomCall::closeLink(const std::string& peer) {
     if (found == links_.end()) return;
     tasks_->spawn([this, engineId = found->second.engineId] { engine_->close(engineId); });
     links_.erase(found);
+}
+
+void GuestRoomCall::watchForPauses() {
+    tasks_->after(timing_.pauseCheck, [this, stay = stay_] {
+        std::string name;
+        {
+            std::lock_guard lock(mutex_);
+            if (stay != stay_) return;
+            const bool eachLives =
+                !links_.empty() && std::all_of(links_.begin(), links_.end(), [](const auto& entry) {
+                    return entry.second.isAlive();
+                });
+            if (!pauses_->look() || !joinedAt_ || eachLives) {
+                watchForPauses();
+                return;
+            }
+            name = name_;
+        }
+        bool isSent = false;
+        try {
+            send(GuestSignal::join(name), stay);
+            isSent = true;
+        } catch (...) {
+        }
+        std::lock_guard lock(mutex_);
+        if (stay != stay_) return;
+        if (isSent) pauses_->answer();
+        watchForPauses();
+    });
 }
 
 // Leaving

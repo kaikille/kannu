@@ -19,6 +19,7 @@ namespace kannu {
 template <typename Value>
 class Listeners;
 class OneRoom;
+class PauseWatch;
 class RoomTurn;
 class Tasks;
 
@@ -28,6 +29,8 @@ struct VoiceRoomTiming {
     std::chrono::seconds maxEventAge{60};
     // A link that has not connected within this time has failed.
     std::chrono::milliseconds connectTimeout{30000};
+    // How often a device in a room looks whether the app was paused.
+    std::chrono::milliseconds pauseCheck{5000};
 };
 
 // The voice rooms of one account on this device: the room it is in, its links to the other
@@ -77,12 +80,14 @@ public:
 
     using Clock = std::function<Timestamp()>;
     using MakeId = std::function<std::string()>;
+    // Goes on while the computer sleeps, whatever its clock is set to.
+    using Uptime = std::function<std::chrono::milliseconds()>;
 
     // Follows the groups' events and the engine from here on. An empty clock reads the system's,
-    // an empty makeId gives CallSignal::randomId.
+    // an empty makeId gives CallSignal::randomId and an empty uptime the computer's.
     VoiceRoom(Account account, std::shared_ptr<ChatService> service,
               std::shared_ptr<CallEngine> engine, Timing timing = Timing(), Clock now = {},
-              MakeId makeId = {});
+              MakeId makeId = {}, Uptime uptime = {});
     // Leaves the room it is in, which waits for the leave to be sent.
     ~VoiceRoom();
 
@@ -147,6 +152,12 @@ private:
         CallLinkState state = CallLinkState::connecting;
         bool hasConnected = false;
         bool screenIsOn = false;
+
+        // Whether it carries sound or is being opened. One that lost its packets does not count.
+        bool isAlive() const {
+            return state == CallLinkState::connected ||
+                   (state == CallLinkState::connecting && !hasConnected);
+        }
     };
 
     using Members = std::map<std::string, GroupMember>;
@@ -181,6 +192,8 @@ private:
     void negotiate(const Link& link, const CallPeer& peer, std::function<CallSignal()> describe);
     void fail(const std::string& engineId);
     void closeLink(const CallPeer& peer);
+    // Says the join again after a pause, unless every link lives.
+    void watchForPauses(const std::string& session);
     // Empty when the device is in no room.
     std::optional<Departure> depart();
     void endRoom();
@@ -226,6 +239,7 @@ private:
     std::set<CallPeer> gone_;
     std::map<std::string, Members> members_;
     int nextEngineLink_ = 0;
+    const std::unique_ptr<PauseWatch> pauses_;
     bool isStartingScreenShare_ = false;
     // A share that ended while it was starting is not shown as on.
     bool shareEndedWhileStarting_ = false;
