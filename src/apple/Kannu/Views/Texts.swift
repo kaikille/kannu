@@ -10,7 +10,11 @@ extension KannuError {
         case .accountAlreadyOnDevice: "This key is already on this device."
         case .notReady: "Kannu is still catching up. Try again in a moment."
         case .microphoneDenied:
-            "Kannu may not use the microphone. Allow it in the system's privacy settings, then join again."
+            #if os(macOS)
+            "Kannu may not use the microphone. Allow it in System Settings under Privacy & Security, Microphone, then join again."
+            #else
+            "Kannu may not use the microphone. Allow it in Settings, then join again."
+            #endif
         case .screenRecordingDenied:
             "Kannu may not record the screen. Allow it in the system's privacy settings, then share again."
         case .guestRelaysUnreachable:
@@ -169,11 +173,34 @@ extension View {
         alert(
             "Kannu", isPresented: Binding(get: { error.wrappedValue != nil }, set: { if !$0 { error.wrappedValue = nil } }),
             presenting: error.wrappedValue
-        ) { _ in
+        ) { error in
+            if error == .microphoneDenied { Button(SystemSettings.title) { SystemSettings.open() } }
             Button("OK") {}
         } message: { error in
             Text(error.text)
         }
+    }
+}
+
+enum SystemSettings {
+    static var title: LocalizedStringKey {
+        #if os(macOS)
+        "Open System Settings"
+        #else
+        "Open Settings"
+        #endif
+    }
+
+    /// On the iPhone, at the app's own page. Apple documents no address of the Mac's microphone page.
+    @MainActor static func open() {
+        #if os(macOS)
+        guard let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.systempreferences")
+        else { return }
+        NSWorkspace.shared.openApplication(at: app, configuration: NSWorkspace.OpenConfiguration())
+        #else
+        guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
+        UIApplication.shared.open(url)
+        #endif
     }
 }
 

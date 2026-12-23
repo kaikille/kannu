@@ -44,14 +44,17 @@ public final class GuestRoomModel {
         public var connectTimeout: Duration
         /// A guest that has no connected link to a host for this long leaves.
         public var hostlessTimeout: Duration
+        /// How often a device in the room checks whether the app was paused.
+        public var pauseCheck: Duration
 
         public init(
             maxEventAge: TimeInterval = 60, connectTimeout: Duration = .seconds(30),
-            hostlessTimeout: Duration = .seconds(30)
+            hostlessTimeout: Duration = .seconds(30), pauseCheck: Duration = .seconds(5)
         ) {
             self.maxEventAge = maxEventAge
             self.connectTimeout = connectTimeout
             self.hostlessTimeout = hostlessTimeout
+            self.pauseCheck = pauseCheck
         }
     }
 
@@ -60,7 +63,7 @@ public final class GuestRoomModel {
 
     public private(set) var room: GuestRoom?
     public private(set) var role: Role?
-    public private(set) var isJoining = false
+    public var isJoining: Bool { joining != nil }
     public private(set) var isMuted = false
     /// Whether a host silenced this device: the others do not play its sound.
     public private(set) var isSilenced = false
@@ -82,7 +85,13 @@ public final class GuestRoomModel {
         var phase: Phase
         var state = CallLinkState.connecting
         var hasConnected = false
+
+        /// Whether the link carries sound or is being opened. One that lost its packets does not count.
+        var isAlive: Bool { state == .connected || (state == .connecting && !hasConnected) }
     }
+
+    /// The join under way. Leaving ends it: a join that finds another here, or none, stops.
+    private var joining: UUID?
 
     /// What a host decided about a device: silenced or heard, and when, in milliseconds since
     /// 1970.
@@ -92,6 +101,8 @@ public final class GuestRoomModel {
     }
 
     @ObservationIgnored private let engine: any CallEngine
+    @ObservationIgnored private let engineSwitch: EngineSwitch
+    @ObservationIgnored private let pauseWatch: PauseWatch
     @ObservationIgnored private let makeTransport: @Sendable () -> any GuestRoomTransport
     @ObservationIgnored private let timing: Timing
     @ObservationIgnored private let now: @Sendable () -> Date
@@ -126,6 +137,8 @@ public final class GuestRoomModel {
         makeKey: @escaping @Sendable () -> GuestKey = { GuestKey() }
     ) {
         self.engine = engine
+        engineSwitch = EngineSwitch(engine)
+        pauseWatch = PauseWatch(interval: timing.pauseCheck, longest: timing.maxEventAge, now: now)
         self.makeTransport = makeTransport ?? { RelayGuestRoomTransport(relays: relays) }
         self.timing = timing
         self.now = now
@@ -136,29 +149,32 @@ public final class GuestRoomModel {
     /// The key this device has in the room it is in.
     public var deviceKey: String? { key?.publicKey }
 
-    /// Follows the engine until the view goes away, then leaves the room.
+    /// Follows the engine until its task is cancelled. Leaving the room is the caller's.
     public func observe() async {
         for await update in await engine.updates() { apply(update) }
-        await leave()
     }
 
     /// Enters a room under a new key. A host needs the room's key; `name` is cut to what an
     /// event may carry. The device has joined once one relay took its join.
     public func join(_ room: GuestRoom, as role: Role, name: String) async {
         guard !isJoining, self.room?.id != room.id, role == .guest || room.isHosted else { return }
-        isJoining = true
-        defer { isJoining = false }
-        await leave()
+        let farewell = farewell
+        let attempt = UUID()
+        joining = attempt
+        defer { if joining == attempt { joining = nil } }
+        await depart(saying: farewell, ending: nil)
+        guard joining == attempt else { return }
         ending = nil
         do {
-            try await engine.start()
+            try await engineSwitch.start()
         } catch {
             CallLog.note("guest room: join failed before sending: \(error)")
-            self.error = SessionModel.kannuError(error)
+            if joining == attempt { self.error = SessionModel.kannuError(error) }
             return
         }
         let key = makeKey()
         let proof = role == .host ? await Self.away { room.hostProof(for: key.publicKey) } : nil
+        guard joining == attempt else { return }
         let transport = makeTransport()
         ownKeys.insert(key.publicKey)
         ownName = GuestSignal.name(name)
@@ -168,26 +184,39 @@ public final class GuestRoomModel {
         self.transport = transport
         self.proof = proof
         publish()
+        pauseWatch.start { [weak self] in await self?.rejoin() ?? true }
         let events = await transport.open(roomID: room.id)
+        // Leaving closed the transport, maybe before it opened.
+        guard joining == attempt else { return await transport.close() }
         Task { [weak self] in
             for await event in events { await self?.receive(event, as: key) }
         }
         do {
             try await send(.join(name: ownName))
         } catch {
+            guard joining == attempt else { return }
             await depart(saying: nil, ending: nil)
+            guard joining == attempt else { return }
             self.error = SessionModel.kannuError(error)
         }
     }
 
-    /// Leaves the room. A host that knows no other host there ends the room instead, and the
-    /// answer is true.
+    /// Whether leaving now ends the room for everyone in it: this device is a host and knows no
+    /// other host there. One still joining has not heard who is there, and only leaves.
+    public var leavingEndsRoom: Bool {
+        room != nil && !isJoining && role == .host && !participants.contains { $0.isHost && $0.link != .failed }
+    }
+
+    private var farewell: GuestSignal { leavingEndsRoom ? .end : .leave }
+
+    /// Leaves the room, or ends the join under way. A host that knows no other host there ends the
+    /// room instead, and the answer is true. The microphone is off when it returns.
     @discardableResult
     public func leave() async -> Bool {
-        guard room != nil else { return false }
-        let ends = role == .host && !links.contains { hosts.contains($0.key) && $0.value.state != .failed }
-        await depart(saying: ends ? .end : .leave, ending: nil)
-        return ends
+        let farewell = farewell
+        joining = nil
+        await depart(saying: farewell, ending: nil)
+        return farewell == .end
     }
 
     /// Ends the room for every device in it. Only a host can.
@@ -249,6 +278,7 @@ public final class GuestRoomModel {
             hosts.insert(sender)
             // Taken before this device knew that no decision stands against the sender.
             if decisions.removeValue(forKey: sender) != nil { syncPlaying(sender) }
+            publish()
         }
         let isHost = hosts.contains(sender)
         let age = now().timeIntervalSince1970 - Double(event.createdAt)
@@ -291,6 +321,12 @@ public final class GuestRoomModel {
         case .join(let name):
             guard !gone.contains(sender), hasRoom(for: sender) else { return }
             names[sender] = name
+            // A device says its join again when the app was paused and lost a link. It may have
+            // missed decisions meanwhile.
+            if links[sender]?.isAlive == false {
+                closeLink(to: sender)
+                told.remove(sender)
+            }
             publish()
             if role == .host, told.insert(sender).inserted { sayDecisions(to: sender, as: key) }
         case .offer(let to, let link, let sdp, let name):
@@ -462,7 +498,7 @@ public final class GuestRoomModel {
 
     /// Leaves the room, saying `signal` to it first when there is one.
     private func depart(saying signal: GuestSignal?, ending: Ending?) async {
-        guard let room else { return }
+        guard let room else { return await engineSwitch.stop() }
         let leaving = (key: key, proof: proof, date: now())
         let transport = self.transport
         self.room = nil
@@ -482,12 +518,13 @@ public final class GuestRoomModel {
         isSilenced = false
         hostWatch?.cancel()
         hostWatch = nil
+        pauseWatch.stop()
         publish()
         if let ending {
             self.ending = ending
             onEnding?(room, ending)
         }
-        await engine.stop()
+        await engineSwitch.stop()
         if let signal, let key = leaving.key,
             let last = await Self.away({
                 signal.sealed(in: room, by: key, host: leaving.proof, at: leaving.date)
@@ -496,6 +533,12 @@ public final class GuestRoomModel {
             try? await transport?.send(last)
         }
         await transport?.close()
+    }
+
+    /// Says the join again after a pause, unless every link lives, and answers whether it did.
+    private func rejoin() async -> Bool {
+        guard room != nil, !isJoining, links.isEmpty || !links.values.allSatisfy(\.isAlive) else { return false }
+        return (try? await send(.join(name: ownName))) != nil
     }
 
     // MARK: Helpers

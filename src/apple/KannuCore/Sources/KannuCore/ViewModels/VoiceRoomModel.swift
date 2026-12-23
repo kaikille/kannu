@@ -24,16 +24,22 @@ public final class VoiceRoomModel {
         public var maxEventAge: TimeInterval
         /// A link that has not connected within this time has failed.
         public var connectTimeout: Duration
+        /// How often a device in the room checks whether the app was paused.
+        public var pauseCheck: Duration
 
-        public init(maxEventAge: TimeInterval = 60, connectTimeout: Duration = .seconds(30)) {
+        public init(
+            maxEventAge: TimeInterval = 60, connectTimeout: Duration = .seconds(30),
+            pauseCheck: Duration = .seconds(5)
+        ) {
             self.maxEventAge = maxEventAge
             self.connectTimeout = connectTimeout
+            self.pauseCheck = pauseCheck
         }
     }
 
     public let account: Account
     public private(set) var joinedGroupID: String?
-    public private(set) var isJoining = false
+    public var isJoining: Bool { joining != nil }
     public private(set) var isMuted = false
     /// Whether this device shows its screen to the room.
     public private(set) var isSharingScreen = false
@@ -46,7 +52,8 @@ public final class VoiceRoomModel {
     public private(set) var seen: [String: [Participant]] = [:]
     public var error: KannuError?
     /// Runs before this device enters a room. A device is in one room at a time, so the guest
-    /// rooms' model leaves its room here.
+    /// rooms' model leaves its room here, one it is still joining too, and returns once its
+    /// microphone is off.
     @ObservationIgnored public var beforeJoining: (@MainActor () async -> Void)?
 
     private struct Link {
@@ -61,10 +68,18 @@ public final class VoiceRoomModel {
         var state = CallLinkState.connecting
         var hasConnected = false
         var screenIsOn = false
+
+        /// Whether the link carries sound or is being opened. One that lost its packets does not count.
+        var isAlive: Bool { state == .connected || (state == .connecting && !hasConnected) }
     }
+
+    /// The join under way. Leaving ends it: a join that finds another here, or none, stops.
+    private var joining: UUID?
 
     @ObservationIgnored private let service: any ChatService
     @ObservationIgnored private let engine: any CallEngine
+    @ObservationIgnored private let engineSwitch: EngineSwitch
+    @ObservationIgnored private let pauseWatch: PauseWatch
     @ObservationIgnored private let timing: Timing
     @ObservationIgnored private let now: @Sendable () -> Date
     @ObservationIgnored private let makeID: @Sendable () -> String
@@ -86,6 +101,8 @@ public final class VoiceRoomModel {
         self.account = account
         self.service = service
         self.engine = engine
+        engineSwitch = EngineSwitch(engine)
+        pauseWatch = PauseWatch(interval: timing.pauseCheck, longest: timing.maxEventAge, now: now)
         self.timing = timing
         self.now = now
         self.makeID = makeID
@@ -109,16 +126,21 @@ public final class VoiceRoomModel {
 
     public func join(groupID: String) async {
         guard !isJoining, joinedGroupID != groupID else { return }
-        isJoining = true
-        defer { isJoining = false }
+        let attempt = UUID()
+        joining = attempt
+        defer { if joining == attempt { joining = nil } }
         await beforeJoining?()
-        await leave()
+        guard joining == attempt else { return }
+        await leaveRoom()
         do {
-            members[groupID] = try await memberList(of: groupID)
-            try await engine.start()
+            let list = try await memberList(of: groupID)
+            guard joining == attempt else { return }
+            members[groupID] = list
+            try await engineSwitch.start()
+            guard joining == attempt else { return }
         } catch {
             CallLog.note("join failed before sending: \(error)")
-            self.error = SessionModel.kannuError(error)
+            if joining == attempt { self.error = SessionModel.kannuError(error) }
             return
         }
         let sessionID = makeID()
@@ -127,22 +149,38 @@ public final class VoiceRoomModel {
         joinedGroupID = groupID
         hints[groupID] = nil
         publish()
+        pauseWatch.start { [weak self] in await self?.rejoin() ?? true }
         do {
             try await send(.join, session: sessionID, toGroup: groupID)
         } catch {
-            await leave()
+            guard joining == attempt else { return }
             self.error = SessionModel.kannuError(error)
+            await leaveRoom()
         }
     }
 
+    /// Leaves the room, or ends the join under way. The microphone is off when it returns.
     public func leave() async {
-        guard let groupID = joinedGroupID, let sessionID = session else { return }
+        joining = nil
+        await leaveRoom()
+    }
+
+    private func leaveRoom() async {
+        guard let groupID = joinedGroupID, let sessionID = session else { return await engineSwitch.stop() }
         let connected = links.filter { $0.value.state == .connected }.map(\.key)
         endRoom()
         hints[groupID] = Set(connected)
         publish()
-        await engine.stop()
+        await engineSwitch.stop()
         try? await send(.leave, session: sessionID, toGroup: groupID)
+    }
+
+    /// Says the join again after a pause, unless every link lives, and answers whether it did.
+    private func rejoin() async -> Bool {
+        guard !isJoining, let groupID = joinedGroupID, let session,
+            links.isEmpty || !links.values.allSatisfy(\.isAlive)
+        else { return false }
+        return (try? await send(.join, session: session, toGroup: groupID)) != nil
     }
 
     public func setMuted(_ muted: Bool) async {
@@ -231,6 +269,8 @@ public final class VoiceRoomModel {
         default:
             break
         }
+        // A device says its join again when the app was paused and lost a link.
+        if signal == .join, links[peer]?.isAlive == false { closeLink(to: peer) }
         // Any fresh event shows its sender is in the room, also when its join never arrived.
         if links[peer] == nil { startOffer(to: peer) }
     }
@@ -342,6 +382,7 @@ public final class VoiceRoomModel {
     }
 
     private func endRoom() {
+        pauseWatch.stop()
         joinedGroupID = nil
         session = nil
         links = [:]
@@ -370,7 +411,7 @@ public final class VoiceRoomModel {
             if current[account.id] == nil {
                 // Removed from the group: nothing this device sends would reach it any more.
                 endRoom()
-                await engine.stop()
+                await engineSwitch.stop()
             } else {
                 for peer in links.keys where current[peer.accountID] == nil { closeLink(to: peer) }
             }

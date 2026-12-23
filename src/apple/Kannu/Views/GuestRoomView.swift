@@ -18,14 +18,14 @@ struct GuestRoomBar: View {
                 if isHere {
                     GuestRoomControls(guests: guests)
                 } else if guests.open[groupID] != nil {
-                    Button("Join") {
-                        Task { await guests.join(groupID: groupID) }
+                    GuestRoomLeavingButton("Join", ending: "End the room and join", guests: guests) {
+                        await guests.join(groupID: groupID)
                     }
                     .buttonStyle(.borderedProminent)
                     .disabled(guests.isWorking)
                 } else {
-                    Button("Make a guest room") {
-                        Task { await guests.make(inGroup: groupID) }
+                    GuestRoomLeavingButton("Make a guest room", ending: "End the room and make one", guests: guests) {
+                        await guests.make(inGroup: groupID)
                     }
                     .buttonStyle(.bordered)
                     .disabled(guests.isWorking)
@@ -86,8 +86,8 @@ struct GuestRoomControls: View {
             }
             .labelStyle(.iconOnly)
             .tint(guests.room.isMuted ? .red : nil)
-            Button("Leave") {
-                Task { await guests.leave() }
+            GuestRoomLeavingButton("Leave", ending: "End the room", guests: guests) {
+                await guests.leave()
             }
             Button("End", role: .destructive) {
                 Task { await guests.end() }
@@ -95,6 +95,46 @@ struct GuestRoomControls: View {
             .help("End the room for everyone")
         }
         .buttonStyle(.bordered)
+    }
+}
+
+/// A button whose action leaves the guest room the device is in. It asks first when that ends the
+/// room.
+struct GuestRoomLeavingButton: View {
+    let title: LocalizedStringKey
+    let ending: LocalizedStringKey
+    let guests: GuestRoomsModel
+    let action: @MainActor () async -> Void
+    @State private var asks = false
+
+    init(
+        _ title: LocalizedStringKey, ending: LocalizedStringKey, guests: GuestRoomsModel,
+        action: @escaping @MainActor () async -> Void
+    ) {
+        self.title = title
+        self.ending = ending
+        self.guests = guests
+        self.action = action
+    }
+
+    var body: some View {
+        Button(title) {
+            if guests.leavingEndsRoom { asks = true } else { act() }
+        }
+        .confirmationDialog("End the guest room?", isPresented: $asks, titleVisibility: .visible) {
+            Button(ending, role: .destructive, action: act)
+        } message: {
+            Text(
+                "Kannu sees no other member of the group in the guest room you are in. Leaving ends it: its guests are put out and its link stops working."
+            )
+        }
+        .onChange(of: guests.leavingEndsRoom) { _, ends in
+            if !ends { asks = false }
+        }
+    }
+
+    private func act() {
+        Task { await action() }
     }
 }
 

@@ -339,6 +339,201 @@ import Testing
         #expect(await fifth.sent().last == .leave)
     }
 
+    @Test func aHostKnowsWhetherItsLeaveEndsTheRoom() async throws {
+        let device = try await Device(role: nil)
+        #expect(device.model.leavingEndsRoom == false)
+        await device.relay.set(holds: true)
+        let joining = Task { await device.model.join(Self.hosted, as: .host, name: "Device") }
+        #expect(await eventually { await device.relay.waiting == 1 })
+        #expect(device.model.leavingEndsRoom == false)
+        await device.relay.set(holds: false)
+        await joining.value
+        #expect(device.model.leavingEndsRoom)
+
+        // A guest changes nothing, another host does while its link has not failed.
+        await Other(3, at: device.relay).say(.join(name: "Guest"))
+        #expect(await eventually { device.model.participants.count == 1 })
+        #expect(device.model.leavingEndsRoom)
+        let host = Other(1, at: device.relay, host: true)
+        await host.say(.join(name: "Host"))
+        let link = try #require(await device.engineLink(to: host.id))
+        #expect(device.model.leavingEndsRoom == false)
+        await device.engine.emit(.failed, on: link)
+        #expect(await eventually { device.model.leavingEndsRoom })
+        await device.engine.emit(.connected, on: link)
+        #expect(await eventually { device.model.leavingEndsRoom == false })
+        await host.say(.leave)
+        #expect(await eventually { device.model.leavingEndsRoom })
+
+        let guest = try await Device(role: .guest)
+        #expect(guest.model.leavingEndsRoom == false)
+    }
+
+    @Test func leavingEndsAJoinUnderWayAndNotTheRoom() async throws {
+        let device = try await Device(role: nil)
+        await device.engine.set(holdsStarts: true)
+        let first = Task { await device.model.join(Self.hosted, as: .host, name: "Device") }
+        #expect(await eventually { await device.engine.waitingStarts == 1 })
+        let early = Task { await device.model.leave() }
+        #expect(await eventually { device.model.isJoining == false })
+        await device.engine.set(holdsStarts: false)
+        await first.value
+        #expect(await early.value == false)
+        #expect(device.model.room == nil)
+        #expect(await device.engine.isOn == false)
+        #expect(await device.relay.events.isEmpty)
+
+        // No relay took the join yet: the device leaves, and ends no room it has not entered.
+        await device.relay.set(holds: true)
+        let second = Task { await device.model.join(Self.hosted, as: .host, name: "Device") }
+        #expect(await eventually { await device.relay.waiting == 1 })
+        #expect(await device.engine.isOn)
+        let late = Task { await device.model.leave() }
+        #expect(await eventually { await device.relay.waiting == 2 })
+        #expect(await device.engine.isOn == false)
+        #expect(device.model.room == nil)
+        await device.relay.set(holds: false)
+        await second.value
+        #expect(await late.value == false)
+        let signals = await device.relay.events.compactMap { GuestSignal.open($0, in: Self.visited)?.signal }
+        #expect(signals.contains(.leave))
+        #expect(signals.contains(.end) == false)
+        #expect(await eventually { await device.relay.subscriberCount == 0 })
+
+        // Nor is a join the relays refuse after that a fault to show.
+        await device.relay.set(holds: true)
+        let third = Task { await device.model.join(Self.hosted, as: .host, name: "Device") }
+        #expect(await eventually { await device.relay.waiting == 1 })
+        let last = Task { await device.model.leave() }
+        #expect(await eventually { await device.relay.waiting == 2 })
+        await device.relay.set(refuses: true)
+        await device.relay.set(holds: false)
+        await third.value
+        _ = await last.value
+        #expect(device.model.error == nil)
+    }
+
+    @Test func aJoinThatFailsAfterItWasLeftLeavesTheNextRoomAlone() async throws {
+        let device = try await Device(role: nil)
+        // The relay holds the first join and its leave, and takes the second join.
+        await device.relay.hold(1..<3)
+        let first = Task { await device.model.join(Self.hosted, as: .host, name: "Device") }
+        #expect(await eventually { await device.relay.waiting == 1 })
+        let leaving = Task { await device.model.leave() }
+        #expect(await eventually { await device.relay.waiting == 2 })
+        let next = await GuestRoom.make()
+        await device.model.join(next, as: .host, name: "Device")
+        await device.relay.set(refuses: true)
+        await device.relay.set(holds: false)
+        await first.value
+        _ = await leaving.value
+        #expect(device.model.room == next)
+        #expect(await device.engine.isOn)
+        #expect(device.model.error == nil)
+    }
+
+    @Test func aTransportThatOpensAfterTheRoomWasLeftIsClosed() async throws {
+        let device = try await Device(role: nil)
+        await device.relay.set(holdsOpening: true)
+        let joining = Task { await device.model.join(Self.hosted, as: .host, name: "Device") }
+        #expect(await eventually { await device.relay.opening == 1 })
+        await device.model.leave()
+        await device.relay.set(holdsOpening: false)
+        await joining.value
+        #expect(await device.relay.subscriberCount == 0)
+        let signals = await device.relay.events.compactMap { GuestSignal.open($0, in: Self.visited)?.signal }
+        #expect(signals.contains { if case .join = $0 { true } else { false } } == false)
+    }
+
+    @Test func leavingEndsAMoveToAnotherRoom() async throws {
+        let device = try await Device()
+        let other = await GuestRoom.make()
+        // The move waits for the relay to take the first room's end.
+        await device.relay.set(holds: true)
+        let moving = Task { await device.model.join(other, as: .host, name: "Device") }
+        #expect(await eventually { await device.relay.waiting == 1 })
+        await device.model.leave()
+        await device.relay.set(holds: false)
+        await moving.value
+        #expect(device.model.room == nil)
+        #expect(await device.engine.isOn == false)
+        #expect(await device.engine.startCount == 1)
+    }
+
+    @Test func aDeviceThatWasPausedSaysItsJoinAgain() async throws {
+        let device = try await Device(pauseCheck: .milliseconds(10))
+        await device.clock.pass(60)
+        await device.settle()
+        #expect(await device.count("join") == 1)
+
+        // Right after a pause the relays may not be connected yet.
+        await device.relay.set(refuses: true)
+        await device.clock.pass(61)
+        await device.settle()
+        #expect(device.model.room != nil)
+        #expect(device.model.error == nil)
+        await device.relay.set(refuses: false)
+        #expect(await eventually { await device.count("join") == 2 })
+        await device.settle()
+        #expect(await device.sent("join") == [.join(name: "Device"), .join(name: "Device")])
+
+        // While every link lives it says nothing.
+        let guest = Other(3, at: device.relay)
+        await guest.say(.join(name: "Guest"), at: device.clock.now)
+        let link = try #require(await device.engineLink(to: guest.id))
+        await device.engine.emit(.connected, on: link)
+        #expect(await eventually { device.model.participants.map(\.link) == [.connected] })
+        await device.clock.pass(61)
+        await device.settle()
+        #expect(await device.count("join") == 2)
+        await device.engine.emit(.failed, on: link)
+        #expect(await eventually { await device.count("join") == 3 })
+
+        // A new link that lives does not make up for a dead one.
+        let second = Other(4, at: device.relay)
+        await second.say(.join(name: "Second"), at: device.clock.now)
+        let new = try #require(await device.engineLink(to: second.id))
+        await device.engine.emit(.connected, on: new)
+        #expect(await eventually { Set(device.model.participants.map(\.link)) == [.failed, .connected] })
+        await device.clock.pass(61)
+        #expect(await eventually { await device.count("join") == 4 })
+
+        await device.model.leave()
+        device.clock.advance(by: 61)
+        await device.settle()
+        #expect(await device.count("join") == 4)
+    }
+
+    @Test func aSecondJoinReplacesOnlyADeadLink() async throws {
+        let device = try await Device()
+        let guest = Other(3, at: device.relay)
+        await guest.say(.join(name: "Guest"))
+        let link = try #require(await device.engineLink(to: guest.id))
+        await device.engine.emit(.connected, on: link)
+        #expect(await eventually { device.model.participants.map(\.link) == [.connected] })
+        // An event is taken once, so a second join is another event.
+        await guest.say(.join(name: "Guest"), at: Self.now.addingTimeInterval(1))
+        await device.settle()
+        #expect(await device.engine.offered == [link])
+
+        await device.engine.emit(.failed, on: link)
+        #expect(await eventually { device.model.participants.map(\.link) == [.failed] })
+        await guest.say(.join(name: "Guest"), at: Self.now.addingTimeInterval(2))
+        #expect(await eventually { await device.engine.offered.count == 2 })
+        #expect(await eventually { await device.engine.closed == [link] })
+        #expect(device.model.participants.map(\.link) == [.connecting])
+        #expect(device.model.participants.map(\.name) == ["Guest"])
+
+        // Nor does one that lost its packets count, before WebRTC gives it up.
+        let second = try #require(await device.engine.offered.last)
+        await device.engine.emit(.connected, on: second)
+        await device.engine.emit(.connecting, on: second)
+        await device.settle()
+        await guest.say(.join(name: "Guest"), at: Self.now.addingTimeInterval(3))
+        #expect(await eventually { await device.engine.offered.count == 3 })
+        #expect(await eventually { await device.engine.closed == [link, second] })
+    }
+
     @Test func aGuestLeavesWhenNoHostIsThere() async throws {
         // Nobody answers under the code of a room that has ended or not begun.
         let device = try await Device(role: .guest, hostlessTimeout: .milliseconds(800))
@@ -741,6 +936,34 @@ import Testing
         #expect(await visitor.count("mute") == 0)
     }
 
+    @Test func aHostSaysItsDecisionsAgainToADeviceThatComesBack() async throws {
+        let device = try await Device()
+        let guest = Other(3, at: device.relay)
+        let paused = Other(4, at: device.relay)
+        for other in [guest, paused] { await other.say(.join(name: "Guest")) }
+        let link = try #require(await device.engineLink(to: paused.id))
+        #expect(await eventually { device.model.participants.count == 2 })
+        let state = { device.model.participants.first { $0.id == paused.id }?.link }
+        await device.engine.emit(.connected, on: link)
+        #expect(await eventually { state() == .connected })
+        await device.model.setSilenced(true, device: guest.id)
+        let decision = try #require(await device.sent("mute").first)
+
+        // While its link lives it hears the decision once, by the mute itself or at its join.
+        await paused.say(.join(name: "Guest"))
+        await device.settle()
+        #expect(await device.sent("mute") == [decision])
+
+        // One that comes back after a pause may have missed it.
+        await device.engine.emit(.failed, on: link)
+        #expect(await eventually { state() == .failed })
+        await paused.say(.join(name: "Guest"))
+        #expect(await eventually { await device.count("mute") == 2 })
+        await paused.say(.join(name: "Guest"))
+        await device.settle()
+        #expect(await device.sent("mute") == [decision, decision])
+    }
+
     /// The host's clock is 20 seconds behind, so that another host's lift, whose clock is 50
     /// ahead, is too far off for it alone.
     @Test func aHostThatMissedALiftSilencesNobodyAgain() async throws {
@@ -883,6 +1106,7 @@ private struct Unexpected: Error {}
 private struct Device {
     let relay: FakeGuestRelay
     let engine = FakeCallEngine(canShareScreen: false)
+    let clock: TestClock
     let model: GuestRoomModel
     /// The key of the device's first stay in the room.
     let id: String
@@ -891,17 +1115,20 @@ private struct Device {
     init(
         _ number: UInt8 = 2, role: GuestRoomModel.Role? = .host, relay: FakeGuestRelay = FakeGuestRelay(),
         now: Date = GuestRoomTests.now, connectTimeout: Duration = .seconds(30),
-        hostlessTimeout: Duration = .seconds(30)
+        hostlessTimeout: Duration = .seconds(30), pauseCheck: Duration = .seconds(5)
     ) async throws {
         self.relay = relay
+        let clock = TestClock(now)
+        self.clock = clock
         let keys = Keys(first: number)
         let ids = IDs(first: 0xa0)
         id = GuestRoomTests.key(number).publicKey
         model = GuestRoomModel(
             engine: engine, makeTransport: { FakeGuestRoomTransport(relay: relay) },
             timing: GuestRoomModel.Timing(
-                maxEventAge: 60, connectTimeout: connectTimeout, hostlessTimeout: hostlessTimeout),
-            now: { now }, makeID: { ids.next() }, makeKey: { keys.next() })
+                maxEventAge: 60, connectTimeout: connectTimeout, hostlessTimeout: hostlessTimeout,
+                pauseCheck: pauseCheck),
+            now: { clock.now }, makeID: { ids.next() }, makeKey: { keys.next() })
         let model = self.model
         observing = Task { await model.observe() }
         let engine = self.engine

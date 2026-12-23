@@ -23,8 +23,14 @@ public final class GuestRoomsModel {
     public private(set) var open: [String: OpenRoom] = [:]
     /// The group whose guest room this device is in.
     public private(set) var joinedGroupID: String?
-    public private(set) var isWorking = false
+    public var isWorking: Bool { working != nil }
+    /// Whether leaving the guest room this device is in ends it for everyone in it.
+    public var leavingEndsRoom: Bool { joinedGroupID != nil && room.leavingEndsRoom }
     public var error: KannuError?
+
+    /// The making or joining under way. Leaving ends it: one that finds another here, or none,
+    /// stops.
+    private var working: UUID?
 
     @ObservationIgnored private let service: any ChatService
     @ObservationIgnored private weak var voice: VoiceRoomModel?
@@ -58,22 +64,24 @@ public final class GuestRoomsModel {
             }
             group.addTask { await self.room.observe() }
         }
-        await leave()
+        // In a task of its own: MarmotKit sends nothing from a cancelled one.
+        await Task { await leave() }.value
     }
 
     /// Makes a guest room for the group, enters it as a host and tells the group.
     public func make(inGroup groupID: String) async {
-        await work {
+        await work { attempt in
             let made = await GuestRoom.make()
-            guard let key = made.key, await self.enter(made, ofGroup: groupID) else { return }
+            guard let key = made.key, await self.enter(made, ofGroup: groupID, as: attempt) else { return }
             let opened = OpenRoom(code: made.code, secret: key.secretHex, openedAt: self.now())
             do {
                 try await self.tell(.open(code: opened.code, secret: opened.secret), group: groupID)
                 self.announce(opened, inGroup: groupID)
             } catch {
+                guard self.working == attempt else { return }
                 self.joinedGroupID = nil
-                await self.room.leave()
                 self.error = SessionModel.kannuError(error)
+                await self.room.leave()
             }
         }
     }
@@ -81,16 +89,24 @@ public final class GuestRoomsModel {
     /// Enters the group's open guest room as a host.
     public func join(groupID: String) async {
         guard joinedGroupID != groupID, let opened = open[groupID] else { return }
-        await work {
+        await work { attempt in
             guard let room = await GuestRoom.open(opened.code, secretHex: opened.secret) else { return }
-            _ = await self.enter(room, ofGroup: groupID)
+            _ = await self.enter(room, ofGroup: groupID, as: attempt)
         }
     }
 
-    /// Leaves the room. When no other host is left in it, that ends the room, and the group
-    /// is told.
+    /// Leaves the room, or ends the joining under way. When no other host is left in the room,
+    /// that ends it, and the group is told. The microphone is off when it returns.
     public func leave() async {
-        guard let groupID = joinedGroupID, let code = room.room?.code else { return }
+        working = nil
+        await leaveRoom()
+    }
+
+    private func leaveRoom() async {
+        guard let groupID = joinedGroupID, let code = room.room?.code else {
+            await room.leave()
+            return
+        }
         joinedGroupID = nil
         if await room.leave() { await close(code, inGroup: groupID) }
     }
@@ -98,22 +114,28 @@ public final class GuestRoomsModel {
     /// Ends the room for everyone in it and tells the group.
     public func end() async {
         guard let groupID = joinedGroupID, let code = room.room?.code else { return }
+        working = nil
         joinedGroupID = nil
         await room.end()
         await close(code, inGroup: groupID)
     }
 
-    private func work(_ body: @escaping @MainActor () async -> Void) async {
+    private func work(_ body: @escaping @MainActor (_ attempt: UUID) async -> Void) async {
         guard !isWorking else { return }
-        isWorking = true
-        defer { isWorking = false }
-        await body()
+        let attempt = UUID()
+        working = attempt
+        defer { if working == attempt { working = nil } }
+        // Before the room's keys are derived, so that the leave is the one the person was asked about.
+        await leaveRoom()
+        await body(attempt)
     }
 
-    private func enter(_ entered: GuestRoom, ofGroup groupID: String) async -> Bool {
+    private func enter(_ entered: GuestRoom, ofGroup groupID: String, as attempt: UUID) async -> Bool {
+        guard working == attempt else { return false }
         await voice?.leave()
-        await leave()
+        guard working == attempt else { return false }
         await room.join(entered, as: .host, name: account.displayName)
+        guard working == attempt else { return false }
         guard room.room?.id == entered.id else {
             error = room.error
             room.error = nil

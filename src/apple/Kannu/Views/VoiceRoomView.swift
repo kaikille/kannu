@@ -18,8 +18,8 @@ struct VoiceRoomBar: View {
                 if isHere {
                     VoiceRoomControls(voice: voice)
                 } else {
-                    Button("Join") {
-                        Task { await voice.join(groupID: groupID) }
+                    GuestRoomLeavingButton("Join", ending: "End the room and join", guests: guests) {
+                        await voice.join(groupID: groupID)
                     }
                     .buttonStyle(.borderedProminent)
                     .disabled(voice.isJoining)

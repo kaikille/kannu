@@ -19,6 +19,13 @@ actor FakeCallEngine: CallEngine {
     var acceptFailure: KannuError?
     /// Makes an offer take until it is false again, as gathering candidates does.
     var holdsOffers = false
+    /// Makes a start take until it is false again, as the question for the microphone does.
+    var holdsStarts = false
+    var holdsStops = false
+    private(set) var waitingStarts = 0
+    private(set) var waitingStops = 0
+    private(set) var isOn = false
+    private let microphones: OpenMicrophones?
     nonisolated let canShareScreen: Bool
     /// What the person does in the picker: true picks something, false nothing.
     var picks = true
@@ -31,13 +38,16 @@ actor FakeCallEngine: CallEngine {
     private var screenFeeds: [AsyncStream<CallScreenUpdate>.Continuation] = []
     private var pictureFeeds: [String: [AsyncStream<ScreenFrame>.Continuation]] = [:]
 
-    init(canShareScreen: Bool = true) {
+    init(canShareScreen: Bool = true, microphones: OpenMicrophones? = nil) {
         self.canShareScreen = canShareScreen
+        self.microphones = microphones
     }
 
     func set(startFailure: KannuError?) { self.startFailure = startFailure }
     func set(acceptFailure: KannuError?) { self.acceptFailure = acceptFailure }
     func set(holdsOffers: Bool) { self.holdsOffers = holdsOffers }
+    func set(holdsStarts: Bool) { self.holdsStarts = holdsStarts }
+    func set(holdsStops: Bool) { self.holdsStops = holdsStops }
     func emit(_ state: CallLinkState, on link: String) {
         feeds.forEach { $0.yield(CallLinkUpdate(link: link, state: state)) }
     }
@@ -54,13 +64,23 @@ actor FakeCallEngine: CallEngine {
     var openScreenFeeds: Int { screenFeeds.count }
 
     func start() async throws {
+        waitingStarts += 1
+        defer { waitingStarts -= 1 }
+        while holdsStarts { try await Task.sleep(for: .milliseconds(5)) }
         if let startFailure { throw startFailure }
         startCount += 1
+        if !isOn { await microphones?.open() }
+        isOn = true
     }
 
     func stop() async {
+        waitingStops += 1
+        while holdsStops { try? await Task.sleep(for: .milliseconds(5)) }
+        waitingStops -= 1
         stopCount += 1
         isSharingScreen = false
+        if isOn { await microphones?.close() }
+        isOn = false
     }
     func setMuted(_ muted: Bool) async { isMuted = muted }
     func setPlaying(_ plays: Bool, link: String) async {
@@ -108,4 +128,17 @@ actor FakeCallEngine: CallEngine {
     func screenFrames(link: String) async -> AsyncStream<ScreenFrame> {
         AsyncStream { pictureFeeds[link, default: []].append($0) }
     }
+}
+
+/// Counts the engines of one device that have the microphone open.
+actor OpenMicrophones {
+    private(set) var count = 0
+    private(set) var most = 0
+
+    func open() {
+        count += 1
+        most = max(most, count)
+    }
+
+    func close() { count -= 1 }
 }

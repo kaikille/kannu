@@ -136,6 +136,18 @@
     "End" : {
 
     },
+    "End the guest room?" : {
+
+    },
+    "End the room" : {
+
+    },
+    "End the room and join" : {
+
+    },
+    "End the room and make one" : {
+
+    },
     "End the room for everyone" : {
 
     },
@@ -199,10 +211,16 @@
     "Kannu may not record the screen. Allow it in the system's privacy settings, then share again." : {
 
     },
-    "Kannu may not use the microphone. Allow it in the system's privacy settings, then join again." : {
+    "Kannu may not use the microphone. Allow it in Settings, then join again." : {
+
+    },
+    "Kannu may not use the microphone. Allow it in System Settings under Privacy & Security, Microphone, then join again." : {
 
     },
     "Kannu publishes nothing for this key before you approve it." : {
+
+    },
+    "Kannu sees no other member of the group in the guest room you are in. Leaving ends it: its guests are put out and its link stops working." : {
 
     },
     "Key for invitations" : {
@@ -260,6 +278,12 @@
 
     },
     "OK" : {
+
+    },
+    "Open Settings" : {
+
+    },
+    "Open System Settings" : {
 
     },
     "Other sign-in records were found. They may belong to another installation or an earlier one." : {

@@ -28,6 +28,11 @@ actor FakeChatService: ChatService {
     private var eventFeeds: [AsyncStream<GroupEvent>.Continuation] = []
     private(set) var sentEvents: [SentEvent] = []
     var groupMembers: [String: [GroupMember]] = [:]
+    /// Makes a member list, or an event for a group, take until it is false again.
+    private var holdsMembers = false
+    private var holdsEvents = false
+    /// The kinds of the events that wait, in the order they came.
+    private(set) var waitingEvents: [UInt64] = []
     /// Carries what this account sends to the other accounts of a test.
     var hub: FakeGroupHub?
 
@@ -48,6 +53,8 @@ actor FakeChatService: ChatService {
         groupMembers[groupID] = members.map { GroupMember(id: $0, displayName: $0.capitalized) }
     }
     func set(hub: FakeGroupHub) { self.hub = hub }
+    func set(holdsMembers: Bool) { self.holdsMembers = holdsMembers }
+    func set(holdsEvents: Bool) { self.holdsEvents = holdsEvents }
 
     func push(chats: [Chat]) { chatFeeds.forEach { $0.yield(chats) } }
     func push(conversation: Conversation) { conversationFeeds.forEach { $0.yield(conversation) } }
@@ -171,6 +178,7 @@ actor FakeChatService: ChatService {
     }
 
     func members(ofGroup groupID: String, account: Account) async throws -> [GroupMember] {
+        while holdsMembers { try await Task.sleep(for: .milliseconds(5)) }
         try failIfAsked()
         return groupMembers[groupID] ?? []
     }
@@ -178,6 +186,10 @@ actor FakeChatService: ChatService {
     func sendGroupEvent(
         kind: UInt64, content: String, tags: [[String]], toGroup groupID: String, account: Account
     ) async throws {
+        // MarmotKit does not even begin to send from a cancelled task.
+        try Task.checkCancellation()
+        if holdsEvents { waitingEvents.append(kind) }
+        while holdsEvents { try await Task.sleep(for: .milliseconds(5)) }
         try failIfAsked()
         sentEvents.append(SentEvent(kind: kind, content: content, groupID: groupID))
         await hub?.carry(kind: kind, content: content, groupID: groupID, from: account.id)
@@ -243,6 +255,31 @@ extension SignInProgress {
         SignInProgress(
             accountID: "imported", revision: revision, recoveryEpoch: nil, isReady: ready, steps: steps,
             proposal: proposal, otherDevices: nil)
+    }
+}
+
+/// A clock a test moves by hand.
+final class TestClock: @unchecked Sendable {
+    private let lock = NSLock()
+    private var date: Date
+    private var reads = 0
+
+    init(_ date: Date) { self.date = date }
+
+    var now: Date {
+        lock.withLock {
+            reads += 1
+            return date
+        }
+    }
+
+    func advance(by seconds: TimeInterval) { lock.withLock { date += seconds } }
+
+    /// Moves the clock and waits until the room that watches for pauses has seen it.
+    func pass(_ seconds: TimeInterval) async {
+        advance(by: seconds)
+        let before = lock.withLock { reads }
+        _ = await eventually { lock.withLock { reads } > before + 1 }
     }
 }
 

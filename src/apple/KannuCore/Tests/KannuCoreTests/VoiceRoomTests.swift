@@ -172,7 +172,7 @@ import Testing
         await room.service.push(
             event: GroupEvent(accountID: "alice", groupID: Self.group, payload: .stateChanged))
         #expect(await eventually { room.model.joinedGroupID == nil })
-        #expect(await room.engine.stopCount == 1)
+        #expect(await eventually { await room.engine.stopCount == 1 })
         #expect(await room.service.sentEvents.contains { $0.kind == CallSignal.leaveKind } == false)
     }
 
@@ -278,6 +278,166 @@ import Testing
         let joins = await room.service.sentEvents.filter { $0.kind == CallSignal.joinKind }
         #expect(joins.count == 2)
         #expect(joins.first?.content != joins.last?.content)
+    }
+
+    @Test func aDeviceThatWasPausedSaysItsJoinAgain() async throws {
+        let room = try await Room(joined: true, pauseCheck: .milliseconds(10))
+        // As long as an event stays fresh is no pause.
+        await room.clock.pass(60)
+        await room.settle()
+        #expect(await room.joins().count == 1)
+
+        await room.clock.pass(61)
+        #expect(await eventually { await room.joins().count == 2 })
+        await room.settle()
+        #expect(await room.joins() == [room.me.sessionID, room.me.sessionID])
+        #expect(room.model.joinedGroupID == Self.group)
+
+        // Out of the room nothing is said.
+        await room.model.leave()
+        room.clock.advance(by: 61)
+        await room.settle()
+        #expect(await room.joins().count == 2)
+    }
+
+    @Test func aPausedDeviceSaysNothingWhileEveryLinkLives() async throws {
+        let room = try await Room(joined: true, pauseCheck: .milliseconds(10))
+        await room.receive(.join, from: Self.bob)
+        await room.receive(.join, from: Self.carol)
+        let toBob = try #require(await room.engineLink(to: Self.bob))
+        let toCarol = try #require(await room.engineLink(to: Self.carol))
+        await room.engine.emit(.connected, on: toBob)
+        await room.engine.emit(.connected, on: toCarol)
+        #expect(await eventually { room.model.participants.map(\.link) == [.connected, .connected] })
+        await room.clock.pass(61)
+        await room.settle()
+        #expect(await room.joins().count == 1)
+
+        // WebRTC notices after a while that a link died, and the first to go counts.
+        await room.engine.emit(.connecting, on: toCarol)
+        #expect(await eventually { await room.joins().count == 2 })
+        await room.engine.emit(.failed, on: toBob)
+        await room.settle()
+        #expect(await room.joins().count == 2)
+    }
+
+    @Test func aPausedDeviceSaysItsJoinAlsoWithANewLink() async throws {
+        let room = try await Room(joined: true, pauseCheck: .milliseconds(10))
+        await room.receive(.join, from: Self.bob)
+        let toBob = try #require(await room.engineLink(to: Self.bob))
+        await room.engine.emit(.connected, on: toBob)
+        #expect(await eventually { room.model.participants.map(\.link) == [.connected] })
+        await room.clock.pass(61)
+        // Carol joined at the end of the pause, and her link is opened before Bob's is seen dead.
+        await room.receive(.join, from: Self.carol)
+        let toCarol = try #require(await room.engineLink(to: Self.carol))
+        await room.engine.emit(.connected, on: toCarol)
+        await room.settle()
+        #expect(await room.joins().count == 1)
+        await room.engine.emit(.failed, on: toBob)
+        #expect(await eventually { await room.joins().count == 2 })
+        #expect(Set(room.model.participants.map(\.link)) == [.failed, .connected])
+        #expect(await room.engine.closed.isEmpty)
+    }
+
+    @Test func aLinkLostLongAfterAPauseIsNoReasonToJoinAgain() async throws {
+        let room = try await Room(joined: true, pauseCheck: .milliseconds(10))
+        await room.receive(.join, from: Self.bob)
+        let link = try #require(await room.engineLink(to: Self.bob))
+        await room.engine.emit(.connected, on: link)
+        #expect(await eventually { room.model.participants.map(\.link) == [.connected] })
+        for seconds in [61.0, 31, 31] { await room.clock.pass(seconds) }
+        await room.engine.emit(.failed, on: link)
+        #expect(await eventually { room.model.participants.map(\.link) == [.failed] })
+        await room.settle()
+        #expect(await room.joins().count == 1)
+    }
+
+    @Test func aJoinAfterAPauseIsTriedUntilItIsSent() async throws {
+        let room = try await Room(joined: true, pauseCheck: .milliseconds(10))
+        await room.service.set(failure: .other("offline"))
+        await room.clock.pass(61)
+        await room.settle()
+        #expect(room.model.joinedGroupID == Self.group)
+        #expect(room.model.error == nil)
+        #expect(await room.joins().count == 1)
+        await room.service.set(failure: nil)
+        #expect(await eventually { await room.joins().count == 2 })
+    }
+
+    @Test func aSecondJoinReplacesOnlyADeadLink() async throws {
+        let room = try await Room(joined: true)
+        await room.receive(.join, from: Self.bob)
+        let link = try #require(await room.engineLink(to: Self.bob))
+        await room.receive(.join, from: Self.bob)
+        await room.engine.emit(.connected, on: link)
+        #expect(await eventually { room.model.participants.map(\.link) == [.connected] })
+        await room.receive(.join, from: Self.bob)
+        await room.settle()
+        #expect(await room.engine.offered == [link])
+
+        await room.engine.emit(.failed, on: link)
+        #expect(await eventually { room.model.participants.map(\.link) == [.failed] })
+        // Another event of the device does not reopen it.
+        await room.receive(.answer(to: Self.carol, link: "00000000000000f1", sdp: "for carol"), from: Self.bob)
+        await room.settle()
+        #expect(await room.engine.offered.count == 1)
+        await room.receive(.join, from: Self.bob)
+        #expect(await eventually { await room.engine.offered.count == 2 })
+        #expect(await eventually { await room.engine.closed == [link] })
+        #expect(room.model.participants.map(\.link) == [.connecting])
+
+        // Nor does one that lost its packets count, before WebRTC gives it up.
+        let second = try #require(await room.engine.offered.last)
+        await room.engine.emit(.connected, on: second)
+        await room.engine.emit(.connecting, on: second)
+        await room.settle()
+        await room.receive(.join, from: Self.bob)
+        #expect(await eventually { await room.engine.offered.count == 3 })
+        #expect(await eventually { await room.engine.closed == [link, second] })
+    }
+
+    @Test func leavingEndsAJoinUnderWay() async throws {
+        // Asking for the members, then for the microphone.
+        let room = try await Room(joined: false)
+        await room.service.set(holdsMembers: true)
+        let first = Task { await room.model.join(groupID: Self.group) }
+        #expect(await eventually { room.model.isJoining })
+        await room.model.leave()
+        #expect(room.model.isJoining == false)
+        await room.service.set(holdsMembers: false)
+        await first.value
+        #expect(room.model.joinedGroupID == nil)
+        #expect(await room.engine.startCount == 0)
+
+        await room.engine.set(holdsStarts: true)
+        let second = Task { await room.model.join(groupID: Self.group) }
+        #expect(await eventually { await room.engine.waitingStarts == 1 })
+        let leaving = Task { await room.model.leave() }
+        #expect(await eventually { room.model.isJoining == false })
+        await room.engine.set(holdsStarts: false)
+        await second.value
+        await leaving.value
+        #expect(room.model.joinedGroupID == nil)
+        #expect(await room.engine.startCount == 1)
+        #expect(await room.engine.isOn == false)
+        #expect(await room.service.sentEvents.isEmpty)
+    }
+
+    @Test func aJoinThatFailsAfterTheRoomWasLeftSaysNothing() async throws {
+        let room = try await Room(joined: false)
+        await room.service.set(holdsEvents: true)
+        let joining = Task { await room.model.join(groupID: Self.group) }
+        #expect(await eventually { await room.service.waitingEvents == [CallSignal.joinKind] })
+        let leaving = Task { await room.model.leave() }
+        #expect(await eventually { await room.service.waitingEvents.count == 2 })
+        #expect(await room.engine.isOn == false)
+        await room.service.set(failure: .other("offline"))
+        await room.service.set(holdsEvents: false)
+        await joining.value
+        await leaving.value
+        #expect(room.model.error == nil)
+        #expect(room.model.joinedGroupID == nil)
     }
 
     @Test func withoutTheMicrophoneNobodyJoins() async throws {
@@ -461,21 +621,23 @@ private struct Room {
     let engine: FakeCallEngine
     let model: VoiceRoomModel
     let me: CallPeer
-    let now = Date(timeIntervalSince1970: 1_800_000_000)
+    let clock = TestClock(Date(timeIntervalSince1970: 1_800_000_000))
+    var now: Date { clock.now }
     private let observing: Task<Void, Never>
 
     init(
-        account: String = "alice", joined: Bool, connectTimeout: Duration = .seconds(30), canShareScreen: Bool = true
+        account: String = "alice", joined: Bool, connectTimeout: Duration = .seconds(30), canShareScreen: Bool = true,
+        pauseCheck: Duration = .seconds(5)
     ) async throws {
         engine = FakeCallEngine(canShareScreen: canShareScreen)
-        let now = self.now
+        let clock = self.clock
         let ids = IDs(first: account == "alice" ? 0xa0 : 0xc5)
         me = CallPeer(accountID: account, sessionID: String(format: "%016x", account == "alice" ? 0xa0 : 0xc5))
         await service.set(members: ["alice", "bob", "carol"], ofGroup: VoiceRoomTests.group)
         model = VoiceRoomModel(
             account: .test(account), service: service, engine: engine,
-            timing: VoiceRoomModel.Timing(maxEventAge: 60, connectTimeout: connectTimeout), now: { now },
-            makeID: { ids.next() })
+            timing: VoiceRoomModel.Timing(maxEventAge: 60, connectTimeout: connectTimeout, pauseCheck: pauseCheck),
+            now: { clock.now }, makeID: { ids.next() })
         let model = self.model
         observing = Task { await model.observe() }
         let service = self.service
@@ -507,6 +669,12 @@ private struct Room {
             let event = await service.sentEvents.first(where: { $0.kind == kind })
         else { return nil }
         return CallSignal.parse(kind: event.kind, content: event.content)
+    }
+
+    /// The session of each join this device sent.
+    func joins() async -> [String] {
+        await service.sentEvents.filter { $0.kind == CallSignal.joinKind }
+            .compactMap { CallSignal.parse(kind: $0.kind, content: $0.content)?.session }
     }
 
     /// The engine's name for the link this device offered to another, once it has.
