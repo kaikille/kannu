@@ -924,6 +924,14 @@ started, since it talks to public relays.
   number beside them. The same 30 sent later were counted within 10 seconds, twice. See "Unread from
   the start" under [What the other apps lack in
   the chat](design.md#what-the-other-apps-lack-in-the-chat).
+- The test version made from 2bf50a8, which counts them: of the 582 tests of `ctest` 565 passed, 17
+  were skipped, 12 of them over a relay, and none failed. The list said "30 unread messages" within
+  12 seconds of the sending, right after the account had joined and twice later. The checks of reading
+  above passed again, but for the one in a long chat, which was not run.
+- Its setup takes a while to show itself. Six copies Windows had not seen before were opened as a
+  double-click opens them. Five started after 3 to 12 seconds. The first was not there after 24, and
+  its window stood on the taskbar in a picture taken three minutes later. Why Windows waits is not
+  known. The setup of an earlier run that "did not show in time" may have been as late.
 
 Not checked, with what would settle it:
 
