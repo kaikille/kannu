@@ -217,13 +217,16 @@ void GuestRoomCall::end(const RoomTurn& turn, const std::function<void()>& whenE
     endRoom(&turn, whenEnds);
 }
 
-bool GuestRoomCall::leaveRoom(const RoomTurn* turn, const std::function<void()>& whenEnds) {
+void GuestRoomCall::leaveOnly(const RoomTurn& turn) { leaveRoom(&turn, {}, false); }
+
+bool GuestRoomCall::leaveRoom(const RoomTurn* turn, const std::function<void()>& whenEnds,
+                              bool mayEnd) {
     std::optional<Departure> departure;
     bool ends = false;
     {
         std::lock_guard lock(mutex_);
         if (!state_.room || (turn && turn != turn_.get())) return false;
-        ends = state_.role == Role::host && joinedAt_ && hostsHere_.empty() &&
+        ends = mayEnd && state_.role == Role::host && joinedAt_ && hostsHere_.empty() &&
                (isMaker_ ||
                 std::chrono::steady_clock::now() - *joinedAt_ >= timing_.connectTimeout);
         departure = depart(ends ? GuestSignal::end() : GuestSignal::leave(), std::nullopt);

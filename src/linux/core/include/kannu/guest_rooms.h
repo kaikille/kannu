@@ -109,6 +109,8 @@ private:
     struct Working;
 
     void handle(const GroupEvent& event);
+    // This device is in the group no more.
+    void leaveWith(const std::string& groupId);
     bool isMember(const std::string& accountId, const std::string& groupId);
     void make(const std::string& groupId, const std::shared_ptr<RoomTurn>& turn);
     bool enter(const GuestRoom& entered, const std::string& groupId,
@@ -159,6 +161,8 @@ private:
     std::map<std::string, std::vector<OpenRoom>> announced_;
     std::map<std::string, std::set<GuestRoomCode>> closed_;
     std::map<std::string, std::set<std::string>> members_;
+    // The groups this device is in no more.
+    std::set<std::string> gone_;
 
     std::unique_ptr<Tasks> tasks_;
     std::unique_ptr<Subscription> events_;

@@ -788,6 +788,120 @@ TEST(GuestRooms, aClosedRoomIsLeftAlsoWhenItsEndNeverArrived) {
     EXPECT_TRUE(eventually([&] { return carol.isInNoRoom(); }));
 }
 
+TEST(GuestRooms, aDeviceOutOfTheGroupLeavesItsRoomToTheOthers) {
+    // The only host, and the maker, which would end the room at a leave.
+    auto relay = std::make_shared<FakeGuestRelay>();
+    Device alice("alice", relay);
+    alice.rooms->make(group);
+    const auto room = alice.call->state().room;
+    ASSERT_TRUE(room);
+    alice.service->pushEvent(GroupEvent{"alice", group, GroupLeft{}});
+    EXPECT_FALSE(alice.rooms->state().joinedGroupId);
+    EXPECT_FALSE(alice.open());
+    EXPECT_TRUE(eventually([&] { return alice.isInNoRoom(); }));
+    alice.rooms->leave();
+    const auto events = relay->events();
+    EXPECT_EQ(events.size(), 2u);
+    const auto last = GuestSignal::open(events.back(), *room);
+    ASSERT_TRUE(last);
+    EXPECT_EQ(last->signal, GuestSignal::leave());
+    EXPECT_EQ(alice.sentKinds(), std::vector{GuestRoomNotice::openKind});
+    // Nothing is left to join.
+    alice.rooms->join(group);
+    EXPECT_TRUE(alice.isInNoRoom());
+
+    // Beside another host, who stays.
+    auto hub = std::make_shared<FakeGroupHub>();
+    auto shared = std::make_shared<FakeGuestRelay>();
+    Device bob("bob", shared, hub);
+    Device carol("carol", shared, hub);
+    bob.rooms->make(group);
+    ASSERT_TRUE(eventually([&] { return carol.open().has_value(); }));
+    carol.rooms->join(group);
+    ASSERT_TRUE(eventually([&] { return bob.call->state().participants.size() == 1; }));
+    bob.service->pushEvent(GroupEvent{"bob", group, GroupLeft{}});
+    EXPECT_TRUE(eventually([&] { return bob.isInNoRoom(); }));
+    EXPECT_TRUE(eventually([&] { return carol.call->state().participants.empty(); }));
+    EXPECT_TRUE(carol.isInGuestRoomAlone());
+    EXPECT_TRUE(carol.open());
+
+    // Taken back in, it hears of rooms again.
+    bob.service->pushEvent(GroupEvent{"bob", group, GroupJoined{}});
+    bob.rooms->make(group);
+    EXPECT_TRUE(bob.isInGuestRoomAlone());
+    EXPECT_TRUE(bob.open());
+}
+
+TEST(GuestRooms, theRoomOfAnotherGroupAndOneJoinedAsAGuestGoOn) {
+    auto relay = std::make_shared<FakeGuestRelay>();
+    Device alice("alice", relay);
+    const Announced other;
+    alice.receive(other.open(), "bob", systemNow());
+    ASSERT_TRUE(eventually([&] { return alice.open().has_value(); }));
+    alice.rooms->join(group);
+    alice.service->pushEvent(GroupEvent{"alice", "another group", GroupLeft{}});
+    alice.service->pushEvent(GroupEvent{"bob", group, GroupLeft{}});
+    settle();
+    EXPECT_TRUE(alice.isInGuestRoomAlone());
+    EXPECT_TRUE(alice.open());
+    alice.rooms->leave();
+
+    alice.call->join(GuestRoom::open(Announced().code()), GuestRoomCall::Role::guest, "Alice");
+    alice.service->pushEvent(GroupEvent{"alice", group, GroupLeft{}});
+    settle();
+    EXPECT_TRUE(alice.call->state().room);
+    EXPECT_EQ(alice.microphones.open, 1);
+}
+
+TEST(GuestRooms, aRoomOnItsWayWhenTheGroupIsGoneDoesNotComeUp) {
+    const auto leaveGroup = [](Device& device) {
+        device.service->pushEvent(GroupEvent{device.name, group, GroupLeft{}});
+    };
+    // While the room's key is derived.
+    auto relay = std::make_shared<FakeGuestRelay>();
+    Device alice("alice", relay);
+    const auto making = alice.rooms->making(group);
+    leaveGroup(alice);
+    EXPECT_FALSE(alice.rooms->state().isWorking);
+    making();
+    EXPECT_TRUE(alice.isInNoRoom());
+    EXPECT_EQ(alice.engine->startCount(), 0);
+
+    // While the sound device opens.
+    alice.opening.shut();
+    std::thread opening([&] { alice.rooms->make(group); });
+    ASSERT_TRUE(eventually([&] { return alice.opening.holdsOne(); }));
+    leaveGroup(alice);
+    alice.opening.open();
+    opening.join();
+    EXPECT_TRUE(eventually([&] { return alice.isInNoRoom(); }));
+
+    // While the join waits for the relays.
+    relay->setHolds(true);
+    std::thread sending([&] { alice.rooms->make(group); });
+    ASSERT_TRUE(eventually([&] { return relay->waitingCount() == 1; }));
+    leaveGroup(alice);
+    EXPECT_TRUE(eventually([&] { return alice.isInNoRoom(); }));
+    relay->setHolds(false);
+    sending.join();
+    alice.rooms->leave();
+    EXPECT_TRUE(alice.isInNoRoom());
+    EXPECT_FALSE(alice.open());
+    EXPECT_TRUE(alice.service->sentEvents().empty());
+
+    // While the group is being told of it.
+    auto hub = std::make_shared<FakeGroupHub>();
+    Device bob("bob", std::make_shared<FakeGuestRelay>(), hub);
+    Device carol("carol", std::make_shared<FakeGuestRelay>(), hub);
+    const auto told = carol.rooms->changes([&](const GuestRooms::State& state) {
+        if (state.open.contains(group)) leaveGroup(bob);
+    });
+    bob.rooms->make(group);
+    EXPECT_TRUE(carol.open());
+    EXPECT_FALSE(bob.open());
+    EXPECT_TRUE(eventually([&] { return bob.isInNoRoom(); }));
+}
+
 TEST(GuestRooms, anEndHeardLateLeavesTheRoomAlsoWhenItWasEnteredAgain) {
     auto relay = std::make_shared<FakeGuestRelay>();
     Device alice("alice", relay);

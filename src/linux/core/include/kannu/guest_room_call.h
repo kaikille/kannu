@@ -152,6 +152,8 @@ public:
     // before the last signal, which may wait for the relays.
     bool leave(const RoomTurn& turn, const std::function<void()>& whenEnds = {});
     void end(const RoomTurn& turn, const std::function<void()>& whenEnds = {});
+    // Never ends the room, whoever is left in it.
+    void leaveOnly(const RoomTurn& turn);
     void setMuted(bool muted) { muting(muted)(); }
     // Puts a guest out: every device closes its link to it. Only a host can, and never against
     // a host. Throws Error when no relay took the event.
@@ -210,7 +212,8 @@ private:
     void receive(const GuestRoomEvent& event, std::uint64_t stay);
     void send(const GuestSignal& signal, std::uint64_t stay);
     // A turn of null is any.
-    bool leaveRoom(const RoomTurn* turn, const std::function<void()>& whenEnds);
+    bool leaveRoom(const RoomTurn* turn, const std::function<void()>& whenEnds,
+                   bool mayEnd = true);
     void endRoom(const RoomTurn* turn, const std::function<void()>& whenEnds);
     void finish(Departure departure, const std::function<void()>& whenEnds = {});
     void stopEngine(RoomTurn& turn);

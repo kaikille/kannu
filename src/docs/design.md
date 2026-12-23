@@ -2081,6 +2081,17 @@ taken, the 60 seconds of a timestamp and the 30 seconds of a link. Beside them:
   are put out. It asks nothing when it knows another host there, nor when the view goes away, as
   when its window closes. The Linux app does not ask yet. A host whose join no relay has taken yet
   sends a `leave` and never an `end`, since it has not heard who is there.
+- Claude's, 2026-12-23: a device that is in its group no more leaves the group's guest room at once,
+  if it is in it as a host, with a `leave`, never an `end`, and without a 4821, since the group can
+  no longer be told. It asks nothing first, stops its engine and forgets the group's open room and
+  its code. The same holds for the only host: the guests then leave on their own within 30 seconds,
+  and a member still in the group can join the room or end it. A guest room of another group, and
+  one the device joined as a guest, go on. Linux does this since that day, and Windows shares its
+  code. The other apps do not yet.
+- Open on 2026-12-23: the program of a person taken out of the group can be a changed one that keeps
+  the room's key and acts as a host until the room ends, and no host can put a host out. So when
+  removing a member is built, the app that removes also ends the group's open guest room, after
+  saying so in its question.
 - Since 2026-12-23, Claude's reading in the Mac build: the voice room's two rules on the join after
   a pause hold here too, for a host and a guest, with the same key and name, and a join that no
   relay took is the one tried again. Nothing in this section stands against it: the guests have left
@@ -2357,10 +2368,10 @@ it. The rules of 2026-12-23 are built since that day, those from the review of t
 What the tests showed, on 2026-12-16 on the CachyOS desktop but where a line names another day.
 Every engine used the silent device and loopback addresses.
 
-- On 2026-12-23, 105 tests without network, all passing: rows 0, 1, 3, 5, 6 and 8 of BIP-340's
+- On 2026-12-23, 108 tests without network, all passing: rows 0, 1, 3, 5, 6 and 8 of BIP-340's
   test vectors, the code and both derivations against the values the Mac's tests use, the events
   and what does not parse, 48 tests of the rules against the fake engine and the fake transport,
-  the rules on mutes and a name taken from an offer and from an answer among them, 24 of the
+  the rules on mutes and a name taken from an offer and from an answer among them, 27 of the
   group's side over the fake service, the room of the voice room and the guest rooms asked for last
   among them, 10 of `RelayGuestRoomTransport` against a WebSocket server on 127.0.0.1 inside the
   test process, 7 of the models and one of the engine, in which a link that plays nothing keeps
@@ -2369,8 +2380,8 @@ Every engine used the silent device and loopback addresses.
   purpose, one part at a time in 15 ways, at least one test failed for each. The test of two
   quick mutes of the microphone meets the old fault by chance: it failed in 39 of 40 runs. The same
   for the one room and the order of mutes in 23 ways, of which one, a check that nothing reaches,
-  failed no test, and for the rules from the review in 80 ways and what a pause calls for in 28,
-  each of which failed one.
+  failed no test, and for the rules from the review in 80 ways and what a pause calls for in 28 and
+  a device out of its group in 7, each of which failed one.
 - On 2026-12-23, with that day's rules, the three guest room relay tests passed again on a Docker
   relay. The answer, which now carries a name, was 6932 bytes.
 - With four faults put into `RelayGuestRoomTransport` on purpose, one at a time, the transport's

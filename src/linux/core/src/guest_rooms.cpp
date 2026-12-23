@@ -280,11 +280,13 @@ void GuestRooms::shut(const GuestRoomCode& code, const std::string& groupId) {
 void GuestRooms::handle(const GroupEvent& event) {
     if (event.accountId != account_.id) return;
     const std::string& groupId = event.groupId;
+    if (std::holds_alternative<GroupLeft>(event.payload)) return leaveWith(groupId);
     const auto* message = std::get_if<GroupMessage>(&event.payload);
     if (!message) {
         // A join or a change of the group: who is a member may have changed.
         std::lock_guard lock(mutex_);
         members_.erase(groupId);
+        gone_.erase(groupId);
         return;
     }
     const auto notice = GuestRoomNotice::parse(message->kind, message->content);
@@ -295,6 +297,24 @@ void GuestRooms::handle(const GroupEvent& event) {
         return;
     }
     shut(notice->code, groupId);
+}
+
+void GuestRooms::leaveWith(const std::string& groupId) {
+    std::lock_guard lock(mutex_);
+    gone_.insert(groupId);
+    members_.erase(groupId);
+    announced_.erase(groupId);
+    closed_.erase(groupId);
+    if (isAsked(groupId)) {
+        asked_->withdraw();
+        state_.isWorking = false;
+    }
+    // The room goes on for those still in it: the group can no longer be told of its end.
+    if (stay_ && stay_->groupId == groupId)
+        tasks_->spawn([this, turn = takeStay()->turn, parting = oneRoom_->parting()] {
+            room_->leaveOnly(*turn);
+        });
+    publish();
 }
 
 bool GuestRooms::isMember(const std::string& accountId, const std::string& groupId) {
@@ -318,6 +338,7 @@ bool GuestRooms::isMember(const std::string& accountId, const std::string& group
 }
 
 void GuestRooms::announce(const OpenRoom& opened, const std::string& groupId) {
+    if (gone_.contains(groupId)) return;
     auto& rooms = announced_[groupId];
     if (lists(rooms, opened.code)) return;
     rooms.push_back(opened);
