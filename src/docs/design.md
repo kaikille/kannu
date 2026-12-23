@@ -581,23 +581,23 @@ What a device in the room does:
 - A link that has not connected 30 seconds after it was opened has failed, and so has one WebRTC
   gives up on. A failed link is shown and not tried again, unless its device says its join again,
   see the next rule. Leaving and joining anew, as a new session, makes every device offer again.
-- Since 2026-12-23, Claude's reading, in the Mac build: a device sends its join again, under the
-  session it has, when its app runs again after it did not run for more than 60 seconds, the time
-  an event stays fresh. The others' links to it have failed, and of what they sent meanwhile it
-  acts only on the last 60 seconds. It sends the join when it has no link or when one of its links
-  lives no more, also when another one lives, such as one to a device that joined at the end of the
-  pause. While every link lives it sends nothing. A link lives while it is connected or is being
-  opened for the first time; one that was connected and lost its packets does not. After such a
-  pause the device looks for 60 seconds, since WebRTC notices only after a while that a link is
-  dead, and sends the join once in that time. A join that MarmotKit refuses with an error is tried
-  again within the same 60 seconds. Any other answer counts as sent, as at the first join, also
-  when the event has not gone out yet, see what MarmotKit answers under [Open](#open).
-- Since 2026-12-23, Claude's reading, in the Mac build: a device in the room that takes a second
-  join of a session it knows does nothing while its link to that device lives. With no link it
-  opens one and offers, as at any event. A link that lives no more it closes, opens a new one and
-  offers. The 60 seconds and the leave hold as for a first join: one that is too old, or whose
-  session has left, is ignored. Outside the room a second join is recorded like a first one: it
-  adds the device if it is not on the record, and changes nothing if it is.
+- Since 2026-12-23, Claude's reading, in the Mac build and on Android: a device sends its join
+  again, under the session it has, when its app runs again after it did not run for more than 60
+  seconds, the time an event stays fresh. The others' links to it have failed, and of what they
+  sent meanwhile it acts only on the last 60 seconds. It sends the join when it has no link or when
+  one of its links lives no more, also when another one lives, such as one to a device that joined
+  at the end of the pause. While every link lives it sends nothing. A link lives while it is
+  connected or is being opened for the first time; one that was connected and lost its packets does
+  not. After such a pause the device looks for 60 seconds, since WebRTC notices only after a while
+  that a link is dead, and sends the join once in that time. A join that MarmotKit refuses with an
+  error is tried again within the same 60 seconds. Any other answer counts as sent, as at the first
+  join, also when the event has not gone out yet, see what MarmotKit answers under [Open](#open).
+- Since 2026-12-23, Claude's reading, in the Mac build and on Android: a device in the room that
+  takes a second join of a session it knows does nothing while its link to that device lives. With
+  no link it opens one and offers, as at any event. A link that lives no more it closes, opens a
+  new one and offers. The 60 seconds and the leave hold as for a first join: one that is too old,
+  or whose session has left, is ignored. Outside the room a second join is recorded like a first
+  one: it adds the device if it is not on the record, and changes nothing if it is.
 - The Linux app does not take a second join that way yet. Read on 2026-12-23 in
   `src/linux/core/src/voice_room.cpp`, which the Windows app builds too: `VoiceRoom::receive`
   offers to the sender of any fresh event it has no link to, a second join among them, and leaves
@@ -612,7 +612,8 @@ other and to everyone else, and each shows the other as its own account on anoth
 Join is off in a chat this account cannot write to, where the conversation's `canSend` is false:
 taken out of the group, on its way out of it or not in it yet. So are making a guest room there and
 sharing a location with it, since each begins with an event in the group. Found on 2026-12-23: after
-a removal Send was off and Join was not, and a press ended in an error. Claude, and not built.
+a removal Send was off and Join was not, and a press ended in an error. Claude. Built for Join
+on Android on 2026-12-23, which has no guest rooms, and in no other app yet.
 `canSend` is false too right after a chat is opened, until Marmot has loaded the group, read in its
 code. So the text field stays on then, or nobody could type at once.
 
@@ -1576,7 +1577,8 @@ The events and the rules are those of [The voice room](#the-voice-room). What An
 | A microphone that does not open, or that Android gives to another app | The device stays in the room, and the room says that the others do not hear it | The person can still listen, and must not talk to nobody |
 | The addresses in the first offer or answer | WebRTC's watch over the device's networks starts with the join, before the first link. A gathering that ends without any address counts as not ended, so the device waits the whole 2 seconds of [Events](#events), since WebRTC reports the end only once | WebRTC starts that watch with the first link otherwise, knows no network for some 70 milliseconds, and calls the gathering complete with nothing gathered. In the emulator on 2026-12-23, 5 of 7 first links of a started app did not connect for it |
 | Video section | Offered and answered open both ways with VP8, rtx, red and ulpfec and nothing else | [Video format and quality](#video-format-and-quality) |
-| Signing out | The device leaves the room before the account is removed | The others see the leave, which needs the account's key |
+| A pause | `PauseWatch`, as on the Mac, on Android's `SystemClock.elapsedRealtime()`, which goes on while the phone sleeps and which nobody can set | In the emulator on 2026-12-23 Android did not pause the app: 5 minutes with the screen off, on battery and in Doze, it ran on beside its foreground service, the link stayed connected on both devices, and Android's sound system held a wake lock. With the process stopped by hand for 75 seconds the link failed on both, and 5 seconds after it ran again it sent its join and the two were linked anew. Not seen on a phone, whose maker may stop apps by rules of its own |
+| Signing out | The sign-out's mark is written first, then the device leaves the room, then the account is removed. A mark that cannot be written leaves the device in the room, its microphone and its notification as they were | The others see the leave, which needs the account's key. An app ended in between asks at its next start whether to finish. The text says that nothing was changed |
 
 ## Big files
 

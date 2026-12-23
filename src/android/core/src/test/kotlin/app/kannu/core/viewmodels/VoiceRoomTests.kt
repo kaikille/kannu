@@ -433,6 +433,104 @@ class VoiceRoomTests {
         assertEquals(GROUP, room.model.joinedGroupId)
     }
 
+    @Test fun aDeviceThatWasPausedSaysItsJoinAgain() = runTest {
+        val room = Room(this).joined()
+        // As long as an event stays fresh is no pause.
+        room.pass(60.seconds)
+        assertEquals(1, room.sent<CallSignal.Join>().size)
+
+        room.pass(61.seconds)
+        assertEquals(List(2) { room.me.sessionId }, room.sent<CallSignal.Join>().map { it.first })
+        assertEquals(GROUP, room.model.joinedGroupId)
+        repeat(20) { room.pass(5.seconds) }
+        assertEquals(2, room.sent<CallSignal.Join>().size)
+
+        // Out of the room nothing is said.
+        room.model.leave()
+        room.pass(61.seconds)
+        assertEquals(2, room.sent<CallSignal.Join>().size)
+    }
+
+    @Test fun aPausedDeviceSaysNothingWhileEveryLinkLives() = runTest {
+        val room = Room(this).joined()
+        val toBob = room.linkedTo(bob)
+        val toCarol = room.linkedTo(carol)
+        room.pass(61.seconds)
+        assertEquals(1, room.sent<CallSignal.Join>().size)
+
+        // WebRTC notices after a while that a link died, and the first to go counts.
+        room.engine.emit(CallLinkState.Connecting, toCarol)
+        room.pass(5.seconds)
+        assertEquals(2, room.sent<CallSignal.Join>().size)
+        room.engine.emit(CallLinkState.Failed, toBob)
+        room.pass(5.seconds)
+        assertEquals(2, room.sent<CallSignal.Join>().size)
+    }
+
+    @Test fun aPausedDeviceSaysItsJoinAlsoWithANewLink() = runTest {
+        val room = Room(this).joined()
+        val toBob = room.linkedTo(bob)
+        room.pass(61.seconds)
+        // Carol joined at the end of the pause, and her link is opened before Bob's is seen dead.
+        room.linkedTo(carol)
+        room.pass(5.seconds)
+        assertEquals(1, room.sent<CallSignal.Join>().size)
+        room.engine.emit(CallLinkState.Failed, toBob)
+        room.pass(5.seconds)
+        assertEquals(2, room.sent<CallSignal.Join>().size)
+        assertEquals(listOf(CallLinkState.Failed, CallLinkState.Connected), room.links)
+    }
+
+    @Test fun aLinkLostLongAfterAPauseIsNoReasonToJoinAgain() = runTest {
+        val room = Room(this).joined()
+        val toBob = room.linkedTo(bob)
+        room.pass(61.seconds)
+        repeat(13) { room.pass(5.seconds) }
+        room.engine.emit(CallLinkState.Failed, toBob)
+        room.pass(5.seconds)
+        assertEquals(1, room.sent<CallSignal.Join>().size)
+    }
+
+    @Test fun aJoinAfterAPauseIsTriedUntilItIsSent() = runTest {
+        val room = Room(this).joined()
+        room.service.sendFailure = KannuError.Other("offline")
+        room.pass(61.seconds)
+        assertEquals(GROUP, room.model.joinedGroupId)
+        assertNull(room.model.error)
+        assertEquals(1, room.sent<CallSignal.Join>().size)
+        room.service.sendFailure = null
+        room.pass(5.seconds)
+        assertEquals(2, room.sent<CallSignal.Join>().size)
+    }
+
+    @Test fun aSecondJoinReplacesOnlyADeadLink() = runTest {
+        val room = Room(this).joined()
+        room.receive(CallSignal.Join, bob)
+        room.receive(CallSignal.Join, bob)
+        val link = room.engine.offered.single()
+        room.engine.emit(CallLinkState.Connected, link)
+        room.receive(CallSignal.Join, bob)
+        assertEquals(listOf(link), room.engine.offered)
+        assertTrue(room.engine.closed.isEmpty())
+
+        room.engine.emit(CallLinkState.Failed, link)
+        // Another event of the device does not reopen it.
+        room.receive(CallSignal.Answer(carol, "00000000000000f1", "for carol"), bob)
+        assertEquals(1, room.engine.offered.size)
+        room.receive(CallSignal.Join, bob)
+        assertEquals(2, room.engine.offered.size)
+        assertEquals(setOf(link), room.engine.closed.toSet())
+        assertEquals(listOf(CallLinkState.Connecting), room.links)
+
+        // Nor does one that lost its packets count, before WebRTC gives it up.
+        val second = room.engine.offered.last()
+        room.engine.emit(CallLinkState.Connected, second)
+        room.engine.emit(CallLinkState.Connecting, second)
+        room.receive(CallSignal.Join, bob)
+        assertEquals(3, room.engine.offered.size)
+        assertEquals(setOf(link, second), room.engine.closed.toSet())
+    }
+
     @Test fun withoutTheMicrophoneNobodyJoins() = runTest {
         val room = Room(this)
         room.engine.startFailure = KannuError.MicrophoneDenied
@@ -462,12 +560,15 @@ private class Room(private val test: TestScope, account: String = "alice") {
     val engine = FakeCallEngine()
     private val now = Instant.ofEpochSecond(1_800_000_000)
 
+    /** The time the app did not run, which the test's own clock knows nothing of. */
+    private var paused = Duration.ZERO
+
     // Sessions and links in a known order: the first is the device's session.
     private var nextId = if (account == "alice") 0xa0 else 0xc5
     val me = CallPeer(account, "%016x".format(nextId))
     val model = VoiceRoomModel(
         testAccount(account), service, engine, test.backgroundScope, now = { now },
-        makeId = { "%016x".format(nextId++) })
+        clock = { test.testScheduler.currentTime.milliseconds + paused }, makeId = { "%016x".format(nextId++) })
 
     val links get() = model.participants.map { it.link }
 
@@ -481,6 +582,23 @@ private class Room(private val test: TestScope, account: String = "alice") {
         model.join(GROUP)
         assertEquals(GROUP, model.joinedGroupId)
         return this
+    }
+
+    /** Lets the device look at the clock once, [time] after its last look. */
+    fun pass(time: Duration) {
+        val look = VoiceRoomModel.Timing().pauseCheck
+        paused += time - look
+        test.advanceTimeBy(look)
+        test.runCurrent()
+    }
+
+    /** Has a device join and its link connect, and returns the engine's name for the link. */
+    fun linkedTo(peer: CallPeer): String {
+        receive(CallSignal.Join, peer)
+        return engine.offered.last().also {
+            engine.emit(CallLinkState.Connected, it)
+            test.runCurrent()
+        }
     }
 
     fun receive(signal: CallSignal, peer: CallPeer, age: Duration = Duration.ZERO) = push(

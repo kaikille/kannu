@@ -39,9 +39,10 @@ interface ChatService {
 
     /**
      * Leaves the account's chats and removes its key and its messages from this device. The next
-     * service opened on the storage erases what is left of it.
+     * service opened on the storage erases what is left of it. [leaveRooms] runs before that, once a
+     * restart of the app would ask whether to finish.
      */
-    suspend fun signOut(account: Account): SignOutResult
+    suspend fun signOut(account: Account, leaveRooms: suspend () -> Unit = {}): SignOutResult
 
     /** What the last sign-out left behind, kept over a restart of the app until it was read. */
     suspend fun unreadSignOut(): SignOutResult?

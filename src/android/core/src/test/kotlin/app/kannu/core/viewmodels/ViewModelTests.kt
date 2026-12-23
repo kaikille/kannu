@@ -27,6 +27,7 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
@@ -166,6 +167,63 @@ class SessionModelTests {
         model.signOut()
         assertTrue(leftBeforeTheAccount)
         assertNull(voiceRoom.joinedGroupId)
+    }
+
+    @Test fun aSignOutThatDoesNotBeginChangesNothingInTheVoiceRoom() = runTest {
+        val service = FakeChatService()
+        service.storedAccounts = listOf(testAccount("alice"))
+        val model = session(service)
+        model.load()
+        service.setMembers("group", "alice")
+        val voiceRoom = (model.phase as SessionModel.Phase.Ready).voiceRoom
+        voiceRoom.join("group")
+        val onTheWay = mutableListOf<Pair<SessionModel.Phase, VoiceRoomModel?>>()
+        service.beforeAnswering = { onTheWay += model.phase to model.voiceRoom }
+        service.failure = KannuError.StorageNotWritable
+        model.signOut()
+        assertEquals(KannuError.StorageNotWritable, model.error)
+        assertEquals(listOf(SessionModel.Phase.SigningOut to voiceRoom), onTheWay)
+        assertEquals("alice", model.readyAccount)
+        assertEquals(voiceRoom, model.voiceRoom)
+        assertEquals("group", voiceRoom.joinedGroupId)
+    }
+
+    @Test fun aSignOutKeepsTheVoiceRoomUntilTheOthersKnow() = runTest {
+        val service = FakeChatService()
+        service.storedAccounts = listOf(testAccount("alice"))
+        val model = session(service)
+        model.load()
+        service.setMembers("group", "alice")
+        val voiceRoom = (model.phase as SessionModel.Phase.Ready).voiceRoom
+        voiceRoom.join("group")
+        val whileLeaving = mutableListOf<VoiceRoomModel?>()
+        service.beforeSending = { whileLeaving += model.voiceRoom }
+        val whileClosing = mutableListOf<VoiceRoomModel?>()
+        service.beforeClosing = { whileClosing += model.voiceRoom }
+        model.signOut()
+        assertEquals(listOf<VoiceRoomModel?>(voiceRoom), whileLeaving)
+        assertEquals(listOf<VoiceRoomModel?>(null), whileClosing)
+        assertNull(model.voiceRoom)
+    }
+
+    /** As the app would be ended while it tells the others of the leave. */
+    @Test fun aSignOutCutOffWhileItLeavesTheRoomIsAskedAboutAtTheNextStart() = runTest {
+        val service = FakeChatService()
+        service.storedAccounts = listOf(testAccount("alice"))
+        val model = session(service)
+        model.load()
+        service.setMembers("group", "alice")
+        (model.phase as SessionModel.Phase.Ready).voiceRoom.join("group")
+        service.beforeSending = { awaitCancellation() }
+        backgroundScope.launch { model.signOut() }
+        runCurrent()
+        assertEquals(SessionModel.Phase.SigningOut, model.phase)
+        assertTrue(service.signedOut.isEmpty())
+
+        val next = session(service)
+        next.load()
+        assertEquals("alice", next.readyAccount)
+        assertTrue(next.isSignOutUnfinished)
     }
 
     @Test fun aSignOutThatCouldNotLeaveAChatSaysSo() = runTest {
@@ -539,6 +597,22 @@ class ConversationModelTests {
         model.send()
         assertEquals(listOf("moi"), service.sentTexts)
         assertEquals("", model.draft)
+    }
+
+    @Test fun theVoiceRoomIsJoinedOnlyWhereTheAccountCanWrite() = runTest {
+        val service = FakeChatService()
+        val model = observing(service)
+        assertFalse(model.canJoinRoom)
+        // What MarmotKit says until it has loaded the group.
+        service.conversationFeed.emit(testConversation(canSend = false))
+        runCurrent()
+        assertFalse(model.canJoinRoom)
+        service.conversationFeed.emit(testConversation())
+        runCurrent()
+        assertTrue(model.canJoinRoom)
+        service.conversationFeed.emit(testConversation(canSend = false))
+        runCurrent()
+        assertFalse(model.canJoinRoom)
     }
 
     @Test fun nothingIsSentBeforeMarmotKitAllowsIt() = runTest {

@@ -26,6 +26,7 @@ class ConversationModel(
     private var lastMarkedRead: String? = null
 
     val canSend: Boolean get() = conversation?.canSend == true && draft.isNotBlank()
+    val canJoinRoom: Boolean get() = conversation?.canSend == true
 
     /** Follows the chat until the view goes away. */
     suspend fun observe() {

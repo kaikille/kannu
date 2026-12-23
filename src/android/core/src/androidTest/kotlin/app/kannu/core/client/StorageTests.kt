@@ -145,6 +145,20 @@ class StorageTests {
         client.close()
     }
 
+    @Test fun aSignOutLeavesItsMarkBeforeTheRoomsAndGoesOnWithoutThem() = runBlocking {
+        val client = open()
+        val account = client.createAccount()
+        var mark: SignOutResult? = null
+        val result = client.signOut(account) {
+            mark = client.unreadSignOut()
+            throw KannuError.Other("a room was not left")
+        }
+        assertEquals(SignOutResult.interrupted, mark)
+        assertTrue(result.isRemoved)
+        assertEquals(result, client.unreadSignOut())
+        client.close()
+    }
+
     @Test fun aSignOutWhoseMarkCannotBeWrittenDoesNotBegin() = runBlocking {
         val store = MemorySecretStore()
         val client = open(store)
@@ -152,7 +166,10 @@ class StorageTests {
         // In the way of the mark, as a full disk would be.
         assertTrue(File("${configuration.rootPath}.sign-out.new").mkdirs())
 
-        assertEquals(KannuError.StorageNotWritable, runCatching { client.signOut(account) }.exceptionOrNull())
+        var wereRoomsLeft = false
+        val error = runCatching { client.signOut(account) { wereRoomsLeft = true } }.exceptionOrNull()
+        assertEquals(KannuError.StorageNotWritable, error)
+        assertFalse(wereRoomsLeft)
         assertEquals(listOf(account), client.accounts())
         assertTrue(store.hasSecretForAccountId(account.id))
         assertNull(client.unreadSignOut())

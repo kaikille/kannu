@@ -123,8 +123,10 @@ class FakeChatService : ChatService {
         return onlyAdminChats
     }
 
-    override suspend fun signOut(account: Account): SignOutResult {
+    override suspend fun signOut(account: Account, leaveRooms: suspend () -> Unit): SignOutResult {
         answer()
+        unreadSignOut = SignOutResult.interrupted
+        leaveRooms()
         beforeSigningOut()
         signedOut += account.id
         storedAccounts -= account

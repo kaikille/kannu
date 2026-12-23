@@ -1,5 +1,6 @@
 package app.kannu.core.viewmodels
 
+import android.os.SystemClock
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -19,6 +20,7 @@ import app.kannu.core.models.GroupMember
 import java.time.Instant
 import java.util.UUID
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.toKotlinDuration
 import kotlinx.coroutines.CoroutineScope
@@ -40,6 +42,8 @@ class VoiceRoomModel(
     private val scope: CoroutineScope,
     private val timing: Timing = Timing(),
     private val now: () -> Instant = Instant::now,
+    /** Goes on while the phone sleeps and is never set. */
+    clock: () -> Duration = { SystemClock.elapsedRealtime().milliseconds },
     private val makeId: () -> String = CallSignal::randomId,
 ) {
     data class Participant(
@@ -61,6 +65,8 @@ class VoiceRoomModel(
         val connectTimeout: Duration = 30.seconds,
         /** A leave waits this long for its event to be sent. */
         val leaveTimeout: Duration = 10.seconds,
+        /** How often a device in the room checks whether the app was paused. */
+        val pauseCheck: Duration = 5.seconds,
     )
 
     var joinedGroupId: String? by mutableStateOf(null)
@@ -98,6 +104,10 @@ class VoiceRoomModel(
         val engineId: String = UUID.randomUUID().toString()
         var state = CallLinkState.Connecting
         var hasConnected = false
+
+        /** Whether it carries sound or is being opened. One that lost its packets does not count. */
+        val isAlive: Boolean
+            get() = state == CallLinkState.Connected || (state == CallLinkState.Connecting && !hasConnected)
     }
 
     private var leavesUnderWay by mutableIntStateOf(0)
@@ -105,6 +115,7 @@ class VoiceRoomModel(
     /** True once the person wants out of the room whose join is under way. */
     private var isJoinUnwanted = false
     private var session: String? = null
+    private val pauseWatch = PauseWatch(scope, timing.pauseCheck, timing.maxEventAge, clock)
     private val ownSessions = mutableSetOf<String>()
     private val links = mutableMapOf<CallPeer, Link>()
     private val hints = mutableMapOf<String, Set<CallPeer>>()
@@ -137,6 +148,7 @@ class VoiceRoomModel(
             joinedGroupId = groupId
             hints -= groupId
             publish()
+            pauseWatch.start(::rejoin)
         } catch (error: KannuError) {
             CallLog.note { "join failed before sending: $error" }
             if (!isJoinUnwanted) this.error = error
@@ -179,6 +191,19 @@ class VoiceRoomModel(
             withTimeoutOrNull(timing.leaveTimeout) { sending.join() }
         } finally {
             leavesUnderWay -= 1
+        }
+    }
+
+    /** Says the join again after a pause, unless every link lives, and answers whether it did. */
+    private suspend fun rejoin(): Boolean {
+        val groupId = joinedGroupId ?: return false
+        val session = session ?: return false
+        if (links.isNotEmpty() && links.values.all { it.isAlive }) return false
+        return try {
+            send(CallSignal.Join, session, groupId)
+            true
+        } catch (_: KannuError) {
+            false
         }
     }
 
@@ -251,6 +276,8 @@ class VoiceRoomModel(
             is CallSignal.Answer -> if (signal.to == me) receiveAnswer(signal, peer)
             else -> {}
         }
+        // A device says its join again when the app was paused and lost a link.
+        if (signal == CallSignal.Join && links[peer]?.isAlive == false) closeLink(peer)
         // Any fresh event shows its sender is in the room, also when its join never arrived.
         if (peer !in links) startOffer(peer)
     }
@@ -342,6 +369,7 @@ class VoiceRoomModel(
     }
 
     private fun endRoom() {
+        pauseWatch.stop()
         joinedGroupId = null
         session = null
         links.clear()

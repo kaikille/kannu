@@ -157,7 +157,7 @@
     <string name="secret_key_show">Show secret key</string>
     <string name="sign_out">Sign out</string>
     <string name="sign_out_title">Sign out of this device?</string>
-    <string name="sign_out_text">This device leaves your chats and loses your messages and your secret key, which may be the only copy. To come back you need a saved copy of the key and a new invitation to each chat.</string>
+    <string name="sign_out_text">This device leaves your chats and loses your messages and your secret key, which may be the only copy. To come back you need a saved copy of the key and a new invitation to each chat. The others may still see you in a chat afterwards.</string>
     <string name="sign_out_only_admin">You are the only admin of these chats, so this device cannot leave them. Their members still see you there, and nobody can invite or remove people in them any more, unless another device of yours is there too:</string>
     <string name="sign_out_not_checked">Kannu could not check in every chat whether you are its only admin. Such a chat would stay without an admin anyone can act as.</string>
     <string name="sign_out_duration">This can take a few minutes. Keep Kannu open until it is done.</string>

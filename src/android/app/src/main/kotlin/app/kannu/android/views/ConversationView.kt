@@ -112,7 +112,7 @@ fun ConversationView(
             },
         ) { padding ->
             Column(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding()) {
-                VoiceRoomBar(voiceRoom, model.groupId)
+                VoiceRoomBar(voiceRoom, model)
                 Box(Modifier.weight(1f)) {
                     model.conversation?.let { Messages(it, model, messages, composer) } ?: Loading()
                 }

@@ -48,7 +48,8 @@ start)
   docker exec "$emulator" timeout 300 sh -c '
     adb wait-for-device &&
     until [ "$(adb shell getprop sys.boot_completed)" = 1 ]; do sleep 2; done &&
-    adb root > /dev/null && adb wait-for-device && adb reverse tcp:7777 tcp:8080' > /dev/null
+    until [ "$(adb shell id -u)" = 0 ]; do adb root; sleep 1; adb wait-for-device; done &&
+    adb reverse tcp:7777 tcp:8080' > /dev/null
   ;;
 shots)
   # Every screen of ShotActivity, light, dark and at the largest font, with what TalkBack reads

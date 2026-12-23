@@ -50,6 +50,10 @@ class SessionModel(
     var phase: Phase by mutableStateOf(Phase.Loading)
         private set
 
+    /** The account's room, also while it signs out, until the device has left it. */
+    var voiceRoom: VoiceRoomModel? by mutableStateOf(null)
+        private set
+
     /** Null once the account's relay lists and KeyPackage are published. */
     var pendingSetup: AccountSetupState? by mutableStateOf(null)
         private set
@@ -97,6 +101,7 @@ class SessionModel(
         } catch (error: Exception) {
             // An open service holds the storage's lock, and the next try would find it busy.
             withContext(NonCancellable) { opened?.let { close(it) } }
+            leaveAccount()
             if (error is CancellationException) throw error
             phase = Phase.Unavailable(KannuError.of(error))
         } finally {
@@ -136,9 +141,11 @@ class SessionModel(
         phase = Phase.SigningOut
         isSignOutUnfinished = false
         signOutResult = null
-        ready.voiceRoom.leave()
         try {
-            signOutResult = service.signOut(ready.account)
+            signOutResult = service.signOut(ready.account) {
+                // The service calls this on a thread of its own.
+                withContext(scope.coroutineContext.minusKey(Job)) { ready.voiceRoom.leave() }
+            }
         } catch (error: KannuError) {
             this.error = error
             if (isListed(ready.account, service)) {
@@ -148,11 +155,17 @@ class SessionModel(
         }
         // Also a room whose join was on its way when the account went.
         ready.voiceRoom.leave()
+        leaveAccount()
+        reopen(service)
+        if (phase is Phase.Unavailable) incompleteSignOut = signOutResult?.takeUnless { it.isComplete }
+    }
+
+    /** Drops what [enter] set up. */
+    private fun leaveAccount() {
+        voiceRoom = null
         roomWatch?.cancel()
         setupWatch?.cancel()
         pendingSetup = null
-        reopen(service)
-        if (phase is Phase.Unavailable) incompleteSignOut = signOutResult?.takeUnless { it.isComplete }
     }
 
     private suspend fun isListed(account: Account, service: ChatService): Boolean = try {
@@ -213,6 +226,7 @@ class SessionModel(
         val voiceRoom = VoiceRoomModel(account, service, makeEngine(), scope)
         roomWatch?.cancel()
         roomWatch = scope.launch { voiceRoom.observe() }
+        this.voiceRoom = voiceRoom
         phase = Phase.Ready(account, service, voiceRoom)
         CallLog.note { "signed in as ${account.npub}" }
         setupWatch?.cancel()

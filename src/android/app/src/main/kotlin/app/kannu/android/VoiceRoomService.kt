@@ -15,7 +15,6 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import app.kannu.android.views.text
-import app.kannu.core.viewmodels.SessionModel
 import app.kannu.core.viewmodels.VoiceRoomModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.takeWhile
@@ -29,8 +28,7 @@ class VoiceRoomService : Service() {
     private var watch: Job? = null
 
     private val kannu get() = application as KannuApplication
-    private val room: VoiceRoomModel?
-        get() = (kannu.currentSession?.phase as? SessionModel.Phase.Ready)?.voiceRoom
+    private val room: VoiceRoomModel? get() = kannu.currentSession?.voiceRoom
 
     override fun onBind(intent: Intent?): IBinder? = null
 

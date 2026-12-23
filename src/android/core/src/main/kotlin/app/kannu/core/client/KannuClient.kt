@@ -166,14 +166,19 @@ class KannuClient private constructor(
                 }
             }
 
-    override suspend fun signOut(account: Account): SignOutResult = command {
+    override suspend fun signOut(account: Account, leaveRooms: suspend () -> Unit): SignOutResult = command {
+        signOutMark.begin()
+        try {
+            leaveRooms()
+        } catch (error: Exception) {
+            CallLog.note { "a room was not left before signing out: $error" }
+        }
         val members = try {
             chatsWithMembers(account).mapNotNull { (chat, members) -> members?.let { chat.row.groupIdHex to it } }.toMap()
         } catch (error: MarmotKitException) {
             CallLog.note { "the chats could not be read before signing out: $error" }
             emptyMap()
         }
-        signOutMark.begin()
         val outcome = try {
             marmot.signOutAndWipe(account.reference)
         } catch (error: MarmotKitException) {

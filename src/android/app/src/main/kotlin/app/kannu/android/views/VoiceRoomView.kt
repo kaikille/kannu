@@ -49,12 +49,13 @@ import app.kannu.android.R
 import app.kannu.android.VoiceRoomService
 import app.kannu.core.calls.CallLinkState
 import app.kannu.core.client.KannuError
+import app.kannu.core.viewmodels.ConversationModel
 import app.kannu.core.viewmodels.VoiceRoomModel
 
 /** The group's voice room, above its messages. */
 @Composable
-fun VoiceRoomBar(voiceRoom: VoiceRoomModel, groupId: String) {
-    val isHere = voiceRoom.joinedGroupId == groupId
+fun VoiceRoomBar(voiceRoom: VoiceRoomModel, chat: ConversationModel) {
+    val isHere = voiceRoom.joinedGroupId == chat.groupId
     Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
         Column(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
@@ -68,7 +69,9 @@ fun VoiceRoomBar(voiceRoom: VoiceRoomModel, groupId: String) {
                     stringResource(R.string.room), Modifier.weight(1f).semantics { heading() },
                     style = MaterialTheme.typography.titleSmall)
                 if (isHere) VoiceRoomControls(voiceRoom) else {
-                    Button(rememberJoin(voiceRoom, groupId), enabled = !voiceRoom.isJoining) {
+                    Button(
+                        rememberJoin(voiceRoom, chat), enabled = !voiceRoom.isJoining && chat.canJoinRoom,
+                    ) {
                         Text(stringResource(R.string.room_join))
                     }
                 }
@@ -77,7 +80,7 @@ fun VoiceRoomBar(voiceRoom: VoiceRoomModel, groupId: String) {
                 voiceRoom.audioState.text?.let { AudioTrouble(stringResource(it)) }
                 Participants(voiceRoom.participants)
             } else {
-                voiceRoom.seen[groupId]?.let { seen ->
+                voiceRoom.seen[chat.groupId]?.let { seen ->
                     Footnote(stringResource(R.string.room_seen, seen.map { it.displayName }.joinToString()))
                 }
                 if (voiceRoom.joinedGroupId != null) Footnote(stringResource(R.string.room_switch))
@@ -192,12 +195,15 @@ fun LocalNetworkReason(onContinue: () -> Unit, onSkip: () -> Unit, onDismiss: ()
  * shows it is on, and for the local network. Only the microphone is needed.
  */
 @Composable
-private fun rememberJoin(voiceRoom: VoiceRoomModel, groupId: String): () -> Unit {
+private fun rememberJoin(voiceRoom: VoiceRoomModel, chat: ConversationModel): () -> Unit {
     val context = LocalContext.current.applicationContext
     val command = rememberCommands()
     fun join() = command {
-        VoiceRoomService.start(context)
-        voiceRoom.join(groupId)
+        // The chat may have closed while Android asked its question.
+        if (chat.canJoinRoom) {
+            VoiceRoomService.start(context)
+            voiceRoom.join(chat.groupId)
+        }
     }
     val request = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         if (context.mayRecord) join() else voiceRoom.error = KannuError.MicrophoneDenied
