@@ -117,7 +117,7 @@ TEST_F(VoiceRoomBar, theKeyboardGoesOnWhenItsButtonOrItsPersonGoes) {
     showing("Zoe")->forceActiveFocus(Qt::TabFocusReason);
     engine->reportScreen(false, mias);
     ASSERT_TRUE(eventually([&] { return showing("Zoe") == nullptr; }));
-    EXPECT_TRUE(holdsKeyboard());
+    EXPECT_TRUE(eventually([&] { return holdsKeyboard(); }));
 
     engine->reportScreen(true, mias);
     ASSERT_TRUE(eventually([&] { return showing("Mia") && showing("Zoe"); }));

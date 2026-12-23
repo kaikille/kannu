@@ -312,7 +312,7 @@ TEST(GuestRooms, anAppClosedEarlyEndsNoRoomOfAnother) {
 TEST(GuestRooms, aRoomIsOpenOnlyByTheSpecsRules) {
     const Timestamp now = 1'800'000'000;
     Device alice("alice", std::make_shared<FakeGuestRelay>(), nullptr, GuestRooms::defaultLifetime,
-                 [now] { return now; });
+                 [] { return now; });
     const Announced first;
     const Announced second;
     const Timestamp hours12 = 12 * 3600;
@@ -801,6 +801,7 @@ TEST(GuestRooms, aDeviceOutOfTheGroupLeavesItsRoomToTheOthers) {
     EXPECT_FALSE(alice.open());
     EXPECT_TRUE(eventually([&] { return alice.isInNoRoom(); }));
     EXPECT_FALSE(alice.call->state().leavingEndsRoom);
+    alice.service->pushEvent(GroupEvent{"alice", group, GroupLeft{}});
     alice.rooms->leave();
     const auto events = relay->events();
     EXPECT_EQ(events.size(), 2u);

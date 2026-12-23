@@ -17,6 +17,13 @@
 
 namespace kannu::models {
 
+namespace {
+
+// Qt's own is 2 GB.
+constexpr quint64 maxMessageSize = 1 << 20;
+
+}  // namespace
+
 class RelayGuestRoomTransport::Worker final : public QObject {
 public:
     using Taken = std::shared_ptr<std::promise<bool>>;
@@ -81,6 +88,8 @@ private:
     void connectTo(std::size_t relay) {
         auto* socket = new QWebSocket(QString(), QWebSocketProtocol::VersionLatest, this);
         connections_[relay] = {socket, false, false};
+        socket->setMaxAllowedIncomingFrameSize(maxMessageSize);
+        socket->setMaxAllowedIncomingMessageSize(maxMessageSize);
         connect(socket, &QWebSocket::connected, this, [this, relay, socket] {
             if (connections_[relay].socket == socket) ask(relay);
         });

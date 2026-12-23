@@ -326,6 +326,8 @@ Conversation conversation(const MarmotConversationWindowSnapshot& snapshot) {
 
 std::optional<ChatMessage> message(const MarmotTimelineMessageRecord& record,
                                    const std::map<std::string, std::string>& names) {
+    // A change of the group that Marmot took back.
+    if (record.group_system && record.invalidation_status) return std::nullopt;
     auto shown = content(record.kind, record.plaintext, record.deleted, record.group_system);
     if (!shown) return std::nullopt;
     ChatMessage result;
@@ -396,8 +398,12 @@ std::optional<GroupEvent> groupEvent(const MarmotEvent& event) {
         const std::string groupId = text(event.GROUP_EVENT.group_id_hex);
         switch (event.GROUP_EVENT.event.tag) {
         // What another member changed comes as these alone, never as GROUP_STATE_UPDATED.
-        case MARMOT_GROUP_EVENT_KIND_EPOCH_CHANGED:
         case MARMOT_GROUP_EVENT_KIND_GROUP_STATE_CHANGED:
+            // Its members stay listed, and no LOCAL_GROUP_COPY_TERMINATED follows.
+            if (text(event.GROUP_EVENT.event.GROUP_STATE_CHANGED.change) == "group_disbanded")
+                return GroupEvent{accountId, groupId, GroupLeft{}};
+            [[fallthrough]];
+        case MARMOT_GROUP_EVENT_KIND_EPOCH_CHANGED:
         case MARMOT_GROUP_EVENT_KIND_COMMIT_ROLLED_BACK:
         case MARMOT_GROUP_EVENT_KIND_LOCAL_GROUP_COPY_RESTORED:
             return GroupEvent{accountId, groupId, GroupStateChanged{}};

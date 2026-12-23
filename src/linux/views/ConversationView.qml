@@ -170,12 +170,22 @@ Page {
                 Qt.callLater(messages.goToEnd)
             earlierHeight = height
         }
+        // The list keeps its contentY when it loses the message at its top edge, which leads far
+        // down the chat after a tall one, or to its end. Its reader goes on with the next message.
+        function passOver(first, last) {
+            const top = indexAt(0, contentY)
+            if (top >= first && top <= last && last + 1 < count)
+                positionViewAtIndex(last + 1, ListView.Beginning)
+        }
         onHeightChanged: followEnd()
         onWidthChanged: followEnd()
         Connections {
             target: page.model.messages
             function onRowsAboutToBeInserted() { messages.followEnd() }
-            function onRowsAboutToBeRemoved() { messages.followEnd() }
+            function onRowsAboutToBeRemoved(parent, first, last) {
+                messages.followEnd()
+                messages.passOver(first, last)
+            }
             function onModelAboutToBeReset() { messages.followEnd() }
             function onDataChanged() { messages.followEnd() }
         }

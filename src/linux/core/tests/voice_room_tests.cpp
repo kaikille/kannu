@@ -346,6 +346,9 @@ TEST(VoiceRoom, aDeviceTakenOutOfTheGroupEndsItsRoomWithoutAskingForTheMembers) 
     EXPECT_TRUE(room.model->state().seen.empty());
     EXPECT_EQ(room.engine->stopCount(), 1);
     EXPECT_TRUE(room.sentContents(CallSignal::leaveKind).empty());
+    room.service->pushEvent(GroupEvent{"alice", group, GroupLeft{}});
+    EXPECT_EQ(room.engine->stopCount(), 1);
+    EXPECT_FALSE(room.model->state().joinedGroupId);
 
     // Outside the room, it no longer shows who is in it either.
     Room outside("alice", false);

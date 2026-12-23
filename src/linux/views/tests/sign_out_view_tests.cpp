@@ -466,7 +466,7 @@ TEST_F(SignOutView, theArrowKeysScrollAQuestionHigherThanTheWindow) {
         const QQuickItem* item = find(window->contentItem());
         return item && item->mapToScene({0, 0}).y() < window->height() - 80;
     };
-    EXPECT_FALSE(isInSight("Chat 19"));
+    EXPECT_TRUE(eventually([&] { return !isInSight("Chat 19"); }));
     for (int i = 0; i < 12; ++i) {
         press(Qt::Key_Down);
         EXPECT_EQ(focused(), "Cancel") << i;

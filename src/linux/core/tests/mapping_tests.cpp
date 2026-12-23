@@ -86,6 +86,21 @@ TEST(Mapping, aGroupNoticeIsShownWhateverItsKind) {
     }
 }
 
+TEST(Mapping, aGroupChangeThatWasTakenBackIsNotShown) {
+    auto added = system("member_added");
+    auto notice = record("received", 4810);
+    notice.group_system = &added;
+    ASSERT_TRUE(mapping::message(notice, {}));
+    for (const char* status : {"LosingBranch", "SupersededByBranchSelection", "BeyondAnchor",
+                               "local_publish_failed", "something_new"}) {
+        notice.invalidation_status = c(status);
+        EXPECT_FALSE(mapping::message(notice, {})) << status;
+    }
+    auto failed = record("sent");
+    failed.invalidation_status = c("local_publish_failed");
+    EXPECT_TRUE(mapping::message(failed, {}));
+}
+
 TEST(Mapping, aConversationNamesSendersAndSkipsAppDefinedEvents) {
     MarmotTimelineMessageRecord records[] = {record(), record("received", 4811), record("sent")};
     records[2].sender = c("bob");
@@ -229,6 +244,12 @@ TEST(Mapping, whatAnotherMemberChangedArrivesAndSoDoesTheEndOfTheGroupHere) {
 
     event.GROUP_EVENT.event.tag = MARMOT_GROUP_EVENT_KIND_LOCAL_GROUP_COPY_TERMINATED;
     EXPECT_EQ(mapping::groupEvent(event), (GroupEvent{"bob", "g1", GroupLeft{}}));
+
+    event.GROUP_EVENT.event.tag = MARMOT_GROUP_EVENT_KIND_GROUP_STATE_CHANGED;
+    event.GROUP_EVENT.event.GROUP_STATE_CHANGED.change = c("group_disbanded");
+    EXPECT_EQ(mapping::groupEvent(event), (GroupEvent{"bob", "g1", GroupLeft{}}));
+    event.GROUP_EVENT.event.GROUP_STATE_CHANGED.change = c("group_renamed");
+    EXPECT_EQ(mapping::groupEvent(event), (GroupEvent{"bob", "g1", GroupStateChanged{}}));
 
     // A message comes as MESSAGE_RECEIVED too.
     event.GROUP_EVENT.event.tag = MARMOT_GROUP_EVENT_KIND_MESSAGE_RECEIVED;

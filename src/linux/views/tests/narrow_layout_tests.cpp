@@ -1,15 +1,8 @@
-#include <QDateTime>
 #include <QSignalSpy>
 #include <QThreadPool>
 #include <QWheelEvent>
 
-#include "app_window.h"
-#include "fake_call_engine.h"
-#include "fake_guest_room_transport.h"
-#include "kannu/guest_room_call.h"
-#include "kannu/guest_rooms.h"
-#include "kannu/models/guest_rooms_model.h"
-#include "kannu/models/voice_room_model.h"
+#include "rooms_window.h"
 
 // The chat list and the chat taking turns in a narrow window, and what has to fit in one. ctest
 // runs it once in each style.
@@ -17,62 +10,10 @@ namespace kannu {
 namespace {
 
 using test::eventually;
+using test::longName;
 
-const char* const longName = "The Saturday morning hiking club of northern Uusimaa and friends";
-
-class NarrowLayout : public test::AppWindow {
+class NarrowLayout : public test::RoomsWindow {
 protected:
-    NarrowLayout() {
-        service->setAccounts({test::testAccount("alice")});
-        service->setChats({chat("family", "Family"), chat("hiking", longName)});
-        for (const char* group : {"family", "hiking"}) {
-            Conversation conversation;
-            conversation.title = {ChatTitle::Kind::named, group, 3};
-            conversation.memberCount = 3;
-            conversation.canSend = conversation.canInvite = true;
-            conversation.messages = {message(std::string("first in ") + group)};
-            service->setConversation(group, conversation);
-            conversations[group] = conversation;
-            service->setMembers({"alice", "bob", "mia", "zoe", "leo", "eve", "dan", "kim"}, group);
-        }
-    }
-
-    std::unique_ptr<models::SessionModel> makeSession() override {
-        return std::make_unique<models::SessionModel>(
-            [this] { return service; }, std::chrono::milliseconds(5), [this] { return engine; },
-            [this](const Account& account, std::shared_ptr<ChatService> chats,
-                   std::shared_ptr<VoiceRoom> voice) {
-                auto call = std::make_shared<GuestRoomCall>(guestEngine, [this] {
-                    return std::make_shared<test::FakeGuestRoomTransport>(relay);
-                });
-                return std::make_shared<GuestRooms>(account, std::move(chats), std::move(call),
-                                                    std::move(voice));
-            });
-    }
-
-    static ChatMessage message(const std::string& text) {
-        ChatMessage message;
-        message.id = text;
-        message.senderId = message.senderName = "Mia";
-        message.content = text;
-        return message;
-    }
-
-    bool showsList() const { return says("Chats"); }
-    // By its newest message.
-    bool showsChat(const QString& name) const { return says("first in " + name); }
-    // From the list, whose rows the arrow keys go through.
-    void openChat(const QString& row, const QString& name) {
-        ASSERT_TRUE(eventually([&] { return showsList() && says(row); }));
-        const auto isOnRow = [&] { return focused() == "Family" || focused() == longName; };
-        for (int i = 0; i < 20 && !isOnRow(); ++i) press(Qt::Key_Tab);
-        ASSERT_TRUE(isOnRow()) << "no way to the chats";
-        if (focused() != row) press(row == longName ? Qt::Key_Down : Qt::Key_Up);
-        ASSERT_EQ(focused(), row);
-        EXPECT_TRUE(window->activeFocusItem()->property("visualFocus").toBool());
-        press(Qt::Key_Space);
-        ASSERT_TRUE(eventually([&] { return showsChat(name); }));
-    }
     // One with more messages than a window shows.
     void openLongChat(const QSize& size = {360, 640}, const std::string& text = "line ",
                       const std::string& newest = "the newest") {
@@ -81,6 +22,9 @@ protected:
         for (int i = 0; i < 30; ++i)
             hiking.messages.push_back(message(text + std::to_string(i)));
         hiking.messages.push_back(message(newest));
+        openLongChat(size, hiking);
+    }
+    void openLongChat(const QSize& size, const Conversation& hiking) {
         service->setConversation("hiking", hiking);
         open(size);
         ASSERT_TRUE(eventually([&] { return showsList() && says(longName); }));
@@ -112,57 +56,6 @@ protected:
             found.front()->mapRectToItem(messages(), {0, 0, 1, found.front()->height()});
         return at.top() >= 0 && at.bottom() <= messages()->height();
     }
-    QString draft() const {
-        const auto fields = items([](QQuickItem* item) {
-            return item->property("placeholderText").toString() == "Message";
-        });
-        return fields.empty() ? "none" : fields.front()->property("text").toString();
-    }
-    bool isWriting() const {
-        QQuickItem* item = window->activeFocusItem();
-        return item && item->property("placeholderText").toString() == "Message";
-    }
-    void joinRoom(const QString& group) {
-        auto* voice = session->voiceRoom();
-        voice->join(group);
-        ASSERT_TRUE(eventually([&] { return voice->joinedGroupId() == group; }));
-    }
-    // Seven, who all share their screens.
-    void letPeopleJoin() {
-        for (const char* person : {"bob", "mia", "zoe", "leo", "eve", "dan", "kim"}) {
-            const std::size_t before = engine->offered().size();
-            GroupMessage join;
-            join.id = join.senderId = person;
-            join.kind = CallSignal::join().kind();
-            join.content = CallSignal::join().content("00000000000000b0");
-            join.sentAt = static_cast<Timestamp>(QDateTime::currentSecsSinceEpoch());
-            service->pushEvent(GroupEvent{"alice", "hiking", join});
-            ASSERT_TRUE(eventually([&] { return engine->offered().size() == before + 1; }));
-            engine->reportScreen(true, engine->offered().back());
-        }
-        ASSERT_TRUE(eventually([&] { return session->voiceRoom()->showsScreen(); }));
-    }
-
-    // Makes a guest room in the group, with a guest of each name.
-    void letGuestsCome(const std::vector<std::string>& names) {
-        auto* guests = session->guestRooms();
-        guests->make("hiking");
-        ASSERT_TRUE(eventually([&] {
-            return guests->joinedGroupId() == "hiking" && !guests->isWorking();
-        }));
-        const QString link = guests->links().value("hiking").toString();
-        const GuestRoom room =
-            GuestRoom::open(*GuestRoomCode::read(link.section('#', -1).toStdString()));
-        for (const std::string& name : names) {
-            visitors[name] = std::make_unique<GuestRoomCall>(
-                std::make_shared<test::FakeCallEngine>(),
-                [this] { return std::make_shared<test::FakeGuestRoomTransport>(relay); });
-            visitors[name]->join(room, GuestRoomCall::Role::guest, name);
-        }
-        ASSERT_TRUE(eventually([&] {
-            return guests->participants()->count() == static_cast<int>(names.size());
-        }));
-    }
     // Goes through all that takes the keyboard, on and back.
     void expectAllToShowAsTheyGetTheKeyboard() {
         const QQuickItem* const first = window->activeFocusItem();
@@ -177,12 +70,6 @@ protected:
             EXPECT_TRUE(stops > 8 && stops < 60) << stops;
         }
     }
-
-    std::map<std::string, Conversation> conversations;
-    std::map<std::string, std::unique_ptr<GuestRoomCall>> visitors;
-    std::shared_ptr<test::FakeCallEngine> engine = std::make_shared<test::FakeCallEngine>();
-    std::shared_ptr<test::FakeCallEngine> guestEngine = std::make_shared<test::FakeCallEngine>();
-    std::shared_ptr<test::FakeGuestRelay> relay = std::make_shared<test::FakeGuestRelay>();
 };
 
 TEST_F(NarrowLayout, theListAndTheChatTakeTurns) {
@@ -456,6 +343,79 @@ TEST_F(NarrowLayout, aNewMessageMovesNobodyWhoReadsOlderOnes) {
     EXPECT_TRUE(eventually([&] { return service->readMarks().back() == "not seen yet"; }));
     arrives("mine");
     EXPECT_TRUE(eventually([&] { return isInView("mine"); }));
+}
+
+// Marmot gives the newest 200 messages, so in a longer chat each new one drops the oldest.
+TEST_F(NarrowLayout, aDroppedMessageMovesNobodyWhoReadsOlderOnes) {
+    const std::string tall = QString("word ").repeated(900).toStdString();
+    // How far into the message at an index the view begins.
+    struct Reader {
+        const char* where;
+        std::string oldest;
+        int index;
+        std::function<double(double, double)> into;
+    };
+    const auto atItsTop = [](double, double) { return 0.0; };
+    const std::vector<Reader> readers{
+        {"at the very top", "line 0", 0, atItsTop},
+        {"halfway through one taller than the view", tall, 0,
+         [](double height, double) { return height / 2; }},
+        {"just before its end", tall, 0,
+         [](double height, double view) { return height - view - 40; }},
+        {"with its end halfway up", tall, 0,
+         [](double height, double view) { return height - view / 2; }},
+        {"further down", "line 0", 100, atItsTop},
+    };
+    for (const Reader& reader : readers) {
+        SCOPED_TRACE(reader.where);
+        Conversation& hiking = conversations["hiking"];
+        hiking.messages = {message(reader.oldest)};
+        for (int i = 1; i < 199; ++i)
+            hiking.messages.push_back(message("line " + std::to_string(i)));
+        hiking.messages.push_back(message("the newest"));
+        const std::size_t earlier = service->readMarks().size();
+        openLongChat({360, 640}, hiking);
+        ASSERT_TRUE(eventually([&] {
+            return isInView("the newest") && service->readMarks().size() > earlier;
+        }));
+        const auto marks = service->readMarks();
+
+        const auto at = [&](int index) -> std::optional<QRectF> {
+            const QString text = QString::fromStdString(hiking.messages[std::size_t(index)].id);
+            const auto found = items([&](auto* i) { return i->property("shown") == text; }, true);
+            if (found.empty()) return std::nullopt;
+            return found.front()->mapRectToItem(messages(), {0, 0, 1, found.front()->height()});
+        };
+        QMetaObject::invokeMethod(messages(), "positionViewAtIndex", Q_ARG(int, reader.index),
+                                  Q_ARG(int, 0));
+        ASSERT_TRUE(eventually([&] { return at(reader.index).has_value(); }));
+        const double view = messages()->height();
+        if (reader.oldest == tall) ASSERT_GT(at(0)->height(), 3 * view);
+        messages()->setProperty("contentY", messages()->property("contentY").toDouble()
+                                                + reader.into(at(reader.index)->height(), view));
+        QTest::qWait(50);
+
+        for (const char* newer : {"one more", "a second", "a third"}) {
+            // The next message, or the one read further down.
+            const int kept = std::max(reader.index, 1);
+            const auto before = at(kept);
+            hiking.messages.erase(hiking.messages.begin());
+            hiking.messages.push_back(message(newer));
+            service->pushConversation(hiking);
+            ASSERT_TRUE(eventually([&] {
+                const auto* rows = messages()->property("model").value<QAbstractItemModel*>();
+                return rows->index(199, 0).data(models::MessageRows::Text) == newer;
+            }));
+            QTest::qWait(50);
+            QThreadPool::globalInstance()->waitForDone();
+            EXPECT_FALSE(messages()->property("showsNewest").toBool()) << newer;
+            EXPECT_EQ(service->readMarks(), marks) << newer;
+            const auto now = at(kept - 1);
+            ASSERT_TRUE(now) << newer;
+            EXPECT_NEAR(now->top(), reader.index > 0 ? before->top() : 0, 0.5) << newer;
+        }
+        object.reset();
+    }
 }
 
 TEST_F(NarrowLayout, aNewestMessageTallerThanTheOthersIsShownWhole) {

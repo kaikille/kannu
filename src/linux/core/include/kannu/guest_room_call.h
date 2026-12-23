@@ -38,6 +38,8 @@ struct GuestRoomTiming {
     std::chrono::milliseconds hostlessTimeout{30000};
     // How often a device in the room looks whether the app was paused.
     std::chrono::milliseconds pauseCheck{5000};
+    // A host says again no sooner that a guest that goes on was put out.
+    std::chrono::milliseconds answerPause{5000};
 };
 
 // One device in a guest room: the room it is in and its links to the other devices there. A
@@ -144,8 +146,10 @@ public:
     void join(const GuestRoom& room, Role role, const std::string& name,
               std::shared_ptr<RoomTurn> turn = nullptr, bool isMaker = false);
     // Leaves the room. A host that knows of no other host there ends the room instead, and the
-    // answer is true, when it made the room or has been in it for as long as a link may take. One
-    // whose join no relay took yet only leaves. The state's leavingEndsRoom says which it will be.
+    // answer is true, when it made the room or a relay took its join as long ago as a link may
+    // take. After a pause, and once it lost another host or its last link, only the join it then
+    // says again counts, for the maker too. One whose join no relay took yet only leaves. The
+    // state's leavingEndsRoom says which it will be.
     bool leave();
     // Ends the room for every device in it. Only a host can. The maker whose join no relay took yet
     // only leaves.
@@ -239,7 +243,13 @@ private:
     void learn(const std::string& name, const std::string& device);
     void tellDecisions();
     void tell(const std::string& device);
-    // Says the join again after a pause, unless every link lives.
+    // How long the next answer to a device that was put out still has to wait.
+    std::chrono::milliseconds answerWait(const std::string& device) const;
+    void answerLater(const std::string& device);
+    // Whether the join may have to be said again, as after a pause.
+    bool look();
+    void waitForHosts();
+    // Says the join again after a pause, unless every link lives, and after a lost link.
     void watchForPauses();
     bool mayOpen(const std::string& peer);
     void startOffer(const std::string& peer);
@@ -284,9 +294,14 @@ private:
     // The newest join's turn, and that of the stay.
     std::shared_ptr<RoomTurn> asked_;
     std::shared_ptr<RoomTurn> turn_;
-    // When a relay took the stay's join, by the computer's uptime.
-    std::optional<std::chrono::milliseconds> joinedAt_;
+    // Whether a relay took the stay's join.
+    bool hasJoined_ = false;
     bool isMaker_ = false;
+    // When a host that still knows of no other one is the only one, by the computer's uptime. Empty
+    // while a relay has yet to take its join, or the one it says again.
+    std::optional<std::chrono::milliseconds> aloneFrom_;
+    // Whether this host lost a link that has it say its join again.
+    bool hasLostLink_ = false;
     // The name the device sends in its join, its offers and its answers.
     std::string name_;
     std::optional<GuestKey> key_;
@@ -303,8 +318,10 @@ private:
     std::set<std::string> hostsHere_;
     // Devices that said they left. Nothing they send after it is acted on, but a host's decisions.
     std::set<std::string> gone_;
-    // Devices a host put out. Nothing of theirs is acted on, but a host says so each time.
+    // Devices a host put out. Nothing of theirs is acted on, but a host says so again.
     std::set<std::string> removed_;
+    // When this host last said so to each that went on, by the computer's uptime.
+    std::map<std::string, std::chrono::milliseconds> answered_;
     std::map<std::string, Decision> decisions_;
     // Devices this host said its decisions to at their first event.
     std::set<std::string> told_;

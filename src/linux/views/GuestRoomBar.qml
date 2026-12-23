@@ -53,20 +53,24 @@ ToolBar {
                     guests: bar.guests
                     devices: bar.devices
                 }
-                Button {
+                LeavingButton {
                     visible: !bar.isHere && bar.link !== ""
+                    guests: bar.guests
+                    ending: qsTr("End the room and join")
                     text: qsTr("Join")
                     icon.name: "call-start"
                     highlighted: true
                     enabled: !bar.voice.isOpeningRoom
-                    onClicked: bar.guests.join(bar.groupId)
+                    onConfirmed: bar.guests.join(bar.groupId)
                 }
-                Button {
+                LeavingButton {
                     visible: !bar.isHere && bar.link === ""
+                    guests: bar.guests
+                    ending: qsTr("End the room and make one")
                     text: qsTr("Make a guest room")
                     icon.name: "list-add"
                     enabled: bar.canJoinRoom && !bar.voice.isOpeningRoom
-                    onClicked: bar.guests.make(bar.groupId)
+                    onConfirmed: bar.guests.make(bar.groupId)
                 }
             }
         }

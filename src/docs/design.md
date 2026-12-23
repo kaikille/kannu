@@ -551,7 +551,7 @@ bfb3cd4, after Linux and Windows had changed both, and brought up to 4e993e6 fro
 | A failed text goes back in front of what was written since | Missing: with a new text in the field the failed one is dropped | Built |
 | No relay connected | Not said | Not said |
 | Drafts | In the open chat's model only, and gone with it | Kept by the app for each chat, in Android's saved state, not in MarmotKit's store |
-| Whose group lines are drawn | Every row that holds a group event, whatever its `provenance` and `invalidation_status`, so a member can write one that claims a change | As there, in `Mapping.content`, but one Marmot took back is hidden since that evening |
+| Whose group lines are drawn | Every row that holds a group event, whatever its `provenance`, so a member can write one that claims a change. One Marmot took back is hidden since that evening | As there, in `Mapping.content` |
 | Reading a last row that is no text | Missing: the model marks a text only, so the number stays | Missing, as there |
 | The read marker passes own rows over | Missing: the newest text is marked, an own one too | Missing, as there |
 | The read marker waits for the end of the chat | Built | It waits until the newest message is the lowest one on the screen, also when that message goes on below it |
@@ -801,8 +801,10 @@ What a device ignores:
   made as a group event alone, `EPOCH_CHANGED`, `GROUP_STATE_CHANGED` or
   `COMMIT_ROLLED_BACK`, never as `GROUP_STATE_UPDATED`, which is for what the device did
   itself. `LOCAL_GROUP_COPY_TERMINATED` says that the device itself is out: its call ends there
-  without asking for the members. A list that cannot be read at any other change leaves the call as
-  it is;
+  without asking for the members. So does a `GROUP_STATE_CHANGED` whose `change` is
+  `group_disbanded`: an admin of another Marmot app ended the group for all, and its list still
+  names who was in it. Marmot can say that again at the app's next start, which changes nothing. A
+  list that cannot be read at any other change leaves the call as it is;
 - a join, an offer or an answer whose sender's timestamp is more than 60 seconds from its own
   clock, earlier or later. A device that comes online hours later starts nothing from what it
   missed, and two devices whose clocks differ by more than that cannot call each other;
@@ -1541,7 +1543,7 @@ All rows: Claude, 2026-12-08, apart from those that name another day. What a row
 | Views | 2026-12-09: QML under `src/linux/views/`, the module `Kannu.Views`, on Qt Quick Controls with no logic beyond bindings and calls into the models. Text that other people wrote, such as names and messages, is shown as plain text | A Label's default text format guesses rich text, which would let a member's name or message carry markup |
 | Style | 2026-12-09: the app sets no style and is a `QApplication`. On Plasma, plasma-integration's platform theme then sets `org.kde.desktop` from qqc2-desktop-style, or `org.kde.union` when the widget style in `kdeglobals` is Union; a `QGuiApplication` would get `org.kde.breeze`. `QT_QUICK_CONTROLS_STYLE` overrides it. Elsewhere Qt's own default applies. Installed here: `qqc2-desktop-style 6.32.0-1`, `qqc2-breeze-style 6.8.4-1`, `union 6.8.4-1`, `kirigami 6.32.0-1`, and Qt's Basic, Fusion, Material, Universal, Imagine and FluentWinUI3. This desktop's widget style is Breeze (`widgetStyle=Breeze` in `~/.config/kdeglobals`), so the app gets `org.kde.desktop` | So the desktop's own style and colour scheme apply on KDE Plasma. `KdePlatformTheme::setQtQuickControlsTheme` in plasma-integration 6.8.4 [25] |
 | Buttons and colours | 2026-12-09: every button shows its text, with an icon from the theme beside it where one fits. The views set two colours of their own: the message bubbles' tints and Breeze's negative red, `#da4453`, for a message not sent and a wrong key | Under Fusion with no icon theme, icon-only buttons were drawn empty. A Page's palette left the colour scheme's text colour out: text coloured from it came out near black on Breeze Dark |
-| Window | Claude, 2026-12-23: at least 360 pixels wide and 400 high. From 640 pixels on, the chat list and the open chat are side by side, at least 240 and 280 wide. Below that they take turns: the list, until a chat is picked, and then the chat, whose Back button, or Escape, returns to the list. Widening and narrowing the window keeps the chat that is open, with its draft. The bar of the room the device is in stands below the chat list, and in the narrow layout also below a chat of another group. Its title is above its buttons where they do not fit beside it, and so are those of the two bars above the messages. The bars and a shared screen leave the messages at least 120 pixels: the shared screen gets lower first, down to 140, and past that they scroll together. Of a room's people four rows and a half show, and the rest scroll. A chat opens at its newest message. Where that is in view, it stays so as another one comes, as it gets taller itself, such as a line whose people's names come late, as the lines wrap anew and as a room's bar grows above it. Whoever reads older messages keeps their place until they send one from here, and what came meanwhile is marked as read only once the end is in view. A message is marked only once a frame showed the end of the chat, so not while the window is minimised or the screen is off. With the keyboard the chat list is one stop of the Tab key, whose chats the arrow keys go through, and as the list and the chat take turns the keyboard goes with them, to the message field or to the chat's row, which the list scrolls to. A dialog that is open keeps the keyboard until it closes. A window that gets narrow shows the chat that is open. It shows the list when none is, or when Back or Escape led to the list in the narrow window and the chat has not been used since. Whatever gets the keyboard in a dialog, on a page or in the bars of the rooms is scrolled into view whole, and nothing scrolls past its end for it. The two lists do not do it yet: an invitation's buttons and a message can have the keyboard out of sight | 360 is what a tiled quarter of a small screen and the smallest phones give. Two panes at their least need 520, and a chat of 280 beside a list shows few words a line, so they part only where both get about half of 640 |
+| Window | Claude, 2026-12-23: at least 360 pixels wide and 400 high. From 640 pixels on, the chat list and the open chat are side by side, at least 240 and 280 wide. Below that they take turns: the list, until a chat is picked, and then the chat, whose Back button, or Escape, returns to the list. Widening and narrowing the window keeps the chat that is open, with its draft. The bar of the room the device is in stands below the chat list, and in the narrow layout also below a chat of another group. Its title is above its buttons where they do not fit beside it, and so are those of the two bars above the messages. The bars and a shared screen leave the messages at least 120 pixels: the shared screen gets lower first, down to 140, and past that they scroll together. Of a room's people four rows and a half show, and the rest scroll. A chat opens at its newest message. Where that is in view, it stays so as another one comes, as it gets taller itself, such as a line whose people's names come late, as the lines wrap anew and as a room's bar grows above it. Whoever reads older messages keeps their place until they send one from here. A chat holds its newest 200 messages, so in a longer one each new message drops the oldest, and whoever was reading that one goes on with the message after it. What came meanwhile is marked as read only once the end is in view. A message is marked only once a frame showed the end of the chat, so not while the window is minimised or the screen is off. With the keyboard the chat list is one stop of the Tab key, whose chats the arrow keys go through, and as the list and the chat take turns the keyboard goes with them, to the message field or to the chat's row, which the list scrolls to. A dialog that is open keeps the keyboard until it closes. A window that gets narrow shows the chat that is open. It shows the list when none is, or when Back or Escape led to the list in the narrow window and the chat has not been used since. Whatever gets the keyboard in a dialog, on a page or in the bars of the rooms is scrolled into view whole, and nothing scrolls past its end for it. The two lists do not do it yet: an invitation's buttons and a message can have the keyboard out of sight | 360 is what a tiled quarter of a small screen and the smallest phones give. Two panes at their least need 520, and a chat of 280 beside a list shows few words a line, so they part only where both get about half of 640 |
 | Signing out | Claude, 2026-12-23: the rules are those of [Signing out](#signing-out). "Your key" holds the secret key, behind the button "Show secret key", and "Sign out", which opens the question. The question has the key's button too. Until every chat's admins are read, "Sign out" there cannot be pressed. The key is no text to select, only one to copy with its button, which marks it for the clipboard's history with KDE's `x-kde-passwordManagerHint`; it is hidden again once its dialog closes. What an app copied may go when it ends, and the mark asks the history not to hold it. On GNOME, and on X11 with a clipboard manager, it stays, read in the source of Mutter and of Qt 6.12.1 and not run. So once this account's key is copied, a line above the button says to paste it somewhere safe before Kannu closes, then to copy something else. While the clipboard still holds a key Kannu copied after signing out, the window does not close by itself: it asks the same, and names the key as that of an account signed out of earlier where it is one. "OK" leads to the welcome screen, and the window is then closed by hand. "Close anyway" says the same. The mark of a sign-out is written first, then the room the device is in is left, then the chats. Where the mark cannot be written nothing is begun: the error is shown and the room goes on. While signing out runs the window shows that alone, then what could not be done, with "OK": a short paragraph for each, of what is left and what the person can do. Closing the window waits until the next storage is open, which erases what the account left: the window stays, says that Kannu closes by itself, and does once the account and its data are gone. After 60 seconds it also offers "Close anyway", says that the key and the messages may still be on the device, and ends the app at once. A start after a sign-out that was cut off asks before it shows the chats, with "Stay signed in" and "Sign out". Joining or making a room that is on its way as the person signs out ends before the account goes: its microphone and speaker close at once, also while the room before it still waits for its relays, what is still to be sent is not sent, and what is being sent is followed by the leave. The mark of a sign-out, `marmot.sign-out`, and the lock that keeps a second Kannu out are files of Kannu's own beside the storage, so erasing the storage takes neither. The microphone and the speaker the person chose are forgotten with the account | A selection would be copied without the mark. A headset's name can hold its owner's. An app that ended with its window left the storage until the next start, and for good where the person removed Kannu. What the end of a desktop session does with a window that stays was not tried. A join that ends after the leave would leave the device in the room for the others, with no account to leave it with. A key copied as the only one left was lost with the window that closed by itself. A line that said the next account's key was copied, with the earlier one's on the clipboard, could lose the next one for good. An app that ended between leaving the room and writing the mark would have started again with nothing said |
 | A leave that is lost | Claude, 2026-12-23: a leave is a request that another member's device carries out. One that crosses another change to the group counts for nothing, and the account stays on the others' list. Marmot still counts the group as left, so nothing can tell that it was lost, and signing out deletes what would have asked again. After a group is left without signing out MDK asks again by itself (`auto_repropose_leave_request` in its source), so this holds for signing out alone. The question before signing out says it: "The others may still see you in a chat afterwards." No notice follows | A notice after every sign-out, since none can be told from another, would hide the real ones |
 | App | 2026-12-09: the executable `kannu`, `app/main.cpp`, which hands `SessionModel` a `KannuClient` over `Configuration::standard()`. Built, never started in the session that made it. First started on 2026-12-12, see [What the Linux tests showed](#what-the-linux-tests-showed). Since 2026-12-13 its engine shares through the desktop's portal; not started since | Started for real it opens a window and reaches the keyring |
@@ -1833,7 +1835,19 @@ another app's window shared, a share stopped from the desktop and whether a stil
 pictures; a share between Linux and the Mac either way; the window on a real desktop, since the
 tests that open the dialogs in it and use it with the keyboard alone draw it offscreen; the dialogs
 in the pictures, which show their views alone; what a clipboard's history on a real desktop does
-with a copied key, and whether the key stays there once Kannu has closed; screen readers.
+with a copied key, and whether the key stays there once Kannu has closed; that nothing is marked as
+read while the window is minimised, on another virtual desktop or on a screen that is off; screen
+readers.
+
+Known and not put right yet, 2026-12-23, read in the code beside what the relay tests on the Mac
+showed of Marmot that day. Only a text is marked as read, and only where it is the last row of the
+chat, so a chat keeps its count of unread messages until the next text is seen when:
+
+- The last row is a line on the group, such as a new name, with a new text above it.
+- The last row is a message of one's own that waits or was not sent, which stands below everything
+  else, and a new text comes above it.
+- The newest row is one that Marmot counts and Kannu does not draw, such as a poll of another
+  Marmot app.
 
 ## The Android app
 
@@ -2297,17 +2311,24 @@ taken, the 60 seconds of a timestamp and the 30 seconds of a link. Beside them:
   says every decision it holds, also for devices it has no link to. A join can be lost on the way,
   and a silenced guest that hides from the hosts was heard by everyone who joined later.
 - The review of 2026-12-23: a host that gets an event within the 60 seconds, other than a `leave`,
-  from a guest that was put out or has left sends a `remove` for that guest, each time. If the guest
-  had only left, the host counts it as put out from then on. A device makes a new key for each stay,
-  so one that goes on under its old key is hiding from the hosts, who no longer list it. Every other
-  device ignores such an event, as after a leave in the voice room.
+  from a guest that was put out or has left sends a `remove` for that guest: at once, then at most
+  one in 5 seconds for that guest, and one more once the 5 seconds are over when such an event of
+  its came meanwhile. A `remove` for each event would let a changed page make every host send as
+  fast as the relays take events, until they take none of its offers and answers either. The wait
+  holds back nothing said of another device, the time the device sleeps counts in it, and it ends
+  with the stay. A `remove` a person chose goes out at once and starts none, and one that no relay
+  took counts as said. So a device that joins may hear such a guest for up to 5 seconds. Linux does
+  this since that day, and Windows shares its code. If the guest had only left, the host counts it
+  as put out from then on. A device makes a new key for each stay, so one that goes on under its old
+  key is hiding from the hosts, who no longer list it. Every other device ignores such an event, as
+  after a leave in the voice room.
 - The same review: a host takes a join, an offer and an answer dated up to 120 seconds off its
   clock, earlier or later, and does with one all it does with a fresh one, the `remove` of the rule
   before among it. A device whose clock is 60 seconds off the host's takes events up to 120 seconds
   off the host's. So a guest that was put out could date its offers where a device that joined later
-  took them and no host answered. Now a host answers every such event that reaches it. Two gaps
-  stay. A host asks a relay for events from 60 seconds before each time it connects to it, when it
-  joins and again after a drop or a pause, so in the minute after that, one dated earlier may not
+  took them and no host answered. Now each such event that reaches a host brings its answer. Two
+  gaps stay. A host asks a relay for events from 60 seconds before each time it connects to it, when
+  it joins and again after a drop or a pause, so in the minute after that, one dated earlier may not
   reach it. And it hears nothing that is sent only through a relay it is not connected to at that
   moment. The 60 seconds stand for a `remove`, a `mute` and an `end`, and for all that a guest takes
   but a `leave`.
@@ -2330,30 +2351,30 @@ taken, the 60 seconds of a timestamp and the 30 seconds of a link. Beside them:
   from its next event. A link that never connected does not make it forget that host. It sends the
   `end` and the 4821 only when it knows no other host, a relay took its join, and either this stay
   began with its making the room or 30 seconds have passed since a relay took its join. In every
-  other case, a maker that left and joined again among them, it sends its `leave` and no 4821. The
-  cost: when the last member leaves within 30 seconds of joining, the guests leave on their own
-  within 30 seconds, and the group's apps show the room until its 4820 is 12 hours old. The same
-  goes for the last two hosts when they leave at the same moment: each still knows the other, so
-  each sends a `leave`, and the room stays listed until a member ends it or its 4820 is 12 hours
-  old. Still open: a host that finds the room full hears of no host there and may end it. Ending the
-  room by hand is unchanged.
+  other case, a maker that left and joined again among them, it sends its `leave` and no 4821. After
+  a pause or a lost link it waits anew, see the rule on a host that was away. The cost: when the
+  last member leaves within 30 seconds of joining, the guests leave on their own within 30 seconds,
+  and the group's apps show the room until its 4820 is 12 hours old. The same goes for the last two
+  hosts when they leave at the same moment: each still knows the other, so each sends a `leave`, and
+  the room stays listed until a member ends it or its 4820 is 12 hours old. Still open: a host that
+  finds the room full hears of no host there and may end it. Ending the room by hand is unchanged.
 - Since 2026-12-23, Claude's reading in the Mac build: when Leave, or joining a voice room or
   another guest room, would be such a leave, the app asks its user first and says that the guests
   are put out. It asks nothing when it knows another host there, nor at a quit, nor when the iPhone
   app's view goes away. Before the Mac's window closes it asks too, see [The chat](#the-chat). The
-  Linux app does not ask yet. Claude's, that day: one value, `leavingEndsRoom`, holds what a leave
-  would be, and the leave reads it again when it runs, so the two differ only when another host
-  comes or goes, or the 30 seconds end, in between. It turns by itself when the 30 seconds end, for
-  which the time the device sleeps counts. The question goes away when the value turns while it is
-  up. A host whose join no relay has taken yet sends a `leave` and never an `end`, since it has not
-  heard who is there.
-- Claude's, 2026-12-23: a device that is in its group no more leaves the group's guest room at once,
-  if it is in it as a host, with a `leave`, never an `end`, and without a 4821, since the group can
-  no longer be told. It asks nothing first, stops its engine and forgets the group's open room and
-  its code. The same holds for the only host: the guests then leave on their own within 30 seconds,
-  and a member still in the group can join the room or end it. A guest room of another group, and
-  one the device joined as a guest, go on. Linux does this since that day, and Windows shares its
-  code. The other apps do not yet.
+  Linux app asks too, since that day, and not when its window closes. Claude's, that day: one value,
+  `leavingEndsRoom`, holds what a leave would be, and the leave reads it again when it runs, so the
+  two differ only when another host comes or goes, or the 30 seconds end, in between. It turns by
+  itself when the 30 seconds end, for which the time the device sleeps counts. The question goes
+  away when the value turns while it is up. A host whose join no relay has taken yet sends a `leave`
+  and never an `end`, since it has not heard who is there.
+- Claude's, 2026-12-23: a device that is in its group no more, or whose group an admin disbanded,
+  leaves the group's guest room at once, if it is in it as a host, with a `leave`, never an `end`,
+  and without a 4821, since the group can no longer be told. It asks nothing first, stops its engine
+  and forgets the group's open room and its code. The same holds for the only host: the guests then
+  leave on their own within 30 seconds, and a member still in the group can join the room or end it.
+  A guest room of another group, and one the device joined as a guest, go on. Linux does this since
+  that day, and Windows shares its code. The other apps do not yet.
 - Open on 2026-12-23: the program of a person taken out of the group can be a changed one that keeps
   the room's key and acts as a host until the room ends, and no host can put a host out. So when
   removing a member is built, the app that removes also ends the group's open guest room, after
@@ -2363,6 +2384,25 @@ taken, the 60 seconds of a timestamp and the 30 seconds of a link. Beside them:
   relay took is the one tried again. Nothing in this section stands against it: the guests have left
   by then if the paused device was the only host, since they wait 30 seconds for one, but the room
   is not ended and its link works.
+- Claude's, 2026-12-23: a host that was away, or that lost a link, no longer knows which hosts are
+  in the room, the one that made it included. Three things have it wait anew before a leave of its
+  is an `end`:
+  - Any pause of more than 60 seconds, also when every link still reads as connected. Another host
+    may have joined meanwhile.
+  - A link that had connected to another host in the room fails. The link of two hosts fails on one
+    side first. That one says its join while the other still counts the link as alive and does
+    nothing with it. When the other's end fails later, each would have forgotten the other, and
+    either one's leave would end the room for both.
+  - The last of its links that had connected fails without a pause, as when it lost its network.
+
+  After the second and the third it says its join again as after a pause, also when every link it
+  has by then lives. The 30 seconds count from when a relay takes the join it says again, and until
+  they are over a leave is a `leave` without a 4821. A host that was paused and never had to say its
+  join again, since each link lived on, sends a `leave` whenever it leaves. A link that never
+  connected calls for nothing, or two devices that cannot reach each other would go on trying. The
+  cost is that of a host that has just joined: when the last one leaves within those 30 seconds, the
+  room stays listed until its 4820 is 12 hours old. Linux does so since that day, and Windows shares
+  its code.
 - A guest with no connected link to a host for 30 seconds, counted from its join or from the
   loss of its last such link, leaves and says that the room is over. So a guest who opens the
   link of a room that has ended, or not begun, hears nobody.
@@ -2617,19 +2657,21 @@ it. The rules of 2026-12-23 are built since that day, those from the review of t
 | --- | --- | --- |
 | Curve | Bitcoin Core's libsecp256k1 0.7.1, the release's source archive, which CMake downloads from its tag on GitHub into `src/linux/build/deps`, checks against the SHA-256 that Homebrew's formula of that release lists, and builds into `kannu_core` with only its `extrakeys` and `schnorrsig` modules. One file includes it, `core/src/guest_room.cpp`. Akira, 2026-12-16: "a, build it in", the answer to "How should the Linux app get libsecp256k1?", whose answer a was this, with no sudo and nothing installed on the system, and b pacman's `libsecp256k1` 1:0.7.1-1 | As Marmot C and WebRTC are fetched. Its licence is MIT. 0.7.1 is the version pacman builds; 0.8.0, released on 2026-08-03, was not tried |
 | PBKDF2, SHA-256 and AES-GCM | The system's OpenSSL, `libcrypto`, through its EVP calls | Installed already, under the Apache-2.0 licence, so nothing is added |
-| Relays | `RelayGuestRoomTransport` in `kannu_models`, over Qt WebSockets' `QWebSocket` on a thread of its own, behind `GuestRoomTransport` in `kannu_core`, with the same connections, retries, pings and 10 seconds as on the Mac. It hands on only an event of the room's subscription whose id, signature, kind, time and tag hold, and one dated within 120 seconds of now once | `kannu_core` has no WebSocket client, since Marmot C talks to the chat's relays itself. Qt WebSockets comes under the LGPL as the rest of Qt the app uses; pacman: `qt6-websockets 6.12.1-1` |
+| Relays | `RelayGuestRoomTransport` in `kannu_models`, over Qt WebSockets' `QWebSocket` on a thread of its own, behind `GuestRoomTransport` in `kannu_core`, with the same connections, retries, pings and 10 seconds as on the Mac. It hands on only an event of the room's subscription whose id, signature, kind, time and tag hold, and one dated within 120 seconds of now once. Since 2026-12-23 a message over 1 MB ends the connection, as on Windows, and the next one is opened 2 seconds later, as after any drop | Qt takes 2 GB, so a relay could fill the memory. `kannu_core` has no WebSocket client, since Marmot C talks to the chat's relays itself. Qt WebSockets comes under the LGPL as the rest of Qt the app uses; pacman: `qt6-websockets 6.12.1-1` |
 | Where the rules are | `GuestRoomCall` in `kannu_core`, over the `CallEngine` the voice room uses, with an engine of its own that has no screen source. Its sends, signing and checking run on threads of its own; the models call it, and the 600000 rounds, from Qt's thread pool. Since 2026-12-23 a room's time limits wait on one thread, in the voice room too | As the voice room's calls, see Threads in the models under [The Linux build](#the-linux-build). A thread for each limit gave every new link one for 30 seconds, and a guest can offer links without end |
 | Reading JSON | `core/src/json.cpp`, which reads the relays' messages and the decrypted events, refuses since 2026-12-23 text that is not UTF-8, a key written twice in one object and more than 32 levels | The page's `readJson` refuses the same, so a guest cannot write an event that only one of them takes |
 | A leave and an end | Since 2026-12-23 the 4821 goes to the group while the room's own `leave` or `end` still waits for its relays. A host that knows no other one sends an `end` only when a relay took its join and it made the room or was in it for 30 seconds, and a `leave` in every other case | A slow guest relay took up to 10 seconds of the time the group's event needs when the app closes. A host whose link to another host was not up yet ended the room for everyone |
-| Whether a leave ends the room | Since 2026-12-23 `GuestRoomCall::State::leavingEndsRoom`, which `leave()` reads too. It is made anew when a relay takes the join, when another host is heard, leaves or loses its link, 30 seconds after the join, and every 5 seconds with the look for a pause. `GuestRoomsModel::leavingEndsRoom` is true only while the device is in a group's guest room, never for one that was taken out of the group | One value, read again when the leave runs, so the question and the leave differ only when another host comes or goes, or the 30 seconds end, in between. The 30 seconds are of the computer's uptime, as a pause is, and a timer alone stands still while the computer sleeps |
+| Whether a leave ends the room | Since 2026-12-23 `GuestRoomCall::State::leavingEndsRoom`, which `leave()` reads too. It is made anew when a relay takes the join, when another host is heard, leaves or loses its link, 30 seconds after the join, and every 5 seconds with the look for a pause. After a pause, and after a lost link that calls for the join again, it is false until 30 seconds after that join. `leave()` looks for a pause first, so one from less than 5 seconds ago counts too. `GuestRoomsModel::leavingEndsRoom` is true only while the device is in a group's guest room, never for one that was taken out of the group | One value, read again when the leave runs, so the question and the leave differ only when another host comes or goes, or the 30 seconds end, in between. The 30 seconds are of the computer's uptime, as a pause is, and a timer alone stands still while the computer sleeps |
 | A pause | Since 2026-12-23 `PauseWatch` in `core/src/pause_watch.h` reads the computer's uptime every 5 seconds while the device is in a room, the voice room too. More than 60 seconds between two looks is a pause. On Linux it reads `CLOCK_BOOTTIME`, on Windows `steady_clock` | Both go on while the computer sleeps, and neither moves when a person sets the time. Linux's `steady_clock` stands still in a sleep. Windows' is `QueryPerformanceCounter`, which [Microsoft's page](https://learn.microsoft.com/en-us/windows/win32/sysinfo/acquiring-high-resolution-time-stamps), read that day, says includes standby and hibernation |
 | Silencing | `CallEngine::setPlaying`, through `kannu_call_engine_set_playing` of `libkannu_webrtc.so`, which switches off the track a link receives on. The link and its packets go on | As on the Mac |
 | Mutes | The rules of 2026-12-16 and, since 2026-12-23, of that day: `at` and its limit, the newest decision standing, a host saying its decisions once to each device, at the first event it takes from it, and again when it says its join again and its link lives no more, and none held against a device that proves to be a host. One thread sends them, each device's newest decision, so a guest that floods the room holds back no answer. A `mute` without `at` does not parse, so a Linux device ignores the mutes of a Mac or iPhone app built before 2026-12-23 | The spec |
+| Answers to a guest that goes on | Since 2026-12-23 `GuestRoomCall` keeps when it last answered each guest that was put out, by the computer's uptime, and answers it again no sooner than 5 seconds later. The same thread sends these answers and the mutes, and passes the guests that wait | The spec. The uptime counts a sleep, as for a pause |
 | Two quick changes | The engine is told to play a link or not by the newest decision at the moment it is told, and since 2026-12-23 to mute the microphone or not by the newest choice | Two calls at once could leave the engine with the older of two choices for the microphone |
 | Names | Since 2026-12-16 every offer, and since 2026-12-23 every answer, carries the device's own `name`, and a device takes a name from either as from a join. One without, as an app built before that day sends an answer, still links and takes no known name away | The spec |
 | The group's side | `GuestRooms` in `kannu_core`, with `GuestRoomsModel` in `kannu_models` as its view model, one for the account, which `SessionModel` makes when it is given a factory for it and an engine. Since 2026-12-23 a 4820 dated more than 68 years off counts as 68 years off, and whether a room's 12 hours are over is looked at every minute and when Join is pressed | As on the Mac. A 4820 can carry any time, and the sums with one far off overflowed. One wait of 12 hours stood still while the computer slept, so a room of the evening before could still have its Join in the morning |
 | One room at a time | `GuestRooms` and the account's `VoiceRoom` share one `OneRoom` since 2026-12-23. The room the person asked for last is the one the device ends up in: one that is still opening is given up, the next one opens the microphone only once the other's engine has stopped, and a room left while it opens does not come up. While either kind opens, `VoiceRoomModel::isOpeningRoom` is true and the views disable Make and both Join buttons. A make or a join still on its way when its model goes, as at the app's end, is given up on the thread pool | The spec's rule. Until then a join left the other room only if that one was up, so one of each kind asked for within a slow relay's time left the device in both, with two open microphones and controls for one |
 | Views | `GuestRoomBar.qml` in a group's chat under the voice room's bar: make a guest room, its link with a copy button, join, and in the room the devices with their names, a mark on members, mute and remove on guests. `GuestRoomControls.qml` below the chat list while the device is in a guest room: the microphone, leave and end. A device whose name has not arrived shows as "A member" or "A guest" | As on the Mac, sound alone |
+| The question | Since 2026-12-23 `LeavingButton.qml`, a button that opens the dialog "End the guest room?" when `GuestRoomsModel::leavingEndsRoom` is true and does its work at once when it is not: the guest room's Leave, the Join of both kinds of room and "Make a guest room". The dialog's own button says what follows, "End the room", "End the room and join" or "End the room and make one". The keyboard starts on Cancel each time the dialog opens. It closes by itself when leaving would no longer end the room, or when the room behind the button can no longer be joined or made. End asks nothing, and neither do closing the window and signing out | As on the Mac. The one dialog stands where the button does, since what follows differs by button |
 | Test relay | `--test-relay` sends a guest room's events to that relay alone too | No test event reaches a public relay. Not run in the app |
 
 What the tests showed, on 2026-12-16 on the CachyOS desktop but where a line names another day.
@@ -2681,6 +2723,10 @@ Every engine used the silent device and loopback addresses.
 Not shown: the app started with a guest room, whose views only the pictures of
 `kannu_view_shots` show; a microphone, and whether a silenced device is in fact not heard; a
 guest room between Linux and the Mac; and more than two devices in a room.
+
+Known and not put right yet, 2026-12-23: a host that lost its network says its join again for 60
+seconds. When no relay takes it in that time, it says none until the next pause or lost link, and
+until then a leave of its is a `leave`, also when it is the only host.
 
 ### Guest rooms on Windows
 

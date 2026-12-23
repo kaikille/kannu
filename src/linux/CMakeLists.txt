@@ -227,6 +227,7 @@ if(KANNU_BUILD_APP)
       views/SharedScreen.qml
       views/GuestRoomBar.qml
       views/GuestRoomControls.qml
+      views/LeavingButton.qml
     SOURCES
       views/src/screen_view.h
       views/src/screen_view.cpp
@@ -324,6 +325,7 @@ if(KANNU_BUILD_TESTS)
     add_executable(kannu_views_tests
       views/tests/main.cpp
       views/tests/audio_devices_button_tests.cpp
+      views/tests/leaving_button_tests.cpp
       views/tests/narrow_layout_tests.cpp
       views/tests/share_settings_button_tests.cpp
       views/tests/shared_screen_tests.cpp

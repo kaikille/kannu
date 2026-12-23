@@ -610,6 +610,11 @@ int main(int argc, char* argv[]) {
         });
         shots.window("guest-room-hosted", {{"session", QVariant::fromValue(sample.model.get())}},
                      [](QQuickWindow& window) { pick(window, "hiking"); });
+        shots.window("guest-room-question", {{"session", QVariant::fromValue(sample.model.get())}},
+                     [](QQuickWindow& window) {
+                         pick(window, "hiking");
+                         click(window, "LeavingButton");
+                     });
     }
     {
         // A guest room Mia opened in the hiking club, which Sam is not in.

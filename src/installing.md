@@ -97,11 +97,11 @@ install build is configured with in [src/CLAUDE.md](CLAUDE.md). Installing needs
 
 | What | Where | From |
 | --- | --- | --- |
-| The app | `~/.local/bin/kannu`, 4.7 MB | the Release build in `src/linux/build-release`, installed with `cmake --install` |
+| The app | `~/.local/bin/kannu`, 5.5 MB | the Release build in `src/linux/build-release`, installed with `cmake --install` |
 | Its libraries | `~/.local/lib/kannu/libmarmot_c.so`, 111 MB, and `libkannu_webrtc.so`, 14 MB, which the app finds through its RUNPATH `$ORIGIN/../lib/kannu` | Marmot C's release archive and the build |
 | Its menu entry | `~/.local/share/applications/app.kannu.desktop` | `src/linux/app/app.kannu.desktop.in`, with the app's full path filled in |
 | Its icon | `~/.local/share/icons/hicolor/<size>/apps/app.kannu.png` at 16, 32, 64, 128, 256 and 512 pixels | the Mac's icon set in `src/apple/Kannu/Assets.xcassets/AppIcon.appiconset` |
-| The builds | `src/linux/build`, 2.3 GB with the downloaded Marmot C and WebRTC, and `src/linux/build-release`, 77 MB, git-ignored | CMake |
+| The builds | `src/linux/build`, 2.5 GB with the downloaded Marmot C and WebRTC, and `src/linux/build-release`, 92 MB, git-ignored | CMake |
 
 What the app keeps:
 

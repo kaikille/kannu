@@ -197,13 +197,10 @@ void GuestRoomCall::join(const GuestRoom& room, Role role, const std::string& na
     }
     std::lock_guard lock(mutex_);
     if (stay_ != stay) return;
-    joinedAt_ = pauses_->now();
-    tasks_->after(timing_.connectTimeout, [this, stay] {
-        std::lock_guard lock(mutex_);
-        if (stay != stay_) return;
-        pauses_->look();
-        publish();
-    });
+    hasJoined_ = true;
+    waitForHosts();
+    // Nobody else knew of the room.
+    if (isMaker_) aloneFrom_ = std::chrono::milliseconds(0);
 }
 
 bool GuestRoomCall::leave() {
@@ -233,8 +230,10 @@ bool GuestRoomCall::leaveRoom(const RoomTurn* turn, const std::function<void()>&
     {
         std::lock_guard lock(mutex_);
         if (!state_.room || (turn && turn != turn_.get())) return false;
-        // As it stands now: another host may have come or gone since the person chose to leave.
-        ends = mayEnd && state_.leavingEndsRoom;
+        // As it stands now: another host may have come or gone since the person chose to leave, or
+        // the computer may have slept.
+        look();
+        ends = mayEnd && state_.leavingEndsRoom && endsByLeaving();
         departure = depart(ends ? GuestSignal::end() : GuestSignal::leave(), std::nullopt);
     }
     if (departure) finish(std::move(*departure), ends ? whenEnds : std::function<void()>());
@@ -248,7 +247,7 @@ void GuestRoomCall::endRoom(const RoomTurn* turn, const std::function<void()>& w
         std::lock_guard lock(mutex_);
         if (state_.role != Role::host || (turn && turn != turn_.get())) return;
         // Nobody was told of a room whose maker's join no relay took yet.
-        ends = !isMaker_ || joinedAt_;
+        ends = !isMaker_ || hasJoined_;
         departure = depart(ends ? GuestSignal::end() : GuestSignal::leave(), std::nullopt);
     }
     if (departure) finish(std::move(*departure), ends ? whenEnds : std::function<void()>());
@@ -436,8 +435,8 @@ std::optional<GuestRoomCall::Departure> GuestRoomCall::take(const GuestSignal& s
 
 // Whether this device is a host that can know that no other host is in the room.
 bool GuestRoomCall::endsByLeaving() const {
-    return state_.role == Role::host && joinedAt_ && hostsHere_.empty() &&
-           (isMaker_ || pauses_->lastLook() - *joinedAt_ >= timing_.connectTimeout);
+    return state_.role == Role::host && aloneFrom_ && hostsHere_.empty() &&
+           pauses_->lastLook() >= *aloneFrom_;
 }
 
 // Whether a remove or a mute names a host, which no device acts on.
@@ -496,11 +495,12 @@ void GuestRoomCall::tellDecisions() {
 }
 
 // Says to the room what stands about a device: that it was put out, or the newest decision. One
-// thread does it for all of them, however fast guests send, so a remove that still waits for the
-// relays answers every event before it.
+// thread does it for all of them, however fast guests send. A device that goes on after it was put
+// out is answered once in a while alone: a remove for each event would let it use up what the
+// relays take from this host.
 void GuestRoomCall::tell(const std::string& device) {
     toTell_.insert(device);
-    if (isTelling_) return;
+    if (isTelling_ || answerWait(device).count() > 0) return;
     isTelling_ = true;
     tasks_->spawn([this, stay = stay_] {
         std::string last;
@@ -514,16 +514,39 @@ void GuestRoomCall::tell(const std::string& device) {
     });
 }
 
-// Goes round the devices from the last one on, so that none waits for another that never stops.
+std::chrono::milliseconds GuestRoomCall::answerWait(const std::string& device) const {
+    const auto found = answered_.find(device);
+    if (found == answered_.end()) return std::chrono::milliseconds(0);
+    return found->second + timing_.answerPause - pauses_->now();
+}
+
+void GuestRoomCall::answerLater(const std::string& device) {
+    tasks_->after(answerWait(device), [this, device, at = answered_.at(device)] {
+        std::lock_guard lock(mutex_);
+        const auto found = answered_.find(device);
+        // The stay ended, or another answer went out since, which has a wait of its own.
+        if (found == answered_.end() || found->second != at) return;
+        if (answerWait(device).count() > 0) return answerLater(device);
+        if (toTell_.contains(device)) tell(device);
+    });
+}
+
+// Goes round the devices from the last one on, so that none waits for another that never stops,
+// and passes those whose answer is not due yet.
 std::optional<GuestSignal> GuestRoomCall::nextToTell(std::uint64_t stay, std::string& last) {
     std::lock_guard lock(mutex_);
     if (stay != stay_) return std::nullopt;
-    while (!toTell_.empty()) {
+    for (std::size_t left = toTell_.size(); left > 0; --left) {
         auto next = toTell_.upper_bound(last);
         if (next == toTell_.end()) next = toTell_.begin();
         last = *next;
+        if (answerWait(last).count() > 0) continue;
         toTell_.erase(next);
-        if (removed_.contains(last)) return GuestSignal::remove(last);
+        if (removed_.contains(last)) {
+            answered_[last] = pauses_->now();
+            answerLater(last);
+            return GuestSignal::remove(last);
+        }
         if (const auto found = decisions_.find(last); found != decisions_.end())
             return GuestSignal::mute(last, found->second.on, found->second.at);
     }
@@ -677,9 +700,19 @@ void GuestRoomCall::fail(const std::string& engineId) {
     tasks_->spawn([this, engineId] { engine_->close(engineId); });
 }
 
-// A host whose link never connected may be in the room all the same, out of this device's reach.
+// A host whose link never connected may be in the room all the same, out of this device's reach. One
+// that was lost may be there too, and have said its join again while this end still held the link
+// for alive. When the last link was lost, another host may have joined meanwhile.
 void GuestRoomCall::lose(const std::string& peer, const Link& link) {
-    if (link.hasConnected) hostsHere_.erase(peer);
+    if (!link.hasConnected) return;
+    const bool wasHost = hostsHere_.erase(peer) != 0;
+    const bool isLast = std::none_of(links_.begin(), links_.end(), [](const auto& entry) {
+        return entry.second.hasConnected && entry.second.state != CallLinkState::failed;
+    });
+    if (state_.role != Role::host || (!wasHost && !isLast)) return;
+    hasLostLink_ = true;
+    aloneFrom_.reset();
+    pauses_->ask();
 }
 
 void GuestRoomCall::closeLink(const std::string& peer) {
@@ -689,9 +722,27 @@ void GuestRoomCall::closeLink(const std::string& peer) {
     links_.erase(found);
 }
 
+bool GuestRoomCall::look() {
+    const bool isBack = pauses_->look();
+    if (isBack) aloneFrom_.reset();
+    return isBack;
+}
+
+// A relay took the join. The hosts that are there now have as long as a link may take to be heard.
+void GuestRoomCall::waitForHosts() {
+    aloneFrom_ = pauses_->now() + timing_.connectTimeout;
+    tasks_->after(timing_.connectTimeout, [this, stay = stay_] {
+        std::lock_guard lock(mutex_);
+        if (stay != stay_) return;
+        look();
+        publish();
+    });
+}
+
 void GuestRoomCall::watchForPauses() {
     tasks_->after(timing_.pauseCheck, [this, stay = stay_] {
         std::string name;
+        bool hadLostLink = false;
         {
             std::lock_guard lock(mutex_);
             if (stay != stay_) return;
@@ -699,14 +750,15 @@ void GuestRoomCall::watchForPauses() {
                 !links_.empty() && std::all_of(links_.begin(), links_.end(), [](const auto& entry) {
                     return entry.second.isAlive();
                 });
-            const bool wasPaused = pauses_->look();
-            // join()'s timer stands still while the computer sleeps.
+            const bool isBack = look();
+            // The timer of waitForHosts() stands still while the computer sleeps.
             if (endsByLeaving() != state_.leavingEndsRoom) publish();
-            if (!wasPaused || !joinedAt_ || eachLives) {
+            if (!isBack || !hasJoined_ || (eachLives && !hasLostLink_)) {
                 watchForPauses();
                 return;
             }
             name = name_;
+            hadLostLink = std::exchange(hasLostLink_, false);
         }
         bool isSent = false;
         try {
@@ -716,7 +768,12 @@ void GuestRoomCall::watchForPauses() {
         }
         std::lock_guard lock(mutex_);
         if (stay != stay_) return;
-        if (isSent) pauses_->answer();
+        if (!isSent) {
+            hasLostLink_ = hasLostLink_ || hadLostLink;
+        } else if (!hasLostLink_) {
+            pauses_->answer();
+            waitForHosts();
+        }
         watchForPauses();
     });
 }
@@ -733,7 +790,9 @@ std::optional<GuestRoomCall::Departure> GuestRoomCall::depart(std::optional<Gues
     stay_ = 0;
     key_.reset();
     proof_.reset();
-    joinedAt_.reset();
+    hasJoined_ = false;
+    aloneFrom_.reset();
+    hasLostLink_ = false;
     links_.clear();
     opened_.clear();
     names_.clear();
@@ -744,6 +803,7 @@ std::optional<GuestRoomCall::Departure> GuestRoomCall::depart(std::optional<Gues
     decisions_.clear();
     told_.clear();
     toTell_.clear();
+    answered_.clear();
     isTelling_ = false;
     isWatchingHosts_ = false;
     ++hostWatch_;

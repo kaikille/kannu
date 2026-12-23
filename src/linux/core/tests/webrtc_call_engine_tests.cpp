@@ -949,7 +949,9 @@ TEST(WebRTCCallEngine, noDeviceStaysOpenAfterALinkClosedAsItIsMade) {
     const std::string offer = bob.offer("to-alice");
     for (const bool answers : {false, true}) {
         SCOPED_TRACE(answers);
-        for (int i = 0; i < 5; ++i) {
+        // On a busy machine a link can be made before this thread closes it, which tests nothing.
+        int closedInTime = 0;
+        for (int i = 0; i < 100 && closedInTime < 5; ++i) {
             std::atomic<bool> isMade = false, hasFailed = false;
             std::thread making([&] {
                 try {
@@ -961,9 +963,13 @@ TEST(WebRTCCallEngine, noDeviceStaysOpenAfterALinkClosedAsItIsMade) {
             });
             while (!isMade) alice.close("to-bob");
             making.join();
-            EXPECT_TRUE(hasFailed);
+            if (hasFailed)
+                ++closedInTime;
+            else
+                alice.close("to-bob");
             EXPECT_EQ(alice.usedDevices(), WebRTCCallEngine::UsedDevices());
         }
+        EXPECT_EQ(closedInTime, 5);
     }
     alice.stop();
     bob.stop();

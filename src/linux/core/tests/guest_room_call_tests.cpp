@@ -82,6 +82,14 @@ GuestRoomCall::Timing timing(std::chrono::milliseconds connectTimeout = 30s,
             .hostlessTimeout = hostlessTimeout};
 }
 
+// Answers a guest that goes on after it was put out each time, for a test that counts the events
+// a host answers.
+GuestRoomCall::Timing answeringAll() {
+    auto out = timing();
+    out.answerPause = 0ms;
+    return out;
+}
+
 // A device the test plays: it says what the test tells it to.
 struct Other {
     Other(unsigned number, std::shared_ptr<FakeGuestRelay> relay, bool host = false)
@@ -189,7 +197,14 @@ struct Device {
         return out;
     }
 
-    // The engine's name for the link this device offered to another, once it has.
+    // Whether it says its join that many times, which its room has taken note of by then.
+    bool saysJoins(std::size_t count) const {
+        const bool says = eventually([&] { return this->count(Type::join) == count; });
+        uptime->pass(0s);
+        return says;
+    }
+
+    // What the engine calls
     std::optional<std::string> engineLink(const std::string& peer) const {
         const std::string prefix = "offer:";
         auto find = [&]() -> std::optional<std::string> {
@@ -415,7 +430,7 @@ TEST(GuestRoomCall, aHostIsTheDeviceThatProvesIt) {
 }
 
 TEST(GuestRoomCall, aHostPutsAGuestOutAndNobodyElseDoes) {
-    Device device;
+    Device device(2, Role::host, std::make_shared<FakeGuestRelay>(), answeringAll());
     Other guest(3, device.relay);
     Other stranger(4, device.relay);
     Other host(1, device.relay, true);
@@ -618,9 +633,12 @@ TEST(GuestRoomCall, theLastHostEndsTheRoomWhenItLeaves) {
         EXPECT_EQ(second.count(Type::end), 0u);
     }
 
-    // One whose link was lost is in the room no more, until its next event.
+    // One whose link was lost is in the room no more once it had the time to say otherwise, until
+    // its next event.
+    auto times = timing();
+    times.pauseCheck = 5ms;
     for (const bool isBack : {false, true}) {
-        Device third(2, Role::host, std::make_shared<FakeGuestRelay>(), timing(), true);
+        Device third(2, Role::host, std::make_shared<FakeGuestRelay>(), times, true);
         Other lost(1, third.relay, true);
         lost.say(GuestSignal::join("Host"));
         const auto link = third.engineLink(lost.id());
@@ -628,7 +646,9 @@ TEST(GuestRoomCall, theLastHostEndsTheRoomWhenItLeaves) {
         third.engine->report(CallLinkState::connected, *link);
         ASSERT_TRUE(eventually([&] { return third.links() == States{CallLinkState::connected}; }));
         third.engine->report(CallLinkState::failed, *link);
-        ASSERT_TRUE(eventually([&] { return third.links() == States{CallLinkState::failed}; }));
+        ASSERT_TRUE(third.saysJoins(2));
+        third.uptime->pass(30s);
+        ASSERT_EQ(third.links(), States{CallLinkState::failed});
         if (isBack) {
             lost.say(GuestSignal::answer(keyOf(4), "00000000000000f1", "for another", "Back"));
             ASSERT_TRUE(eventually([&] { return third.participant(lost.id())->name == "Back"; }));
@@ -707,7 +727,9 @@ TEST(GuestRoomCall, aHostThatCannotKnowItIsTheLastOnlyLeaves) {
 }
 
 TEST(GuestRoomCall, aHostKnowsWhetherItsLeaveEndsTheRoom) {
-    Device device(2, std::nullopt);
+    auto times = timing();
+    times.pauseCheck = 5ms;
+    Device device(2, std::nullopt, std::make_shared<FakeGuestRelay>(), times);
     const auto ends = [&] { return device.state().leavingEndsRoom; };
     EXPECT_FALSE(ends());
     device.relay->setHolds(true);
@@ -720,8 +742,8 @@ TEST(GuestRoomCall, aHostKnowsWhetherItsLeaveEndsTheRoom) {
     joining.join();
     EXPECT_TRUE(ends());
 
-    // A guest changes nothing. Another host does, until a link to it that had connected fails, and
-    // again once anything arrives from it.
+    // A guest changes nothing. Another host does, until a link to it that had connected fails and
+    // it stays unheard, and again once anything arrives from it.
     Other(3, device.relay).say(GuestSignal::join("Guest"));
     ASSERT_TRUE(eventually([&] { return device.state().participants.size() == 1; }));
     EXPECT_TRUE(ends());
@@ -733,7 +755,11 @@ TEST(GuestRoomCall, aHostKnowsWhetherItsLeaveEndsTheRoom) {
     device.engine->report(CallLinkState::connected, *link);
     EXPECT_FALSE(ends());
     device.engine->report(CallLinkState::failed, *link);
-    EXPECT_TRUE(eventually(ends));
+    EXPECT_TRUE(device.saysJoins(2));
+    device.uptime->pass(29s);
+    EXPECT_FALSE(ends());
+    device.uptime->pass(1s);
+    EXPECT_TRUE(ends());
     host.say(GuestSignal::join("Host"));
     EXPECT_FALSE(ends());
     host.say(GuestSignal::leave());
@@ -800,6 +826,183 @@ TEST(GuestRoomCall, theLeaveDoesWhatTheStateSaid) {
     EXPECT_FALSE(shown.back());
     EXPECT_FALSE(maker.call->leave());
     EXPECT_EQ(maker.sent().back(), GuestSignal::leave());
+}
+
+// The link of two hosts fails on one side first. That one says its join while the other still holds
+// the link for alive, and does nothing with it.
+TEST(GuestRoomCall, twoHostsThatLoseTheirLinkFindEachOtherAgain) {
+    auto times = timing();
+    times.pauseCheck = 5ms;
+    auto relay = std::make_shared<FakeGuestRelay>();
+    Device first(1, Role::host, relay, times, true);
+    Device second(2, Role::host, relay, times);
+    Other guest(3, relay);
+    guest.say(GuestSignal::join("Guest"));
+    for (Device* device : {&first, &second})
+        ASSERT_TRUE(eventually([&] { return device->links().size() == 2; }));
+    // The one that came second answered the offer of the first.
+    const auto toSecond = first.engineLink(second.id);
+    ASSERT_TRUE(toSecond);
+    ASSERT_TRUE(eventually([&] { return second.engine->answered().size() == 1; }));
+    const std::string toFirst = second.engine->answered().front().first;
+    first.engine->report(CallLinkState::connected, *toSecond);
+    second.engine->report(CallLinkState::connected, toFirst);
+    for (Device* device : {&first, &second})
+        device->engine->report(CallLinkState::connected, *device->engineLink(guest.id()));
+
+    first.engine->report(CallLinkState::failed, *toSecond);
+    ASSERT_TRUE(first.saysJoins(2));
+    settle();
+    EXPECT_EQ(first.participant(second.id)->link, CallLinkState::failed);
+    second.engine->report(CallLinkState::failed, toFirst);
+    for (Device* device : {&first, &second}) {
+        const std::string other = device == &first ? second.id : first.id;
+        EXPECT_TRUE(eventually([&] {
+            return device->participant(other)->link == CallLinkState::connecting;
+        }));
+        device->uptime->pass(31s);
+        EXPECT_FALSE(device->state().leavingEndsRoom);
+    }
+    EXPECT_FALSE(first.call->leave());
+}
+
+TEST(GuestRoomCall, aHostThatLosesALinkWaitsForTheHostsThatAreThere) {
+    auto times = timing();
+    times.pauseCheck = 200ms;
+    Device device(2, Role::host, std::make_shared<FakeGuestRelay>(), times, true);
+    const auto ends = [&] { return device.state().leavingEndsRoom; };
+    const auto meet = [&](const Other& other) {
+        other.say(GuestSignal::join("Other"));
+        const auto link = device.engineLink(other.id());
+        if (link) device.engine->report(CallLinkState::connected, *link);
+        return link.value_or("");
+    };
+    Other host(1, device.relay, true);
+    Other guest(3, device.relay);
+    Other neighbour(4, device.relay);
+    const std::string toHost = meet(host);
+    const std::string toGuest = meet(guest);
+    const std::string toNeighbour = meet(neighbour);
+
+    // Another host, also when its own join had its link opened anew at once, and when no relay
+    // took the join at first.
+    const auto offers = device.count(Type::offer);
+    device.engine->report(CallLinkState::failed, toHost);
+    host.say(GuestSignal::join("Other"));
+    ASSERT_TRUE(eventually([&] { return device.count(Type::offer) == offers + 1; }));
+    device.engine->report(CallLinkState::connected,
+                          device.sent().back().sdp.substr(std::string("offer:").size()));
+    device.relay->setRefuses(true);
+    device.uptime->pass(1s);
+    EXPECT_EQ(device.count(Type::join), 1u);
+    device.relay->setRefuses(false);
+    EXPECT_TRUE(device.saysJoins(2));
+    host.say(GuestSignal::leave());
+    settle();
+    EXPECT_FALSE(ends());
+    device.uptime->pass(30s);
+    EXPECT_TRUE(ends());
+
+    // A guest only when it was the last that was connected.
+    device.engine->report(CallLinkState::failed, toGuest);
+    device.uptime->pass(1s);
+    EXPECT_TRUE(ends());
+    EXPECT_EQ(device.count(Type::join), 2u);
+    device.relay->setRefuses(true);
+    device.engine->report(CallLinkState::failed, toNeighbour);
+    EXPECT_FALSE(ends());
+    // The 30 seconds begin when a relay takes the join.
+    device.uptime->pass(40s);
+    EXPECT_FALSE(ends());
+    device.relay->setRefuses(false);
+    EXPECT_TRUE(device.saysJoins(3));
+    EXPECT_FALSE(ends());
+    device.uptime->pass(30s);
+    EXPECT_TRUE(ends());
+
+    // A link that never connected says nothing of the room.
+    Other stranger(5, device.relay);
+    stranger.say(GuestSignal::join("Other"));
+    device.engine->report(CallLinkState::failed, *device.engineLink(stranger.id()));
+    device.uptime->pass(1s);
+    EXPECT_TRUE(ends());
+    EXPECT_EQ(device.count(Type::join), 3u);
+
+    // Nor does a guest say its join for a lost link.
+    Device visitor(2, Role::guest, std::make_shared<FakeGuestRelay>(), times);
+    Other there(1, visitor.relay, true);
+    there.say(GuestSignal::join("Host"));
+    const auto link = visitor.engineLink(there.id());
+    ASSERT_TRUE(link);
+    visitor.engine->report(CallLinkState::connected, *link);
+    visitor.engine->report(CallLinkState::failed, *link);
+    visitor.uptime->pass(1s);
+    EXPECT_EQ(visitor.count(Type::join), 1u);
+}
+
+TEST(GuestRoomCall, aLinkLostWhileTheJoinIsSaidCallsForAnother) {
+    auto times = timing();
+    times.pauseCheck = 5ms;
+    Device device(2, Role::host, std::make_shared<FakeGuestRelay>(), times, true);
+    Other host(1, device.relay, true);
+    Other second(3, device.relay, true);
+    std::vector<std::string> links;
+    for (const Other* other : {&host, &second}) {
+        other->say(GuestSignal::join("Host"));
+        const auto link = device.engineLink(other->id());
+        ASSERT_TRUE(link);
+        device.engine->report(CallLinkState::connected, *link);
+        links.push_back(*link);
+    }
+    // Neither offer waits for the relay any more.
+    ASSERT_TRUE(eventually([&] { return device.count(Type::offer) == 2; }));
+    device.relay->setHolds(true);
+    device.engine->report(CallLinkState::failed, links[0]);
+    const bool isSaying = eventually([&] { return device.relay->waitingCount() == 1; });
+    device.engine->report(CallLinkState::failed, links[1]);
+    device.relay->setHolds(false);
+    EXPECT_TRUE(isSaying);
+    EXPECT_TRUE(eventually([&] { return device.count(Type::join) == 3; }));
+    settle();
+    EXPECT_EQ(device.count(Type::join), 3u);
+}
+
+TEST(GuestRoomCall, aHostThatWasPausedCountsNothingAsSettled) {
+    auto times = timing();
+    times.pauseCheck = 5ms;
+    for (const bool isMaker : {true, false}) {
+        Device device(2, Role::host, std::make_shared<FakeGuestRelay>(), times, isMaker);
+        const auto ends = [&] { return device.state().leavingEndsRoom; };
+        device.uptime->pass(30s);
+        Other guest(3, device.relay);
+        guest.say(GuestSignal::join("Guest"));
+        const auto link = device.engineLink(guest.id());
+        ASSERT_TRUE(link);
+        device.engine->report(CallLinkState::connected, *link);
+        EXPECT_TRUE(ends());
+
+        // Its link still reads as connected, so it says nothing yet.
+        device.uptime->pass(61s);
+        EXPECT_FALSE(ends());
+        device.uptime->pass(31s);
+        EXPECT_FALSE(ends());
+        EXPECT_EQ(device.count(Type::join), 1u);
+        device.engine->report(CallLinkState::connecting, *link);
+        EXPECT_TRUE(device.saysJoins(2));
+        device.uptime->pass(29s);
+        EXPECT_FALSE(ends());
+        device.uptime->pass(1s);
+        EXPECT_TRUE(ends());
+        EXPECT_TRUE(device.call->leave());
+    }
+
+    // The person leaves before the app looked at the clock.
+    times.pauseCheck = 1h;
+    Device woken(2, Role::host, std::make_shared<FakeGuestRelay>(), times, true);
+    EXPECT_TRUE(woken.state().leavingEndsRoom);
+    woken.uptime->passed += 61'000;
+    EXPECT_FALSE(woken.call->leave());
+    EXPECT_EQ(woken.sent().back(), GuestSignal::leave());
 }
 
 TEST(GuestRoomCall, aHostWhoseJoinNoRelayTookEndsNothing) {
@@ -925,7 +1128,7 @@ TEST(GuestRoomCall, aDeviceThatLeavesIsDroppedAndItsLateJoinIgnored) {
 }
 
 TEST(GuestRoomCall, aGuestThatGoesOnAfterItsLeaveIsPutOut) {
-    Device device;
+    Device device(2, Role::host, std::make_shared<FakeGuestRelay>(), answeringAll());
     Other guest(3, device.relay);
     guest.say(GuestSignal::join("Guest"));
     ASSERT_TRUE(eventually([&] { return device.state().participants.size() == 1; }));
@@ -960,8 +1163,106 @@ TEST(GuestRoomCall, aGuestThatGoesOnAfterItsLeaveIsPutOut) {
     EXPECT_EQ(std::ranges::count(device.sent(), GuestSignal::remove(host.id())), 0);
 }
 
-TEST(GuestRoomCall, aHostAnswersWhatADeviceWithAnotherClockTakes) {
+TEST(GuestRoomCall, aHostAnswersAGuestThatGoesOnAtMostOnceInFiveSeconds) {
     Device device;
+    Other guest(3, device.relay);
+    Other quiet(4, device.relay);
+    guest.say(GuestSignal::leave());
+    quiet.say(GuestSignal::leave());
+    // The person's own choice starts no wait: the guest may not have heard it.
+    device.call->remove(guest.id());
+    EXPECT_EQ(device.sent(Type::remove), Signals(1, GuestSignal::remove(guest.id())));
+    guest.say(GuestSignal::join("Guest"));
+    ASSERT_TRUE(eventually([&] { return device.count(Type::remove) == 2; }));
+    for (int i = 0; i < 40; ++i) guest.say(GuestSignal::join("Guest"));
+    // One that waits holds no other back.
+    quiet.say(GuestSignal::join("Quiet"));
+    ASSERT_TRUE(eventually([&] { return device.count(Type::remove) == 3; }));
+    EXPECT_EQ(device.sent().back(), GuestSignal::remove(quiet.id()));
+    device.uptime->passed += 4999;
+    guest.say(GuestSignal::join("Guest"));
+    settle();
+    EXPECT_EQ(device.count(Type::remove), 3u);
+    // The computer may have slept through the rest.
+    device.uptime->passed += 1;
+    guest.say(GuestSignal::join("Guest"));
+    ASSERT_TRUE(eventually([&] { return device.count(Type::remove) == 4; }));
+    EXPECT_EQ(device.sent().back(), GuestSignal::remove(guest.id()));
+}
+
+TEST(GuestRoomCall, whatAGuestSaysWhileItsAnswerWaitsIsAnsweredOnceAfterwards) {
+    auto times = timing();
+    times.answerPause = 100ms;
+    Device device(2, Role::host, std::make_shared<FakeGuestRelay>(), times);
+    Other guest(3, device.relay);
+    Other quiet(4, device.relay);
+    for (const Other* other : {&guest, &quiet}) {
+        other->say(GuestSignal::leave());
+        other->say(GuestSignal::join("Guest"));
+    }
+    ASSERT_TRUE(eventually([&] { return device.count(Type::remove) == 2; }));
+    for (int i = 0; i < 40; ++i) guest.say(GuestSignal::join("Guest"));
+    std::this_thread::sleep_for(300ms);
+    EXPECT_EQ(device.count(Type::remove), 2u);
+    device.uptime->passed += 100;
+    ASSERT_TRUE(eventually([&] { return device.count(Type::remove) == 3; }));
+    EXPECT_EQ(device.sent().back(), GuestSignal::remove(guest.id()));
+    device.uptime->passed += 100;
+    std::this_thread::sleep_for(300ms);
+    EXPECT_EQ(device.count(Type::remove), 3u);
+}
+
+TEST(GuestRoomCall, theNextStayAnswersAtOnce) {
+    Device device;
+    Other guest(3, device.relay);
+    const auto goesOn = [&] {
+        guest.say(GuestSignal::leave());
+        guest.say(GuestSignal::join("Guest"));
+    };
+    goesOn();
+    ASSERT_TRUE(eventually([&] { return device.count(Type::remove) == 1; }));
+    device.call->leave();
+    device.call->join(hostedRoom(), Role::host, "Device");
+    const std::string next = device.state().deviceKey.value();
+    ASSERT_NE(next, device.id);
+    goesOn();
+    EXPECT_TRUE(eventually([&] {
+        return std::ranges::any_of(device.relay->events(), [&](const GuestRoomEvent& event) {
+            const auto opened = GuestSignal::open(event, visitedRoom());
+            return event.pubkey == next && opened &&
+                   opened->signal == GuestSignal::remove(guest.id());
+        });
+    }));
+}
+
+TEST(GuestRoomCall, noAnswerOfAnEarlierStayIsSaid) {
+    auto times = timing();
+    times.answerPause = 100ms;
+    for (const bool ends : {false, true}) {
+        Device device(2, Role::host, std::make_shared<FakeGuestRelay>(), times);
+        Other guest(3, device.relay);
+        guest.say(GuestSignal::leave());
+        guest.say(GuestSignal::join("Guest"));
+        ASSERT_TRUE(eventually([&] { return device.count(Type::remove) == 1; }));
+        guest.say(GuestSignal::join("Guest"));
+        if (ends)
+            device.call->end();
+        else
+            device.call->leave();
+        device.call->join(hostedRoom(), Role::host, "Device");
+        device.uptime->passed += 100;
+        std::this_thread::sleep_for(300ms);
+        std::size_t removes = 0;
+        for (const auto& event : device.relay->events())
+            if (const auto opened = GuestSignal::open(event, visitedRoom());
+                opened && opened->signal.type == Type::remove)
+                ++removes;
+        EXPECT_EQ(removes, 1u) << ends;
+    }
+}
+
+TEST(GuestRoomCall, aHostAnswersWhatADeviceWithAnotherClockTakes) {
+    Device device(2, Role::host, std::make_shared<FakeGuestRelay>(), answeringAll());
     Other guest(3, device.relay);
     guest.say(GuestSignal::join("Guest"));
     ASSERT_TRUE(eventually([&] { return device.state().participants.size() == 1; }));
@@ -1036,8 +1337,8 @@ struct HeldTransport final : GuestRoomTransport {
 
 TEST(GuestRoomCall, aGuestThatFloodsTheRoomHoldsNoAnswerBack) {
     const auto transport = std::make_shared<HeldTransport>();
-    GuestRoomCall call(std::make_shared<FakeCallEngine>(), [&] { return transport; }, timing(),
-                       [] { return nowMs; });
+    GuestRoomCall call(std::make_shared<FakeCallEngine>(), [&] { return transport; },
+                       answeringAll(), [] { return nowMs; });
     call.join(hostedRoom(), Role::host, "Device");
     auto say = [&](unsigned number, const GuestSignal& signal) {
         transport->receive(*signal.sealed(visitedRoom(), numberedKey(number), std::nullopt, guestNow));
@@ -1059,8 +1360,8 @@ TEST(GuestRoomCall, aGuestThatFloodsTheRoomHoldsNoAnswerBack) {
 
 TEST(GuestRoomCall, twoHostsDoNotAnswerEachOther) {
     auto relay = std::make_shared<FakeGuestRelay>();
-    Device one(1, Role::host, relay);
-    Device two(2, Role::host, relay);
+    Device one(1, Role::host, relay, answeringAll());
+    Device two(2, Role::host, relay, answeringAll());
     Other guest(3, relay);
     guest.say(GuestSignal::join("Guest"));
     ASSERT_TRUE(eventually([&] {

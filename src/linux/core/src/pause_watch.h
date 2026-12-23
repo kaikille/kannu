@@ -49,6 +49,8 @@ public:
         return until_.has_value();
     }
 
+    // Has a join said as after a pause that ends now.
+    void ask() { until_ = clock_() + longest_; }
     void answer() { until_.reset(); }
 
     std::chrono::milliseconds now() const { return clock_(); }

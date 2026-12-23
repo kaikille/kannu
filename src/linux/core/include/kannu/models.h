@@ -306,7 +306,8 @@ struct GroupStateChanged {
     bool operator==(const GroupStateChanged&) const = default;
 };
 
-// This device is in the group no more: a member took it out, or its account left.
+// The group is over for this device: a member took it out, its account left, or an admin of
+// another Marmot app disbanded the group. That last one can come again at the next start.
 struct GroupLeft {
     bool operator==(const GroupLeft&) const = default;
 };

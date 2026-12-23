@@ -30,10 +30,12 @@ RowLayout {
             devices: controls.devices
         }
     }
-    Button {
+    LeavingButton {
+        guests: controls.guests
+        ending: qsTr("End the room")
         text: qsTr("Leave")
         icon.name: "call-stop"
-        onClicked: controls.guests.leave()
+        onConfirmed: controls.guests.leave()
     }
     Button {
         text: qsTr("End")

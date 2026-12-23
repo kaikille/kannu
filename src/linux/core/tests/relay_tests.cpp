@@ -662,6 +662,102 @@ TEST(RelayIntegration, aMemberTakenOutOfTheGroupIsOutOfItsVoiceRoom) {
     EXPECT_FALSE(bobRoom.state().joinedGroupId);
 }
 
+// Kannu has no way to disband a group either.
+void disband(Device& admin, const Account& account, const std::string& groupId) {
+    admin.close();
+    {
+        test::MarmotCClient marmot(admin.configuration, admin.store);
+        marmot.check(marmot_client_start(marmot.get()));
+        MarmotGroupMutationResult* enabled = nullptr;
+        marmot.check(marmot_enable_group_disbanding(marmot.get(), account.reference.c_str(),
+                                                    groupId.c_str(), &enabled));
+        marmot_group_mutation_result_free(enabled);
+        MarmotDisbandRequest* request = nullptr;
+        marmot.check(marmot_disband_group(marmot.get(), account.reference.c_str(),
+                                          groupId.c_str(), &request));
+        marmot_disband_request_free(request);
+        waitUntil("the admin's device has disbanded the group", [&] {
+            MarmotGroupDetails* details = nullptr;
+            marmot.check(marmot_group_details(marmot.get(), account.reference.c_str(),
+                                              groupId.c_str(), &details));
+            const bool isOver =
+                details->mls_state.lifecycle_state == MARMOT_GROUP_LIFECYCLE_STATE_DISBANDED;
+            marmot_group_details_free(details);
+            return isOver;
+        });
+    }
+    admin.open();
+}
+
+TEST(RelayIntegration, aGroupAnAdminDisbandsEndsItsVoiceRoom) {
+    const char* enabled = std::getenv("KANNU_RELAY_TESTS");
+    if (!enabled || std::string(enabled) != "1") GTEST_SKIP() << "set KANNU_RELAY_TESTS=1";
+
+    test::TemporaryFolder folder;
+    StageLog log;
+    Device alice(folder, "alice");
+    Device bob(folder, "bob");
+    const Account aliceAccount = alice.client->createAccount();
+    const Account bobAccount = bob.client->createAccount();
+    published(log, *alice.client, aliceAccount, "Alice");
+    published(log, *bob.client, bobAccount, "Bob");
+    const std::string groupId = groupOf(alice, aliceAccount, {{&bob, bobAccount}});
+
+    const auto serviceOf = [](Device& device) {
+        return std::shared_ptr<ChatService>(device.client.get(), [](ChatService*) {});
+    };
+    const auto canSend = [](Latest<Conversation>& conversation) {
+        const auto newest = conversation.get();
+        return newest && newest->canSend;
+    };
+    {
+        Collected events;
+        auto eventFeed = bob.client->groupEvents([&](const GroupEvent& event) { events.add(event); });
+        Latest<Conversation> conversation;
+        auto feed = bob.client->conversation(
+            groupId, bobAccount, [&](Conversation next) { conversation.set(std::move(next)); }, {});
+        waitUntil("Bob may write", [&] { return canSend(conversation); });
+        const auto engine = std::make_shared<test::FakeCallEngine>();
+        VoiceRoom room(bobAccount, serviceOf(bob), engine);
+        room.setLog([&](const std::string& line) { log.stage("Bob's room: " + line); });
+        room.join(groupId);
+        ASSERT_EQ(room.state().joinedGroupId, std::optional<std::string>(groupId));
+
+        disband(alice, aliceAccount, groupId);
+        log.stage("Alice disbanded the group");
+        waitUntil("Bob's device may write no more", [&] { return !canSend(conversation); });
+        waitUntil("Bob's device is out of the voice room",
+                  [&] { return !room.state().joinedGroupId && engine->stopCount() == 1; });
+        const auto seen = events.values();
+        log.stage(std::to_string(std::ranges::count(
+                      seen, GroupEvent{bobAccount.id, groupId, GroupLeft{}})) +
+                  " events said that the group is over");
+        // Marmot keeps the list of a disbanded group, so it says nothing of the end.
+        log.stage("Bob's device reads " +
+                  std::to_string(bob.memberIds(groupId, bobAccount).size()) + " members");
+    }
+
+    // Marmot says it once more at the next start.
+    bob.close();
+    bob.open();
+    Collected events;
+    auto eventFeed = bob.client->groupEvents([&](const GroupEvent& event) { events.add(event); });
+    Latest<Conversation> conversation;
+    auto feed = bob.client->conversation(
+        groupId, bobAccount, [&](Conversation next) { conversation.set(std::move(next)); }, {});
+    waitUntil("Bob's device reads the group again", [&] { return conversation.get().has_value(); });
+    EXPECT_FALSE(canSend(conversation));
+    const auto engine = std::make_shared<test::FakeCallEngine>();
+    VoiceRoom room(bobAccount, serviceOf(bob), engine);
+    std::this_thread::sleep_for(std::chrono::seconds(3));
+    EXPECT_FALSE(room.state().joinedGroupId);
+    EXPECT_EQ(engine->stopCount(), 0);
+    const auto again = events.values();
+    log.stage(std::to_string(std::ranges::count(
+                  again, GroupEvent{bobAccount.id, groupId, GroupLeft{}})) +
+              " events said so after the next start");
+}
+
 TEST(RelayIntegration, signingOutLeavesTheGroupAndNothingOnTheDevice) {
     const char* enabled = std::getenv("KANNU_RELAY_TESTS");
     if (!enabled || std::string(enabled) != "1") GTEST_SKIP() << "set KANNU_RELAY_TESTS=1";

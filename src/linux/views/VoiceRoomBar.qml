@@ -51,13 +51,15 @@ ToolBar {
                     voice: bar.voice
                     devices: bar.devices
                 }
-                Button {
+                LeavingButton {
                     visible: !bar.isHere
+                    guests: bar.guests
+                    ending: qsTr("End the room and join")
                     text: qsTr("Join")
                     icon.name: "call-start"
                     highlighted: true
                     enabled: bar.canJoinRoom && !bar.voice.isOpeningRoom
-                    onClicked: bar.voice.join(bar.groupId)
+                    onConfirmed: bar.voice.join(bar.groupId)
                 }
             }
         }

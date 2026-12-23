@@ -82,7 +82,8 @@ docs are given from the root.
     by side or, in a narrow window, in turns; `src/screen_view.cpp` is `ScreenView`, the one item in
     C++, which draws a shared screen. `tests/` drives the views by keyboard, mouse and touchpad in a
     window of the offscreen platform, `app_window.h` with the whole app over the fake service among
-    them, and ctest runs most in both Fusion and `org.kde.desktop`.
+    them and `rooms_window.h` with its rooms over fakes, and ctest runs most in both Fusion and
+    `org.kde.desktop`.
   - `app/`: `main.cpp` of the `kannu` executable, which wires in the real `KannuClient` and
     `WebRTCCallEngine`, and `app.kannu.desktop.in`, the desktop entry the install writes.
 - `src/guest-page/`: the guests' page of a guest room, HTML, CSS and JavaScript modules written

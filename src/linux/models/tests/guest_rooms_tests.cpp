@@ -99,6 +99,13 @@ public:
             Qt::QueuedConnection);
     }
     void release() { released_.set_value(); }
+    // Says a text to every subscriber.
+    void say(const QString& text) {
+        onHost([&] {
+            for (const auto& [socket, subscription] : host_->subscriptions)
+                socket->sendTextMessage(text);
+        });
+    }
     // Hands an event to every subscriber as it is, as if another device had sent it.
     void hand(const GuestRoomEvent& event) {
         const QJsonObject object =
@@ -345,6 +352,26 @@ TEST(RelayGuestRoomTransport, aDroppedConnectionIsOpenedAgainAndAsksForTheRoomAg
     const GuestRoomEvent event = eventOf(1);
     transport.send(event);
     EXPECT_TRUE(eventually([&] { return heard.ids() == std::vector<std::string>{event.id}; }));
+}
+
+TEST(RelayGuestRoomTransport, aMessageOverOneMegabyteEndsTheConnection) {
+    LoopbackRelay relay;
+    RelayGuestRoomTransport transport({relay.url()}, quick());
+    Heard heard;
+    transport.open(test::roomId, heard.feed());
+    ASSERT_TRUE(eventually([&] { return relay.subscribers() == 1; }));
+
+    relay.say(QString(1 << 20, 'a'));
+    const GuestRoomEvent first = eventOf(1);
+    relay.hand(first);
+    ASSERT_TRUE(eventually([&] { return heard.ids() == std::vector<std::string>{first.id}; }));
+    EXPECT_EQ(relay.connections(), 1);
+
+    relay.say(QString((1 << 20) + 1, 'a'));
+    ASSERT_TRUE(eventually([&] { return relay.connections() == 2 && relay.subscribers() == 1; }));
+    const GuestRoomEvent second = eventOf(2);
+    relay.hand(second);
+    EXPECT_TRUE(eventually([&] { return heard.ids().size() == 2; }));
 }
 
 TEST(RelayGuestRoomTransport, closingFailsASendStillWaitingAndEndsTheConnections) {
