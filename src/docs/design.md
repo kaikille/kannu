@@ -609,6 +609,12 @@ What a device in the room does:
 One account in the room on two devices is two devices like any other two: they link to each
 other and to everyone else, and each shows the other as its own account on another device.
 
+Join is off in a chat this account cannot write to, where the conversation's `canSend` is false:
+taken out of the group, on its way out of it or not in it yet. So are making a guest room there and
+sharing a location with it, since each begins with an event in the group. Found on 2026-12-23: after
+a removal the text field was off and Join was not, and a press ended in an error. Claude, and not
+built.
+
 A device outside the room keeps the same record of who joined and left, for the events that
 arrive while the app runs. It is a hint: a device that dropped out without a leave stays on it.
 
