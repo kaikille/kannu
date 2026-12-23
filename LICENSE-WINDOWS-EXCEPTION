@@ -1,0 +1,10 @@
+Kannu Windows libraries exception
+
+The code of Kannu is licensed under the GNU Affero General Public License, version 3 or (at
+your option) any later version, with the following additional permission.
+
+As an additional permission under section 7 of the GNU Affero General Public License,
+version 3, you are allowed to convey Kannu, or a work based on it, together with
+Microsoft's Visual C++ runtime, Windows App SDK and WebView2 libraries. The Corresponding
+Source need not include the source of those libraries. Microsoft's own terms for them still
+apply.

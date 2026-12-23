@@ -13,8 +13,8 @@ The root holds only `README.md` and the licences, so GitHub shows the README fir
 else goes under `src/`, `.gitignore`, build output and local keys included. Paths here and in the
 docs are given from the root.
 
-- `LICENSE`, `LICENSE-APP-STORE-EXCEPTION` and `LICENSE-PROSE`: the licence texts, see
-  [Rules](#rules).
+- `LICENSE`, `LICENSE-APP-STORE-EXCEPTION`, `LICENSE-WINDOWS-EXCEPTION` and `LICENSE-PROSE`: the
+  licence texts, see [Rules](#rules).
 - `src/CLAUDE.md`: this file. `src/installing.md`: what installing Kannu puts where and how each
   part comes out again.
 - `src/docs/`: `design.md`, the decisions, the order of work and what is still open;
@@ -778,7 +778,8 @@ src/guest-page/publish.sh
   locations all travel inside the Marmot group, and a call's sound over links whose certificates
   the group vouched for.
 - The app's name is Kannu. The folder, the repository and identifiers are lowercase `kannu`.
-- The code is AGPL-3.0-or-later with the app store exception in `LICENSE-APP-STORE-EXCEPTION`,
-  everything else CC BY-SA 4.0. A dependency comes under a licence that allows App Store
-  distribution, such as MIT, Apache-2.0, BSD or MPL-2.0: a GPL, LGPL or AGPL dependency without
-  an equivalent exception would block the iPhone app's release.
+- The code is AGPL-3.0-or-later with the app store exception in `LICENSE-APP-STORE-EXCEPTION` and
+  the one for Microsoft's libraries in `LICENSE-WINDOWS-EXCEPTION`, everything else CC BY-SA 4.0.
+  A dependency comes under a licence that allows App Store distribution, such as MIT, Apache-2.0,
+  BSD or MPL-2.0: a GPL, LGPL or AGPL dependency without an equivalent exception would block the
+  iPhone app's release.

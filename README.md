@@ -15,5 +15,6 @@ end. People outside the group join a guest room's call from the guests' page,
 | Android | Kotlin and Compose | chat and the voice room, tried in an emulator |
 
 [Design](src/docs/design.md), [building](src/CLAUDE.md), [setup](src/docs/development.md) and
-[installing](src/installing.md). Code AGPL-3.0-or-later with an
-[app store exception](LICENSE-APP-STORE-EXCEPTION), the rest CC BY-SA 4.0.
+[installing](src/installing.md). Code AGPL-3.0-or-later with exceptions for
+[app stores](LICENSE-APP-STORE-EXCEPTION) and
+[Microsoft's libraries](LICENSE-WINDOWS-EXCEPTION), the rest CC BY-SA 4.0.
