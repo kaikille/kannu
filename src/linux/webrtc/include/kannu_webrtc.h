@@ -209,6 +209,8 @@ typedef struct {
     uint32_t bits_per_second;
     KannuCallSharePriority priority;
     KannuCallShareLimits most;
+    /* Not 0 when the sender was told to send no fewer pictures on a busy computer. */
+    int keeps_rate;
 } KannuCallShareCounters;
 
 KANNU_CALL_API

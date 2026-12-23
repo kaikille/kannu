@@ -27,6 +27,7 @@
 #include "api/audio_codecs/builtin_audio_encoder_factory.h"
 #include "api/create_peerconnection_factory.h"
 #include "api/environment/environment_factory.h"
+#include "api/field_trials_view.h"
 #include "api/jsep.h"
 #include "api/media_stream_interface.h"
 #include "api/peer_connection_interface.h"
@@ -168,6 +169,18 @@ public:
     Pending<std::string> result;
 };
 
+// WebRTC's own settings, all as they come but one. What waits over 2 seconds to be sent, WebRTC
+// would send faster than it measured the connection to carry, and on a poor one a whole screen
+// is then lost again and again.
+struct WebRTCSettings : webrtc::FieldTrialsView {
+    std::string Lookup(absl::string_view key) const override {
+        return key == "WebRTC-Pacer-DrainQueue" ? "Disabled" : "";
+    }
+    std::unique_ptr<webrtc::FieldTrialsView> CreateCopy() const override {
+        return std::make_unique<WebRTCSettings>();
+    }
+};
+
 struct Counters {
     uint64_t sent = 0;
     uint64_t received = 0;
@@ -187,7 +200,8 @@ public:
                               uint32_t(stream->target_bitrate.value_or(0)),
                               stream->content_type == "screenshare" ? KANNU_CALL_SHARE_SHARPNESS
                                                                     : KANNU_CALL_SHARE_MOVEMENT,
-                              {}};
+                              {},
+                              0};
         }
         for (const auto* stream : report->GetStatsOfType<webrtc::RTCInboundRtpStreamStats>()) {
             if (stream->kind != "audio") continue;
@@ -505,7 +519,7 @@ KannuCallStatus KannuCallEngine::start(char** error) {
             webrtc::VideoEncoderFactoryTemplate<kannu_webrtc::Vp8EncoderAdapter>>(),
         std::make_unique<
             webrtc::VideoDecoderFactoryTemplate<webrtc::LibvpxVp8DecoderTemplateAdapter>>(),
-        nullptr, processing);
+        nullptr, processing, nullptr, std::make_unique<WebRTCSettings>());
     if (!made) return failed(error, "WebRTC made no peer connection factory");
 
     if (audio == KANNU_CALL_AUDIO_DEVICES &&
@@ -757,6 +771,12 @@ void KannuCallEngine::limit(webrtc::RtpSenderInterface& sender) {
     // more of the pictures that follow a large one.
     parameters.encodings.front().max_framerate = limits.pictures_per_second;
     parameters.encodings.front().max_bitrate_bps = int(limits.bits_per_second);
+    // For sharpness WebRTC sends fewer pictures once the encoder is busy, down to 8 to 12 a second
+    // on a computer that manages 17 to 25. For movement it sends smaller ones, which helps.
+    parameters.degradation_preference =
+        priority == KANNU_CALL_SHARE_SHARPNESS
+            ? std::optional(webrtc::DegradationPreference::MAINTAIN_FRAMERATE_AND_RESOLUTION)
+            : std::nullopt;
     sender.SetParameters(parameters);
 }
 
@@ -956,6 +976,9 @@ std::optional<Counters> KannuCallEngine::counters(const std::string& id,
         const auto& encoding = parameters.encodings.front();
         counted->share.most.pictures_per_second = uint32_t(encoding.max_framerate.value_or(0));
         counted->share.most.bits_per_second = uint32_t(encoding.max_bitrate_bps.value_or(0));
+        counted->share.keeps_rate =
+            parameters.degradation_preference ==
+            webrtc::DegradationPreference::MAINTAIN_FRAMERATE_AND_RESOLUTION;
     }
     return counted;
 }

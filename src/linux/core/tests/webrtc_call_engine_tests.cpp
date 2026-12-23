@@ -703,7 +703,8 @@ TEST(WebRTCCallEngine, aShareFavoursMovementUntilSharpnessIsChosen) {
     const auto favours = [&](Priority priority, const std::string& link) {
         return until([&] {
             const auto sent = alice.shareCounters(link);
-            return sent && sent->pictures > 0 && sent->priority == priority;
+            return sent && sent->pictures > 0 && sent->priority == priority &&
+                   sent->keepsRate == (priority == Priority::sharpness);
         });
     };
     EXPECT_TRUE(alice.startScreenShare());

@@ -916,20 +916,48 @@ three qualities. The rest is not built yet:
   show it gets VP8.
 
 Why the lighter choice and the graphics card matter: every watching device costs one more encoding.
-In a rough measurement on 2026-12-23, on the CachyOS desktop while it also compiled, 1920 by 1080
-pixels at 30 pictures a second cost one watcher's VP8 102 to 198 percent of a processor core,
-against 26 to 34 for H.264, and with three watchers VP8 reached 9 pictures a second.
+Measured on 2026-12-23 on the CachyOS desktop, while other work held it at a load of 18 to 53, for a
+generated picture of 1920 by 1080 at 30 pictures a second with sharpness first. "Shared" is one
+encoding for every watcher, see below:
+
+| Watchers | An encoder each: a processor core | Pictures a second | Shared: a processor core | Pictures a second |
+| --- | --- | --- | --- | --- |
+| 1 | 54 % | 26 | 49 % | 24 |
+| 3 | 137 % | 22 | 63 % | 25 |
+| 5 | 167 % | 15 | 64 % | 21 |
 
 On Linux and Windows the VP8 encoder is told of two processor cores at most, from which WebRTC sets
 its number of threads. With all twelve cores of that desktop named and a load of 20 to 60 from other
 work, one watcher got 2 to 24 pictures a second at 1920 by 1080, with four named 17 to 30, and with
 two 26 to 30, on 2026-12-23. Not measured on an idle computer.
 
-So one encoding shared by every watcher comes before a higher step. WebRTC m150 makes one encoder
-for each connection, and the app's factory can hand out stand-ins around a single real one. It
-follows the slowest watcher's bitrate, joins the watchers' requests for a full picture into one and
-makes one when a watcher joins. It saves the processor and no upload: five watchers still take five
-times the bitrate. Untested in this version of WebRTC.
+Two settings of WebRTC keep a share going on Linux and Windows, both Claude's, 2026-12-23. Measured
+that day on the same busy desktop, over loopback, with a generated picture of 1920 by 1080:
+
+- **A busy computer sends no fewer pictures of sharp text.** WebRTC would send a fraction of them
+  once the encoder is busy. Told to keep both the rate and the size, one watcher got 27 to 30
+  pictures a second in place of 14 to 16 in three runs, and three watchers 18 to 21 in place of 13
+  to 14, for up to about half more of the processor. With movement first WebRTC keeps its own way, a
+  smaller picture, which was smoother there: 28 pictures a second against 23.
+- **A poor connection costs the picture and not the voice.** WebRTC sends whatever would wait for
+  more than 2 seconds faster than it measured the connection to carry, which its setting
+  `WebRTC-Pacer-DrainQueue` turns off. A page that was scrolled and then rested, at 400 kbit/s, took
+  13 to 35 percent of the voice's packets with it and showed nothing for 13 to 37 seconds. Without
+  that burst 0.2 percent were lost at most, and the longest time with no picture was 3 to 4 seconds.
+  The price is delay, up to 6 seconds for the picture in one case. Nothing tells when a new WebRTC
+  drops the setting, no test either.
+
+At about 400 kbit/s and below, a whole page at rest still arrives as single pictures, one every 2
+to 3 seconds. Not tried: whether a watcher's app then turns the screen off now and then by the rule
+of 3 seconds, a real network, several watchers on one, and the same setting on a Mac, an iPhone or
+an Android device.
+
+One encoding shared by every watcher works in WebRTC m150: the app's factory hands out stand-ins
+around a single real encoder, with a second, smaller one for a watcher on a slow connection. It was
+built and measured on 2026-12-23 and is not in the app, Claude's choice: with the two cores above,
+three watchers do without it, it ties them together, so that one on a poor connection lowers the
+others, and it spares no upload. It is taken up for rooms of five or more, or with encoding on the
+graphics card.
 
 ### Encoding on the graphics card
 

@@ -497,7 +497,7 @@ std::optional<WebRTCCallEngine::ShareCounters> WebRTCCallEngine::shareCounters(
                              ? ShareSettings::Priority::sharpness
                              : ShareSettings::Priority::movement,
                          int(counted.most.pictures_per_second),
-                         int(counted.most.bits_per_second)};
+                         int(counted.most.bits_per_second), counted.keeps_rate != 0};
 }
 
 std::optional<bool> WebRTCCallEngine::isPlaying(const std::string& link) {

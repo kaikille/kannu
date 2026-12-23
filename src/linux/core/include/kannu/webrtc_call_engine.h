@@ -105,6 +105,8 @@ public:
         // The most the link's sender may send.
         int mostPicturesPerSecond = 0;
         int mostBitsPerSecond = 0;
+        // Whether a busy computer sends no fewer pictures.
+        bool keepsRate = false;
     };
 
     std::optional<AudioCounters> audioCounters(const std::string& link);
