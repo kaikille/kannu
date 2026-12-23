@@ -614,6 +614,14 @@ Each link carries one audio stream each way, and since 2026-12-08 a video sectio
 see [Screen sharing](#screen-sharing). Mute stops the sound, not the link: the device sends
 silence and keeps its microphone open.
 
+A device plays exactly one audio stream of a link, so that silencing the link silences all it
+sends. Since 2026-12-23 it refuses a description with more than one audio section, and takes the
+`a=ssrc` and `a=ssrc-group` lines out of the audio section before it gives the description to
+WebRTC. With them left in, WebRTC holds a track's switch for the announced streams alone: in a test
+on Linux a program that announced one number and sent under another was heard on a link that was
+silenced. The sender of such a description is a guest's own program, or a changed app. Android does
+both. The other apps and the guests' page do not yet.
+
 ### What is authenticated
 
 - The account behind every event. MarmotKit reports the sender from the MLS credential that
@@ -1512,6 +1520,10 @@ second device in the same emulator included. No phone has run it, and nobody has
   Kannu tells MarmotKit then. Without that MarmotKit counts none until the chat is first marked as
   read. A message the account itself sends marks everything before it as read, which is MarmotKit's.
 - A chat list that breaks says so in a line above the list, and is read again after a second.
+- A chat's messages are one stop for a keyboard, which Page Up and Page Down scroll, and Tab goes on
+  from there to the field and out of it again. Each message's text can take the focus, for selecting
+  it by touch or mouse, so without this Tab passes every message of the chat before the field, and
+  the field, which has several lines, takes Tab as text.
 - The dialog that shows the key is left blank by screenshots and by the list of recent apps, and
   closes when Kannu leaves the screen. A copied key is marked as sensitive, so Android's own preview
   of the clipboard hides it.
@@ -1528,12 +1540,14 @@ The events and the rules are those of [The voice room](#the-voice-room). What An
 | Where it is | The rules in `VoiceRoomModel` and WebRTC in the one file `calls/WebRtcCallEngine.kt`, both in `core`, as on the Mac. One room model per account, beside the session | The rules are tested against a fake engine, and a call goes on whatever is on screen |
 | While Kannu is not on screen | A foreground service of the microphone type runs from the join until the leave is sent, or for 10 seconds when it cannot be. Its notification opens the chats, has a Leave button, and says what the others hear: that the microphone is on, muted or not working, that the room is on hold, or that nobody else is there yet | Android silences the microphone of an app that is off screen without one, and stops an app soon after its last service |
 | Permissions | The microphone and, from Android 13, notifications are asked for together at the first join. Only the microphone is needed to join. Refused, the device does not join and says why | The notification is where a person sees that the microphone is on and leaves the room from another app |
+| The local network, from Android 17 | Asked for with the other two, after a dialog of Kannu's own that says what it is for, once: to connect directly to members of the room, such as one on this device's own network. The dialog's other button, "Join without it", joins and never asks for it, and Back or a tap outside does not join. Refused, the device joins all the same, and until every link is connected the room says that a member on that network may not connect, and to allow nearby devices in the settings, with a button to them, then leave the room and join it again | Android 17 blocks an app built for it from sending to and receiving from addresses on the local network, UDP included, until the person allows [ACCESS_LOCAL_NETWORK](https://developer.android.com/privacy-and-security/local-network-permission). Its question speaks of devices nearby and gives no reason |
 | Swiping Kannu away from the recent apps | The device leaves the room | A microphone that stays on in an app someone closed is a surprise |
 | Leaving while a join is under way | Counts as soon as the step the join waits for ends: nothing is sent, and the microphone goes off again or never comes on | The Leave of the notification, a swipe and signing out can all come before the join is through |
 | Sound | Android's communication mode, on a headset when one is connected and on the loudspeaker otherwise. Other apps' sound pauses for the call | As on the iPhone: a room people drop into is used hands-free |
 | A phone call, or another app that takes the sound for a while | The room is on hold until the sound comes back: nothing of it is played, nothing from the microphone is sent, and the route is left alone. The room says so. It goes on where it was, muted or not | Android gives the sound to the phone call, and neither call's people should hear the other's |
 | Another app that takes the sound for good, such as music someone starts | The room goes on beside it | Android never gives the sound back after that, so a room on hold would stay so |
 | A microphone that does not open, or that Android gives to another app | The device stays in the room, and the room says that the others do not hear it | The person can still listen, and must not talk to nobody |
+| The addresses in the first offer or answer | WebRTC's watch over the device's networks starts with the join, before the first link. A gathering that ends without any address counts as not ended, so the device waits the whole 2 seconds of [Events](#events), since WebRTC reports the end only once | WebRTC starts that watch with the first link otherwise, knows no network for some 70 milliseconds, and calls the gathering complete with nothing gathered. In the emulator on 2026-12-23, 5 of 7 first links of a started app did not connect for it |
 | Video section | Offered and answered open both ways with VP8, rtx, red and ulpfec and nothing else | [Video format and quality](#video-format-and-quality) |
 | Signing out | The device leaves the room before the account is removed | The others see the leave, which needs the account's key |
 

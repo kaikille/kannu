@@ -55,8 +55,13 @@ shots)
   # beside each picture.
   mkdir -p "$2"
   out="$(cd "$2" && pwd)"
-  docker exec -i "$emulator" sh -s < "$src/android/scripts/take-shots.sh"
+  result=0
+  docker exec -i "$emulator" sh -s < "$src/android/scripts/take-shots.sh" || result=$?
+  docker exec "$emulator" test -d /tmp/shots/light || exit $((result ? result : 1))
+  # A picture of a screen that is gone would stay otherwise.
+  rm -rf "$out/light" "$out/dark" "$out/largest-font"
   docker exec "$emulator" tar -C /tmp/shots -c . | tar -C "$out" -x
+  exit "$result"
   ;;
 adb)
   shift

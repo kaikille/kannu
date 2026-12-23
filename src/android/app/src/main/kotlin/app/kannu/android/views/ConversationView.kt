@@ -1,6 +1,10 @@
 package app.kannu.android.views
 
 import android.text.format.DateFormat
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,12 +37,25 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -64,6 +81,8 @@ fun ConversationView(
 ) {
     var sheet: Sheet? by rememberSaveable { mutableStateOf(null) }
     LaunchedEffect(model) { model.observe() }
+    val messages = remember { FocusRequester() }
+    val composer = remember { FocusRequester() }
 
     when (sheet) {
         Sheet.Invite -> InviteView(model.account, model.groupId, service) { sheet = null }
@@ -95,18 +114,26 @@ fun ConversationView(
             Column(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding()) {
                 VoiceRoomBar(voiceRoom, model.groupId)
                 Box(Modifier.weight(1f)) {
-                    model.conversation?.let { Messages(it, model) } ?: Loading()
+                    model.conversation?.let { Messages(it, model, messages, composer) } ?: Loading()
                 }
-                Composer(model)
+                Composer(model, Modifier.focusRequester(composer).focusProperties {
+                    if (model.conversation?.messages?.isNotEmpty() == true) previous = messages
+                })
             }
         }
     }
 }
 
-/** The newest message is the list's first item and lies at the bottom. */
+/**
+ * The newest message is the list's first item and lies at the bottom. Each text takes the focus for
+ * its selection, so the list itself is the keyboard's one stop, and the next is the composer.
+ */
 @Composable
-private fun Messages(conversation: Conversation, model: ConversationModel) {
+private fun Messages(
+    conversation: Conversation, model: ConversationModel, focus: FocusRequester, composer: FocusRequester,
+) {
     val state = rememberLazyListState()
+    val interactions = remember { MutableInteractionSource() }
     val newest = conversation.messages.lastOrNull()
     LaunchedEffect(newest?.id) {
         if (newest == null) return@LaunchedEffect
@@ -118,7 +145,25 @@ private fun Messages(conversation: Conversation, model: ConversationModel) {
         model.appeared(newest)
     }
     LazyColumn(
-        Modifier.fillMaxSize(), state, reverseLayout = true,
+        Modifier.fillMaxSize().indication(interactions, LocalIndication.current)
+            .onKeyEvent {
+                val pages = when (it.key) {
+                    Key.PageUp -> 1
+                    Key.PageDown -> -1
+                    else -> return@onKeyEvent false
+                }
+                if (it.type == KeyEventType.KeyDown) {
+                    state.dispatchRawDelta(pages * state.layoutInfo.viewportSize.height.toFloat())
+                }
+                true
+            }
+            .focusRequester(focus)
+            .focusProperties {
+                next = composer
+                down = composer
+            }
+            .focusable(conversation.messages.isNotEmpty(), interactions),
+        state, reverseLayout = true,
         verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.Bottom),
         contentPadding = PaddingValues(16.dp),
     ) {
@@ -178,14 +223,23 @@ private fun DeliverySymbol(delivery: ChatMessage.Delivery) {
 }
 
 @Composable
-private fun Composer(model: ConversationModel) {
+private fun Composer(model: ConversationModel, field: Modifier) {
     val command = rememberCommands()
+    val focus = LocalFocusManager.current
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom,
     ) {
         OutlinedTextField(
-            model.draft, { model.draft = it }, Modifier.weight(1f),
+            model.draft, { model.draft = it },
+            // A field of several lines takes Tab as text, which would keep the keyboard in it.
+            field.weight(1f).onPreviewKeyEvent {
+                if (it.key != Key.Tab) return@onPreviewKeyEvent false
+                if (it.type == KeyEventType.KeyDown) {
+                    focus.moveFocus(if (it.isShiftPressed) FocusDirection.Previous else FocusDirection.Next)
+                }
+                true
+            },
             placeholder = { Text(stringResource(R.string.message_field)) },
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
             maxLines = 6, shape = RoundedCornerShape(24.dp))

@@ -13,11 +13,13 @@ import app.kannu.testing.testAccount
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -31,7 +33,10 @@ private val silent = WebRtcCallEngine.Options(
 
 /**
  * Real WebRTC, every engine in this one process. The engines run without an audio device and offer
- * only loopback addresses, so the tests open no microphone and send nothing to a network.
+ * only loopback addresses, so the tests open no microphone and send nothing to a network. The one
+ * engine with a microphone, in [withoutThePermissionTheMicrophoneIsDenied], never gets to open it, and
+ * the one that offers the device's own addresses, in [theFirstOfferOfACallHoldsAnAddress], has nobody
+ * to send to.
  */
 class WebRtcCallEngineTests {
     private val log = StageLog()
@@ -169,18 +174,58 @@ class WebRtcCallEngineTests {
         assertTrue(error is KannuError.Other)
     }
 
-    /** A leave can come while an offer still waits for its candidates. */
-    @Test fun aLinkClosedWhileItGathersThrowsAndNothingElse() = withEngines {
-        val opening = CoroutineScope(Dispatchers.Default).launch {
+    /** Each would play as a sound of its own. */
+    @Test fun aDescriptionWithTwoAudioSectionsIsRefused() = withEngines {
+        fun String.withItsAudioTwice() = this + "m=audio" + substringAfter("m=audio").substringBefore("m=video")
+        suspend fun refusal(call: suspend () -> Unit) = try {
+            call()
+            null
+        } catch (error: KannuError) {
+            error
+        }
+        val refused = KannuError.Other("a description with more than one audio section")
+        val offer = alice.offer(TO_BOB)
+        assertEquals(refused, refusal { bob.answer(TO_ALICE, offer.withItsAudioTwice()) })
+        val answer = bob.answer(TO_ALICE, offer)
+        assertEquals(refused, refusal { alice.accept(answer.withItsAudioTwice(), TO_BOB) })
+    }
+
+    /** Each engine starts WebRTC's watch over the networks anew, and it knows none at first. */
+    @Test fun theFirstOfferOfACallHoldsAnAddress() = runBlocking {
+        repeat(5) {
+            val engine = WebRtcCallEngine(
+                TestDevice.context, silent.copy(isLoopbackOnly = false, gatheringTimeout = 30.seconds))
             try {
-                alice.offer(TO_BOB)
-            } catch (_: KannuError) {
+                engine.start()
+                val offer = withTimeout(10.seconds) { engine.offer(TO_BOB) }
+                assertTrue(offer.contains("a=candidate:"))
+            } finally {
+                engine.stop()
             }
         }
-        alice.close(TO_BOB)
-        alice.stop()
-        opening.join()
-        assertNull(alice.audioCounters(TO_BOB))
+    }
+
+    /** A leave can come while an offer still waits, here for a server on loopback that never answers. */
+    @Test fun aLinkClosedWhileItGathersThrows() = runBlocking {
+        val engine = WebRtcCallEngine(TestDevice.context, silent.copy(stunServers = listOf("stun:127.0.0.1:9")))
+        engine.start()
+        try {
+            val opening = async(Dispatchers.Default) {
+                try {
+                    engine.offer(TO_BOB)
+                } catch (error: KannuError) {
+                    error
+                }
+            }
+            waitUntil("the link") { engine.audioCounters(TO_BOB) != null }
+            delay(500)
+            assertFalse(opening.isCompleted)
+            engine.close(TO_BOB)
+            assertEquals(KannuError.Other("the link was closed"), opening.await())
+            assertNull(engine.audioCounters(TO_BOB))
+        } finally {
+            engine.stop()
+        }
     }
 
     /** Any member can send one, and a parser that recurses would end the app. */

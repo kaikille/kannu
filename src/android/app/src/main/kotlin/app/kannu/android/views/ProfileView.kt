@@ -143,7 +143,7 @@ private fun SecretKeyDialog(key: String, onDismiss: () -> Unit) {
         title = { Text(stringResource(R.string.secret_key)) },
         text = {
             Column(
-                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                Modifier.fillMaxWidth().scrolling(),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(key, fontFamily = FontFamily.Monospace)

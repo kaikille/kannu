@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.SystemClock
+import app.kannu.core.BuildConfig
 import app.kannu.core.client.KannuConfiguration
 import app.kannu.core.client.KannuError
 import java.nio.ByteBuffer
@@ -25,9 +26,11 @@ import org.webrtc.AudioTrack
 import org.webrtc.DataChannel
 import org.webrtc.DefaultVideoDecoderFactory
 import org.webrtc.IceCandidate
+import org.webrtc.Logging
 import org.webrtc.MediaConstraints
 import org.webrtc.MediaStream
 import org.webrtc.MediaStreamTrack.MediaType
+import org.webrtc.NetworkMonitor
 import org.webrtc.PeerConnection
 import org.webrtc.PeerConnectionFactory
 import org.webrtc.RtpTransceiver
@@ -95,8 +98,10 @@ class WebRtcCallEngine(context: Context, private val options: Options = Options(
             if (permission != PackageManager.PERMISSION_GRANTED) throw KannuError.MicrophoneDenied
             route.take()
         }
-        PeerConnectionFactory.initialize(
-            PeerConnectionFactory.InitializationOptions.builder(context).createInitializationOptions())
+        val initialization = PeerConnectionFactory.InitializationOptions.builder(context)
+        // Without a logger of the app's, WebRTC writes network and audio states to the system's log.
+        if (!BuildConfig.DEBUG) initialization.setInjectableLogger({ _, _, _ -> }, Logging.Severity.LS_NONE)
+        PeerConnectionFactory.initialize(initialization.createInitializationOptions())
         val recording = RecordingReports { report { copy(hasFailed = it) } }
         val module = JavaAudioDeviceModule.builder(context).setAudioRecordErrorCallback(recording)
             .setAudioRecordStateCallback(recording).setAudioBufferCallback(PacedSilence).createAudioDeviceModule()
@@ -115,6 +120,8 @@ class WebRtcCallEngine(context: Context, private val options: Options = Options(
                 PeerConnectionFactory.Options.ADAPTER_TYPE_CELLULAR or
                 PeerConnectionFactory.Options.ADAPTER_TYPE_VPN
         })
+        // WebRTC would start it with the first link and gather that link's candidates before it knows a network.
+        if (!options.isLoopbackOnly) NetworkMonitor.getInstance().startMonitoring(context, "")
         val factory = builder.createPeerConnectionFactory()
         val source = factory.createAudioSource(MediaConstraints())
         media = Media(factory, module, source, factory.createAudioTrack("audio", source))
@@ -128,6 +135,7 @@ class WebRtcCallEngine(context: Context, private val options: Options = Options(
         media.source.dispose()
         media.factory.dispose()
         media.module.release()
+        if (!options.isLoopbackOnly) NetworkMonitor.getInstance().stopMonitoring()
         if (options.audio == Audio.Microphone) route.giveBack()
         obey(AudioTrouble())
     }
@@ -148,8 +156,9 @@ class WebRtcCallEngine(context: Context, private val options: Options = Options(
     }
 
     override suspend fun answer(link: String, offer: String): String = withContext(turn) {
+        val remote = SessionDescription(SessionDescription.Type.OFFER, playingOneAudioStream(offer))
         val opened = open(link)
-        set { opened.connection.setRemoteDescription(it, SessionDescription(SessionDescription.Type.OFFER, offer)) }
+        set { opened.connection.setRemoteDescription(it, remote) }
         check(link, opened)
         // The video section the offer made. A transceiver added here would get a section of its own.
         opened.connection.transceivers
@@ -164,7 +173,8 @@ class WebRtcCallEngine(context: Context, private val options: Options = Options(
 
     override suspend fun accept(answer: String, link: String) = withContext(turn) {
         val opened = links[link] ?: throw KannuError.Other("no such link")
-        set { opened.connection.setRemoteDescription(it, SessionDescription(SessionDescription.Type.ANSWER, answer)) }
+        val remote = SessionDescription(SessionDescription.Type.ANSWER, playingOneAudioStream(answer))
+        set { opened.connection.setRemoteDescription(it, remote) }
     }
 
     override suspend fun close(link: String) = withContext(turn) { drop(link) }
@@ -278,7 +288,9 @@ class WebRtcCallEngine(context: Context, private val options: Options = Options(
 /** WebRTC calls this on a thread of its own, which the two hand-overs never hold up. */
 private class LinkObserver(private val link: String, private val reports: Channel<CallLinkUpdate>) :
     PeerConnection.Observer {
+    /** Not when WebRTC has gathered nothing, which it also reports while it knows no network yet. */
     val gathered = CompletableDeferred<Unit>()
+    private var hasCandidate = false
 
     override fun onConnectionChange(newState: PeerConnection.PeerConnectionState) {
         val state = when (newState) {
@@ -293,13 +305,16 @@ private class LinkObserver(private val link: String, private val reports: Channe
     }
 
     override fun onIceGatheringChange(newState: PeerConnection.IceGatheringState) {
-        if (newState == PeerConnection.IceGatheringState.COMPLETE) gathered.complete(Unit)
+        if (newState == PeerConnection.IceGatheringState.COMPLETE && hasCandidate) gathered.complete(Unit)
+    }
+
+    override fun onIceCandidate(candidate: IceCandidate) {
+        hasCandidate = true
     }
 
     override fun onSignalingChange(newState: PeerConnection.SignalingState) {}
     override fun onIceConnectionChange(newState: PeerConnection.IceConnectionState) {}
     override fun onIceConnectionReceivingChange(isReceiving: Boolean) {}
-    override fun onIceCandidate(candidate: IceCandidate) {}
     override fun onIceCandidatesRemoved(candidates: Array<IceCandidate>) {}
     override fun onAddStream(stream: MediaStream) {}
     override fun onRemoveStream(stream: MediaStream) {}

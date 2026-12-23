@@ -6,6 +6,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import app.kannu.android.views.ConversationView
 import app.kannu.android.views.InviteView
+import app.kannu.android.views.LocalNetworkReason
 import app.kannu.android.views.MembersView
 import app.kannu.android.views.NewGroupView
 import app.kannu.android.views.ProfileView
@@ -229,6 +230,7 @@ val shots: Map<String, @Composable () -> Unit> = mapOf(
         }
     },
     "room-chats" to { Root(signedIn()) { (it.phase as SessionModel.Phase.Ready).voiceRoom.join("hiking") } },
+    "local-network" to { LocalNetworkReason({}, {}, {}) },
     "microphone-denied" to {
         Root(signedIn()) { (it.phase as SessionModel.Phase.Ready).voiceRoom.error = KannuError.MicrophoneDenied }
     },

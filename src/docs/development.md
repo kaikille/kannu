@@ -139,5 +139,10 @@ both, once per device: without the microphone Kannu does not join, and without t
 network two devices on the same Wi-Fi cannot link. Not checked: whether the Mac asks for the
 local network too.
 
+Android asks for the microphone, from version 13 for notifications, and from version 17 for devices
+nearby, which is its name for the local network. Kannu joins with the microphone alone. The
+notification shows that the microphone is on and has a Leave button, and without devices nearby a
+member on the same Wi-Fi may not connect.
+
 To share a screen, a person picks a display, an app or a window in the system's own picker on the
 Mac. Not checked: whether macOS also asks for the Screen Recording permission the first time.

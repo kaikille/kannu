@@ -10,6 +10,10 @@ import android.os.Build
 import android.os.PersistableBundle
 import android.provider.Settings
 import androidx.annotation.DrawableRes
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -98,7 +102,16 @@ fun ButtonRow(content: @Composable FlowRowScope.() -> Unit) = FlowRow(
 
 /** A dialog cuts off what does not fit, as with a large font, unless its text scrolls. */
 @Composable
-fun DialogText(text: String) = Text(text, Modifier.verticalScroll(rememberScrollState()))
+fun DialogText(text: String) = Text(text, Modifier.scrolling())
+
+/** Scrolls a part with nothing to press in it, which a keyboard reaches only when it takes the focus itself. */
+@Composable
+fun Modifier.scrolling(): Modifier {
+    val state = rememberScrollState()
+    val interactions = remember { MutableInteractionSource() }
+    return indication(interactions, LocalIndication.current).verticalScroll(state)
+        .focusable(state.canScrollForward || state.canScrollBackward, interactions)
+}
 
 /** A screen over the chats: a title, a way back and a column of parts that scrolls. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -192,5 +205,5 @@ fun Context.share(text: String) {
     startActivity(Intent.createChooser(send, null))
 }
 
-private fun Context.openAppSettings() =
+fun Context.openAppSettings() =
     startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))

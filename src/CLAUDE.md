@@ -116,8 +116,11 @@ docs are given from the root.
     `KannuClient` behind `ChatService`, `models/`, `calls/` and `viewmodels/`, and the unit tests.
     Its voice room is `calls/CallSignal.kt` for the events, `calls/CallEngine.kt`, which
     `calls/WebRtcCallEngine.kt` implements as the one file that imports WebRTC,
-    `calls/AudioRoute.kt` for the headset or loudspeaker, and `viewmodels/VoiceRoomModel.kt` for
-    the rules. `client/SignOutMark.kt` keeps what a sign-out left undone.
+    `calls/RemoteDescription.kt` for what is taken out of another device's description before
+    WebRTC gets it, `calls/AudioRoute.kt` for the headset or loudspeaker and for sound another app
+    takes, and `viewmodels/VoiceRoomModel.kt` for the rules. `client/SignOutMark.kt` keeps what a
+    sign-out left undone, and `client/StorageFiles.kt` tells from MarmotKit's files whether an
+    account is there.
     `src/androidTest/` holds the tests against the real MarmotKit, the test relay and the real
     WebRTC, which `container/run.sh test` runs in the emulator.
   - `testing/`: `FakeChatService`, `FakeCallEngine`, `MemorySecretStore` and the values the tests
@@ -691,7 +694,8 @@ src/android/container/run.sh test
 ```
 
 Pictures of every screen over the fakes, light, dark and at the largest font, each with the view
-tree TalkBack reads beside it, in about 12 minutes. Look at them after a change to a view:
+tree TalkBack reads beside it, in about 10 minutes. The command replaces the folders of its last run
+and fails when a screen crashed or shows nothing of Kannu. Look at them after a change to a view:
 
 ```bash
 src/android/container/run.sh shots src/android/build/shots
@@ -723,8 +727,11 @@ src/android/container/run.sh stop
   `rememberCoroutineScope()`, whose coroutines end with the screen. In `KannuClient` a call that
   changes something takes `command`, one that only reads takes `mapped`.
 - Every test's `WebRtcCallEngine` takes the options of `WebRtcCallEngineTests`: silent, loopback
-  only, no STUN server. A test's `KannuClient` takes a `MemorySecretStore`, apart from
-  `KeyStoreTests`, which is about the real one.
+  only, no STUN server but one that never answers on 127.0.0.1. Two differ:
+  `withoutThePermissionTheMicrophoneIsDenied` names the microphone and never opens it, and
+  `theFirstOfferOfACallHoldsAnAddress` gathers the emulator's own addresses and links to nobody. A
+  test's `KannuClient` takes a `MemorySecretStore`, apart from `KeyStoreTests`, which is about the
+  real one.
 - `am instrument` exits 0 whatever the tests did, so run them through `run.sh test`.
 - A new screen, or a state of one, gets an entry in `Shots.kt`.
 

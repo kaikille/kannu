@@ -143,13 +143,12 @@ private fun ChatList(
 @Composable
 private fun StatusRow(@DrawableRes icon: Int, text: String) {
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
-            .semantics { liveRegion = LiveRegionMode.Polite },
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Symbol(icon)
-        Footnote(text)
+        Footnote(text, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
     }
     HorizontalDivider()
 }

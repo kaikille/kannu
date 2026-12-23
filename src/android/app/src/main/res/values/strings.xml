@@ -117,6 +117,10 @@
     <string name="room_muted">Your microphone is muted.</string>
     <string name="room_on_hold">On hold while another call has the sound. You and the others do not hear each other.</string>
     <string name="room_microphone_failed">Your microphone did not open, so the others do not hear you. Leave the room and join it again to try once more.</string>
+    <string name="room_local_network_title">Members on your own network</string>
+    <string name="room_local_network_reason">Android will ask whether Kannu may find, connect to and locate nearby devices. Kannu uses this to connect directly to members of this room, such as one on your own network. You can join without it.</string>
+    <string name="room_local_network_skip">Join without it</string>
+    <string name="room_local_network_refused">Android keeps Kannu from reaching devices on your own network, so a member there may not connect. Allow nearby devices in the settings, then leave the room and join it again.</string>
     <string name="room_microphone_taken">Another app is using the microphone, so the others do not hear you.</string>
     <string name="link_connecting">Connecting</string>
     <string name="link_connected">Connected</string>

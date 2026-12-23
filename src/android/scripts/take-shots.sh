@@ -16,6 +16,7 @@ show() {
 
 adb logcat -c
 show
+missing=
 names=$(adb logcat -d -v raw -s kannu-shot | grep -v '^-' | tr -d '\r')
 [ -n "$names" ]
 
@@ -25,7 +26,13 @@ take() {
     show --es screen "$name" < /dev/null
     sleep 1.5
     adb exec-out screencap -p > "/tmp/shots/$1/$name.png" < /dev/null
-    adb exec-out uiautomator dump /dev/tty > "/tmp/shots/$1/$name.xml" 2> /dev/null < /dev/null || true
+    # The dump fails now and then while a screen still moves, and exits 0 on some failures.
+    for _ in 1 2 3; do
+      adb exec-out uiautomator dump /dev/tty > "/tmp/shots/$1/$name.xml" 2> /dev/null < /dev/null || true
+      grep -q "package=\"$app\"" "/tmp/shots/$1/$name.xml" && continue 2
+      sleep 1
+    done
+    missing="$missing $1/$name"
   done
 }
 
@@ -39,3 +46,7 @@ adb shell settings put system font_scale 2.0
 take largest-font
 adb shell settings put system font_scale 1.0
 adb shell am force-stop "$app"
+if [ -n "$missing" ]; then
+  echo "no view tree of $app, or a crash:$missing" >&2
+  exit 1
+fi

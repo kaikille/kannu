@@ -100,6 +100,11 @@ class MappingTests {
         assertEquals(Instant.ofEpochSecond(1_800_000_000), message.sentAt)
     }
 
+    /** The sender picks the time, and Java has no date for the largest number. */
+    @Test fun aTimePastTheYear9999BecomesItsLastSecond() {
+        assertEquals(Instant.parse("9999-12-31T23:59:59Z"), Mapping.date(ULong.MAX_VALUE))
+    }
+
     @Test fun anOwnMessageIsPendingUntilARelayStoredIt() {
         val pending = Mapping.message(record(direction = "sent"), emptyMap())!!
         assertTrue(pending.isOwn)

@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalIconToggleButton
 import androidx.compose.material3.Icon
@@ -24,7 +25,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -36,6 +42,9 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.content.edit
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import app.kannu.android.R
 import app.kannu.android.VoiceRoomService
 import app.kannu.core.calls.CallLinkState
@@ -121,12 +130,18 @@ private fun AudioTrouble(text: String) = Row(
 
 @Composable
 private fun Participants(participants: List<VoiceRoomModel.Participant>) {
-    if (participants.isEmpty()) return Footnote(stringResource(R.string.room_empty))
+    val context = LocalContext.current
+    var mayReachLocalNetwork by remember { mutableStateOf(context.mayReachLocalNetwork) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { mayReachLocalNetwork = context.mayReachLocalNetwork }
+    val areAllLinked = participants.isNotEmpty() && participants.all { it.link == CallLinkState.Connected }
+    val hasNotice = !mayReachLocalNetwork && !areAllLinked
     // A full room must leave the messages their place.
     Column(
-        Modifier.heightIn(max = 160.dp).verticalScroll(rememberScrollState()),
+        Modifier.heightIn(max = 160.dp)
+            .then(if (hasNotice) Modifier.verticalScroll(rememberScrollState()) else Modifier.scrolling()),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
+        if (participants.isEmpty()) Footnote(stringResource(R.string.room_empty))
         participants.forEach { participant ->
             Row(
                 Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
@@ -136,6 +151,7 @@ private fun Participants(participants: List<VoiceRoomModel.Participant>) {
                 participant.link?.let { LinkState(it) }
             }
         }
+        if (hasNotice) LocalNetworkNotice()
     }
 }
 
@@ -152,9 +168,28 @@ private fun LinkState(state: CallLinkState) {
     Text(stringResource(state.text), color = color, style = MaterialTheme.typography.bodySmall)
 }
 
+/** Where Android keeps Kannu from the local network, what that costs and where to change it. */
+@Composable
+private fun LocalNetworkNotice() {
+    val context = LocalContext.current
+    ButtonRow {
+        Footnote(stringResource(R.string.room_local_network_refused))
+        TextButton(context::openAppSettings) { Text(stringResource(R.string.open_settings)) }
+    }
+}
+
+@Composable
+fun LocalNetworkReason(onContinue: () -> Unit, onSkip: () -> Unit, onDismiss: () -> Unit) = AlertDialog(
+    onDismissRequest = onDismiss,
+    title = { Text(stringResource(R.string.room_local_network_title)) },
+    text = { DialogText(stringResource(R.string.room_local_network_reason)) },
+    confirmButton = { TextButton(onContinue) { Text(stringResource(R.string.action_continue)) } },
+    dismissButton = { TextButton(onSkip) { Text(stringResource(R.string.room_local_network_skip)) } },
+)
+
 /**
- * Joins the room, and before the first join asks for the microphone, and for the notification that
- * shows it is on. Only the microphone is needed.
+ * Joins the room, and before the first join asks for the microphone, for the notification that
+ * shows it is on, and for the local network. Only the microphone is needed.
  */
 @Composable
 private fun rememberJoin(voiceRoom: VoiceRoomModel, groupId: String): () -> Unit {
@@ -167,13 +202,41 @@ private fun rememberJoin(voiceRoom: VoiceRoomModel, groupId: String): () -> Unit
     val request = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         if (context.mayRecord) join() else voiceRoom.error = KannuError.MicrophoneDenied
     }
-    return { if (context.mayRecord) join() else request.launch(permissions) }
+    val asked = remember { context.getSharedPreferences("asked", Context.MODE_PRIVATE) }
+    var isExplaining by remember { mutableStateOf(false) }
+    fun answer() {
+        isExplaining = false
+        asked.edit { putBoolean(Manifest.permission.ACCESS_LOCAL_NETWORK, true) }
+    }
+    if (isExplaining) LocalNetworkReason(
+        onContinue = {
+            answer()
+            request.launch(permissions + Manifest.permission.ACCESS_LOCAL_NETWORK)
+        },
+        onSkip = {
+            answer()
+            if (context.mayRecord) join() else request.launch(permissions)
+        },
+        onDismiss = { isExplaining = false })
+    return {
+        val wasAsked = asked.getBoolean(Manifest.permission.ACCESS_LOCAL_NETWORK, false)
+        when {
+            !context.mayReachLocalNetwork && !wasAsked -> isExplaining = true
+            context.mayRecord -> join()
+            else -> request.launch(permissions)
+        }
+    }
 }
 
 private val permissions = buildList {
     add(Manifest.permission.RECORD_AUDIO)
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) add(Manifest.permission.POST_NOTIFICATIONS)
 }.toTypedArray()
+
+/** Android leaves the local network open below version 17. */
+private val Context.mayReachLocalNetwork: Boolean
+    get() = Build.VERSION.SDK_INT < Build.VERSION_CODES.CINNAMON_BUN ||
+        checkSelfPermission(Manifest.permission.ACCESS_LOCAL_NETWORK) == PackageManager.PERMISSION_GRANTED
 
 private val Context.mayRecord: Boolean
     get() = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
