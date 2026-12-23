@@ -13,8 +13,8 @@ let iconURL = assets.appendingPathComponent(
 ).standardizedFileURL
 
 let name = "kannu"
-let tagline = "One private space for a small group"
-let chips = ["Encrypted chat", "Voice room", "Screen sharing", "Live map"]
+let tagline = "Everything with your friends, in one app"
+let chips = ["Encrypted chat", "Voice room", "Screen sharing", "Guest rooms"]
 
 let space = CGColorSpace(name: CGColorSpace.sRGB)!
 func color(_ red: CGFloat, _ green: CGFloat, _ blue: CGFloat, _ alpha: CGFloat = 1) -> CGColor {
@@ -177,5 +177,5 @@ try Card(Layout(
 )).write(to: "readme-banner.png")
 try Card(Layout(
     width: 1280, height: 640, scale: 1, left: 90, titleSize: 132, titleBaseline: 250,
-    taglineSize: 38, chipSize: 24, textLimit: 850, iconSize: 430, iconCenter: CGPoint(x: 1040, y: 320)
+    taglineSize: 38, chipSize: 23, textLimit: 850, iconSize: 430, iconCenter: CGPoint(x: 1040, y: 320)
 )).write(to: "social-preview.png")

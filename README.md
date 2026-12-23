@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="src/assets/readme-banner.png" width="600" alt="kannu: one private space for a small group, with encrypted chat, a voice room, screen sharing and a live map">
+  <img src="src/assets/readme-banner.png" width="600" alt="kannu: everything with your friends, in one app, with encrypted chat, a voice room, screen sharing and guest rooms">
 </p>
 
 Chat and groups run on [Marmot](https://github.com/marmot-protocol/marmot), calls go

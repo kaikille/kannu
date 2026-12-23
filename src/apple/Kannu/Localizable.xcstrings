@@ -139,6 +139,9 @@
     "End the room for everyone" : {
 
     },
+    "Everything with your friends, in one app. Your identity is a Nostr key that stays on this device." : {
+
+    },
     "Follow list" : {
 
     },
@@ -269,9 +272,6 @@
 
     },
     "Pick a chat" : {
-
-    },
-    "Private chat for a small group. Your identity is a Nostr key that stays on this device." : {
 
     },
     "Profile" : {
