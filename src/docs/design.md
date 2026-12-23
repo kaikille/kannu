@@ -35,6 +35,7 @@ Akira's words:
 | Call encryption | WebRTC's own encryption of each direct link. The two devices exchange the link's certificate fingerprints inside the Marmot group, so only a member can be at the other end | Claude, 2026-12-05 |
 | Call size | About 4 to 6 people: every device uploads to every other one, and a screen share is encoded once per viewer | Claude's judgement, 2026-12-05, not measured |
 | Call setup | An offer and an answer per pair of devices are custom events in the group, each a complete session description with its network candidates and its certificate fingerprint. [The voice room](#the-voice-room) has the events and the rules | Claude, 2026-12-05 |
+| Screen sharing's video format | VP8, for now, with a choice of quality for the person who shares, see [Video format and quality](#video-format-and-quality) | Akira, 2026-12-23: "vp8 for now though there should be option to stream higher quality with the cpu/gpu hit. or even nvidia/amd own codec or just worse quality but better perf", the answer to "Should Kannu keep H.264 for screen sharing while only your group uses it?" |
 | Call signalling | Joining and leaving a group's voice room are custom events in the group. Nothing announces a call and nothing rings | Claude, 2026-12-05 |
 | Live map | Location updates are custom events in the group, sent after a significant move, as Mismeet sends them | Claude, 2026-12-05 |
 | Repository | Public, on GitHub as `kaikille/kannu`, in the organisation that GitHub names Taitoa Kaikille ry. Until 2026-12-14 it was `zululima/kannu`, under Akira's own account, and GitHub sends that address on to the new one | Akira, 2026-12-08: "Public now", after asking "why private?"; 2026-12-14: "Yes, move it", when asked "Shall I move the kannu repository to github.com/kaikille and serve the page from it?" |
@@ -742,7 +743,8 @@ share, and a device outside the room does not learn of one.
   Mac's link to such a device stays a link like any other, and the device shows a share as soon
   as it can draw one, with no change to what it sends. The cost: a device that shares sends its
   pictures to one that drops them.
-- The video codec is the one the two devices' WebRTC agrees on.
+- The video codec is the one the two devices' WebRTC agrees on, VP8 by default since 2026-12-23,
+  see [Video format and quality](#video-format-and-quality).
 - Any number of devices in a room can share at once. Which screen a device shows is its own
   choice.
 
@@ -754,6 +756,29 @@ cannot show that someone shares.
 
 A device that shares encodes its screen once for every device it has a link to, as
 [Decisions](#decisions) says of the call's size.
+
+### Video format and quality
+
+Akira's words are under [Decisions](#decisions). What follows is Claude's reading of them,
+2026-12-23, not built yet:
+
+- **VP8 is what every app can send and show**, so any two devices agree on it. The Linux and Windows
+  apps drop their H.264, which OpenH264 encoded and FFmpeg decoded, and with it the question of a
+  patent licence for a release to others. Whether H.264 stays between a Mac and an iPhone, which
+  encode and decode it in Apple's own hardware, is not decided.
+- **The person who shares picks the quality**, and can change it while sharing. Normal is what
+  Kannu sends today. Lighter sends a smaller picture, for a game or a slow computer. Higher sends a
+  larger or smoother picture and costs the computer more. The sizes, picture rates and bitrates of
+  the three come from measurements.
+- **Encoding on the graphics card** is a choice of its own, offered only where the computer has an
+  encoder Kannu can use. An NVIDIA or AMD card has no format of its own: it encodes H.264, HEVC or
+  AV1 in hardware. Which of them Kannu sends, and what a watching device needs to show it, is being
+  looked into. A watcher that cannot show it gets VP8.
+
+Why the lighter choice and the graphics card matter: every watching device costs one more encoding.
+In a rough measurement on 2026-12-23, on the CachyOS desktop while it also compiled, 1920 by 1080
+pixels at 30 pictures a second cost one watcher's VP8 102 to 198 percent of a processor core,
+against 26 to 34 for H.264, and with three watchers VP8 reached 9 pictures a second.
 
 ### The Mac and iPhone build
 
