@@ -1845,12 +1845,14 @@ Developer Program, so the association cannot publish the Mac and iPhone apps yet
 signed with Akira's own team, see `src/docs/development.md`, and the work that reaches the group
 first is on Linux and in the browser.
 
-Akira, 2026-12-16, on the Mac, when asked whether to start the Swift side of the rule on mutes:
-"no we wont do kannu here until we have duns cuz macos is not the target group really, iphone
-is". So no Kannu work runs on the Mac, for the Mac app or the iPhone app, until Akira says the
-association has its D-U-N-S number, and no prompt for the Apple apps goes to the Mac before
-then. A rule that every platform shares is still written here, and the Apple apps' part of it
-waits in their Not built list.
+The Mac and iPhone apps are built on the Mac beside the other three: Akira, 2026-12-23, on the
+Mac, "we should work on the kannu iphone and mac app here now that desktop claud ekeeps working
+on linux, windows and android". Claude's reading, not put to Akira: this ends the wait of
+2026-12-16, "no we wont do kannu here until we have duns cuz macos is not the target group
+really, iphone is", for building the Apple apps, and the second half of those words still
+stands, so the iPhone comes before the Mac wherever the two ask for different work. What still
+waits for the association's D-U-N-S number is its own Apple Developer account and a release
+under its name.
 
 ## Round one
 
