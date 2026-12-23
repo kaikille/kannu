@@ -68,6 +68,14 @@ public:
         return module().Terminate();
     }
 
+    // Closes both for good, as the call ends. A link that is still being made lives on for a
+    // while: it opens none after this, and its own end says nothing about the next call's.
+    void retire() {
+        end(microphone_);
+        end(speaker_);
+        isRetired_ = true;
+    }
+
     // Has what WebRTC wants running go on with the devices wanted now. An open device keeps its
     // stream when its place in the list moves.
     void follow() {
@@ -130,6 +138,7 @@ private:
     }
 
     void setUsed(const Side& side, const std::optional<std::string>& id) {
+        if (isRetired_) return;
         std::lock_guard lock(picks_->mutex);
         (records(side) ? picks_->microphone : picks_->speaker).used = id;
     }
@@ -203,6 +212,7 @@ private:
     }
 
     int32_t openWanted(Side& side) {
+        if (isRetired_) return -1;
         side.isWanted = true;
         if (isHeld(side)) return 0;
         if (records(side)) playForMicrophone();
@@ -307,6 +317,7 @@ private:
     const std::shared_ptr<DevicePicks> picks_;
     const bool needsSpeaker_;
     bool isMuted_ = false;
+    bool isRetired_ = false;
     Side microphone_{.kind = KANNU_CALL_MICROPHONE};
     Side speaker_{.kind = KANNU_CALL_SPEAKER};
 };

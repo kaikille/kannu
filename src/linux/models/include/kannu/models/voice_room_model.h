@@ -10,6 +10,7 @@
 
 #include "kannu/call_engine.h"
 #include "kannu/chat_service.h"
+#include "kannu/models/room_calls.h"
 #include "kannu/models/rows.h"
 #include "kannu/models/view_model.h"
 #include "kannu/voice_room.h"
@@ -114,7 +115,9 @@ class VoiceRoomModel final : public ViewModel {
 
 public:
     VoiceRoomModel(Account account, std::shared_ptr<ChatService> service,
-                   std::shared_ptr<CallEngine> engine, QObject* parent = nullptr);
+                   std::shared_ptr<CallEngine> engine,
+                   std::shared_ptr<RoomCalls> calls = std::make_shared<RoomCalls>(),
+                   QObject* parent = nullptr);
     ~VoiceRoomModel() override;
 
     QString joinedGroupId() const { return joinedGroupId_; }
@@ -167,6 +170,7 @@ private:
     void run(std::function<void()> work);
 
     std::shared_ptr<VoiceRoom> room_;
+    const std::shared_ptr<RoomCalls> calls_;
     std::unique_ptr<Subscription> changes_;
     QString joinedGroupId_;
     bool isJoining_ = false;

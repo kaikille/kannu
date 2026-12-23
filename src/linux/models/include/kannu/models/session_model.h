@@ -153,6 +153,7 @@ private:
 
     ServiceFactory makeService_;
     EngineFactory makeEngine_;
+    const std::shared_ptr<RoomCalls> roomCalls_ = std::make_shared<RoomCalls>();
     VoiceRoomModel* voiceRoom_ = nullptr;
     GuestRoomsFactory makeGuestRooms_;
     GuestRoomsModel* guestRooms_ = nullptr;

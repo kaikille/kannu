@@ -115,10 +115,12 @@ void ScreenFeed::setPicture(QImage picture) {
 }
 
 VoiceRoomModel::VoiceRoomModel(Account account, std::shared_ptr<ChatService> service,
-                               std::shared_ptr<CallEngine> engine, QObject* parent)
+                               std::shared_ptr<CallEngine> engine,
+                               std::shared_ptr<RoomCalls> calls, QObject* parent)
     : ViewModel(parent),
       room_(std::make_shared<VoiceRoom>(std::move(account), std::move(service),
                                         std::move(engine))),
+      calls_(std::move(calls)),
       canShareScreen_(room_->canShareScreen()) {
     QPointer<QObject> guard(this);
     changes_ = room_->changes([this, guard](const VoiceRoom::State& state) {
@@ -142,7 +144,12 @@ VoiceRoomModel::~VoiceRoomModel() {
 // Two jobs of the thread pool may start in either order, so the room takes each choice here.
 void VoiceRoomModel::run(std::function<void()> work) {
     inBackground(
-        this, [room = room_, work = std::move(work)] { work(); }, [] {},
+        this,
+        [room = room_, call = calls_->begin(), work = std::move(work)]() mutable {
+            const auto running = std::exchange(call, nullptr);
+            work();
+        },
+        [] {},
         [this](const Error& error) { fail(error); });
 }
 

@@ -7,6 +7,7 @@
 
 #include "kannu/chat_service.h"
 #include "kannu/guest_rooms.h"
+#include "kannu/models/room_calls.h"
 #include "kannu/models/rows.h"
 #include "kannu/models/view_model.h"
 
@@ -55,7 +56,9 @@ class GuestRoomsModel final : public ViewModel {
     Q_PROPERTY(kannu::models::RowList* participants READ participants CONSTANT)
 
 public:
-    explicit GuestRoomsModel(std::shared_ptr<GuestRooms> rooms, QObject* parent = nullptr);
+    explicit GuestRoomsModel(std::shared_ptr<GuestRooms> rooms,
+                             std::shared_ptr<RoomCalls> calls = std::make_shared<RoomCalls>(),
+                             QObject* parent = nullptr);
     ~GuestRoomsModel() override;
 
     QVariantMap links() const { return links_; }
@@ -91,6 +94,7 @@ private:
     void run(std::function<void()> work);
 
     std::shared_ptr<GuestRooms> rooms_;
+    const std::shared_ptr<RoomCalls> calls_;
     std::unique_ptr<Subscription> roomsChanges_;
     std::unique_ptr<Subscription> roomChanges_;
     QVariantMap links_;

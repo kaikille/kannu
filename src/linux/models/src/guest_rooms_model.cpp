@@ -32,8 +32,9 @@ QHash<int, QByteArray> GuestParticipantRows::roleNames() const {
             {IsSilenced, "isSilenced"}};
 }
 
-GuestRoomsModel::GuestRoomsModel(std::shared_ptr<GuestRooms> rooms, QObject* parent)
-    : ViewModel(parent), rooms_(std::move(rooms)) {
+GuestRoomsModel::GuestRoomsModel(std::shared_ptr<GuestRooms> rooms,
+                                 std::shared_ptr<RoomCalls> calls, QObject* parent)
+    : ViewModel(parent), rooms_(std::move(rooms)), calls_(std::move(calls)) {
     QPointer<QObject> guard(this);
     roomsChanges_ = rooms_->changes([this, guard](const GuestRooms::State& state) {
         post(guard, [this, state] { install(state); });
@@ -61,7 +62,12 @@ GuestRoomsModel::~GuestRoomsModel() {
 // Two jobs of the thread pool may start in either order, so the rooms take each choice here.
 void GuestRoomsModel::run(std::function<void()> work) {
     inBackground(
-        this, [rooms = rooms_, work = std::move(work)] { work(); }, [] {},
+        this,
+        [rooms = rooms_, call = calls_->begin(), work = std::move(work)]() mutable {
+            const auto running = std::exchange(call, nullptr);
+            work();
+        },
+        [] {},
         [this](const Error& error) { fail(error); });
 }
 

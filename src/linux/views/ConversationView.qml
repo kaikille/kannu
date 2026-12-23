@@ -94,6 +94,7 @@ Page {
                     sourceComponent: VoiceRoomBar {
                         voice: page.session.voiceRoom
                         groupId: page.model.groupId
+                        canJoinRoom: page.model.canJoinRoom
                         guests: page.session.guestRooms
                         devices: page.session.audioDevices
                     }
@@ -123,6 +124,7 @@ Page {
                     sourceComponent: GuestRoomBar {
                         guests: page.session.guestRooms
                         groupId: page.model.groupId
+                        canJoinRoom: page.model.canJoinRoom
                         voice: page.session.voiceRoom
                         devices: page.session.audioDevices
                     }
@@ -145,17 +147,47 @@ Page {
         spacing: 8
         topMargin: 12
         footer: Item {
-            implicitHeight: 12
+            implicitHeight: messages.endSpace
         }
         ScrollBar.vertical: ScrollBar {}
-        onCountChanged: Qt.callLater(messages.positionViewAtEnd)
 
-        // The newest message stays in view while the rooms above it grow.
+        readonly property real endSpace: 12
+        readonly property real newestEnd: originY + contentHeight - endSpace
+        readonly property bool showsNewest: contentY + height >= newestEnd
+
+        // Twice, since the list limits a jump by the length it reckons with rows of average height
+        // until it has made the newest one, so the first ends short of a tall one.
+        function goToEnd() {
+            positionViewAtEnd()
+            positionViewAtEnd()
+        }
+        // The end stays in view where the newest message was, as another one comes, one gets
+        // taller, the lines wrap anew or the rooms above grow. Whoever reads older messages keeps
+        // their place.
         property real earlierHeight: 0
-        onHeightChanged: {
-            if (contentY + earlierHeight >= originY + contentHeight - 1)
-                Qt.callLater(messages.positionViewAtEnd)
+        function followEnd() {
+            if (count === 0 || contentY + earlierHeight >= newestEnd)
+                Qt.callLater(messages.goToEnd)
             earlierHeight = height
+        }
+        onHeightChanged: followEnd()
+        onWidthChanged: followEnd()
+        Connections {
+            target: page.model.messages
+            function onRowsAboutToBeInserted() { messages.followEnd() }
+            function onRowsAboutToBeRemoved() { messages.followEnd() }
+            function onModelAboutToBeReset() { messages.followEnd() }
+            function onDataChanged() { messages.followEnd() }
+        }
+        // Only the newest message is marked as read, once a frame showed it: the list is laid out
+        // also in a window nobody sees. The chat list can stand in the chat's place, with this
+        // chat still there behind it.
+        Connections {
+            target: page.Window.window
+            function onFrameSwapped() {
+                if (!page.visible || !messages.showsNewest) return
+                if (messages.itemAtIndex(messages.count - 1)) page.model.endAppeared()
+            }
         }
 
         delegate: Item {
@@ -273,11 +305,6 @@ Page {
                     }
                 }
             }
-
-            // The chat list can stand in the chat's place, with this chat still there behind it.
-            readonly property bool isInSight: page.visible
-            onIsInSightChanged: if (isInSight) page.model.appeared(messageId)
-            Component.onCompleted: if (isInSight) page.model.appeared(messageId)
         }
     }
 
@@ -289,6 +316,12 @@ Page {
 
     footer: ToolBar {
         id: composer
+
+        function send() {
+            if (!page.model.canSend) return
+            messages.goToEnd()
+            page.model.send()
+        }
 
         position: ToolBar.Footer
 
@@ -305,13 +338,13 @@ Page {
                 enabled: page.model.isLoaded && !page.model.isInvitation
                 text: page.model.draft
                 onTextEdited: page.model.draft = text
-                onAccepted: page.model.send()
+                onAccepted: composer.send()
             }
             Button {
                 text: qsTr("Send")
                 icon.name: "document-send"
                 enabled: page.model.canSend
-                onClicked: page.model.send()
+                onClicked: composer.send()
             }
         }
     }

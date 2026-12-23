@@ -358,6 +358,27 @@ void nothingOpensAfterTheLastLinkClosed() {
     EXPECT(call.used() == "none");
 }
 
+// A link that was still being made as the call ended asks for its devices after that, and ends
+// while the next call uses the same picks.
+void nothingOpensAfterTheCallEnded(bool needsSpeaker) {
+    Call call({"one"}, needsSpeaker);
+    call.link();
+    EXPECT(call.used() == "default");
+    call.chosen->retire();
+    EXPECT(call.microphone.running.empty() && call.module->speaker.running.empty());
+    EXPECT(call.used() == "none");
+
+    call.link();
+    call.chosen->setMuted(true);
+    call.chosen->setMuted(false);
+    call.plug({"one", "two"});
+    EXPECT(call.microphone.running.empty() && call.module->speaker.running.empty());
+
+    call.picks->microphone.used = "one";
+    call.unlink();
+    EXPECT(call.used() == "one");
+}
+
 void aDeviceThatMovesAsItStartsIsOpenedAgain() {
     Call call({"one", "two"});
     call.pick("two");
@@ -651,6 +672,7 @@ int main() {
     nothingPlaysForAMicrophoneThatNeedsNoSpeaker();
     anotherPickIsTriedWhereNothingOpened();
     nothingOpensAfterTheLastLinkClosed();
+    for (const bool needsSpeaker : {false, true}) nothingOpensAfterTheCallEnded(needsSpeaker);
     aDeviceThatMovesAsItStartsIsOpenedAgain();
     aPulseAudioDeviceIsFoundByTheNameItsServerGives();
     aDeviceThatWasAwayBetweenTwoReadingsReturnsToTheCall();

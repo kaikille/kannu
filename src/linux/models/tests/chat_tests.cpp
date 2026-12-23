@@ -1,5 +1,7 @@
 #include <gtest/gtest.h>
 
+#include <QThreadPool>
+
 #include "eventually.h"
 #include "fake_chat_service.h"
 #include "kannu/models/chat_list_model.h"
@@ -146,6 +148,20 @@ TEST(ConversationModel, nothingIsSentBeforeMarmotAllowsIt) {
     EXPECT_EQ(model->draft(), "moi");
 }
 
+TEST(ConversationModel, aRoomIsJoinedWhereTheAccountMayWriteAlsoWithoutADraft) {
+    auto service = std::make_shared<FakeChatService>();
+    auto model = conversation(service);
+    model->observe();
+    ASSERT_TRUE(eventually([&] { return service->openConversationFeeds() == 1; }));
+    EXPECT_FALSE(model->canJoinRoom());
+    for (const bool mayWrite : {false, true, false}) {
+        service->pushConversation(test::testConversation({}, mayWrite));
+        EXPECT_TRUE(eventually(
+            [&] { return model->isLoaded() && model->canJoinRoom() == mayWrite; }));
+        EXPECT_FALSE(model->canSend());
+    }
+}
+
 TEST(ConversationModel, aFailedSendPutsTheTextBack) {
     auto service = std::make_shared<FakeChatService>();
     auto model = conversation(service);
@@ -169,12 +185,17 @@ TEST(ConversationModel, onlyTheNewestTextMessageMovesTheReadMarker) {
     service->pushConversation(
         test::testConversation({test::testMessage("m1"), test::testMessage("m2")}));
     ASSERT_TRUE(eventually([&] { return model->messages()->count() == 2; }));
-    model->appeared("m1");
-    model->appeared("m2");
-    model->appeared("m2");
+    model->endAppeared();
+    model->endAppeared();
     EXPECT_TRUE(eventually([&] { return service->readMarks() == std::vector<std::string>{"m2"}; }));
-    QCoreApplication::processEvents();
+    QThreadPool::globalInstance()->waitForDone();
     EXPECT_EQ(service->readMarks().size(), 1u);
+    service->pushConversation(test::testConversation(
+        {test::testMessage("m1"), test::testMessage("m2"), test::testMessage("m3")}));
+    ASSERT_TRUE(eventually([&] { return model->messages()->count() == 3; }));
+    model->endAppeared();
+    EXPECT_TRUE(eventually(
+        [&] { return service->readMarks() == std::vector<std::string>{"m2", "m3"}; }));
 }
 
 TEST(ConversationModel, aConversationOpensWithMarmotsFirstSnapshot) {

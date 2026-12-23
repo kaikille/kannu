@@ -25,6 +25,8 @@ class ConversationModel final : public ViewModel {
     Q_PROPERTY(kannu::models::RowList* messages READ messages CONSTANT)
     Q_PROPERTY(QString draft READ draft WRITE setDraft NOTIFY draftChanged)
     Q_PROPERTY(bool canSend READ canSend NOTIFY canSendChanged)
+    // Whether the account may write to the group, which each room there begins with.
+    Q_PROPERTY(bool canJoinRoom READ canJoinRoom NOTIFY conversationChanged)
 
 public:
     ConversationModel(Account account, std::string groupId, std::shared_ptr<ChatService> service,
@@ -44,13 +46,14 @@ public:
     QString draft() const { return draft_; }
     void setDraft(const QString& draft);
     bool canSend() const;
+    bool canJoinRoom() const { return conversation_ && conversation_->canSend; }
 
     // Follows the chat until the model goes away.
     Q_INVOKABLE void observe();
     Q_INVOKABLE void send();
-    // Call when a message scrolls into view. Only the newest message moves the read marker, so
+    // Call when the end of the chat was shown. Only the newest message moves the read marker, so
     // reading old history marks nothing.
-    Q_INVOKABLE void appeared(const QString& messageId);
+    Q_INVOKABLE void endAppeared();
 
 signals:
     void conversationChanged();

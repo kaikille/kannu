@@ -174,6 +174,7 @@ if(KANNU_BUILD_APP)
     models/include/kannu/models/group_models.h
     models/include/kannu/models/guest_rooms_model.h
     models/include/kannu/models/relay_guest_room_transport.h
+    models/include/kannu/models/room_calls.h
     models/include/kannu/models/rows.h
     models/include/kannu/models/screen_zoom.h
     models/include/kannu/models/session_model.h
@@ -283,8 +284,8 @@ if(KANNU_BUILD_TESTS)
     GTest::gtest_main)
   gtest_discover_tests(kannu_core_tests PROPERTIES ENVIRONMENT "${_no_keyring}" TIMEOUT 120)
 
-  # Real WebRTC between engines in one process: no sound device, loopback addresses only, no
-  # STUN server.
+  # Real WebRTC between engines in one process: no sound device, loopback addresses only, and no
+  # STUN server but in one test, whose server on 127.0.0.1 never answers.
   add_executable(kannu_call_tests core/tests/webrtc_call_engine_tests.cpp
     core/tests/silent_sound_server_tests.cpp)
   target_link_libraries(kannu_call_tests PRIVATE kannu_core kannu_testing GTest::gtest_main)

@@ -2,6 +2,10 @@
 
 #include <QStandardPaths>
 
+#include <functional>
+#include <future>
+#include <vector>
+
 #include "background.h"
 #include "kannu/models/chat_list_model.h"
 #include "kannu/models/conversation_model.h"
@@ -138,19 +142,28 @@ void SessionModel::signOut() {
 
     const auto leaveRooms = [voice = voiceRoom_ ? voiceRoom_->room() : nullptr,
                              guests = guestRooms_ ? guestRooms_->rooms() : nullptr] {
-        try {
-            if (guests) guests->leave();
-            if (voice) voice->leave();
-        } catch (const std::exception&) {
-            // The account goes also when the others could not be told.
+        // Of both at once, so that a join still to be sent is not sent, and beside each other: a
+        // leave waits for the room before it too, and the microphone is the other one's.
+        std::vector<std::function<void()>> leaves;
+        if (guests) leaves.push_back(guests->leaving());
+        if (voice) leaves.push_back(voice->leaving());
+        std::vector<std::future<void>> running;
+        for (auto& leave : leaves)
+            running.push_back(std::async(std::launch::async, std::move(leave)));
+        for (auto& leave : running) {
+            try {
+                leave.get();
+            } catch (const std::exception&) {
+                // The account goes also when the others could not be told.
+            }
         }
     };
     work(
-        [service = service_, account = *account_, leaveRooms] {
-            const SignOutResult result = service->signOut(account, leaveRooms);
-            // Also a room whose join was on its way when the account went.
-            leaveRooms();
-            return result;
+        [service = service_, account = *account_, leaveRooms, call = roomCalls_->begin()] {
+            return service->signOut(account, [&] {
+                leaveRooms();
+                call->waitForEarlier();
+            });
         },
         [this](SignOutResult result) { leaveAccount(result); },
         [this] { setPhase(KannuEnums::Phase::Ready); });
@@ -320,12 +333,12 @@ void SessionModel::enter(const Account& account) {
         signIn_ = nullptr;
     }
     if (makeEngine_ && !voiceRoom_) {
-        voiceRoom_ = new VoiceRoomModel(account, service_, makeEngine_(), this);
+        voiceRoom_ = new VoiceRoomModel(account, service_, makeEngine_(), roomCalls_, this);
         connect(voiceRoom_, &VoiceRoomModel::joinedGroupIdChanged, this, &SessionModel::followCall);
     }
     if (voiceRoom_ && makeGuestRooms_ && !guestRooms_) {
-        guestRooms_ =
-            new GuestRoomsModel(makeGuestRooms_(account, service_, voiceRoom_->room()), this);
+        guestRooms_ = new GuestRoomsModel(makeGuestRooms_(account, service_, voiceRoom_->room()),
+                                          roomCalls_, this);
         connect(guestRooms_, &GuestRoomsModel::joinedGroupIdChanged, this,
                 &SessionModel::followCall);
     }

@@ -26,7 +26,7 @@ protected:
     void SetUp() override {
         VoiceRoomScene::SetUp();
         window.resize(500, 600);
-        bar = make("VoiceRoomBar", {{"groupId", "group"}, {"width", 500}});
+        bar = make("VoiceRoomBar", {{"groupId", "group"}, {"canJoinRoom", true}, {"width", 500}});
         ASSERT_TRUE(bar);
     }
 
@@ -59,9 +59,19 @@ protected:
         return nullptr;
     }
     static bool isChecked(QQuickItem* button) { return button->property("checked").toBool(); }
+    // Whether something a person can press has the keyboard, and not only the pane around it.
     bool holdsKeyboard() const {
         QQuickItem* at = window.activeFocusItem();
-        return at && at != window.contentItem() && at->isVisible();
+        return at && at->activeFocusOnTab() && at->isVisible();
+    }
+    // Whether the button of that name is whole in the part of the list that is shown.
+    bool isInSight(const QString& name) const {
+        QQuickItem* button = showing(name);
+        QQuickItem* view = button;
+        while (view && !view->inherits("QQuickFlickable")) view = view->parentItem();
+        if (!view) return false;
+        const qreal top = button->mapToItem(view, QPointF(0, 0)).y();
+        return top >= -0.5 && top + button->height() <= view->height() + 0.5;
     }
 
     std::unique_ptr<QQuickItem> bar;
@@ -128,10 +138,12 @@ TEST_F(VoiceRoomBar, whileARoomOpensNoOtherIsAskedFor) {
     models::GuestRoomsModel guests(rooms);
     const auto others = add("VoiceRoomBar", {{"voice", QVariant::fromValue(&voice)},
                                              {"groupId", "other"},
+                                             {"canJoinRoom", true},
                                              {"width", 500}});
     const auto guestRoom = add("GuestRoomBar", {{"voice", QVariant::fromValue(&voice)},
                                                 {"guests", QVariant::fromValue(&guests)},
                                                 {"groupId", "other"},
+                                                {"canJoinRoom", true},
                                                 {"width", 500}});
     ASSERT_TRUE(others && guestRoom);
     QQuickItem* join = button(others.get(), "Join");
@@ -182,20 +194,24 @@ TEST_F(VoiceRoomBar, aFullRoomIsScrolledToWhatHasTheKeyboard) {
     EXPECT_TRUE(eventually([&] { return bar->height() > four; }));
     EXPECT_LT(bar->height(), four * 1.4);
 
-    const auto isInSight = [&](const QString& name) {
-        QQuickItem* button = showing(name);
-        QQuickItem* view = button;
-        while (view && !view->inherits("QQuickFlickable")) view = view->parentItem();
-        if (!view) return false;
-        const qreal top = button->mapToItem(view, QPointF(0, 0)).y();
-        return top >= -0.5 && top + button->height() <= view->height() + 0.5;
-    };
     EXPECT_TRUE(isInSight(shown[0]));
     EXPECT_FALSE(isInSight(shown[7]));
     showing(shown[7])->forceActiveFocus(Qt::TabFocusReason);
     EXPECT_TRUE(eventually([&] { return isInSight(shown[7]); }));
     showing(shown[0])->forceActiveFocus(Qt::TabFocusReason);
     EXPECT_TRUE(eventually([&] { return isInSight(shown[0]); }));
+}
+
+TEST_F(VoiceRoomBar, theRowWithTheKeyboardStaysInSightAsOthersJoinAboveIt) {
+    service->setMembers({"alice", "bob", "dan", "eve", "kim", "mia", "zoe"}, "group");
+    for (const char* id : {"dan", "eve", "kim", "mia", "zoe"}) share(id);
+    ASSERT_TRUE(eventually([&] { return showing("Zoe") != nullptr; }));
+    showing("Zoe")->forceActiveFocus(Qt::TabFocusReason);
+    ASSERT_TRUE(eventually([&] { return isInSight("Zoe"); }));
+    share("bob");
+    ASSERT_TRUE(eventually([&] { return showing("Bob") != nullptr; }));
+    EXPECT_TRUE(eventually([&] { return isInSight("Zoe"); }));
+    EXPECT_TRUE(showing("Zoe")->hasActiveFocus());
 }
 
 }  // namespace

@@ -182,7 +182,6 @@ TEST_F(AudioDevicesButton, aLongMenuFollowsTheKeyboard) {
         QQuickItem* at = window.activeFocusItem();
         return at && at->inherits("QQuickRadioButton");
     }));
-    EXPECT_TRUE(eventually([&] { return isBesideButton(radio("five")); }));
     for (int tabs = 0; tabs < 12; ++tabs) {
         QQuickItem* at = window.activeFocusItem();
         ASSERT_TRUE(at->inherits("QQuickRadioButton"));
@@ -196,6 +195,7 @@ TEST_F(AudioDevicesButton, aLongMenuFollowsTheKeyboard) {
         })) << tabs;
         QTest::keyClick(&window, Qt::Key_Tab);
     }
+    EXPECT_TRUE(isBesideButton(radio("five")));
 }
 
 TEST_F(AudioDevicesButton, theKeyboardStaysOnADeviceAsOthersComeAndGo) {

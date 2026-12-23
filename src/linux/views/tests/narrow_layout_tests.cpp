@@ -1,4 +1,5 @@
 #include <QDateTime>
+#include <QSignalSpy>
 #include <QThreadPool>
 #include <QWheelEvent>
 
@@ -71,6 +72,45 @@ protected:
         EXPECT_TRUE(window->activeFocusItem()->property("visualFocus").toBool());
         press(Qt::Key_Space);
         ASSERT_TRUE(eventually([&] { return showsChat(name); }));
+    }
+    // One with more messages than a window shows.
+    void openLongChat(const QSize& size = {360, 640}, const std::string& text = "line ",
+                      const std::string& newest = "the newest") {
+        Conversation& hiking = conversations["hiking"];
+        hiking.messages.clear();
+        for (int i = 0; i < 30; ++i)
+            hiking.messages.push_back(message(text + std::to_string(i)));
+        hiking.messages.push_back(message(newest));
+        service->setConversation("hiking", hiking);
+        open(size);
+        ASSERT_TRUE(eventually([&] { return showsList() && says(longName); }));
+        for (int i = 0; i < 20 && focused() != longName; ++i)
+            press(focused() == "Family" ? Qt::Key_Down : Qt::Key_Tab);
+        ASSERT_EQ(focused(), longName);
+        press(Qt::Key_Space);
+        ASSERT_TRUE(eventually([&] { return messages() != nullptr; }));
+    }
+    void arrives(const std::string& text) {
+        Conversation& hiking = conversations["hiking"];
+        hiking.messages.push_back(message(text));
+        service->pushConversation(hiking);
+        const auto count = int(hiking.messages.size());
+        EXPECT_TRUE(eventually([&] { return messages()->property("count").toInt() == count; }));
+        QTest::qWait(50);
+        QThreadPool::globalInstance()->waitForDone();
+    }
+    QQuickItem* messages() const {
+        for (QQuickItem* item : items([](auto* i) { return i->inherits("QQuickListView"); }))
+            if (item->property("showsNewest").isValid()) return item;
+        return nullptr;
+    }
+    // Whether the whole of that message is.
+    bool isInView(const QString& text) const {
+        const auto found = items([&](auto* i) { return i->property("text").toString() == text; });
+        if (!messages() || found.empty()) return false;
+        const QRectF at =
+            found.front()->mapRectToItem(messages(), {0, 0, 1, found.front()->height()});
+        return at.top() >= 0 && at.bottom() <= messages()->height();
     }
     QString draft() const {
         const auto fields = items([](QQuickItem* item) {
@@ -335,10 +375,41 @@ TEST_F(NarrowLayout, aChatBehindTheListIsNotRead) {
         };
         return !items(isSecond, true).empty();
     })) << "the chat is there behind the list";
+    const QSignalSpy frames(window, &QQuickWindow::frameSwapped);
+    window->update();
+    ASSERT_TRUE(eventually([&] { return frames.count() > 0; }));
     QThreadPool::globalInstance()->waitForDone();
     EXPECT_EQ(service->readMarks(), std::vector{first});
     press(Qt::Key_Space);
     EXPECT_TRUE(eventually([&] { return service->readMarks() == std::vector{first, second}; }));
+}
+
+TEST_F(NarrowLayout, aRoomIsJoinedOnlyWhereTheAccountMayWrite) {
+    Conversation chat = conversations["family"];
+    chat.canSend = false;
+    service->setConversation("family", chat);
+    open();
+    openChat("Family", "family");
+    const auto isOn = [&](const QString& text) {
+        const auto found = items([&](QQuickItem* item) {
+            return item->inherits("QQuickButton") && item->property("text").toString() == text;
+        });
+        return found.size() == 1 && found.front()->isEnabled();
+    };
+    // Off until Marmot has loaded the group, on, and off again after a removal.
+    for (const bool mayWrite : {false, true, false}) {
+        chat.canSend = mayWrite;
+        service->pushConversation(chat);
+        EXPECT_TRUE(eventually([&] {
+            return isOn("Join") == mayWrite && isOn("Make a guest room") == mayWrite;
+        })) << mayWrite;
+        ASSERT_TRUE(says("Join") && says("Make a guest room"));
+        const auto fields = items([](QQuickItem* item) {
+            return item->property("placeholderText").toString() == "Message";
+        });
+        ASSERT_EQ(fields.size(), 1u);
+        EXPECT_TRUE(fields.front()->isEnabled());
+    }
 }
 
 TEST_F(NarrowLayout, theBarOfTheRoomFollows) {
@@ -359,29 +430,127 @@ TEST_F(NarrowLayout, theBarOfTheRoomFollows) {
     EXPECT_EQ(items([&](auto* i) { return textOf(i) == bar; }).size(), 1u);
 }
 
-TEST_F(NarrowLayout, theNewestMessageStaysInViewAsARoomGrows) {
-    Conversation& hiking = conversations["hiking"];
-    for (int i = 0; i < 30; ++i) hiking.messages.push_back(message("line " + std::to_string(i)));
-    hiking.messages.push_back(message("the newest"));
-    service->setConversation("hiking", hiking);
-    open({360, 640});
-    joinRoom("hiking");
-    ASSERT_TRUE(eventually([&] { return showsList() && says(longName); }));
-    for (int i = 0; i < 20 && focused() != longName; ++i)
-        press(focused() == "Family" ? Qt::Key_Down : Qt::Key_Tab);
-    ASSERT_EQ(focused(), longName);
-    press(Qt::Key_Space);
+TEST_F(NarrowLayout, aNewMessageMovesNobodyWhoReadsOlderOnes) {
+    openLongChat();
+    ASSERT_TRUE(eventually([&] { return isInView("the newest"); })) << "it opened elsewhere";
+    const auto place = [&] { return messages()->property("contentY").toDouble(); };
+    arrives("one more");
+    EXPECT_TRUE(eventually([&] { return isInView("one more"); }));
+    EXPECT_TRUE(eventually([&] { return service->readMarks().back() == "one more"; }));
 
-    const auto isInView = [&] {
-        const auto lists = items([](QQuickItem* item) { return item->inherits("QQuickListView"); });
-        const auto newest = items([](QQuickItem* item) {
-            return item->property("text").toString() == "the newest";
-        });
-        if (lists.size() != 1 || newest.empty()) return false;
-        const QRectF at = newest.front()->mapRectToItem(
-            lists.front(), {0, 0, 1, newest.front()->height()});
-        return at.top() >= 0 && at.bottom() <= lists.front()->height();
+    messages()->setProperty("contentY", place() - 100);
+    const double older = place();
+    arrives("not seen yet");
+    EXPECT_EQ(place(), older);
+    EXPECT_FALSE(isInView("not seen yet"));
+    EXPECT_EQ(service->readMarks().back(), "one more");
+    window->resize(380, 600);
+    QTest::qWait(50);
+    EXPECT_FALSE(isInView("not seen yet"));
+
+    for (int i = 0; i < 20 && !isWriting(); ++i) press(Qt::Key_Tab);
+    ASSERT_TRUE(isWriting());
+    type("mine");
+    press(Qt::Key_Return);
+    EXPECT_TRUE(eventually([&] { return isInView("not seen yet"); }));
+    EXPECT_TRUE(eventually([&] { return service->readMarks().back() == "not seen yet"; }));
+    arrives("mine");
+    EXPECT_TRUE(eventually([&] { return isInView("mine"); }));
+}
+
+TEST_F(NarrowLayout, aNewestMessageTallerThanTheOthersIsShownWhole) {
+    const auto tall = [](const char* word) {
+        return QString("%1 ").arg(word).repeated(40).toStdString() + "end";
     };
+    for (const QSize size : {QSize(960, 640), QSize(360, 640)}) {
+        SCOPED_TRACE(testing::Message() << size.width() << " wide");
+        openLongChat(size, "line ", tall("newest"));
+        for (const std::string& newest : {tall("newest"), std::string("one more"), tall("second"),
+                                          tall("third"), std::string("the last")}) {
+            if (newest != tall("newest")) arrives(newest);
+            ASSERT_TRUE(eventually([&] { return isInView(QString::fromStdString(newest)); }))
+                << newest;
+            ASSERT_TRUE(eventually([&] {
+                const auto marks = service->readMarks();
+                return !marks.empty() && marks.back() == newest;
+            })) << newest;
+        }
+        for (int i = 0; i < 14; ++i)
+            conversations["hiking"].messages.push_back(message("more " + std::to_string(i)));
+        arrives(tall("fourth"));
+        const QString fourth = QString::fromStdString(tall("fourth"));
+        ASSERT_TRUE(eventually([&] { return isInView(fourth); })) << "fifteen at once";
+        window->resize(size.width() == 360 ? 700 : 500, 500);
+        QTest::qWait(50);
+        ASSERT_TRUE(eventually([&] { return isInView(fourth); })) << "another size";
+        window->resize(size);
+
+        // Sent from far up, which leads back to the end.
+        messages()->setProperty("contentY", messages()->property("originY"));
+        QTest::qWait(50);
+        ASSERT_FALSE(isInView(fourth));
+        for (int i = 0; i < 20 && !isWriting(); ++i) press(Qt::Key_Tab);
+        ASSERT_TRUE(isWriting());
+        type("mine");
+        press(Qt::Key_Return);
+        ASSERT_TRUE(eventually([&] { return isInView(fourth); }));
+        arrives("mine");
+        ASSERT_TRUE(eventually([&] { return isInView("mine"); }));
+        object.reset();
+    }
+}
+
+// Hidden, since the offscreen platform draws a minimised window too.
+TEST_F(NarrowLayout, aMessageIsReadOnlyOnceTheWindowShowsIt) {
+    openLongChat();
+    ASSERT_TRUE(eventually([&] {
+        return service->readMarks() == std::vector<std::string>{"the newest"};
+    }));
+    window->hide();
+    const QSignalSpy frames(window, &QQuickWindow::frameSwapped);
+    // The word of an earlier frame can come late from the thread that draws.
+    const auto* rows = messages()->property("model").value<QAbstractItemModel*>();
+    ASSERT_TRUE(rows);
+    const auto late = QObject::connect(rows, &QAbstractItemModel::rowsInserted, window,
+                                       &QQuickWindow::frameSwapped);
+    arrives("in a hidden window");
+    QObject::disconnect(late);
+    ASSERT_TRUE(isInView("in a hidden window"));
+    EXPECT_EQ(frames.count(), 1);
+    EXPECT_EQ(service->readMarks(), std::vector<std::string>{"the newest"});
+    window->show();
+    EXPECT_TRUE(eventually([&] { return service->readMarks().back() == "in a hidden window"; }));
+}
+
+TEST_F(NarrowLayout, theNewestMessageStaysInViewAsTheLinesWrapAnew) {
+    openLongChat({900, 640}, QString("word ").repeated(40).toStdString());
+    ASSERT_TRUE(eventually([&] { return isInView("the newest"); }));
+    window->resize(700, 640);
+    QTest::qWait(50);
+    EXPECT_TRUE(eventually([&] { return isInView("the newest"); }));
+}
+
+// As when Marmot has the names of those a line is about only later.
+TEST_F(NarrowLayout, theNewestMessageStaysInViewAsItGetsTaller) {
+    openLongChat();
+    ASSERT_TRUE(eventually([&] { return isInView("the newest"); }));
+    Conversation& hiking = conversations["hiking"];
+    const std::string taller = QString("word ").repeated(60).toStdString();
+    hiking.messages.back().content = taller;
+    service->pushConversation(hiking);
+    ASSERT_TRUE(eventually([&] { return says(QString::fromStdString(taller)); }));
+    QTest::qWait(50);
+    EXPECT_TRUE(eventually([&] { return isInView(QString::fromStdString(taller)); }));
+
+    hiking.messages.push_back(message("one more"));
+    service->pushConversation(hiking);
+    EXPECT_TRUE(eventually([&] { return isInView("one more"); }));
+}
+
+TEST_F(NarrowLayout, theNewestMessageStaysInViewAsARoomGrows) {
+    openLongChat();
+    joinRoom("hiking");
+    const auto isInView = [&] { return this->isInView("the newest"); };
     ASSERT_TRUE(eventually(isInView));
     session->voiceRoom()->startScreenShare();
     ASSERT_TRUE(eventually([&] { return session->voiceRoom()->isSharingScreen(); }));
@@ -457,16 +626,25 @@ TEST_F(NarrowLayout, twoFingersOnAWholePictureScrollTheRoom) {
         turn(0, 0, Qt::ScrollEnd);
     };
     const auto at = [&] { return room->property("contentY").toDouble(); };
+    // The room rolls on after the fingers left.
+    const auto settle = [&] {
+        double before = 0;
+        do {
+            before = at();
+            QTest::qWait(100);
+        } while (at() != before);
+    };
     scroll();
     EXPECT_TRUE(eventually([&] { return at() < end - 1; }));
     EXPECT_EQ(zoomed(), whole);
 
+    settle();
+    room->setProperty("contentY", end);
     turn(0, 120, Qt::NoScrollPhase);
     EXPECT_GT(zoomed(), whole);
-    const double before = at();
     scroll();
-    QCoreApplication::processEvents();
-    EXPECT_EQ(at(), before) << "the picture is what moves";
+    settle();
+    EXPECT_EQ(at(), end) << "the picture is what moves";
 }
 
 TEST_F(NarrowLayout, theKeyboardGoesOnFromAGuestWhoLeaves) {

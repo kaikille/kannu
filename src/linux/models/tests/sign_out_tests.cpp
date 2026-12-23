@@ -16,6 +16,7 @@
 #include "fake_call_engine.h"
 #include "fake_chat_service.h"
 #include "fake_guest_room_transport.h"
+#include "gate.h"
 #include "kannu/guest_room_call.h"
 #include "kannu/guest_rooms.h"
 #include "kannu/models/session_model.h"
@@ -55,13 +56,12 @@ struct Device {
                 if (openingFails) throw Error(Error::Code::storageBusy, "busy");
                 return service;
             },
-            5ms, [] { return std::make_shared<test::FakeCallEngine>(); },
-            [relay = std::make_shared<test::FakeGuestRelay>()](
-                const Account& account, std::shared_ptr<ChatService> chats,
-                std::shared_ptr<VoiceRoom> voice) {
+            5ms, [this] { return voiceEngine = std::make_shared<test::FakeCallEngine>(); },
+            [this](const Account& account, std::shared_ptr<ChatService> chats,
+                   std::shared_ptr<VoiceRoom> voice) {
                 auto call = std::make_shared<GuestRoomCall>(
-                    std::make_shared<test::FakeCallEngine>(),
-                    [relay] { return std::make_shared<test::FakeGuestRoomTransport>(relay); });
+                    guestEngine,
+                    [this] { return std::make_shared<test::FakeGuestRoomTransport>(relay); });
                 return std::make_shared<GuestRooms>(account, std::move(chats), std::move(call),
                                                     std::move(voice));
             },
@@ -80,6 +80,10 @@ struct Device {
     std::atomic<int> starts = 0;
     std::atomic<bool> openingFails = false;
     std::shared_ptr<FakeChatService> service = std::make_shared<FakeChatService>();
+    std::shared_ptr<test::FakeGuestRelay> relay = std::make_shared<test::FakeGuestRelay>();
+    std::shared_ptr<test::FakeCallEngine> guestEngine = std::make_shared<test::FakeCallEngine>();
+    // Of the newest account.
+    std::shared_ptr<test::FakeCallEngine> voiceEngine;
     QTemporaryDir folder;
     QString settingsFile = folder.filePath("settings.ini");
     std::shared_ptr<test::FakeAudioDeviceSource> source =
@@ -148,6 +152,232 @@ TEST(SignOut, aGuestRoomIsLeftFirstToo) {
     session->signOut();
     ASSERT_TRUE(eventually([&] { return session->phase() == Phase::Welcome; }));
     EXPECT_FALSE(wasInARoom);
+}
+
+// Gives the application's thread pool this many threads, for as long as this is there.
+struct Threads {
+    explicit Threads(int count) { QThreadPool::globalInstance()->setMaxThreadCount(count); }
+    ~Threads() { QThreadPool::globalInstance()->setMaxThreadCount(usual); }
+    const int usual = QThreadPool::globalInstance()->maxThreadCount();
+};
+
+void hold(test::Gate& gate) {
+    QThreadPool::globalInstance()->start([&gate] { gate.pass(); });
+}
+
+// Whether the account goes while a room's call is held.
+bool goesMeanwhile(Device& device) {
+    for (int i = 0; i < 20 && device.service->signedOut().empty(); ++i) {
+        QCoreApplication::processEvents();
+        QThread::msleep(10);
+    }
+    return !device.service->signedOut().empty();
+}
+
+TEST(SignOut, aRoomWhoseEventIsBeingSentIsWaitedFor) {
+    for (const bool isGuestRoom : {false, true})
+        for (const bool isRefused : {false, true}) {
+            SCOPED_TRACE(std::string(isGuestRoom ? "a guest room" : "a voice room") +
+                         (isRefused ? ", its leave refused" : ""));
+            Device device;
+            auto session = device.ready();
+            test::Gate sending;
+            sending.shut();
+            std::atomic<int> sent = 0;
+            // The first event alone is held, not what takes it back.
+            device.service->onSending([&] {
+                if (++sent == 1) return sending.pass();
+                if (isRefused) throw Error(Error::Code::other, "no");
+            });
+            if (isGuestRoom)
+                session->guestRooms()->make("group");
+            else
+                session->voiceRoom()->join("group");
+            ASSERT_TRUE(eventually([&] { return sending.holdsOne(); }));
+            session->signOut();
+            EXPECT_TRUE(eventually([&] { return sent == 2; }));
+            EXPECT_FALSE(goesMeanwhile(device));
+            EXPECT_EQ(session->phase(), Phase::SigningOut);
+            sending.open();
+            ASSERT_TRUE(eventually([&] { return session->phase() == Phase::Welcome; }));
+            EXPECT_EQ(device.service->signedOut(), std::vector<std::string>{"alice"});
+            EXPECT_EQ(sent, 2);
+        }
+}
+
+// A guest can be in the room and hear, whether or not a relay has taken the join yet.
+TEST(SignOut, aGuestRoomWhoseJoinWaitsForItsRelayIsSilentAtOnce) {
+    Device device;
+    auto session = device.ready();
+    device.relay->setHolds(true);
+    session->guestRooms()->make("group");
+    ASSERT_TRUE(eventually([&] {
+        return device.guestEngine->startCount() == 1 && device.relay->waitingCount() == 1;
+    }));
+    int stops = 0;
+    device.service->onSignOut([&] { stops = device.guestEngine->stopCount(); });
+    session->signOut();
+    EXPECT_TRUE(eventually([&] { return device.guestEngine->stopCount() == 1; }));
+    EXPECT_FALSE(goesMeanwhile(device));
+    device.relay->setHolds(false);
+    ASSERT_TRUE(eventually([&] { return session->phase() == Phase::Welcome; }));
+    EXPECT_GE(stops, 1);
+    EXPECT_EQ(device.guestEngine->startCount(), 1);
+    EXPECT_EQ(device.relay->subscriberCount(), 0);
+}
+
+TEST(SignOut, aRoomWithoutAThreadYetIsWaitedForToo) {
+    for (const bool isGuestRoom : {false, true}) {
+        SCOPED_TRACE(isGuestRoom ? "a guest room" : "a voice room");
+        Device device;
+        auto session = device.ready();
+        test::Gate first, second, entering;
+        for (test::Gate* gate : {&first, &second, &entering}) gate->shut();
+        const auto enter = [&] { entering.pass(); };
+        isGuestRoom ? device.guestEngine->onStart(enter) : device.service->onMembers(enter);
+        const Threads two(2);
+        hold(first);
+        hold(second);
+        if (isGuestRoom)
+            session->guestRooms()->make("group");
+        else
+            session->voiceRoom()->join("group");
+        session->signOut();
+        first.open();
+        ASSERT_TRUE(eventually([&] { return entering.holdsOne(); }));
+        second.open();
+        EXPECT_FALSE(goesMeanwhile(device));
+        entering.open();
+        ASSERT_TRUE(eventually([&] { return session->phase() == Phase::Welcome; }));
+        EXPECT_TRUE(device.service->sentEvents().empty()) << "it was joined after its leave";
+    }
+}
+
+TEST(SignOut, aJoinIsNotSentWhileTheRoomBeforeItIsLeft) {
+    Device device;
+    auto session = device.ready();
+    const std::shared_ptr<VoiceRoom> voice = session->voiceRoom()->room();
+    session->guestRooms()->make("group");
+    ASSERT_TRUE(eventually([&] {
+        return session->guestRooms()->joinedGroupId() == "group" &&
+               !session->guestRooms()->isWorking();
+    }));
+    test::Gate asking;
+    asking.shut();
+    device.service->onMembers([&] { asking.pass(); });
+    device.relay->setHolds(true);
+    session->voiceRoom()->join("group");
+    ASSERT_TRUE(eventually(
+        [&] { return asking.holdsOne() && device.relay->waitingCount() == 1; }));
+    session->signOut();
+    // The guest room's leave waits for its relay, and the join is given up already.
+    EXPECT_TRUE(eventually([&] { return !voice->state().isJoining; }));
+    asking.open();
+    EXPECT_FALSE(goesMeanwhile(device));
+    device.relay->setHolds(false);
+    ASSERT_TRUE(eventually([&] { return session->phase() == Phase::Welcome; }));
+    for (const auto& event : device.service->sentEvents())
+        EXPECT_NE(event.kind, CallSignal::join().kind());
+}
+
+TEST(SignOut, noRoomIsHeardWhileTheOneBeforeItStillWaitsForItsRelays) {
+    for (const bool toGuestRoom : {false, true})
+        for (const bool isJoined : {true, false}) {
+            SCOPED_TRACE(std::string(toGuestRoom ? "into a guest room" : "into a voice room") +
+                         (isJoined ? "" : ", its join held"));
+            Device device;
+            auto session = device.ready();
+            const auto voice = session->voiceRoom()->room();
+            const auto guests = session->guestRooms()->rooms()->room();
+            const auto enter = [&](bool isGuestRoom) {
+                if (isGuestRoom)
+                    session->guestRooms()->make("group");
+                else
+                    session->voiceRoom()->join("group");
+            };
+            const auto isIn = [&](bool isGuestRoom, bool isJoining) {
+                if (isGuestRoom) {
+                    const auto state = guests->state();
+                    return state.room && state.isJoining == isJoining;
+                }
+                const auto state = voice->state();
+                return state.joinedGroupId && state.isJoining == isJoining;
+            };
+            // Holds what is sent to the group, and to the guests.
+            test::Gate group;
+            device.service->onSending([&] { group.pass(); });
+            const auto hold = [&](bool isGuestRoom) {
+                isGuestRoom ? device.relay->setHolds(true) : group.shut();
+            };
+            enter(!toGuestRoom);
+            ASSERT_TRUE(eventually([&] {
+                return isIn(!toGuestRoom, false) && !session->guestRooms()->isWorking();
+            }));
+
+            hold(!toGuestRoom);
+            if (!isJoined) hold(toGuestRoom);
+            enter(toGuestRoom);
+            ASSERT_TRUE(eventually([&] {
+                return isIn(toGuestRoom, !isJoined) &&
+                       (toGuestRoom ? group.holdsOne() : device.relay->waitingCount() > 0);
+            }));
+            const auto& engine = toGuestRoom ? device.guestEngine : device.voiceEngine;
+            EXPECT_EQ(engine->startCount(), 1);
+            EXPECT_EQ(engine->stopCount(), 0);
+            session->signOut();
+            EXPECT_TRUE(eventually([&] { return engine->stopCount() == 1; }));
+            EXPECT_FALSE(goesMeanwhile(device));
+            group.open();
+            device.relay->setHolds(false);
+            ASSERT_TRUE(eventually([&] { return session->phase() == Phase::Welcome; }));
+        }
+}
+
+// The voice room's leave is still being sent as telling the group that the guest room closed fails.
+TEST(SignOut, aRoomThatCannotBeLeftHidesNoOtherLeave) {
+    Device device;
+    auto session = device.ready();
+    session->voiceRoom()->join("group");
+    ASSERT_TRUE(eventually([&] { return session->voiceRoom()->joinedGroupId() == "group"; }));
+    test::Gate leaving, entering;
+    leaving.shut();
+    entering.shut();
+    device.service->onSending([&] { leaving.pass(); });
+    device.guestEngine->onStart([&] { entering.pass(); });
+    session->guestRooms()->make("group");
+    ASSERT_TRUE(eventually([&] { return leaving.holdsOne() && entering.holdsOne(); }));
+    std::atomic<int> refused = 0;
+    device.service->onSending([&] {
+        if (++refused > 1) throw Error(Error::Code::other, "no");
+    });
+    entering.open();
+    ASSERT_TRUE(eventually([&] {
+        return session->guestRooms()->joinedGroupId() == "group" &&
+               !session->guestRooms()->isWorking();
+    }));
+    session->signOut();
+    EXPECT_TRUE(eventually([&] { return refused == 2; }));
+    EXPECT_FALSE(goesMeanwhile(device));
+    leaving.open();
+    EXPECT_TRUE(eventually([&] { return session->phase() == Phase::Welcome; }));
+}
+
+TEST(SignOut, waitingForAJoinTakesNoThreadFromIt) {
+    Device device;
+    auto session = device.ready();
+    test::Gate busy;
+    busy.shut();
+    const Threads one(1);
+    hold(busy);
+    const std::shared_ptr<VoiceRoom> voice = session->voiceRoom()->room();
+    const std::shared_ptr<GuestRooms> guests = session->guestRooms()->rooms();
+    session->voiceRoom()->join("group");
+    session->guestRooms()->make("group");
+    session->signOut();
+    busy.open();
+    EXPECT_TRUE(eventually([&] { return session->phase() == Phase::Welcome; }));
+    EXPECT_FALSE(voice->state().joinedGroupId);
+    EXPECT_FALSE(guests->state().joinedGroupId);
 }
 
 TEST(SignOut, itIsMarkedBeforeTheRoomIsLeft) {

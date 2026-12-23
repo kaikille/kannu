@@ -74,7 +74,8 @@ docs are given from the root.
     over `ChatService`, giving typed values only, `VoiceRoomModel` with its `ScreenFeed` and
     `GuestRoomsModel` among them, and `RelayGuestRoomTransport`, which talks to a guest room's
     relays over Qt WebSockets. `sign_out_models.h` holds the question before signing out and what
-    could not be done. `tests/` holds the model tests, `guest_relay_tests.cpp`, the
+    could not be done, and `room_calls.h` the room calls under way, which signing out waits for.
+    `tests/` holds the model tests, `guest_relay_tests.cpp`, the
     guest room's relay tests, and `view_shots.cpp`.
   - `views/`: `kannu_views`, the QML module `Kannu.Views`. `Texts.qml` holds the words for every
     typed value; `Main.qml` is the window, and `ChatsView.qml` puts the chat list and the chat side
@@ -542,7 +543,9 @@ cmake --build src/linux/build-release && cmake --install src/linux/build-release
   `webrtc_call_engine_tests.cpp` does. With the defaults a test opens the microphone and the
   speakers, tells a STUN server the machine's address, and a share brings up the desktop's
   screen picker. A test of the room's rules uses the fake engine. The engine tests need the
-  loopback interface up: inside `unshare -rn` run `ip link set lo up` first.
+  loopback interface up: inside `unshare -rn` run `ip link set lo up` first. One test differs:
+  `noDeviceStaysOpenAfterACallEndedAsItsLinkIsMade` names a STUN server on 127.0.0.1 that never
+  answers, so that the link's making lasts.
 - The views hold no logic beyond bindings and calls into the view models, and every text a person
   reads goes through `qsTr`. Text other people wrote is shown with `textFormat: Text.PlainText`.
   `ScreenView` is C++ only because QML has no item that draws pictures handed over in memory; it

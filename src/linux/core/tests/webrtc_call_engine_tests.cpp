@@ -1,4 +1,9 @@
 #include <gtest/gtest.h>
+#ifndef _WIN32
+#include <arpa/inet.h>
+#include <sys/socket.h>
+#include <unistd.h>
+#endif
 
 #include <algorithm>
 #include <atomic>
@@ -733,11 +738,12 @@ TEST(WebRTCCallEngine, aSlowLinkMakesNoOtherLinksPictureSmallerAndGetsAScreenAtR
     bob.start();
     carol.start();
     link(alice, "to-bob", bob, "to-alice");
-    // Carol's answer allows 100 kilobits a second for the screen.
+    // Carol's answer allows 200 kilobits a second for the screen. With 100 a busy computer sent
+    // one picture in three seconds, too few for WebRTC to ask for smaller ones.
     std::string answer = carol.answer("to-alice", alice.offer("to-carol"));
     const auto address = answer.find("c=IN", answer.find("m=video"));
     ASSERT_NE(address, std::string::npos);
-    answer.insert(answer.find("\r\n", address) + 2, "b=AS:100\r\n");
+    answer.insert(answer.find("\r\n", address) + 2, "b=AS:200\r\n");
     alice.accept(answer, "to-carol");
 
     std::atomic<int> bobsNarrowest = 1000;
@@ -962,6 +968,51 @@ TEST(WebRTCCallEngine, noDeviceStaysOpenAfterALinkClosedAsItIsMade) {
     alice.stop();
     bob.stop();
 }
+
+#ifndef _WIN32
+// The offer waits for a STUN server, a socket here that never answers. Its link goes on being made
+// after the call has ended, and into the next one.
+TEST(WebRTCCallEngine, noDeviceStaysOpenAfterACallEndedAsItsLinkIsMade) {
+    sockaddr_in address{};
+    address.sin_family = AF_INET;
+    address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    socklen_t length = sizeof address;
+    const int server = socket(AF_INET, SOCK_DGRAM, 0);
+    ASSERT_EQ(bind(server, reinterpret_cast<const sockaddr*>(&address), length), 0);
+    ASSERT_EQ(getsockname(server, reinterpret_cast<sockaddr*>(&address), &length), 0);
+    auto options = testOptions();
+    options.gatheringTimeout = 3s;
+    options.stunServers = {"stun:127.0.0.1:" + std::to_string(ntohs(address.sin_port))};
+    WebRTCCallEngine alice(options);
+    const auto isRecording = [&] { return alice.usedDevices().microphone.has_value(); };
+    alice.start();
+    std::atomic<bool> isMade = false;
+    const auto offer = [&](const std::string& link) {
+        return std::thread([&alice, &isMade, link] {
+            try {
+                alice.offer(link);
+            } catch (const std::exception&) {
+            }
+            isMade = true;
+        });
+    };
+    std::thread making = offer("to-bob");
+    EXPECT_TRUE(until(isRecording));
+    alice.stop();
+    EXPECT_FALSE(isMade);
+    EXPECT_EQ(alice.usedDevices(), WebRTCCallEngine::UsedDevices());
+
+    alice.start();
+    std::thread next = offer("to-carol");
+    EXPECT_TRUE(until(isRecording));
+    EXPECT_FALSE(isMade);
+    making.join();
+    EXPECT_TRUE(isRecording());
+    alice.stop();
+    next.join();
+    close(server);
+}
+#endif
 
 // Three accounts, each with the room over a real engine, the group a table in memory. All join
 // at the same moment, so offers cross, and every device still ends up linked to both others.

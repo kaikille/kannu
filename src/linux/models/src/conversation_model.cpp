@@ -95,18 +95,16 @@ void ConversationModel::send() {
         });
 }
 
-void ConversationModel::appeared(const QString& messageId) {
+void ConversationModel::endAppeared() {
     const auto& rows = messages_.rows();
     if (rows.empty()) return;
     const ChatMessage& newest = rows.back();
-    const std::string id = messageId.toStdString();
-    if (newest.id != id || id == lastMarkedRead_ ||
-        !std::holds_alternative<std::string>(newest.content))
+    if (newest.id == lastMarkedRead_ || !std::holds_alternative<std::string>(newest.content))
         return;
-    lastMarkedRead_ = id;
+    lastMarkedRead_ = newest.id;
     inBackground(
         this,
-        [service = service_, account = account_, group = groupId_, id] {
+        [service = service_, account = account_, group = groupId_, id = newest.id] {
             service->markRead(id, group, account);
         },
         [] {}, [](const Error&) {});

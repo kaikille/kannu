@@ -130,6 +130,8 @@ TEST_F(SharedScreen, aTouchpadPinchesAndScrollsWithTwoFingers) {
 }
 
 TEST_F(SharedScreen, theButtonForTheWholePictureHandsTheKeyboardToThePicture) {
+    // What the keyboard would go on to otherwise.
+    const auto after = add("VoiceRoomControls", {{"voice", QVariant::fromValue(&voice)}});
     shared->forceActiveFocus(Qt::TabFocusReason);
     key(Qt::Key_Plus);
     key(Qt::Key_Tab);

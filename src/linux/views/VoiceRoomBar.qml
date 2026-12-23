@@ -10,6 +10,7 @@ ToolBar {
 
     required property VoiceRoomModel voice
     required property string groupId
+    required property bool canJoinRoom
     // The guest rooms, whose room joining this one leaves. Null without them.
     property GuestRoomsModel guests: null
     property AudioDevicesModel devices: null
@@ -55,7 +56,7 @@ ToolBar {
                     text: qsTr("Join")
                     icon.name: "call-start"
                     highlighted: true
-                    enabled: !bar.voice.isOpeningRoom
+                    enabled: bar.canJoinRoom && !bar.voice.isOpeningRoom
                     onClicked: bar.voice.join(bar.groupId)
                 }
             }

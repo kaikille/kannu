@@ -735,6 +735,8 @@ public:
     ~Forwarder() { stop(); }
 
     const std::string& url() const { return url_; }
+    // Keeps the connections from now on and passes nothing on.
+    void silence() { isSilent_ = true; }
     void stop() {
         stopping_ = true;
         if (thread_.joinable()) thread_.join();
@@ -752,6 +754,7 @@ private:
                 if (!open[i].revents) continue;
                 const ssize_t read = ::recv(open[i].fd, bytes.data(), bytes.size(), 0);
                 bool isPassedOn = read > 0;
+                if (isPassedOn && isSilent_) continue;
                 for (ssize_t sent = 0; isPassedOn && sent < read;) {
                     const ssize_t more =
                         ::send(others[i], bytes.data() + sent, read - sent, MSG_NOSIGNAL);
@@ -782,8 +785,46 @@ private:
     int listener_ = -1;
     std::string url_;
     std::atomic<bool> stopping_ = false;
+    std::atomic<bool> isSilent_ = false;
     std::thread thread_;
 };
+
+// Signing out waits for a join under way, so a join has to end also with a relay that takes the
+// connection and answers nothing.
+TEST(RelayIntegration, aSilentRelayHoldsAJoinOnlySoLong) {
+    const char* enabled = std::getenv("KANNU_RELAY_TESTS");
+    if (!enabled || std::string(enabled) != "1") GTEST_SKIP() << "set KANNU_RELAY_TESTS=1";
+    const std::string relay = test::testRelays().front();
+    if (!relay.starts_with("ws://") || !Configuration::isOnThisDevice(relay))
+        GTEST_SKIP() << "needs a relay on this machine";
+
+    Forwarder forwarder(relay);
+    test::TemporaryFolder folder;
+    StageLog log;
+    Device alice(folder, "alice", forwarder.url());
+    Device bob(folder, "bob", forwarder.url());
+    const Account aliceAccount = alice.client->createAccount();
+    const Account bobAccount = bob.client->createAccount();
+    published(log, *alice.client, aliceAccount, "Alice");
+    published(log, *bob.client, bobAccount, "Bob");
+    const std::string groupId = groupOf(alice, aliceAccount, {{&bob, bobAccount}});
+
+    forwarder.silence();
+    const CallSignal join = CallSignal::join();
+    const auto start = std::chrono::steady_clock::now();
+    EXPECT_EQ(bob.memberIds(groupId, bobAccount).size(), 2u);
+    log.stage("Bob read the members");
+    for (int i = 0; i < 2; ++i) {
+        try {
+            bob.client->sendGroupEvent(join.kind(), join.content("00000000000000b0"), {}, groupId,
+                                       bobAccount);
+            log.stage("a join was sent");
+        } catch (const Error& error) {
+            log.stage(std::string("a join failed: ") + error.what());
+        }
+    }
+    EXPECT_LT(std::chrono::steady_clock::now() - start, std::chrono::minutes(2));
+}
 
 TEST(RelayIntegration, aSignOutThatNoRelayHearsSaysThatTheGroupsAreUnsure) {
     const char* enabled = std::getenv("KANNU_RELAY_TESTS");

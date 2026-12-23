@@ -11,6 +11,8 @@ ToolBar {
 
     required property GuestRoomsModel guests
     required property string groupId
+    // Whether a room can be made here.
+    required property bool canJoinRoom
     // The group's voice room, which making or joining a guest room leaves.
     required property VoiceRoomModel voice
     property AudioDevicesModel devices: null
@@ -63,7 +65,7 @@ ToolBar {
                     visible: !bar.isHere && bar.link === ""
                     text: qsTr("Make a guest room")
                     icon.name: "list-add"
-                    enabled: !bar.voice.isOpeningRoom
+                    enabled: bar.canJoinRoom && !bar.voice.isOpeningRoom
                     onClicked: bar.guests.make(bar.groupId)
                 }
             }

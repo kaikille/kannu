@@ -547,7 +547,7 @@ void KannuCallEngine::stop() {
     std::map<std::string, std::shared_ptr<Link>> closing;
     std::shared_ptr<Share> ended;
     webrtc::scoped_refptr<webrtc::PeerConnectionFactoryInterface> released;
-    webrtc::scoped_refptr<kannu_webrtc::ChosenDevices> silenced;
+    webrtc::scoped_refptr<kannu_webrtc::ChosenDevices> device;
     {
         std::lock_guard sharing(shareMutex);
         std::lock_guard lock(mutex);
@@ -555,17 +555,15 @@ void KannuCallEngine::stop() {
         ended = std::move(share);
         track = nullptr;
         released = std::move(factory);
-        silenced = std::move(module);
+        device = std::move(module);
     }
     closing.clear();
     ended.reset();
     released = nullptr;
-    if (!silenced) return;
+    if (!device) return;
     worker->BlockingCall([&] {
-        silenced = nullptr;
-        std::lock_guard lock(picks->mutex);
-        picks->microphone.used.reset();
-        picks->speaker.used.reset();
+        device->retire();
+        device = nullptr;
     });
 }
 
