@@ -36,12 +36,17 @@ Akira's words:
 | Call size | About 4 to 6 people: every device uploads to every other one, and a screen share is encoded once per viewer | Claude's judgement, 2026-12-05, not measured |
 | Call setup | An offer and an answer per pair of devices are custom events in the group, each a complete session description with its network candidates and its certificate fingerprint. [The voice room](#the-voice-room) has the events and the rules | Claude, 2026-12-05 |
 | Screen sharing's video format | VP8, for now, with a choice of quality for the person who shares, see [Video format and quality](#video-format-and-quality) | Akira, 2026-12-23: "vp8 for now though there should be option to stream higher quality with the cpu/gpu hit. or even nvidia/amd own codec or just worse quality but better perf", the answer to "Should Kannu keep H.264 for screen sharing while only your group uses it?" |
+| Encoding on the graphics card | A choice for the person who shares. AV1 on a card that encodes it, and H.264 through NVENC on an older NVIDIA card such as the RTX 3060, see [Encoding on the graphics card](#encoding-on-the-graphics-card) | Akira, 2026-12-23: "yes av1 but cant rtx 3060 use hevc", then "sorry i meant nvec on rtx 3060". That this means H.264 is Claude's reading: NVENC makes H.264 or HEVC on that card, and few could watch HEVC |
 | Call signalling | Joining and leaving a group's voice room are custom events in the group. Nothing announces a call and nothing rings | Claude, 2026-12-05 |
 | Live map | Location updates are custom events in the group, sent after a significant move, as Mismeet sends them | Claude, 2026-12-05 |
+| The map itself | OpenStreetMap, with the shops and other places on it and what is known of each, such as opening hours. Being designed; whether the Mac and the iPhone leave Apple's map for it is not chosen | Akira, 2026-12-23: "the map should be also openstreetmap but better like there should be info on shops etc" |
 | Repository | Public, on GitHub as `kaikille/kannu`, in the organisation that GitHub names Taitoa Kaikille ry. Until 2026-12-14 it was `zululima/kannu`, under Akira's own account, and GitHub sends that address on to the new one | Akira, 2026-12-08: "Public now", after asking "why private?"; 2026-12-14: "Yes, move it", when asked "Shall I move the kannu repository to github.com/kaikille and serve the page from it?" |
 | Relay | Akira's own strfry relay on their Raspberry Pi 5, which every member's device reaches through Tailscale Funnel at `wss://raspi5.tailfe8ffc.ts.net`. It stores what a Kannu group needs from the keys on its member list, see [The Pi relay](#the-pi-relay). Not in `defaultRelays` until the relay test passes on it alone | Akira, 2026-12-12: "ill use this relay for kohina" (Kohina is Kannu), then "a, Funnel", when asked how the group's other members reach it |
 | Guest rooms | A temporary voice room that people outside the group join from a browser by a link, with direct links as in the group's room, see [Guest rooms](#guest-rooms) | Akira, 2026-12-08, below |
 | Signing out | Removes everything from the device, in every app: the account leaves its groups, and its key and messages are deleted, after a warning to save the key first, see [Signing out](#signing-out) | Akira, 2026-12-23: "yes", the answer to "Should signing out delete everything from the device in every Kannu app, as on Android?", whose other option kept everything on the device |
+| Feed | Posts of text, pictures and videos, as Primal shows them. Two feeds, kept apart: the group's, encrypted for its members, first, and a public one on Nostr after it. Not built | Akira, 2026-12-23: "also implement mismeet there and social media feed like a mix of text and media stuff like primal does"; then "everyone also", to the question whether only the group should see the posts, which Claude read as both feeds |
+| Money between friends | A bitcoin wallet in Kannu, from which a person sends money to a friend as with MobilePay. Being designed; who holds the money is not chosen | Akira, 2026-12-23: "kannu shoudl also ahve mobilepay like bitcoin wallet you can send money to friends" |
+| Status | What a member is doing, shown to the group, and on an iPhone also whether Do Not Disturb is on. Being designed | Akira, 2026-12-23: "also way to share status like what youre doing. iphone could also tell if dnd is on etc" |
 | Big files | A file of gigabytes goes from one device to another over iroh, with its offer as a custom event in the group, see [Big files](#big-files). Not built | Akira, 2026-12-10: "b, iroh" |
 | Licence | The code AGPL-3.0-or-later with an app store exception, in `LICENSE` and `LICENSE-APP-STORE-EXCEPTION`, both as Mismeet has them; the rest, such as the docs and the pictures, CC BY-SA 4.0 in `LICENSE-PROSE`. MDK is MIT, and MarmotKit's generated Swift keeps MDK's licence beside it. The repository of the WebRTC build for Apple platforms is MIT [5], and the framework in it carries WebRTC's own licence, BSD with three clauses (the `LICENSE` file inside the framework archive); the Android build's licence [6] is not checked. White Noise's Mac and iPhone apps are AGPL-3.0; Kannu holds no code of theirs | Akira's licence for their own repositories, with the public repository of 2026-12-08 |
 
@@ -811,17 +816,22 @@ Akira's words are under [Decisions](#decisions). What follows is Claude's readin
 
 - **VP8 is what every app can send and show**, so any two devices agree on it. The Linux and Windows
   apps drop their H.264, which OpenH264 encoded and FFmpeg decoded, and with it the question of a
-  patent licence for a release to others. Whether H.264 stays between a Mac and an iPhone, which
-  encode and decode it in Apple's own hardware, is not decided.
+  patent licence for a release to others.
+- **Between a Mac and an iPhone** H.264 stays, and everyone else gets VP8 from them. Akira,
+  2026-12-23: "i presume they should a codec apple gpu uses the best". Every Apple chip from the A12
+  and the M1 on encodes and decodes H.264 and HEVC in its media engine, and Apple's pages list no
+  encoder for VP8 or AV1. Claude chose H.264 of the two: the pinned WebRTC does not offer HEVC
+  between two devices by itself, its HEVC encoder starts at a thousandth of the asked bitrate, and
+  no measurement of what HEVC would save in a live share at 1920 by 1080 was found.
 - **The person who shares picks the quality**, and can change it while sharing. Normal is what
   Kannu sends today. Lighter sends a smaller picture, for a game or a slow computer. Higher sends a
   larger or smoother picture and costs the computer more. The sizes, picture rates and bitrates of
   the three come from measurements.
 - **Encoding on the graphics card** is a choice of its own, offered only where the computer has an
   encoder Kannu can use. An NVIDIA or AMD card has no format of its own: it encodes H.264, HEVC or
-  AV1 in hardware, never VP8. Which of them Kannu sends waits for Akira, see
-  [Encoding on the graphics card](#encoding-on-the-graphics-card). A watcher that cannot show it gets
-  VP8.
+  AV1 in hardware, never VP8. Kannu sends AV1 from a card that encodes it and H.264 from an older
+  one, see [Encoding on the graphics card](#encoding-on-the-graphics-card). A watcher that cannot
+  show it gets VP8.
 
 Why the lighter choice and the graphics card matter: every watching device costs one more encoding.
 In a rough measurement on 2026-12-23, on the CachyOS desktop while it also compiled, 1920 by 1080
@@ -851,10 +861,19 @@ a second agent. Nothing here is built, and the plan is Claude's.
   FFmpeg's, under the LGPL, which [Rules](../CLAUDE.md#rules) leave out, so a Linux watcher gets VP8.
   It is patented: the makers' licences grant no patents, and Via LA's list charges $0.00 for the
   first 100,000 units a year [the list](https://www.via-la.com/licensing-programs/avc-h-264/). What
-  that asks of a free app given to others is not settled.
-- **AV1** needs no fee by its alliance's licence, and every platform's library already decodes it in
-  software. Another patent pool, Sisvel's, claims fees for devices that have it.
-- **HEVC** is out: the Linux and Windows libraries have no decoder.
+  that asks of a free app given to others is settled before a release that has it.
+- **AV1** is Akira's choice of 2026-12-23. It needs no fee by its alliance's licence, and every
+  platform's library already decodes it in software. Another patent pool, Sisvel's, claims fees for
+  devices that have it.
+- **HEVC** is encoded by the RTX 3060 as fast as H.264, 232 pictures a second against 238 at 1920 by
+  1080, but few could watch it: the Linux and Windows libraries have no decoder and Firefox has none
+  in WebRTC. Its pool Access Advance says that software people download needs a licence in general.
+- **An RTX 3060** therefore sends H.264, made by NVENC, NVIDIA's encoder in the card. Akira asked for
+  NVENC there on 2026-12-23. Claude's reading, the same day: an older AMD card, which has no AV1
+  either, sends H.264 too.
+- **Who sees H.264**: a Mac, an iPhone and an Android device can. Windows needs a decoder built on
+  Media Foundation first. Linux gets VP8, which the sharer's processor encodes beside the card's
+  picture, so a share to Linux watchers alone gains nothing from the card.
 - **Two one-way video sections**, my screen and your screen, come before any of this. In today's
   single section WebRTC keeps only a format that a device both encodes and decodes. It changes every
   app, the guests' page and this spec's section on screen sharing.
