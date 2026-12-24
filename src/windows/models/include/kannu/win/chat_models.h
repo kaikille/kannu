@@ -1,5 +1,6 @@
 #pragma once
 
+#include <atomic>
 #include <chrono>
 #include <map>
 #include <memory>
@@ -55,10 +56,17 @@ struct ChatSight {
     std::optional<std::string> lastRow;
     // Not while the window is minimised or the screen is off.
     bool isWindowShown = false;
+    // The chat's first row while any of it is on screen.
+    std::optional<std::string> firstRow = std::nullopt;
+    // Whether the messages are being scrolled.
+    bool isMoving = false;
 };
 
 class ConversationModel final : public ViewModel {
 public:
+    // More messages than a screen shows.
+    static constexpr int screenful = 40;
+
     ConversationModel(Dispatcher& dispatcher, Account account, std::string groupId,
                       std::shared_ptr<ChatService> service,
                       std::chrono::milliseconds retryInterval = std::chrono::seconds(1));
@@ -81,6 +89,8 @@ public:
 
     // Follows the chat until the model goes away.
     void observe();
+    // Reads older messages until a screenful more are there, or none are left.
+    void loadOlder();
     void send();
     // Whether the text of a message that did not go out can be sent as a new one.
     bool canSendAgain(const std::string& messageId) const;
@@ -92,10 +102,16 @@ public:
     void clearError() override;
     // Call whenever what a person sees of the chat may have changed. Only the newest message, when
     // it is text and its end was seen, moves the read marker, so reading old history marks nothing.
+    // The first one reads older ones, once each time it comes into sight. Those wait until the
+    // scrolling rests, since what moves the list reckons from where it was.
     void see(const ChatSight& sight);
 
 private:
     void install(Conversation conversation);
+    void showMessages();
+    void setIsMoving(bool isMoving);
+    void fillScreen();
+    bool hasFailedToRead() const;
     const ChatMessage* find(const std::string& messageId) const;
     void showWriting();
 
@@ -107,6 +123,14 @@ private:
     bool isObserving_ = false;
     std::optional<Conversation> conversation_;
     MessageRows messages_;
+    bool isMoving_ = false;
+    // The first message there was as the list began to move.
+    std::string firstShown_;
+    // The first message while it is in sight.
+    std::string firstSeen_;
+    bool isLoadingOlder_ = false;
+    bool hasFailedToLoad_ = false;
+    const std::shared_ptr<std::atomic<bool>> isLeft_ = std::make_shared<std::atomic<bool>>(false);
     std::shared_ptr<ChatWriting> writing_;
     std::shared_ptr<void> writingChanged_;
     std::string lastMarkedRead_;

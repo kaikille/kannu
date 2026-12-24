@@ -131,6 +131,7 @@ add_library(kannu_core STATIC
   core/src/location_shares.cpp
   core/src/location_signal.cpp
   core/src/mapping.cpp
+  core/src/message_history.cpp
   core/src/portal_screen_source.cpp
   core/src/voice_room.cpp
   core/src/webrtc_call_engine.cpp
@@ -286,6 +287,7 @@ if(KANNU_BUILD_TESTS)
     core/tests/location_shares_tests.cpp
     core/tests/location_signal_tests.cpp
     core/tests/mapping_tests.cpp
+    core/tests/message_history_tests.cpp
     core/tests/relay_proof_tests.cpp
     core/tests/voice_room_tests.cpp)
   target_include_directories(kannu_core_tests PRIVATE core/src core/tests)

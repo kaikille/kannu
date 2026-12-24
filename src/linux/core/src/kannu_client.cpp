@@ -20,6 +20,7 @@
 
 #include "kannu/listeners.h"
 #include "mapping.h"
+#include "open_chat.h"
 #include "pause_watch.h"
 #include "relay_proof.h"
 #include "storage.h"
@@ -179,6 +180,49 @@ void destroyStore(void* userData) {
     delete static_cast<StoreBox*>(userData);
 }
 
+std::string displayName(MarmotClient* client, const std::string& accountId) {
+    OwnedString name;
+    if (marmot_display_name(client, accountId.c_str(), name.out()) == MARMOT_STATUS_OK && name)
+        return name.get();
+    OwnedString pseudonym;
+    if (marmot_default_profile_pseudonym(client, accountId.c_str(), pseudonym.out()) ==
+            MARMOT_STATUS_OK &&
+        pseudonym)
+        return pseudonym.get();
+    return {};
+}
+
+// Stored rows of a chat. Marmot's window cannot give the older ones: it holds 200 rows at most, so
+// paging it back takes the newest ones away.
+MessageHistory::Page storedRows(MarmotClient* client, const std::string& accountRef,
+                                const std::string& groupId, const MessageHistory::Span& span) {
+    using Kind = MessageHistory::Span::Kind;
+    MarmotTimelineMessageQuery query{};
+    query.group_id_hex = groupId.c_str();
+    query.has_limit = 1;
+    query.limit = span.isNearest || span.kind == Kind::last ? 1 : conversationRows;
+    if (span.kind == Kind::before) {
+        query.has_before = 1;
+        query.before = span.position.timelineAt;
+        query.before_message_id = span.position.id.c_str();
+    } else if (span.kind == Kind::after) {
+        query.has_after = 1;
+        query.after = span.position.timelineAt;
+        query.after_message_id = span.position.id.c_str();
+    }
+    Owned<MarmotTimelinePage, marmot_timeline_page_free> page;
+    check(marmot_timeline_messages(client, accountRef.c_str(), &query, page.out()));
+    MessageHistory::Page result;
+    result.hasOlder = page->has_more_before;
+    std::map<std::string, std::string> names;
+    for (std::size_t i = 0; i < page->messages_len; ++i) {
+        const std::string sender = mapping::text(page->messages[i].sender);
+        if (!names.contains(sender)) names.emplace(sender, displayName(client, sender));
+        result.rows.push_back(mapping::row(page->messages[i], names));
+    }
+    return result;
+}
+
 // Whether the account's worker answered at once. What Marmot says of the groups is a copy that the
 // worker renews before it answers, and never while it waits for a relay with a message.
 bool answersAtOnce(MarmotClient* client, const Account& account) {
@@ -256,6 +300,9 @@ struct KannuClient::Runtime {
     std::mutex logMutex;
     std::function<void(const std::string&)> log;
 
+    std::mutex chatsMutex;
+    std::vector<std::shared_ptr<OpenChat>> chats;
+
     ~Runtime() {
         stopEvents();
         marmot_client_free(client);
@@ -275,7 +322,42 @@ struct KannuClient::Runtime {
             if (status != MARMOT_STATUS_OK) return;
             if (!event) continue;
             if (auto line = mapping::logLine(*event)) note(*line);
+            if (event->tag == MARMOT_EVENT_PROJECTION_UPDATED)
+                follow(event->PROJECTION_UPDATED.update);
             if (auto groupEvent = mapping::groupEvent(*event)) listeners->deliver(*groupEvent);
+        }
+    }
+
+    std::vector<std::shared_ptr<OpenChat>> chatsOf(const std::string& groupId,
+                                                   const std::string& accountId) {
+        std::lock_guard guard(chatsMutex);
+        auto found = chats;
+        std::erase_if(found,
+                      [&](const auto& chat) { return !chat->shows(groupId, accountId); });
+        return found;
+    }
+
+    // Brings the older rows of the open chats up to date. Marmot has stored the change by now.
+    void follow(const MarmotRuntimeProjectionUpdate& projection) {
+        const MarmotTimelineProjectionUpdate& update = projection.update;
+        for (const auto& chat : chatsOf(mapping::text(update.group_id_hex),
+                                        mapping::text(projection.account_id_hex))) {
+            chat->follow([&](MessageHistory& history, const MessageHistory::Read& read) {
+                bool isOther = false;
+                for (std::size_t i = 0; i < update.changes_len; ++i) {
+                    const MarmotTimelineMessageChange& change = update.changes[i];
+                    if (change.tag == MARMOT_TIMELINE_MESSAGE_CHANGE_REMOVE) {
+                        isOther |=
+                            history.remove(mapping::text(change.REMOVE.message_id_hex), read);
+                        continue;
+                    }
+                    const MarmotTimelineMessageRecord& record = change.UPSERT.message;
+                    const std::string sender = mapping::text(record.sender);
+                    isOther |= history.update(
+                        mapping::row(record, {{sender, displayName(client, sender)}}), read);
+                }
+                return isOther;
+            });
         }
     }
 
@@ -602,16 +684,7 @@ Account KannuClient::account(const std::string& label, const std::string& id) co
     OwnedString npub;
     if (marmot_npub(client, id.c_str(), npub.out()) == MARMOT_STATUS_OK && npub)
         result.npub = npub.get();
-    OwnedString name;
-    if (marmot_display_name(client, id.c_str(), name.out()) == MARMOT_STATUS_OK && name) {
-        result.displayName = name.get();
-    } else {
-        OwnedString pseudonym;
-        if (marmot_default_profile_pseudonym(client, id.c_str(), pseudonym.out()) ==
-                MARMOT_STATUS_OK &&
-            pseudonym)
-            result.displayName = pseudonym.get();
-    }
+    result.displayName = displayName(client, id);
     return result;
 }
 
@@ -1047,9 +1120,20 @@ std::unique_ptr<Subscription> KannuClient::conversation(const std::string& group
     check(marmot_open_conversation_window(runtime_->client, account.reference.c_str(),
                                           groupId.c_str(), MARMOT_CONVERSATION_OPEN_MODE_LATEST,
                                           nullptr, &rows, 0, &window));
-    auto deliver = [onUpdate = std::move(onUpdate)](
-                       const MarmotConversationWindowSnapshot& snapshot) {
-        onUpdate(mapping::conversation(snapshot));
+    const auto chat = std::make_shared<OpenChat>(
+        groupId, account.id,
+        [client = runtime_->client, reference = account.reference,
+         groupId](const MessageHistory::Span& span) {
+            return storedRows(client, reference, groupId, span);
+        },
+        std::move(onUpdate));
+    {
+        std::lock_guard lock(runtime_->chatsMutex);
+        runtime_->chats.push_back(chat);
+    }
+    auto deliver = [chat](const MarmotConversationWindowSnapshot& snapshot) {
+        chat->windowMoved(mapping::conversation(snapshot), mapping::rows(snapshot),
+                          snapshot.has_more_before);
     };
     return std::make_unique<ReaderSubscription>(
         runtime_,
@@ -1063,7 +1147,18 @@ std::unique_ptr<Subscription> KannuClient::conversation(const std::string& group
                 window, marmot_conversation_window_subscription_next, stop, deliver, onError);
         },
         [window] { marmot_conversation_window_subscription_cancel(window); },
-        [window] { marmot_conversation_window_subscription_free(window); });
+        [window, chat, runtime = runtime_.get()] {
+            marmot_conversation_window_subscription_free(window);
+            chat->close();
+            std::lock_guard lock(runtime->chatsMutex);
+            std::erase(runtime->chats, chat);
+        });
+}
+
+std::optional<int> KannuClient::loadOlder(const std::string& groupId, const Account& account) {
+    std::optional<int> found;
+    for (const auto& chat : runtime_->chatsOf(groupId, account.id)) found = chat->loadOlder();
+    return found;
 }
 
 void KannuClient::sendText(const std::string& text, const std::string& groupId,

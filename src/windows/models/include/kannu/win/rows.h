@@ -15,12 +15,14 @@ namespace kannu::win {
 struct RowChange {
     // Every row was replaced: the order changed, or rows went away that were not the first.
     bool reset = false;
-    // Rows replaced where they stand, counted without those that went.
+    // Rows replaced where they stand, counted without those that went and with those put in front.
     std::vector<std::size_t> changed;
     // Rows added at the end.
     std::size_t appended = 0;
     // Rows gone from the beginning, as the oldest of a chat that holds no more of them.
     std::size_t dropped = 0;
+    // Rows put in front of the first, as a chat's older messages.
+    std::size_t prepended = 0;
 
     bool operator==(const RowChange&) const = default;
 };
@@ -61,8 +63,8 @@ inline std::vector<RowStep> rowSteps(std::vector<std::string> shown,
     return steps;
 }
 
-// Rows with an id each. An update that only appends or changes rows, or drops the first ones, keeps
-// the rest.
+// Rows with an id each. An update that only appends or changes rows, and drops the first ones or
+// puts others in front of them, keeps the rest.
 template <typename Row, auto Key>
 class Rows {
 public:
@@ -71,20 +73,28 @@ public:
 
     void replace(std::vector<Row> next) {
         RowChange change;
-        const auto first = next.empty() ? rows_.end()
-                                        : std::ranges::find(rows_, next.front().*Key, Key);
-        const auto dropped = static_cast<std::size_t>(first - rows_.begin());
+        const auto placeOf = [](const std::vector<Row>& first, const std::vector<Row>& rows) {
+            const auto found = first.empty() ? rows.end()
+                                             : std::ranges::find(rows, first.front().*Key, Key);
+            return static_cast<std::size_t>(found - rows.begin());
+        };
+        std::size_t dropped = placeOf(next, rows_);
+        std::size_t prepended = placeOf(rows_, next);
+        if (dropped == rows_.size() && prepended < next.size()) dropped = 0;
+        else prepended = 0;
         const std::size_t kept = rows_.size() - dropped;
-        bool keepsOrder = next.size() >= kept && (kept > 0 || rows_.empty());
+        bool keepsOrder = next.size() >= prepended + kept && (kept > 0 || rows_.empty());
         for (std::size_t i = 0; keepsOrder && i < kept; ++i)
-            keepsOrder = rows_[dropped + i].*Key == next[i].*Key;
+            keepsOrder = rows_[dropped + i].*Key == next[prepended + i].*Key;
         if (!keepsOrder) {
             change.reset = true;
         } else {
             for (std::size_t i = 0; i < kept; ++i)
-                if (rows_[dropped + i] != next[i]) change.changed.push_back(i);
-            change.appended = next.size() - kept;
+                if (rows_[dropped + i] != next[prepended + i])
+                    change.changed.push_back(prepended + i);
+            change.appended = next.size() - prepended - kept;
             change.dropped = dropped;
+            change.prepended = prepended;
         }
         rows_ = std::move(next);
         if (change != RowChange{}) changed(change);

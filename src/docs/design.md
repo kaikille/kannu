@@ -401,7 +401,8 @@ a review of its chat found them missing. Claude's, 2026-12-23. What the other ap
 - The store can be ahead of its events: a row may have moved, or be gone, before the app hears of it.
   So the app remembers each row it placed others by in the meantime, and reads the older ones again
   once an event names it. Without that, rows between its old and its new place could stay out of the
-  chat. Android does this since 2026-12-24. The Mac and iPhone apps do not yet.
+  chat. A row that is gone by the time its event is read is no failure to tell the person of. Android,
+  Linux and Windows do both since 2026-12-24. The Mac and iPhone apps do not yet.
 - A line about the group is drawn only from a row whose `provenance` is `authenticatedGroupState`,
   in the chat and in the chat list. A member can write a row that claims such a change, and
   `timelineMessages` hands it out like any other. That one shows nothing. Neither does a line in the
@@ -603,7 +604,7 @@ bfb3cd4, after Linux and Windows had changed both, and brought up to 4e993e6 fro
 
 | Rule | Linux and Windows | Android |
 | --- | --- | --- |
-| Older messages | Missing: the window's 200 rows are all | Built on 2026-12-24, `MessageHistory` and `OpenChats`. Not run on a device or over a relay |
+| Older messages | Built on 2026-12-24, `MessageHistory` and `OpenChat` in the shared core. Tested over a relay on Linux. Not seen on Windows: that scrolling up loads more and that the place holds | Built on 2026-12-24, `MessageHistory` and `OpenChats`. Not run on a device or over a relay |
 | Lost message | Built on 2026-12-24, `mapping::delivery` | Built that day, `Mapping.delivery` |
 | Send again, Copy and Delete | Built on 2026-12-24, `ChatWriting` in the shared core | Built that day, `ConversationModel` |
 | A failed text goes back in front of what was written since | Built that day, there too | Built, and in the order they were written since that day |

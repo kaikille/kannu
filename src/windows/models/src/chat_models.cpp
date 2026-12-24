@@ -1,6 +1,7 @@
 #include "kannu/win/chat_models.h"
 
 #include <algorithm>
+#include <utility>
 
 namespace kannu::win {
 
@@ -95,6 +96,7 @@ ConversationModel::ConversationModel(Dispatcher& dispatcher, Account account, st
 }
 
 ConversationModel::~ConversationModel() {
+    *isLeft_ = true;
     writingChanged_.reset();
     writing_->leave();
 }
@@ -148,9 +150,54 @@ void ConversationModel::observe() {
 }
 
 void ConversationModel::install(Conversation conversation) {
-    messages_.replace(conversation.messages);
+    if (conversation.failure && !hasFailedToRead()) writing_->tell(*conversation.failure);
     conversation_ = std::move(conversation);
+    showMessages();
     changed();
+    fillScreen();
+}
+
+void ConversationModel::showMessages() {
+    const auto& messages = conversation_->messages;
+    const auto first = std::ranges::find(messages, firstShown_, &ChatMessage::id);
+    messages_.replace({first == messages.end() ? messages.begin() : first, messages.end()});
+}
+
+void ConversationModel::setIsMoving(bool isMoving) {
+    if (isMoving == isMoving_) return;
+    isMoving_ = isMoving;
+    const auto& rows = messages_.rows();
+    firstShown_ = isMoving && !rows.empty() ? rows.front().id : "";
+    if (!isMoving && conversation_) showMessages();
+}
+
+// Whether the person has been told already that messages could not be read.
+bool ConversationModel::hasFailedToRead() const {
+    return hasFailedToLoad_ || (conversation_ && conversation_->failure);
+}
+
+// The events of a voice room are rows too, and can fill the whole window the chat opens with.
+void ConversationModel::fillScreen() {
+    if (conversation_->messages.size() < screenful) loadOlder();
+}
+
+void ConversationModel::loadOlder() {
+    if (isLoadingOlder_ || !conversation_ || !conversation_->hasOlder) return;
+    isLoadingOlder_ = true;
+    inBackground(
+        [service = service_, account = account_, group = groupId_, isLeft = isLeft_] {
+            for (int found = 0; found < screenful && !*isLeft;) {
+                const auto more = service->loadOlder(group, account);
+                if (!more) return;
+                found += *more;
+            }
+        },
+        [this] { isLoadingOlder_ = hasFailedToLoad_ = false; },
+        [this](const Error& error) {
+            isLoadingOlder_ = false;
+            if (!hasFailedToRead()) writing_->tell(error);
+            hasFailedToLoad_ = true;
+        });
 }
 
 void ConversationModel::send() {
@@ -182,8 +229,11 @@ void ConversationModel::discard(const std::string& messageId) {
 }
 
 void ConversationModel::see(const ChatSight& sight) {
+    setIsMoving(sight.isMoving);
     const auto& rows = messages_.rows();
     if (rows.empty() || !sight.isWindowShown) return;
+    const std::string first = sight.firstRow == rows.front().id ? rows.front().id : "";
+    if (std::exchange(firstSeen_, first) != first && !first.empty()) loadOlder();
     const ChatMessage& newest = rows.back();
     if (sight.lastRow != newest.id || newest.id == lastMarkedRead_ ||
         !std::holds_alternative<std::string>(newest.content))

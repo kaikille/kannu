@@ -4,6 +4,7 @@
 
 #include "eventually.h"
 #include "fake_chat_service.h"
+#include "gate.h"
 #include "kannu/models/chat_list_model.h"
 #include "kannu/models/conversation_model.h"
 
@@ -105,8 +106,10 @@ TEST(ChatListModel, aChatThatMovesIsNoNewOne) {
         ASSERT_TRUE(push(names));
         EXPECT_EQ(b.data(ChatRows::ChatId).toString(), "b");
         EXPECT_EQ(model.chats()->indexOf("b"), b.row());
+        EXPECT_EQ(model.chats()->idAt(b.row()), "b");
     }
     EXPECT_EQ(model.chats()->indexOf("a"), -1);
+    EXPECT_EQ(model.chats()->idAt(-1), "");
     EXPECT_EQ(resets, 0);
     // An id for two rows tells neither apart, before or after.
     ASSERT_TRUE(push({"b", "e", "e"}));
@@ -292,6 +295,171 @@ TEST(ConversationModel, aConversationOpensWithMarmotsFirstSnapshot) {
     EXPECT_EQ(row.data(MessageRows::Text).toString(), "hello");
     EXPECT_EQ(row.data(MessageRows::Delivery).value<KannuEnums::Delivery>(),
               KannuEnums::Delivery::None);
+}
+
+// Older messages
+
+std::vector<ChatMessage> texts(int count, const std::string& name = "t") {
+    std::vector<ChatMessage> texts;
+    for (int i = 0; i < count; ++i) texts.push_back(test::testMessage(name + std::to_string(i)));
+    return texts;
+}
+
+Conversation withOlder(int count) {
+    Conversation conversation = test::testConversation(texts(count));
+    conversation.hasOlder = true;
+    return conversation;
+}
+
+// Lets everything run that is under way.
+void settle() {
+    QThreadPool::globalInstance()->waitForDone();
+    QCoreApplication::processEvents();
+    QThreadPool::globalInstance()->waitForDone();
+    QCoreApplication::processEvents();
+}
+
+std::unique_ptr<ConversationModel> opened(const std::shared_ptr<FakeChatService>& service,
+                                          const Conversation& conversation) {
+    service->setConversation("g1", conversation);
+    auto model = models::conversation(service);
+    model->observe();
+    EXPECT_TRUE(eventually([&] { return model->isLoaded(); }));
+    return model;
+}
+
+std::vector<std::string> ids(const MessageRows& rows) {
+    std::vector<std::string> result;
+    for (const auto& message : rows.rows()) result.push_back(message.id);
+    return result;
+}
+
+TEST(ConversationModel, aChatThatOpensOnVoiceRoomEventsReadsBackToAScreenfulOfMessages) {
+    auto service = std::make_shared<FakeChatService>();
+    service->setOlderPages({{}, {}, texts(25, "a"), texts(15, "b"), texts(60, "c")});
+    auto model = opened(service, withOlder(3));
+    ASSERT_TRUE(eventually([&] { return model->messages()->count() == 43; }));
+    settle();
+    EXPECT_EQ(service->olderReads(), 4);
+}
+
+TEST(ConversationModel, aFullScreenReadsOlderMessagesOnlyWhenAskedAndStopsAtTheFirst) {
+    auto service = std::make_shared<FakeChatService>();
+    service->setOlderPages({texts(10, "b"), texts(5, "a")});
+    auto model = opened(service, withOlder(ConversationModel::screenful));
+    settle();
+    EXPECT_EQ(service->olderReads(), 0);
+    model->loadOlder();
+    model->loadOlder();
+    settle();
+    // The two pages, and the read that finds nothing older.
+    EXPECT_EQ(service->olderReads(), 3);
+    EXPECT_EQ(model->messages()->count(), ConversationModel::screenful + 15);
+    EXPECT_EQ(model->messageRows().rows().front().id, "a0");
+    model->loadOlder();
+    settle();
+    EXPECT_EQ(service->olderReads(), 3);
+}
+
+TEST(ConversationModel, olderMessagesWaitUntilTheViewRests) {
+    auto service = std::make_shared<FakeChatService>();
+    service->setOlderPages({texts(50, "a")});
+    auto model = opened(service, withOlder(ConversationModel::screenful));
+    int resets = 0;
+    std::vector<std::pair<int, int>> inserted;
+    QObject::connect(model->messages(), &QAbstractItemModel::modelReset, [&] { ++resets; });
+    QObject::connect(model->messages(), &QAbstractItemModel::rowsInserted,
+                     [&](const QModelIndex&, int first, int last) {
+                         inserted.emplace_back(first, last);
+                     });
+    model->setIsMoving(true);
+    model->loadOlder();
+    settle();
+    EXPECT_EQ(service->olderReads(), 1);
+    EXPECT_EQ(model->messageRows().rows().front().id, "t0");
+    // A new one is shown meanwhile.
+    Conversation next = withOlder(ConversationModel::screenful);
+    next.messages.insert(next.messages.begin(), test::testMessage("a0"));
+    next.messages.push_back(test::testMessage("new"));
+    service->pushConversation(next);
+    ASSERT_TRUE(eventually([&] { return ids(model->messageRows()).back() == "new"; }));
+    EXPECT_EQ(model->messageRows().rows().front().id, "t0");
+    model->setIsMoving(false);
+    EXPECT_EQ(model->messageRows().rows().front().id, "a0");
+    EXPECT_EQ(resets, 0);
+    using Inserted = std::vector<std::pair<int, int>>;
+    EXPECT_EQ(inserted, (Inserted{{40, 40}, {0, 0}}));
+}
+
+TEST(ConversationModel, messagesThatCannotBeReadAreSaidOnceUntilTheyCan) {
+    auto service = std::make_shared<FakeChatService>();
+    auto model = opened(service, test::testConversation());
+    const auto push = [&](int count, std::optional<Error> failure) {
+        Conversation conversation = test::testConversation(texts(count));
+        conversation.failure = std::move(failure);
+        service->pushConversation(conversation);
+        EXPECT_TRUE(eventually([&] { return model->messages()->count() == count; }));
+    };
+    const Error busy(Error::Code::other, "busy");
+    for (int count : {1, 2}) {
+        push(count, busy);
+        EXPECT_EQ(model->errorDetail(), "busy");
+        model->clearError();
+        // The window moves on and they still cannot be read.
+        push(count + 5, busy);
+        settle();
+        EXPECT_EQ(model->error(), KannuEnums::ErrorCode::None);
+        push(0, std::nullopt);
+    }
+}
+
+TEST(ConversationModel, olderMessagesThatFailAreSaidOnceUntilTheyCanBeRead) {
+    auto service = std::make_shared<FakeChatService>();
+    service->setOlderFailure(Error(Error::Code::other, "busy"));
+    auto model = opened(service, withOlder(50));
+    for (int round : {1, 2}) {
+        model->loadOlder();
+        settle();
+        EXPECT_EQ(model->errorDetail(), "busy") << round;
+        model->clearError();
+        model->loadOlder();
+        settle();
+        EXPECT_EQ(model->error(), KannuEnums::ErrorCode::None) << round;
+        service->setOlderFailure({});
+        service->setOlderPages({texts(50, "a" + std::to_string(round)), {}});
+        model->loadOlder();
+        settle();
+        service->setOlderFailure(Error(Error::Code::other, "busy"));
+    }
+    EXPECT_EQ(service->olderReads(), 6);
+}
+
+TEST(ConversationModel, olderMessagesThatFailTooAreNotSaidAgain) {
+    auto service = std::make_shared<FakeChatService>();
+    service->setOlderFailure(Error(Error::Code::other, "busy"));
+    Conversation conversation = withOlder(50);
+    conversation.failure = Error(Error::Code::other, "busy");
+    auto model = opened(service, conversation);
+    EXPECT_EQ(model->errorDetail(), "busy");
+    model->clearError();
+    model->loadOlder();
+    settle();
+    EXPECT_EQ(service->olderReads(), 1);
+    EXPECT_EQ(model->error(), KannuEnums::ErrorCode::None);
+}
+
+TEST(ConversationModel, aChatThatWasLeftReadsNoFurther) {
+    auto service = std::make_shared<FakeChatService>();
+    service->setOlderPages({{}, {}, {}});
+    test::Gate reading;
+    reading.shut();
+    service->onLoadOlder([&] { reading.pass(); });
+    auto model = opened(service, withOlder(3));
+    ASSERT_TRUE(eventually([&] { return reading.holdsOne(); }));
+    model.reset();
+    reading.open();
+    QThreadPool::globalInstance()->waitForDone();
+    EXPECT_EQ(service->olderReads(), 1);
 }
 
 }  // namespace

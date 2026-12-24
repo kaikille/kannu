@@ -8,6 +8,7 @@
 #include <marmot.h>
 
 #include "kannu/models.h"
+#include "message_history.h"
 
 // Marmot C's records turned into Kannu's models. Nothing here calls into Marmot C's runtime.
 namespace kannu::mapping {
@@ -43,7 +44,11 @@ std::optional<SignInProgress::Problem> problem(MarmotOnboardingIssue issue);
 
 std::vector<Chat> chats(const MarmotChatListWindowSnapshot& snapshot, const std::string& ownId);
 Chat chat(const MarmotPresentedChatRow& presented, const std::string& ownId);
+// Without the messages, which rows() has.
 Conversation conversation(const MarmotConversationWindowSnapshot& snapshot);
+MessageHistory::Rows rows(const MarmotConversationWindowSnapshot& snapshot);
+MessageHistory::Row row(const MarmotTimelineMessageRecord& record,
+                        const std::map<std::string, std::string>& names);
 // Empty for a row the chat view does not draw: an app-defined event such as a voice room's join.
 std::optional<ChatMessage> message(const MarmotTimelineMessageRecord& record,
                                    const std::map<std::string, std::string>& names);

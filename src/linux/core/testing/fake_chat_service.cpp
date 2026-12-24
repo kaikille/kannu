@@ -171,6 +171,26 @@ void FakeChatService::setConversation(const std::string& groupId, Conversation c
     conversations_[groupId] = std::move(conversation);
 }
 
+void FakeChatService::setOlderPages(std::vector<std::vector<ChatMessage>> pages) {
+    std::lock_guard lock(mutex_);
+    olderPages_ = std::move(pages);
+}
+
+void FakeChatService::setOlderFailure(std::optional<Error> failure) {
+    std::lock_guard lock(mutex_);
+    olderFailure_ = std::move(failure);
+}
+
+int FakeChatService::olderReads() {
+    std::lock_guard lock(mutex_);
+    return olderReads_;
+}
+
+void FakeChatService::onLoadOlder(std::function<void()> during) {
+    std::lock_guard lock(mutex_);
+    duringLoadOlder_ = std::move(during);
+}
+
 void FakeChatService::pushChats(const std::vector<Chat>& chats) {
     std::lock_guard lock(mutex_);
     for (auto& [id, handler] : chatFeeds_) handler(chats);
@@ -178,6 +198,7 @@ void FakeChatService::pushChats(const std::vector<Chat>& chats) {
 
 void FakeChatService::pushConversation(const Conversation& conversation) {
     std::lock_guard lock(mutex_);
+    shown_ = conversation;
     for (auto& [id, handler] : conversationFeeds_) handler(conversation);
 }
 
@@ -509,9 +530,32 @@ std::unique_ptr<Subscription> FakeChatService::conversation(
         --notReadyCount_;
         throw Error(Error::Code::notReady, "not ready");
     }
-    if (auto found = conversations_.find(groupId); found != conversations_.end())
-        onUpdate(found->second);
+    if (auto found = conversations_.find(groupId); found != conversations_.end()) {
+        shown_ = found->second;
+        onUpdate(shown_);
+    }
     return feed(conversationFeeds_, std::move(onUpdate));
+}
+
+std::optional<int> FakeChatService::loadOlder(const std::string&, const Account&) {
+    std::function<void()> during;
+    {
+        std::lock_guard lock(mutex_);
+        failIfAsked();
+        ++olderReads_;
+        during = duringLoadOlder_;
+    }
+    if (during) during();
+    std::lock_guard lock(mutex_);
+    if (olderFailure_) throw *olderFailure_;
+    if (olderPages_.empty()) return std::nullopt;
+    const std::vector<ChatMessage> page = std::move(olderPages_.front());
+    olderPages_.erase(olderPages_.begin());
+    Conversation shown = shown_;
+    shown.messages.insert(shown.messages.begin(), page.begin(), page.end());
+    shown.hasOlder = !olderPages_.empty();
+    pushConversation(shown);
+    return static_cast<int>(page.size());
 }
 
 void FakeChatService::sendText(const std::string& text, const std::string&, const Account&) {

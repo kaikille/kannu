@@ -89,6 +89,7 @@ public:
     std::unique_ptr<Subscription> conversation(const std::string& groupId, const Account& account,
                                                std::function<void(Conversation)> onUpdate,
                                                ErrorHandler onError) override;
+    std::optional<int> loadOlder(const std::string& groupId, const Account& account) override;
     void sendText(const std::string& text, const std::string& groupId,
                   const Account& account) override;
     bool discardFailedSend(const std::string& messageId, const std::string& groupId,

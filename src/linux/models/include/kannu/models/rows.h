@@ -26,9 +26,14 @@ public:
     int count() const { return rowCount(); }
     // Where the row of that id stands, -1 when there is none.
     Q_INVOKABLE virtual int indexOf(const QString& id) const = 0;
+    // Empty when no row stands there.
+    Q_INVOKABLE virtual QString idAt(int index) const = 0;
 
 signals:
     void countChanged();
+    // Around all the changes one update brings.
+    void updating();
+    void updated();
 };
 
 // Rows with an id each. An update takes the rows that are gone out, moves those with another place
@@ -50,8 +55,13 @@ public:
             rows_, id.toStdString(), [this](const Row& row) { return key(row); });
         return found == rows_.end() ? -1 : int(found - rows_.begin());
     }
+    QString idAt(int index) const override {
+        if (index < 0 || index >= rowCount()) return {};
+        return QString::fromStdString(key(rows_[static_cast<std::size_t>(index)]));
+    }
 
     void replace(std::vector<Row> next) {
+        emit updating();
         const std::size_t before = rows_.size();
         const Keys wanted = keysOf(next);
         if (wanted.size() == next.size() && keysOf(rows_).size() == before) {
@@ -63,6 +73,7 @@ public:
             endResetModel();
         }
         if (rows_.size() != before) emit countChanged();
+        emit updated();
     }
 
 protected:

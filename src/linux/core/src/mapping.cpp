@@ -308,23 +308,32 @@ Chat chat(const MarmotPresentedChatRow& presented, const std::string& ownId) {
 }
 
 Conversation conversation(const MarmotConversationWindowSnapshot& snapshot) {
+    Conversation result;
+    result.title = title(snapshot.header.selected.title);
+    if (snapshot.header.has_member_count)
+        result.memberCount = static_cast<int>(snapshot.header.member_count);
+    result.isInvitation = snapshot.pending_confirmation;
+    result.canSend = snapshot.header.capabilities.can_send;
+    result.canInvite = snapshot.header.capabilities.can_invite;
+    return result;
+}
+
+MessageHistory::Rows rows(const MarmotConversationWindowSnapshot& snapshot) {
     std::map<std::string, std::string> names;
     for (std::size_t i = 0; i < snapshot.identities_len; ++i) {
         const auto& identity = snapshot.identities[i];
         names.emplace(text(identity.account_id_hex), text(identity.display_name));
     }
-    Conversation result;
-    result.title = title(snapshot.header.selected.title);
-    if (snapshot.header.has_member_count)
-        result.memberCount = static_cast<int>(snapshot.header.member_count);
-    for (std::size_t i = 0; i < snapshot.messages_len; ++i) {
-        if (auto shown = message(snapshot.messages[i].timeline, names))
-            result.messages.push_back(std::move(*shown));
-    }
-    result.isInvitation = snapshot.pending_confirmation;
-    result.canSend = snapshot.header.capabilities.can_send;
-    result.canInvite = snapshot.header.capabilities.can_invite;
+    MessageHistory::Rows result;
+    result.reserve(snapshot.messages_len);
+    for (std::size_t i = 0; i < snapshot.messages_len; ++i)
+        result.push_back(row(snapshot.messages[i].timeline, names));
     return result;
+}
+
+MessageHistory::Row row(const MarmotTimelineMessageRecord& record,
+                        const std::map<std::string, std::string>& names) {
+    return {{text(record.message_id_hex), record.timeline_at}, message(record, names)};
 }
 
 std::optional<ChatMessage> message(const MarmotTimelineMessageRecord& record,

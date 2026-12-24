@@ -98,6 +98,10 @@ public:
     virtual std::unique_ptr<Subscription> conversation(
         const std::string& groupId, const Account& account,
         std::function<void(Conversation)> onUpdate, ErrorHandler onError) = 0;
+    // Has an open conversation reach further back, through its onUpdate, and answers how many
+    // messages it gained: none when those rows are all ones no chat shows. Empty when there is
+    // nothing older.
+    virtual std::optional<int> loadOlder(const std::string& groupId, const Account& account) = 0;
     virtual void sendText(const std::string& text, const std::string& groupId,
                           const Account& account) = 0;
     // Takes a message that no relay is known to have taken from this device's chat. False when it

@@ -74,6 +74,14 @@ public:
     // What a chat list or conversation shows the moment it opens, as Marmot's first snapshot.
     void setChats(std::vector<Chat> chats);
     void setConversation(const std::string& groupId, Conversation conversation);
+    // What each loadOlder finds before the messages of the last conversation shown, the newest
+    // page first.
+    void setOlderPages(std::vector<std::vector<ChatMessage>> pages);
+    // Fails loadOlder alone.
+    void setOlderFailure(std::optional<Error> failure);
+    int olderReads();
+    // Runs inside loadOlder on the calling thread, before it answers.
+    void onLoadOlder(std::function<void()> during);
 
     void pushChats(const std::vector<Chat>& chats);
     void pushConversation(const Conversation& conversation);
@@ -188,6 +196,7 @@ public:
     std::unique_ptr<Subscription> conversation(const std::string& groupId, const Account& account,
                                                std::function<void(Conversation)> onUpdate,
                                                ErrorHandler onError) override;
+    std::optional<int> loadOlder(const std::string& groupId, const Account& account) override;
     void sendText(const std::string& text, const std::string& groupId,
                   const Account& account) override;
     bool discardFailedSend(const std::string& messageId, const std::string& groupId,
@@ -238,6 +247,11 @@ private:
     int notReadyCount_ = 0;
     std::optional<std::vector<Chat>> chats_;
     std::map<std::string, Conversation> conversations_;
+    Conversation shown_;
+    std::vector<std::vector<ChatMessage>> olderPages_;
+    std::optional<Error> olderFailure_;
+    int olderReads_ = 0;
+    std::function<void()> duringLoadOlder_;
 
     int nextFeed_ = 0;
     Feeds<std::vector<Chat>> chatFeeds_;

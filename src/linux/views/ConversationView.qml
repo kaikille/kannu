@@ -149,7 +149,9 @@ Page {
         footer: Item {
             implicitHeight: messages.endSpace
         }
-        ScrollBar.vertical: ScrollBar {}
+        ScrollBar.vertical: ScrollBar {
+            id: scrollBar
+        }
 
         readonly property real endSpace: 12
         readonly property real newestEnd: originY + contentHeight - endSpace
@@ -160,14 +162,18 @@ Page {
         function goToEnd() {
             positionViewAtEnd()
             positionViewAtEnd()
+            willGoToEnd = false
         }
         // The end stays in view where the newest message was, as another one comes, one gets
         // taller, the lines wrap anew or the rooms above grow. Whoever reads older messages keeps
         // their place.
         property real earlierHeight: 0
+        property bool willGoToEnd: false
         function followEnd() {
-            if (count === 0 || contentY + earlierHeight >= newestEnd)
+            if (count === 0 || contentY + earlierHeight >= newestEnd) {
+                willGoToEnd = true
                 Qt.callLater(messages.goToEnd)
+            }
             earlierHeight = height
         }
         // The list keeps its contentY when it loses the message at its top edge, which leads far
@@ -177,10 +183,50 @@ Page {
             if (top >= first && top <= last && last + 1 < count)
                 positionViewAtIndex(last + 1, ListView.Beginning)
         }
+        // What the list puts in front of a message that is at its top edge pushes that one down.
+        // Its reader stays with it.
+        property string topId: ""
+        property int topIndex: -1
+        property real topOffset: 0
+        function markPlace() {
+            topIndex = indexAt(0, contentY)
+            if (topIndex < 0) topIndex = Math.max(indexAt(0, contentY + spacing), 0)
+            const item = itemAtIndex(topIndex)
+            topId = item && !showsNewest ? page.model.messages.idAt(topIndex) : ""
+            if (item) topOffset = contentY - item.y
+        }
+        function keepPlace() {
+            if (topId === "") return
+            const index = page.model.messages.indexOf(topId)
+            if (index < 0 || index === topIndex) return
+            forceLayout()
+            if (!itemAtIndex(index)) positionViewAtIndex(index, ListView.Beginning)
+            const place = itemAtIndex(index).y + topOffset
+            if (contentY !== place) contentY = place
+        }
+        // Reaching the first message reads older ones, once each time it comes into view. A chat
+        // that opens is laid out from its first message before it goes to the end.
+        property string firstSeen: ""
+        function lookForFirst() {
+            if (willGoToEnd) return
+            const item = itemAtIndex(0)
+            const isSeen = item && item.y + item.height > contentY
+            const seen = isSeen ? page.model.messages.idAt(0) : ""
+            if (seen === firstSeen) return
+            firstSeen = seen
+            if (seen !== "") page.model.loadOlder()
+        }
+        Binding {
+            target: page.model
+            property: "isMoving"
+            value: messages.moving || scrollBar.pressed
+        }
         onHeightChanged: followEnd()
         onWidthChanged: followEnd()
         Connections {
             target: page.model.messages
+            function onUpdating() { messages.markPlace() }
+            function onUpdated() { messages.keepPlace() }
             function onRowsAboutToBeInserted() { messages.followEnd() }
             function onRowsAboutToBeRemoved(parent, first, last) {
                 messages.followEnd()
@@ -195,8 +241,10 @@ Page {
         Connections {
             target: page.Window.window
             function onFrameSwapped() {
-                if (!page.visible || !messages.showsNewest) return
-                if (messages.itemAtIndex(messages.count - 1)) page.model.endAppeared()
+                if (!page.visible) return
+                messages.lookForFirst()
+                if (messages.showsNewest && messages.itemAtIndex(messages.count - 1))
+                    page.model.endAppeared()
             }
         }
 

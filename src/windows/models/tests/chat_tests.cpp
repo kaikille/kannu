@@ -7,6 +7,7 @@
 #include <gtest/gtest.h>
 
 #include "fake_chat_service.h"
+#include "gate.h"
 #include "kannu/win/chat_models.h"
 #include "test_dispatcher.h"
 
@@ -104,7 +105,7 @@ TEST(Rows, aChangedRowIsReplacedInPlaceAndARowGoneFromTheEndResetsTheList) {
 }
 
 // A chat holds the newest 200 messages, so past them each one that comes takes the oldest out.
-TEST(Rows, theOldestRowsGoWithoutAReset) {
+TEST(Rows, theOldestRowsGoAndOlderOnesComeWithoutAReset) {
     const auto rows = [](std::initializer_list<const char*> ids) {
         std::vector<ChatMessage> messages;
         for (const auto* id : ids) messages.push_back(kannu::test::testMessage(id));
@@ -124,9 +125,13 @@ TEST(Rows, theOldestRowsGoWithoutAReset) {
     auto edited = rows({"2", "3", "4"});
     edited[1].content = DeletedMessage();
     EXPECT_EQ(change(rows({"1", "2", "3"}), edited), (RowChange{false, {1}, 1, 1}));
+    EXPECT_EQ(change(rows({"3", "4"}), rows({"1", "2", "3", "4"})),
+              (RowChange{false, {}, 0, 0, 2}));
+    EXPECT_EQ(change(rows({"2", "3"}), rows({"1", "2", "3", "4"})), (RowChange{false, {}, 1, 0, 1}));
+    EXPECT_EQ(change(rows({"3", "4"}), edited), (RowChange{false, {1}, 0, 0, 1}));
     const RowChange reset{true, {}, 0};
     EXPECT_EQ(change(rows({"1", "2"}), rows({"3", "4"})), reset) << "none stays";
-    EXPECT_EQ(change(rows({"2", "3"}), rows({"1", "2", "3"})), reset) << "an older one";
+    EXPECT_EQ(change(rows({"1", "3"}), rows({"1", "2", "3"})), reset) << "one between";
 }
 
 TEST(Rows, aListThatTakesInEveryChangeShowsTheRowsInTheirOrder) {
@@ -148,6 +153,8 @@ TEST(Rows, aListThatTakesInEveryChangeShowsTheRowsInTheirOrder) {
                 if (change.reset) list.clear();
                 list.erase(list.begin(),
                            list.begin() + static_cast<std::ptrdiff_t>(change.dropped));
+                list.insert(list.begin(), now.begin(),
+                            now.begin() + static_cast<std::ptrdiff_t>(change.prepended));
                 const auto added = change.reset ? now.size() : change.appended;
                 list.insert(list.end(), now.end() - static_cast<std::ptrdiff_t>(added), now.end());
             });
@@ -440,6 +447,197 @@ TEST(ConversationModel, aConversationOpensWithMarmotsFirstSnapshot) {
     EXPECT_EQ(model->title().memberCount, 3);
     ASSERT_EQ(model->messages().size(), 1u);
     EXPECT_EQ(std::get<std::string>(model->messages().rows()[0].content), "hello");
+}
+
+// Older messages
+
+std::vector<ChatMessage> texts(int count, const std::string& name = "t") {
+    std::vector<ChatMessage> texts;
+    for (int i = 0; i < count; ++i)
+        texts.push_back(kannu::test::testMessage(name + std::to_string(i)));
+    return texts;
+}
+
+Conversation withOlder(int count) {
+    Conversation conversation = kannu::test::testConversation(texts(count));
+    conversation.hasOlder = true;
+    return conversation;
+}
+
+// Lets everything run that is under way.
+void settle(TestDispatcher& dispatcher) {
+    for (int i = 0; i < 2; ++i) {
+        dispatcher.finish();
+        dispatcher.runDue();
+    }
+}
+
+std::unique_ptr<ConversationModel> opened(TestDispatcher& dispatcher,
+                                          const std::shared_ptr<FakeChatService>& service,
+                                          const Conversation& conversation) {
+    service->setConversation("g1", conversation);
+    auto model = win::conversation(dispatcher, service);
+    model->observe();
+    EXPECT_TRUE(dispatcher.eventually([&] { return model->isLoaded(); }));
+    return model;
+}
+
+const std::string& firstOf(const ConversationModel& model) {
+    return model.messages().rows().front().id;
+}
+
+TEST(ConversationModel, aChatThatOpensOnVoiceRoomEventsReadsBackToAScreenfulOfMessages) {
+    TestDispatcher dispatcher;
+    auto service = std::make_shared<FakeChatService>();
+    service->setOlderPages({{}, {}, texts(25, "a"), texts(15, "b"), texts(60, "c")});
+    auto model = opened(dispatcher, service, withOlder(3));
+    ASSERT_TRUE(dispatcher.eventually([&] { return model->messages().size() == 43; }));
+    settle(dispatcher);
+    EXPECT_EQ(service->olderReads(), 4);
+}
+
+TEST(ConversationModel, aFullScreenReadsOlderMessagesOnlyWhenAskedAndStopsAtTheFirst) {
+    TestDispatcher dispatcher;
+    auto service = std::make_shared<FakeChatService>();
+    service->setOlderPages({texts(10, "b"), texts(5, "a")});
+    auto model = opened(dispatcher, service, withOlder(ConversationModel::screenful));
+    settle(dispatcher);
+    EXPECT_EQ(service->olderReads(), 0);
+    model->loadOlder();
+    model->loadOlder();
+    settle(dispatcher);
+    // The two pages, and the read that finds nothing older.
+    EXPECT_EQ(service->olderReads(), 3);
+    EXPECT_EQ(model->messages().size(), std::size_t{ConversationModel::screenful} + 15);
+    EXPECT_EQ(firstOf(*model), "a0");
+    model->loadOlder();
+    settle(dispatcher);
+    EXPECT_EQ(service->olderReads(), 3);
+}
+
+TEST(ConversationModel, aChatThatWasLeftReadsNoFurther) {
+    TestDispatcher dispatcher;
+    auto service = std::make_shared<FakeChatService>();
+    service->setOlderPages({{}, {}, {}});
+    kannu::test::Gate reading;
+    reading.shut();
+    service->onLoadOlder([&] { reading.pass(); });
+    auto model = opened(dispatcher, service, withOlder(3));
+    ASSERT_TRUE(dispatcher.eventually([&] { return reading.holdsOne(); }));
+    model.reset();
+    reading.open();
+    settle(dispatcher);
+    EXPECT_EQ(service->olderReads(), 1);
+}
+
+TEST(ConversationModel, theFirstMessageReadsOlderOnesEachTimeItComesIntoSight) {
+    TestDispatcher dispatcher;
+    auto service = std::make_shared<FakeChatService>();
+    service->setOlderFailure(Error(Error::Code::other, "busy"));
+    auto model = opened(dispatcher, service, withOlder(50));
+    const auto see = [&](std::optional<std::string> first, bool isWindowShown = true) {
+        model->see({.lastRow = {}, .isWindowShown = isWindowShown, .firstRow = std::move(first)});
+        settle(dispatcher);
+        return service->olderReads();
+    };
+    EXPECT_EQ(see("t0", false), 0) << "in a minimised window";
+    EXPECT_EQ(see("t0"), 1);
+    EXPECT_EQ(see("t0"), 1) << "still there";
+    EXPECT_EQ(see({}), 1);
+    EXPECT_EQ(see("t0"), 2);
+    service->setOlderFailure({});
+    service->setOlderPages({texts(50, "a"), texts(50, "b")});
+    see({});
+    EXPECT_EQ(see("t0"), 3);
+    EXPECT_EQ(firstOf(*model), "a0");
+    EXPECT_EQ(see("t0"), 3) << "no longer the first";
+    EXPECT_EQ(see("a0"), 4);
+}
+
+TEST(ConversationModel, olderMessagesWaitUntilTheListRests) {
+    TestDispatcher dispatcher;
+    auto service = std::make_shared<FakeChatService>();
+    service->setOlderPages({texts(50, "a")});
+    auto model = opened(dispatcher, service, withOlder(ConversationModel::screenful));
+    std::vector<RowChange> changes;
+    model->messages().changed.connect([&](const RowChange& change) { changes.push_back(change); });
+    ChatSight sight{.lastRow = {}, .isWindowShown = true, .firstRow = "t0", .isMoving = true};
+    model->see(sight);
+    settle(dispatcher);
+    EXPECT_EQ(service->olderReads(), 1);
+    EXPECT_EQ(firstOf(*model), "t0");
+    // A new one is shown meanwhile.
+    Conversation next = withOlder(ConversationModel::screenful);
+    next.messages.insert(next.messages.begin(), kannu::test::testMessage("a0"));
+    next.messages.push_back(kannu::test::testMessage("new"));
+    service->pushConversation(next);
+    settle(dispatcher);
+    EXPECT_EQ(firstOf(*model), "t0");
+    sight.isMoving = false;
+    model->see(sight);
+    EXPECT_EQ(firstOf(*model), "a0");
+    EXPECT_EQ(changes, (std::vector<RowChange>{RowChange{false, {}, 1},
+                                               RowChange{false, {}, 0, 0, 1}}));
+}
+
+TEST(ConversationModel, messagesThatCannotBeReadAreSaidOnceUntilTheyCan) {
+    TestDispatcher dispatcher;
+    auto service = std::make_shared<FakeChatService>();
+    auto model = opened(dispatcher, service, kannu::test::testConversation());
+    const auto push = [&](int count, std::optional<Error> failure) {
+        Conversation conversation = kannu::test::testConversation(texts(count));
+        conversation.failure = std::move(failure);
+        service->pushConversation(conversation);
+        settle(dispatcher);
+    };
+    const Error busy(Error::Code::other, "busy");
+    for (int count : {1, 2}) {
+        push(count, busy);
+        EXPECT_EQ(model->errorDetail(), "busy");
+        model->clearError();
+        // The window moves on and they still cannot be read.
+        push(count + 5, busy);
+        EXPECT_FALSE(model->error().has_value());
+        push(0, std::nullopt);
+    }
+}
+
+TEST(ConversationModel, olderMessagesThatFailAreSaidOnceUntilTheyCanBeRead) {
+    TestDispatcher dispatcher;
+    auto service = std::make_shared<FakeChatService>();
+    const Error busy(Error::Code::other, "busy");
+    service->setOlderFailure(busy);
+    auto model = opened(dispatcher, service, withOlder(50));
+    for (int round : {1, 2}) {
+        model->loadOlder();
+        settle(dispatcher);
+        EXPECT_EQ(model->errorDetail(), "busy") << round;
+        model->clearError();
+        model->loadOlder();
+        settle(dispatcher);
+        EXPECT_FALSE(model->error().has_value()) << round;
+        service->setOlderFailure({});
+        service->setOlderPages({texts(50, "a" + std::to_string(round)), {}});
+        model->loadOlder();
+        settle(dispatcher);
+        service->setOlderFailure(busy);
+    }
+    EXPECT_EQ(service->olderReads(), 6);
+}
+
+TEST(ConversationModel, olderMessagesThatFailTooAreNotSaidAgain) {
+    TestDispatcher dispatcher;
+    auto service = std::make_shared<FakeChatService>();
+    service->setOlderFailure(Error(Error::Code::other, "busy"));
+    Conversation conversation = withOlder(50);
+    conversation.failure = Error(Error::Code::other, "busy");
+    auto model = opened(dispatcher, service, conversation);
+    EXPECT_EQ(model->errorDetail(), "busy");
+    model->clearError();
+    model->loadOlder();
+    settle(dispatcher);
+    EXPECT_EQ(service->olderReads(), 1);
+    EXPECT_FALSE(model->error().has_value());
 }
 
 }  // namespace

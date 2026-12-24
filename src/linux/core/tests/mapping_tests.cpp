@@ -149,13 +149,17 @@ TEST(Mapping, aConversationNamesSendersAndSkipsAppDefinedEvents) {
     snapshot.header.member_count = 2;
     snapshot.header.capabilities.can_send = true;
 
+    const MessageHistory::Rows rows = mapping::rows(snapshot);
+    ASSERT_EQ(rows.size(), 3u);
+    EXPECT_EQ(rows[0].position, (MessageHistory::Position{"m1", 1'800'000'000}));
+    ASSERT_TRUE(rows[0].message && rows[2].message);
+    EXPECT_FALSE(rows[1].message);
+    EXPECT_EQ(rows[0].message->senderName, "Alice");
+    EXPECT_EQ(rows[2].message->senderName, "Bob");
+    EXPECT_TRUE(rows[2].message->isOwn);
     const Conversation conversation = mapping::conversation(snapshot);
     EXPECT_EQ(conversation.title, (ChatTitle{ChatTitle::Kind::named, "Sauna", std::nullopt}));
     EXPECT_EQ(conversation.memberCount, 2);
-    ASSERT_EQ(conversation.messages.size(), 2u);
-    EXPECT_EQ(conversation.messages[0].senderName, "Alice");
-    EXPECT_EQ(conversation.messages[1].senderName, "Bob");
-    EXPECT_TRUE(conversation.messages[1].isOwn);
     EXPECT_TRUE(conversation.canSend);
     EXPECT_FALSE(conversation.canInvite);
     EXPECT_FALSE(conversation.isInvitation);

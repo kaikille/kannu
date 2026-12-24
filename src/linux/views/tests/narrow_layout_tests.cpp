@@ -56,6 +56,42 @@ protected:
             found.front()->mapRectToItem(messages(), {0, 0, 1, found.front()->height()});
         return at.top() >= 0 && at.bottom() <= messages()->height();
     }
+    int shownCount() const { return messages()->property("count").toInt(); }
+    // Sixty messages, with older ones in the store.
+    Conversation withOlder(const std::string& first) {
+        Conversation hiking = conversations["hiking"];
+        hiking.messages = {message(first)};
+        for (int i = 1; i < 59; ++i) hiking.messages.push_back(message("line " + std::to_string(i)));
+        hiking.messages.push_back(message("the newest"));
+        hiking.hasOlder = true;
+        return hiking;
+    }
+    static std::vector<ChatMessage> older(const std::string& name, int count) {
+        std::vector<ChatMessage> page;
+        for (int i = 0; i < count; ++i) page.push_back(message(name + " " + std::to_string(i)));
+        return page;
+    }
+    // Where the message begins, from the top of the view, or nothing when the list has not laid
+    // it out.
+    std::optional<double> placeOf(const std::string& id) const {
+        const auto found = items(
+            [&](auto* i) { return i->property("messageId").toString().toStdString() == id; });
+        if (found.empty()) return std::nullopt;
+        return found.front()->mapToItem(messages(), {0, 0}).y();
+    }
+    // Scrolls to that far below the beginning of the message.
+    void goTo(const std::string& id, double into) {
+        const auto* rows = messages()->property("model").value<models::RowList*>();
+        QMetaObject::invokeMethod(messages(), "positionViewAtIndex",
+                                  Q_ARG(int, rows->indexOf(QString::fromStdString(id))),
+                                  Q_ARG(int, 0));
+        messages()->setProperty("contentY", messages()->property("contentY").toDouble() + into);
+    }
+    void settle() {
+        QTest::qWait(50);
+        QThreadPool::globalInstance()->waitForDone();
+        QTest::qWait(50);
+    }
     // Goes through all that takes the keyboard, on and back.
     void expectAllToShowAsTheyGetTheKeyboard() {
         const QQuickItem* const first = window->activeFocusItem();
@@ -343,6 +379,118 @@ TEST_F(NarrowLayout, aNewMessageMovesNobodyWhoReadsOlderOnes) {
     EXPECT_TRUE(eventually([&] { return service->readMarks().back() == "not seen yet"; }));
     arrives("mine");
     EXPECT_TRUE(eventually([&] { return isInView("mine"); }));
+}
+
+TEST_F(NarrowLayout, scrollingUpToTheFirstMessageShowsOlderOnesAndMovesNobody) {
+    const std::string tall = QString("word ").repeated(900).toStdString();
+    struct Reader {
+        const char* where;
+        std::string first;
+        double into;
+    };
+    for (const Reader& reader : {Reader{"at the top of a short one", "line 0", 0},
+                                 Reader{"inside a tall one", tall, 700}}) {
+        SCOPED_TRACE(reader.where);
+        Conversation hiking = withOlder(reader.first);
+        const auto pages = std::vector{older("b", 50), older("a", 45)};
+        service->setOlderPages(pages);
+        const int reads = service->olderReads();
+        openLongChat({360, 640}, hiking);
+        ASSERT_TRUE(eventually([&] { return isInView("the newest"); }));
+        settle();
+        EXPECT_EQ(service->olderReads(), reads) << "nobody has scrolled yet";
+
+        goTo(reader.first, reader.into);
+        int count = 60;
+        std::string first = reader.first;
+        for (const auto& page : pages) {
+            count += static_cast<int>(page.size());
+            const auto place = placeOf(first);
+            ASSERT_TRUE(place);
+            ASSERT_TRUE(eventually([&] { return shownCount() == count; })) << first;
+            settle();
+            ASSERT_TRUE(placeOf(first)) << first;
+            EXPECT_NEAR(*placeOf(first), *place, 0.5) << first;
+            EXPECT_EQ(shownCount(), count) << "read on with the first one out of view";
+
+            // A new message moves the reader no more than the older ones did.
+            hiking.messages.insert(hiking.messages.begin(), page.begin(), page.end());
+            hiking.messages.push_back(message("new under " + first));
+            hiking.hasOlder = count == 110;
+            service->pushConversation(hiking);
+            ASSERT_TRUE(eventually([&] { return shownCount() == count + 1; }));
+            settle();
+            EXPECT_NEAR(*placeOf(first), *place, 0.5) << first;
+            ++count;
+
+            first = page.front().id;
+            goTo(first, 0);
+            EXPECT_TRUE(isInView(QString::fromStdString(first)));
+        }
+        settle();
+        const int last = service->olderReads();
+        goTo(first, 100);
+        goTo(first, 0);
+        settle();
+        EXPECT_EQ(service->olderReads(), last) << "after the first message of the chat";
+        object.reset();
+    }
+}
+
+TEST_F(NarrowLayout, olderMessagesThatFailAreReadAgainOnceTheFirstComesBackIntoView) {
+    service->setOlderFailure(Error(Error::Code::other, "busy"));
+    conversations["hiking"] = withOlder("line 0");
+    openLongChat({360, 640}, conversations["hiking"]);
+    ASSERT_TRUE(eventually([&] { return isInView("the newest"); }));
+    for (int reads : {1, 2}) {
+        goTo("line 0", 0);
+        settle();
+        EXPECT_EQ(service->olderReads(), reads);
+        arrives("new " + std::to_string(reads));
+        settle();
+        EXPECT_EQ(service->olderReads(), reads) << "the first is still in view";
+        goTo("line 9", 0);
+        settle();
+    }
+}
+
+TEST_F(NarrowLayout, olderMessagesAppearOnceTheScrollingRests) {
+    const Conversation hiking = withOlder("line 0");
+    service->setOlderPages({older("a", 50)});
+    openLongChat({360, 640}, hiking);
+    ASSERT_TRUE(eventually([&] { return isInView("the newest"); }));
+    goTo("line 0", 200);
+    settle();
+    ASSERT_EQ(service->olderReads(), 0);
+
+    ulong time = 1000;
+    const auto turn = [&](int pixels, Qt::ScrollPhase phase) {
+        const QPointF at = messages()->mapToScene({100, 100});
+        QWheelEvent event(at, window->mapToGlobal(at), {0, pixels}, {0, pixels * 4}, Qt::NoButton,
+                          {}, phase, false, Qt::MouseEventSynthesizedBySystem);
+        event.setTimestamp(time += 16);
+        QCoreApplication::sendEvent(window, &event);
+    };
+    turn(0, Qt::ScrollBegin);
+    for (int i = 0; i < 12; ++i) turn(15, Qt::ScrollUpdate);
+    ASSERT_TRUE(messages()->property("moving").toBool());
+    ASSERT_TRUE(eventually([&] { return service->olderReads() == 1; }));
+    QThreadPool::globalInstance()->waitForDone();
+    QCoreApplication::processEvents();
+    EXPECT_EQ(shownCount(), 60);
+    ASSERT_TRUE(messages()->property("moving").toBool());
+
+    std::optional<double> place;
+    const auto* rows = messages()->property("model").value<models::RowList*>();
+    ASSERT_TRUE(rows);
+    QObject::connect(rows, &models::RowList::updating, window,
+                     [&] { place = placeOf("line 0"); });
+    turn(0, Qt::ScrollEnd);
+    ASSERT_TRUE(eventually([&] { return shownCount() == 110; }));
+    EXPECT_FALSE(messages()->property("moving").toBool());
+    settle();
+    ASSERT_TRUE(place);
+    EXPECT_NEAR(*placeOf("line 0"), *place, 0.5);
 }
 
 // Marmot gives the newest 200 messages, so in a longer chat each new one drops the oldest.

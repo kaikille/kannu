@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <cstring>
 #include <map>
 #include <optional>
 #include <stdexcept>
@@ -292,6 +293,39 @@ struct Chat {
     bool operator==(const Chat&) const = default;
 };
 
+class Error : public std::runtime_error {
+public:
+    enum class Code {
+        // Another process holds the storage root.
+        storageBusy,
+        invalidMemberReference,
+        invalidSecretKey,
+        accountAlreadyOnDevice,
+        notReady,
+        // The voice room found no device to record from.
+        microphoneUnavailable,
+        // The person closed the desktop's screen picker without choosing what to share.
+        screenNotPicked,
+        // The desktop offers no screen sharing: no Wayland session, no portal, or it failed.
+        screenUnavailable,
+        // No relay took a guest room's event.
+        guestRelaysUnreachable,
+        // Marmot C's own description, for errors the app has no wording for.
+        other,
+    };
+
+    Error(Code code, const std::string& detail) : std::runtime_error(detail), code_(code) {}
+
+    Code code() const noexcept { return code_; }
+
+    bool operator==(const Error& other) const {
+        return code_ == other.code_ && std::strcmp(what(), other.what()) == 0;
+    }
+
+private:
+    Code code_;
+};
+
 // One open chat as Marmot prepared it: every update replaces the whole value.
 struct Conversation {
     ChatTitle title;
@@ -301,6 +335,10 @@ struct Conversation {
     // False until Marmot has caught up with the group, and after leaving it.
     bool canSend = false;
     bool canInvite = false;
+    // Whether the chat has messages older than these.
+    bool hasOlder = false;
+    // Why some of the older messages may be missing.
+    std::optional<Error> failure;
 
     bool operator==(const Conversation&) const = default;
 };
@@ -351,35 +389,6 @@ struct GroupEvent {
     std::variant<GroupMessage, GroupJoined, GroupStateChanged, GroupLeft> payload;
 
     bool operator==(const GroupEvent&) const = default;
-};
-
-class Error : public std::runtime_error {
-public:
-    enum class Code {
-        // Another process holds the storage root.
-        storageBusy,
-        invalidMemberReference,
-        invalidSecretKey,
-        accountAlreadyOnDevice,
-        notReady,
-        // The voice room found no device to record from.
-        microphoneUnavailable,
-        // The person closed the desktop's screen picker without choosing what to share.
-        screenNotPicked,
-        // The desktop offers no screen sharing: no Wayland session, no portal, or it failed.
-        screenUnavailable,
-        // No relay took a guest room's event.
-        guestRelaysUnreachable,
-        // Marmot C's own description, for errors the app has no wording for.
-        other,
-    };
-
-    Error(Code code, const std::string& detail) : std::runtime_error(detail), code_(code) {}
-
-    Code code() const noexcept { return code_; }
-
-private:
-    Code code_;
 };
 
 }  // namespace kannu

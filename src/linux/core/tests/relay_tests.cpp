@@ -631,6 +631,86 @@ TEST(RelayIntegration, messagesCountAsUnreadBeforeTheChatWasEverOpen) {
     waitUntil("the one who joined sees two unread messages", [&] { return unread(bobChats) == 2; });
 }
 
+TEST(RelayIntegration, textsFromBeforeAFullWindowOfEventsAreRead) {
+    const char* enabled = std::getenv("KANNU_RELAY_TESTS");
+    if (!enabled || std::string(enabled) != "1") GTEST_SKIP() << "set KANNU_RELAY_TESTS=1";
+    if (!Configuration::isOnThisDevice(test::testRelays().front()))
+        GTEST_SKIP() << "sends too much for a public relay";
+
+    test::TemporaryFolder folder;
+    StageLog log;
+    Device alice(folder, "alice");
+    Device bob(folder, "bob");
+    const Account aliceAccount = alice.client->createAccount();
+    const Account bobAccount = bob.client->createAccount();
+    published(log, *alice.client, aliceAccount, "Alice");
+    published(log, *bob.client, bobAccount, "Bob");
+    const std::string groupId = groupOf(alice, aliceAccount, {{&bob, bobAccount}});
+
+    // Marmot orders messages by the second they were sent.
+    const auto nextSecond = [] { std::this_thread::sleep_for(std::chrono::milliseconds(1100)); };
+    std::vector<std::string> texts;
+    for (int i = 0; i < 5; ++i) {
+        texts.push_back("text " + std::to_string(i));
+        bob.client->sendText(texts.back(), groupId, bobAccount);
+    }
+    nextSecond();
+    for (int i = 0; i < 230; ++i)
+        alice.client->sendGroupEvent(4242, std::to_string(i), {}, groupId, aliceAccount);
+    log.stage("sent five texts and then 230 events");
+
+    Latest<Conversation> view;
+    auto feed = alice.client->conversation(
+        groupId, aliceAccount, [&](Conversation next) { view.set(std::move(next)); }, {});
+    const auto shown = [&] {
+        std::vector<std::string> found;
+        for (const auto& message : view.get().value_or(Conversation()).messages)
+            if (const auto* text = textOf(message.content)) found.push_back(*text);
+        std::ranges::sort(found);
+        return found;
+    };
+    waitUntil("the window opens on events alone",
+              [&] { return view.get() && view.get()->hasOlder && shown().empty(); });
+    while (alice.client->loadOlder(groupId, aliceAccount)) {}
+    waitUntil("the texts are there", [&] { return shown() == texts; });
+    EXPECT_FALSE(view.get()->hasOlder);
+    log.stage("read back to the first message");
+
+    // A row from before the window changes in the store.
+    const auto messages = view.get()->messages;
+    const auto first = std::ranges::find_if(messages, [&](const ChatMessage& message) {
+        const auto* text = textOf(message.content);
+        return text && *text == texts.front();
+    });
+    ASSERT_NE(first, messages.end());
+    bob.close();
+    {
+        test::MarmotCClient marmot(bob.configuration, bob.store);
+        marmot.check(marmot_client_start(marmot.get()));
+        MarmotSendSummary* summary = nullptr;
+        marmot.check(marmot_delete_message(marmot.get(), bobAccount.reference.c_str(),
+                                           groupId.c_str(), first->id.c_str(), &summary));
+        marmot_send_summary_free(summary);
+    }
+    texts.erase(texts.begin());
+    waitUntil("the deleted text is gone", [&] {
+        const auto now = view.get()->messages;
+        const auto row = std::ranges::find(now, first->id, &ChatMessage::id);
+        return row != now.end() && std::holds_alternative<DeletedMessage>(row->content);
+    });
+    EXPECT_EQ(shown(), texts);
+
+    nextSecond();
+    // New rows push others out of the window, which stay in the chat.
+    for (int i = 0; i < 30; ++i) {
+        texts.push_back("late " + std::to_string(i));
+        alice.client->sendText(texts.back(), groupId, aliceAccount);
+    }
+    std::ranges::sort(texts);
+    waitUntil("every text is shown once", [&] { return shown() == texts; });
+    EXPECT_FALSE(view.get()->failure.has_value());
+}
+
 TEST(RelayIntegration, aMemberTakenOutOfTheGroupIsOutOfItsVoiceRoom) {
     const char* enabled = std::getenv("KANNU_RELAY_TESTS");
     if (!enabled || std::string(enabled) != "1") GTEST_SKIP() << "set KANNU_RELAY_TESTS=1";
