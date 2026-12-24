@@ -182,6 +182,10 @@ hstring setup(AccountSetupState state) {
     return L"Publishing your account to the relays. Others can invite you once this is done.";
 }
 
+hstring noConnection() {
+    return L"No connection to a relay. Messages do not go out or come in.";
+}
+
 hstring step(SignInProgress::StepKind kind) {
     switch (kind) {
     case SignInProgress::StepKind::profile:

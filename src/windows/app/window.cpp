@@ -32,11 +32,11 @@ void bringToFront(HWND window) {
     SetForegroundWindow(window);
 }
 
-// How long a closed window, or Windows as it shuts down, waits for the leave of the room this
-// device is in. A sign-out has no such limit. A guest room's relays alone may take ten seconds of
-// it. The setup waits longer, in installer/kannu.nsi, and so does a Kannu started meanwhile, as
+// How long a closed window waits for the leave of the room this device is in, the drafts and the
+// messages on their way, and Windows as it shuts down for that leave. A sign-out has no such limit.
+// The setup waits longer, in installer/kannu.nsi, and so does a Kannu started meanwhile, as
 // kannu::win::SessionTiming says.
-constexpr auto leaveTimeout = std::chrono::seconds(25);
+constexpr auto closeTimeout = std::chrono::seconds(5);
 
 // The property by which one Kannu finds the window of another. A test build keeps its storage
 // apart, so the two run side by side.
@@ -140,12 +140,11 @@ MainWindow::MainWindow(kannu::win::Dispatcher& dispatcher)
                 bringToFront(hwnd);
                 return args.Cancel(true);
             }
-            isLeaving_ = session_->leaveRoom(
-                [this, &dispatcher = dispatcher_] { dispatcher.post([this] { close(); }); });
+            isLeaving_ = session_->finish([this] { close(); });
             if (!isLeaving_) return;
             args.Cancel(true);
             window_.AppWindow().Hide();
-            dispatcher_.after(leaveTimeout, [this] { close(); });
+            dispatcher_.after(closeTimeout, [this] { close(); });
         });
     changed_ = Connection(session_, session_->changed, [this] { render(); });
     render();
@@ -216,7 +215,7 @@ void MainWindow::leaveBeforeWindowsEnds(HWND hwnd) {
     if (isSigningOut)
         left->get_future().wait();
     else
-        left->get_future().wait_for(leaveTimeout);
+        left->get_future().wait_for(closeTimeout);
     ShutdownBlockReasonDestroy(hwnd);
 }
 
@@ -226,7 +225,7 @@ void MainWindow::close() {
 
 void MainWindow::show(xaml::UIElement content) { host_.Child(std::move(content)); }
 
-// While a Kannu whose window was closed still leaves its room.
+// While a Kannu whose window was closed is not done yet.
 void MainWindow::showWaiting() {
     controls::StackPanel panel;
     panel.Spacing(12);

@@ -79,6 +79,7 @@ private:
     std::shared_ptr<WindowSight> window_;
     controls::Grid root_;
     controls::InfoBar error_{nullptr};
+    controls::TextBlock noConnection_{nullptr};
     controls::TextBlock copyProblem_{nullptr};
     controls::TextBlock title_{nullptr};
     controls::Button invite_{nullptr};
@@ -102,6 +103,7 @@ private:
     controls::Border guestHost_;
     std::shared_ptr<RoomBar> guestBar_;
     Connection changed_;
+    Connection connectionChanged_;
     Connection messagesChanged_;
     Connection windowChanged_;
 };
@@ -133,6 +135,10 @@ void ConversationView::build() {
     error_ = errorBar(std::weak_ptr<kannu::win::ViewModel>(model_));
     error_.Margin(xaml::ThicknessHelper::FromLengths(16, 0, 16, 8));
     controls::StackPanel bars;
+    noConnection_ = caption(texts::noConnection());
+    noConnection_.TextWrapping(xaml::TextWrapping::Wrap);
+    noConnection_.Margin(xaml::ThicknessHelper::FromLengths(16, 0, 16, 8));
+    bars.Children().Append(noConnection_);
     bars.Children().Append(error_);
     copyProblem_ = note(L"");
     copyProblem_.Margin(xaml::ThicknessHelper::FromLengths(16, 0, 16, 8));
@@ -191,6 +197,10 @@ void ConversationView::build() {
 
     changed_ = Connection(model_, model_->changed,
                           weakly(*this, [](ConversationView& self) { self.render(); }));
+    if (const auto& connection = session_->connection())
+        connectionChanged_ =
+            Connection(connection, connection->changed,
+                       weakly(*this, [](ConversationView& self) { self.render(); }));
     messagesChanged_ = Connection(model_, model_->messages().changed,
                                   [weak = weak_from_this()](const RowChange& change) {
                                       if (const auto self = weak.lock()) self->syncMessages(change);
@@ -267,6 +277,8 @@ void ConversationView::buildList() {
 }
 
 void ConversationView::render() {
+    const auto& connection = session_->connection();
+    noConnection_.Visibility(visible(connection && connection->isLost()));
     showError(error_, *model_);
     const bool loaded = model_->isLoaded();
     title_.Text(loaded ? texts::title(model_->title()) : winrt::hstring());

@@ -53,7 +53,7 @@ private:
     std::shared_ptr<View> view_;
     std::shared_ptr<WindowSight> sight_ = std::make_shared<WindowSight>();
     HPOWERNOTIFY display_ = nullptr;
-    // Set once the closed window waits for this device to have left its room.
+    // Set once the closed window waits for what the session has to finish.
     bool isLeaving_ = false;
     bool isClosed_ = false;
 };

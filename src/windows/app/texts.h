@@ -20,6 +20,8 @@ winrt::hstring lastLine(const Chat& chat);
 winrt::hstring outcome(MemberOutcome::Status status);
 winrt::hstring memberProblem(kannu::win::MemberProblem problem);
 winrt::hstring setup(AccountSetupState state);
+// Said in the chat list and in the open chat while no relay can be reached.
+winrt::hstring noConnection();
 winrt::hstring step(SignInProgress::StepKind kind);
 winrt::hstring status(SignInProgress::Status status);
 winrt::hstring signInProblem(SignInProgress::Problem problem);

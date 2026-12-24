@@ -48,6 +48,7 @@ private:
     std::shared_ptr<ChatListModel> list_;
     controls::Grid root_;
     controls::InfoBar error_{nullptr};
+    controls::TextBlock noConnection_{nullptr};
     controls::TextBlock setup_{nullptr};
     controls::StackPanel invitations_;
     std::string shownAnswering_;
@@ -69,6 +70,7 @@ private:
     std::shared_ptr<View> voiceControls_;
     std::shared_ptr<View> guestControls_;
     Connection sessionChanged_;
+    Connection connectionChanged_;
     Connection listChanged_;
     Connection chatsChanged_;
     Connection invitationsChanged_;
@@ -97,6 +99,9 @@ void ChatsView::build() {
 
     sessionChanged_ = Connection(session_, session_->changed,
                                  weakly(*this, [](ChatsView& self) { self.render(); }));
+    if (const auto& connection = session_->connection())
+        connectionChanged_ = Connection(connection, connection->changed,
+                                        weakly(*this, [](ChatsView& self) { self.render(); }));
     listChanged_ = Connection(list_, list_->changed, weakly(*this, [](ChatsView& self) {
                                   self.render();
                                   if (self.shownAnswering_ != self.list_->answering())
@@ -160,11 +165,16 @@ xaml::UIElement ChatsView::buildList() {
     controls::Grid::SetRow(error_, 1);
     pane.Children().Append(error_);
 
+    controls::StackPanel notices;
+    noConnection_ = caption(texts::noConnection());
     setup_ = caption(L"");
-    setup_.TextWrapping(xaml::TextWrapping::Wrap);
-    setup_.Margin(xaml::ThicknessHelper::FromLengths(16, 0, 16, 8));
-    controls::Grid::SetRow(setup_, 2);
-    pane.Children().Append(setup_);
+    for (const auto& notice : {noConnection_, setup_}) {
+        notice.TextWrapping(xaml::TextWrapping::Wrap);
+        notice.Margin(xaml::ThicknessHelper::FromLengths(16, 0, 16, 8));
+        notices.Children().Append(notice);
+    }
+    controls::Grid::SetRow(notices, 2);
+    pane.Children().Append(notices);
 
     invitations_.Spacing(8);
     invitations_.Padding(xaml::ThicknessHelper::FromLengths(16, 0, 16, 8));
@@ -261,6 +271,8 @@ xaml::UIElement ChatsView::buildList() {
 
 void ChatsView::render() {
     showError(error_, *list_);
+    const auto& connection = session_->connection();
+    noConnection_.Visibility(visible(connection && connection->isLost()));
     const auto& setup = session_->pendingSetup();
     setup_.Visibility(visible(setup.has_value()));
     if (setup) setup_.Text(texts::setup(*setup));

@@ -167,7 +167,7 @@ Function ${un}CloseKannu ; pushes 1 once Kannu is closed, 0 if the person says n
   Pop $0
   StrCmp $0 0 closed
   IntOp $1 $1 + 1
-  ; 30 seconds, longer than leaveTimeout in app/window.cpp, for which Kannu may leave a room.
+  ; 30 seconds, longer than closeTimeout in app/window.cpp, for which Kannu may leave a room.
   IntCmp $1 120 0 wait
   MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "Kannu has not closed yet. If it is signing you out, it closes once that is done. Choose Retry to ask it again." /SD IDCANCEL IDRETRY ask
   refused:
