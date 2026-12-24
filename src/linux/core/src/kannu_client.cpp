@@ -597,6 +597,12 @@ void KannuClient::connectivityRestored() {
     marmot_notify_connectivity_restored(runtime_->client);
 }
 
+bool KannuClient::isConnected() {
+    Owned<MarmotRelayHealth, marmot_relay_health_free> health;
+    check(marmot_relay_health(runtime_->client, health.out()));
+    return health->connected > 0;
+}
+
 std::set<std::string> KannuClient::catchUp(const std::vector<std::string>& groupIds,
                                            const Account& account) {
     // Marmot calls a connection that went silent connected, and marmot_catch_up_accounts asks no

@@ -1,8 +1,15 @@
 #include <gtest/gtest.h>
 
+#include <atomic>
+
 #include "eventually.h"
+#include "fake_call_engine.h"
 #include "fake_chat_service.h"
+#include "gate.h"
+#include "kannu/call_signal.h"
+#include "kannu/models/conversation_model.h"
 #include "kannu/models/session_model.h"
+#include "kannu/models/voice_room_model.h"
 
 namespace kannu::models {
 namespace {
@@ -28,12 +35,30 @@ TEST(SessionModel, aDeviceWithNoAccountShowsTheWelcomeScreen) {
 }
 
 TEST(SessionModel, aStorageRootAnotherProcessHoldsIsReported) {
-    SessionModel model([]() -> std::shared_ptr<ChatService> {
-        throw Error(Error::Code::storageBusy, "busy");
-    });
+    SessionModel model(
+        []() -> std::shared_ptr<ChatService> {
+            throw Error(Error::Code::storageBusy, "busy");
+        },
+        std::chrono::milliseconds(5), {}, {}, nullptr, ConnectionWatch::interval,
+        std::chrono::milliseconds(50));
     ASSERT_TRUE(loaded(model));
     EXPECT_EQ(model.phase(), Phase::Unavailable);
     EXPECT_EQ(model.unavailableError(), KannuEnums::ErrorCode::StorageBusy);
+}
+
+TEST(SessionModel, aStorageRootThatAClosingAppHoldsOpensOnceItIsFree) {
+    auto service = std::make_shared<FakeChatService>();
+    std::atomic<int> tries = 0;
+    SessionModel model(
+        [&]() -> std::shared_ptr<ChatService> {
+            if (++tries < 3) throw Error(Error::Code::storageBusy, "busy");
+            return service;
+        },
+        std::chrono::milliseconds(5), {}, {}, nullptr, ConnectionWatch::interval,
+        std::chrono::seconds(1));
+    ASSERT_TRUE(loaded(model));
+    EXPECT_EQ(model.phase(), Phase::Welcome);
+    EXPECT_EQ(tries, 3);
 }
 
 TEST(SessionModel, creatingAnAccountEntersTheChatsAndWatchesPublication) {
@@ -156,6 +181,105 @@ TEST(SessionModel, comingBackToTheFrontTellsMarmotTheNetworkIsBack) {
 SignInProgress::Step noticeStep() {
     return {SignInProgress::StepKind::deviceNotice, SignInProgress::Status::needsInput,
             {SignInProgress::Action::continueAnyway}, {}};
+}
+
+// An app with a chat and a voice room, whose window is closed.
+class ClosingTest : public testing::Test {
+protected:
+    void open(std::chrono::milliseconds limit = std::chrono::seconds(30)) {
+        service->setAccounts({test::testAccount("alice")});
+        service->setMembers({"alice"}, "group");
+        Conversation conversation;
+        conversation.canSend = true;
+        service->setConversation("group", conversation);
+        model = std::make_unique<SessionModel>(
+            [this] { return service; }, std::chrono::milliseconds(5),
+            [] { return std::make_shared<test::FakeCallEngine>(); },
+            SessionModel::GuestRoomsFactory(), nullptr, ConnectionWatch::interval, limit);
+        QObject::connect(model.get(), &SessionModel::finished, [this] { ++finished; });
+        QObject::connect(model.get(), &SessionModel::endWanted, [this] { ++ended; });
+        ASSERT_TRUE(loaded(*model));
+        chat = model->conversation("group");
+        chat->observe();
+        ASSERT_TRUE(eventually([&] { return chat->isLoaded(); }));
+    }
+    std::string draft() { return service->draft("group", test::testAccount("alice")); }
+
+    std::shared_ptr<FakeChatService> service = std::make_shared<FakeChatService>();
+    test::Gate gate;
+    std::unique_ptr<SessionModel> model;
+    ConversationModel* chat = nullptr;
+    int finished = 0;
+    int ended = 0;
+};
+
+TEST_F(ClosingTest, theAppGoesAtOnceWithNothingOnItsWay) {
+    open();
+    EXPECT_FALSE(model->finish());
+    model->signOut();
+    ASSERT_TRUE(eventually([&] { return model->phase() == Phase::Welcome; }));
+    EXPECT_FALSE(model->finish());
+}
+
+TEST_F(ClosingTest, theAppWaitsForTheDraftAndTheMessageOnItsWay) {
+    open();
+    gate.shut();
+    service->onSendText([this] { gate.pass(); });
+    chat->setDraft("moi");
+    chat->send();
+    chat->setDraft("hei");
+    EXPECT_TRUE(model->finish());
+    EXPECT_TRUE(model->finish()) << "closed once more";
+    ASSERT_TRUE(eventually([&] { return draft() == "moi\nhei"; }));
+    EXPECT_EQ(finished, 0);
+    gate.open();
+    EXPECT_TRUE(eventually([&] { return finished == 1; }));
+    EXPECT_EQ(draft(), "hei");
+    EXPECT_EQ(ended, 0);
+}
+
+TEST_F(ClosingTest, theAppWaitsForTheLeaveOfItsRoom) {
+    open();
+    auto* voice = model->voiceRoom();
+    voice->join("group");
+    ASSERT_TRUE(eventually([&] { return voice->joinedGroupId() == "group"; }));
+    gate.shut();
+    service->onSendEvent([this](const FakeChatService::SentEvent& event) {
+        if (event.kind == CallSignal::leaveKind) gate.pass();
+    });
+    EXPECT_TRUE(model->finish());
+    ASSERT_TRUE(eventually([&] { return gate.holdsOne(); }));
+    QCoreApplication::processEvents();
+    EXPECT_EQ(finished, 0);
+    gate.open();
+    EXPECT_TRUE(eventually([&] { return finished == 1; }));
+    EXPECT_FALSE(model->finish());
+}
+
+TEST_F(ClosingTest, theAppWaitsForALeaveJustPressed) {
+    open();
+    auto* voice = model->voiceRoom();
+    voice->join("group");
+    ASSERT_TRUE(eventually([&] { return voice->joinedGroupId() == "group"; }));
+    gate.shut();
+    service->onSendEvent([this](const FakeChatService::SentEvent&) { gate.pass(); });
+    voice->leave();
+    ASSERT_TRUE(eventually([&] { return gate.holdsOne() && voice->joinedGroupId().isEmpty(); }));
+    EXPECT_TRUE(model->finish());
+    gate.open();
+    EXPECT_TRUE(eventually([&] { return finished == 1; }));
+}
+
+TEST_F(ClosingTest, theAppWaitsOnlySoLongAndTheMessageIsInTheDraft) {
+    open(std::chrono::milliseconds(200));
+    gate.shut();
+    service->onSendText([this] { gate.pass(); });
+    chat->setDraft("moi");
+    chat->send();
+    EXPECT_TRUE(model->finish());
+    EXPECT_TRUE(eventually([&] { return ended == 1; }));
+    EXPECT_EQ(finished, 0);
+    EXPECT_EQ(draft(), "moi");
 }
 
 TEST(SignInModel, theChecksStopAtTheDeviceNoticeAndGoOnAfterTheAnswer) {

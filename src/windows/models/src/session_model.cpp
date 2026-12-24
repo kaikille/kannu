@@ -161,6 +161,7 @@ void SessionModel::leaveAccount(SignedOut signedOut) {
     pendingSetup_.reset();
     guestRooms_.reset();
     voiceRoom_.reset();
+    connection_.reset();
     account_.reset();
     service_.reset();
     if (auto* loaded = std::get_if<Loaded>(&signedOut.opened)) return install(std::move(*loaded));
@@ -251,6 +252,16 @@ bool SessionModel::leaveRoom(std::function<void()> left) {
     return true;
 }
 
+bool SessionModel::finish(std::function<void()> done) {
+    const auto left = std::make_shared<int>(0);
+    const auto end = [left, done = std::move(done)] {
+        if (--*left == 0) done();
+    };
+    if (leaveRoom([post = poster(), end] { post(end); })) ++*left;
+    if (service_ && service_->writings().finish(end)) ++*left;
+    return *left > 0;
+}
+
 SessionModel::Rooms SessionModel::rooms() const {
     return {guestRooms_ ? guestRooms_->rooms() : nullptr, voiceRoom_ ? voiceRoom_->room() : nullptr};
 }
@@ -315,6 +326,9 @@ void SessionModel::enter(const Account& account) {
     if (voiceRoom_ && makeGuestRooms_ && !guestRooms_)
         guestRooms_ = std::make_shared<GuestRoomsModel>(
             dispatcher(), makeGuestRooms_(account, service_, voiceRoom_->room()), roomCalls_);
+    if (!connection_)
+        connection_ =
+            std::make_shared<ConnectionModel>(dispatcher(), service_, timing_.connectionLook);
     setPhase(Phase::ready);
     watchSetup();
 }

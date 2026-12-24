@@ -297,6 +297,21 @@ int FakeChatService::restoredConnectivity() {
     return restoredConnectivity_;
 }
 
+void FakeChatService::setIsConnected(bool isConnected) {
+    std::lock_guard lock(mutex_);
+    isConnected_ = isConnected;
+}
+
+void FakeChatService::setConnectionFailure(std::optional<Error> failure) {
+    std::lock_guard lock(mutex_);
+    connectionFailure_ = std::move(failure);
+}
+
+int FakeChatService::connectionLooks() {
+    std::lock_guard lock(mutex_);
+    return connectionLooks_;
+}
+
 void FakeChatService::failIfAsked() {
     if (failure_) throw *failure_;
 }
@@ -309,6 +324,13 @@ void FakeChatService::start() {
 void FakeChatService::connectivityRestored() {
     std::lock_guard lock(mutex_);
     ++restoredConnectivity_;
+}
+
+bool FakeChatService::isConnected() {
+    std::lock_guard lock(mutex_);
+    ++connectionLooks_;
+    if (connectionFailure_) throw *connectionFailure_;
+    return isConnected_;
 }
 
 std::set<std::string> FakeChatService::catchUp(const std::vector<std::string>& groupIds,

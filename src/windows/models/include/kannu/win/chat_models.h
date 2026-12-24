@@ -8,6 +8,7 @@
 #include <string>
 
 #include "kannu/chat_service.h"
+#include "kannu/connection_watch.h"
 #include "kannu/win/rows.h"
 #include "kannu/win/view_model.h"
 
@@ -48,6 +49,23 @@ private:
     bool isLoaded_ = false;
     std::string answering_;
     std::map<std::string, ChatTitle> titles_;
+};
+
+// Looks whether a relay is connected, from when it is made until it goes away.
+class ConnectionModel final : public ViewModel {
+public:
+    ConnectionModel(Dispatcher& dispatcher, std::shared_ptr<ChatService> service,
+                    std::chrono::milliseconds interval = ConnectionWatch::interval);
+
+    // Whether there was none for so long that the chats say so. changed comes only with this.
+    bool isLost() const { return watch_.isLost(); }
+
+private:
+    void look();
+
+    std::shared_ptr<ChatService> service_;
+    const std::chrono::milliseconds interval_;
+    ConnectionWatch watch_;
 };
 
 // What of a chat a person can see, as the view finds it.

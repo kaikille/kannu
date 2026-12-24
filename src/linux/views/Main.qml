@@ -8,14 +8,19 @@ ApplicationWindow {
 
     required property SessionModel session
     readonly property bool isSigningOut: session.phase === Kannu.Phase.SigningOut
-    // Closing waits for a sign-out under way, whose last step deletes what the account left.
+    // Closing waits for a sign-out under way, whose last step deletes what the account left, and
+    // out of sight for what the session has to finish.
     property bool closesAfterSignOut: false
     property int closeAnywayAfter: 60000
 
     onClosing: close => {
-        if (!isSigningOut) return
-        close.accepted = false
-        closesAfterSignOut = true
+        if (isSigningOut) {
+            close.accepted = false
+            closesAfterSignOut = true
+        } else if (session.finish()) {
+            close.accepted = false
+            hide()
+        }
     }
     onIsSigningOutChanged: if (!isSigningOut) Qt.callLater(endSignOut)
 

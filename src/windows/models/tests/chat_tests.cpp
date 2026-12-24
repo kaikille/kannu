@@ -90,6 +90,33 @@ TEST(ChatListModel, aNewChatKeepsTheRowsBeforeIt) {
     EXPECT_EQ(changes, (std::vector<RowChange>{RowChange{false, {}, 1}}));
 }
 
+TEST(ConnectionModel, tellsOfALossAndOfItsEnd) {
+    TestDispatcher dispatcher;
+    auto service = std::make_shared<FakeChatService>();
+    ConnectionModel model(dispatcher, service, 5ms);
+    int changes = 0;
+    model.changed.connect([&] { ++changes; });
+    ASSERT_TRUE(dispatcher.eventually([&] { return service->connectionLooks() > 5; }));
+    EXPECT_FALSE(model.isLost());
+    service->setIsConnected(false);
+    EXPECT_TRUE(dispatcher.eventually([&] { return model.isLost(); }));
+    service->setIsConnected(true);
+    EXPECT_TRUE(dispatcher.eventually([&] { return !model.isLost(); }));
+    EXPECT_EQ(changes, 2);
+}
+
+TEST(ConnectionModel, aLookThatFailsChangesNothingAndTheNextOneComes) {
+    TestDispatcher dispatcher;
+    auto service = std::make_shared<FakeChatService>();
+    service->setConnectionFailure(Error(Error::Code::other, "no"));
+    ConnectionModel model(dispatcher, service, 5ms);
+    ASSERT_TRUE(dispatcher.eventually([&] { return service->connectionLooks() > 5; }));
+    EXPECT_FALSE(model.isLost());
+    service->setIsConnected(false);
+    service->setConnectionFailure({});
+    EXPECT_TRUE(dispatcher.eventually([&] { return model.isLost(); }));
+}
+
 TEST(Rows, aChangedRowIsReplacedInPlaceAndARowGoneFromTheEndResetsTheList) {
     ChatRows rows;
     std::vector<RowChange> changes;

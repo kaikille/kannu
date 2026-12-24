@@ -190,6 +190,19 @@ TEST(SessionModel, makesTheOtherScreensOnlyOnceSignedIn) {
     EXPECT_EQ(model->conversation(""), nullptr);
 }
 
+TEST(SessionModel, looksForARelayWhileAnAccountIsSignedIn) {
+    TestDispatcher dispatcher;
+    auto model = session(dispatcher, std::make_shared<FakeChatService>());
+    ASSERT_TRUE(loaded(dispatcher, *model));
+    EXPECT_FALSE(model->connection());
+    model->createAccount();
+    ASSERT_TRUE(dispatcher.eventually([&] { return model->phase() == Phase::ready; }));
+    EXPECT_TRUE(model->connection());
+    model->signOut();
+    ASSERT_TRUE(dispatcher.eventually([&] { return model->phase() == Phase::welcome; }));
+    EXPECT_FALSE(model->connection());
+}
+
 TEST(SessionModel, comingBackToTheFrontTellsMarmotTheNetworkIsBack) {
     TestDispatcher dispatcher;
     auto service = std::make_shared<FakeChatService>();
@@ -567,6 +580,70 @@ TEST(SessionModel, aLeaveNobodyCouldBeToldOfEndsAllTheSame) {
     EXPECT_TRUE(leave.isUnderWay);
     EXPECT_TRUE(leave.isDone());
     EXPECT_FALSE(model->guestRooms()->rooms()->state().joinedGroupId.has_value());
+}
+
+// A closed window: what is written in the chat "group", and whether the app may go.
+struct Closing {
+    explicit Closing(Rooms& rooms) : rooms(rooms) {
+        Conversation conversation;
+        conversation.canSend = true;
+        rooms.service->setConversation("group", conversation);
+        model = rooms.signedIn();
+        chat = model->conversation("group");
+        chat->observe();
+        EXPECT_TRUE(rooms.dispatcher.eventually([&] { return chat->isLoaded(); }));
+    }
+    bool finish() {
+        return model->finish([this] { ++finished; });
+    }
+    std::string draft() { return rooms.service->draft("group", kannu::test::testAccount("alice")); }
+
+    Rooms& rooms;
+    std::unique_ptr<SessionModel> model;
+    std::shared_ptr<ConversationModel> chat;
+    int finished = 0;
+};
+
+TEST(SessionModel, theAppGoesAtOnceWithNothingOnItsWay) {
+    Rooms rooms;
+    Closing closing(rooms);
+    EXPECT_FALSE(closing.finish());
+    const auto noAccount = session(rooms.dispatcher, std::make_shared<FakeChatService>());
+    EXPECT_FALSE(noAccount->finish([] {}));
+    ASSERT_TRUE(loaded(rooms.dispatcher, *noAccount));
+    EXPECT_FALSE(noAccount->finish([] {}));
+}
+
+TEST(SessionModel, theAppWaitsForTheDraftAndTheMessageOnItsWay) {
+    Rooms rooms;
+    rooms.service->onSendText([&] { rooms.released.wait(); });
+    Closing closing(rooms);
+    closing.chat->setDraft("moi");
+    closing.chat->send();
+    closing.chat->setDraft("hei");
+    EXPECT_TRUE(closing.finish());
+    ASSERT_TRUE(rooms.dispatcher.eventually([&] { return closing.draft() == "moi\nhei"; }));
+    EXPECT_EQ(closing.finished, 0);
+    rooms.release();
+    EXPECT_TRUE(rooms.dispatcher.eventually([&] { return closing.finished == 1; }));
+    EXPECT_EQ(closing.draft(), "hei");
+}
+
+TEST(SessionModel, theAppWaitsForTheLeaveAndForTheDraft) {
+    Rooms rooms;
+    Closing closing(rooms);
+    auto& voice = *closing.model->voiceRoom();
+    voice.join("group");
+    ASSERT_TRUE(rooms.dispatcher.eventually([&] { return voice.joinedGroupId() == "group"; }));
+    rooms.hold(CallSignal::leaveKind);
+    closing.chat->setDraft("moi");
+    EXPECT_TRUE(closing.finish());
+    ASSERT_TRUE(rooms.dispatcher.eventually(
+        [&] { return rooms.held == 1 && closing.draft() == "moi"; }));
+    rooms.dispatcher.runDue();
+    EXPECT_EQ(closing.finished, 0);
+    rooms.release();
+    EXPECT_TRUE(rooms.dispatcher.eventually([&] { return closing.finished == 1; }));
 }
 
 }  // namespace

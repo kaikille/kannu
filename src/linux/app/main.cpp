@@ -73,8 +73,10 @@ int main(int argc, char* argv[]) {
         },
         &audioDevices);
 
-    // At once: a sign-out that hangs would hold up the end of main as well. The next start goes on
-    // from the mark it left.
+    QObject::connect(&session, &kannu::models::SessionModel::finished, &app,
+                     [] { QCoreApplication::exit(0); });
+    // At once: a sign-out or a message that hangs would hold up the end of main as well. The next
+    // start goes on from the mark or the draft it left.
     QObject::connect(&session, &kannu::models::SessionModel::endWanted, &app,
                      [] { std::_Exit(0); });
 

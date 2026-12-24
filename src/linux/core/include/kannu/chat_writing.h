@@ -49,6 +49,9 @@ public:
     void load() { load({}); }
     // Stores what is written, as the chat is left.
     void leave();
+    // Stores what is written, as the app closes, and calls done once that and every text on its
+    // way have ended, well or not. False when there is nothing to wait for: done is not called.
+    bool finish(std::function<void()> done);
 
     // Sends a text in place of all that is in the message field.
     void send(std::string text);
@@ -98,10 +101,15 @@ private:
     std::set<std::string> sendingAgain_;
     std::set<std::string> sentAgain_;
     bool isLoaded_ = false;
+    // The draft as Marmot has it, as far as this device knows.
+    std::string stored_;
     std::vector<Then> waitingForLoad_;
     bool isStoring_ = false;
     std::vector<Then> waitingForStore_;
     std::size_t typed_ = 0;
+    // How many calls to Marmot have not ended.
+    std::size_t running_ = 0;
+    std::vector<std::function<void()>> waitingForEnd_;
     std::vector<std::weak_ptr<std::function<void()>>> listeners_;
 };
 
@@ -112,6 +120,8 @@ public:
     std::shared_ptr<ChatWriting> open(const std::shared_ptr<ChatService>& service,
                                       const Account& account, const std::string& groupId,
                                       const ChatRunner& runner);
+    // Every chat's finish. done is called once all of them have ended.
+    bool finish(std::function<void()> done);
 
 private:
     std::map<std::pair<std::string, std::string>, std::shared_ptr<ChatWriting>> writings_;

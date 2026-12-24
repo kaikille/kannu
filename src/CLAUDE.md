@@ -82,7 +82,8 @@ docs are given from the root.
     over `ChatService`, giving typed values only, `VoiceRoomModel` with its `ScreenFeed` and
     `GuestRoomsModel` among them, and `RelayGuestRoomTransport`, which talks to a guest room's
     relays over Qt WebSockets. `sign_out_models.h` holds the question before signing out and what
-    could not be done, and `room_calls.h` the room calls under way, which signing out waits for.
+    could not be done, and `room_calls.h` the room calls under way, which signing out and
+    closing the app wait for.
     `tests/` holds the model tests, `guest_relay_tests.cpp`, the
     guest room's relay tests, and `view_shots.cpp`.
   - `views/`: `kannu_views`, the QML module `Kannu.Views`. `Texts.qml` holds the words for every

@@ -53,6 +53,15 @@ void ChatWriting::leave() {
     load([this](const std::optional<Error>&) { store({}); });
 }
 
+bool ChatWriting::finish(std::function<void()> done) {
+    const bool isStored = !isStoring_ && kept() == stored_;
+    if (isStored && underWay_.empty() && sendingAgain_.empty()) return false;
+    if (!isStored) leave();
+    if (running_ == 0) return false;
+    waitingForEnd_.push_back(std::move(done));
+    return true;
+}
+
 void ChatWriting::send(std::string text) {
     const auto sending = begin(text);
     setText({});
@@ -138,6 +147,7 @@ void ChatWriting::call(std::function<void(ChatService&)> work, Then then) {
     const auto service = service_.lock();
     if (!service) return;
     auto failure = std::make_shared<std::optional<Error>>();
+    ++running_;
     runner_.run(
         [service, failure, work = std::move(work)] {
             try {
@@ -149,7 +159,10 @@ void ChatWriting::call(std::function<void(ChatService&)> work, Then then) {
             }
         },
         [self = shared_from_this(), failure, then = std::move(then)] {
+            // It may make the next call.
             if (then) then(*failure);
+            if (--self->running_ > 0) return;
+            for (const auto& each : std::exchange(self->waitingForEnd_, {})) each();
         });
 }
 
@@ -166,6 +179,7 @@ void ChatWriting::load(Then then) {
          [this, stored](const std::optional<Error>& failure) {
              if (!failure) {
                  isLoaded_ = true;
+                 stored_ = *stored;
                  if (!stored->empty()) putBack(*stored);
                  // What was typed until now could not be stored.
                  if (kept() != *stored) store({});
@@ -188,10 +202,13 @@ void ChatWriting::store(Then then) {
 // One after the other, so that an older text never takes the place of a newer one.
 void ChatWriting::storeNext() {
     isStoring_ = true;
-    call([text = kept(), group = groupId_,
+    const std::string text = kept();
+    call([text, group = groupId_,
           account = account_](ChatService& service) { service.saveDraft(text, group, account); },
-         [this, waiting = std::exchange(waitingForStore_, {})](const std::optional<Error>& failure) {
+         [this, text,
+          waiting = std::exchange(waitingForStore_, {})](const std::optional<Error>& failure) {
              isStoring_ = false;
+             if (!failure) stored_ = text;
              if (!waitingForStore_.empty()) storeNext();
              for (const auto& each : waiting)
                  if (each) each(failure);
@@ -254,6 +271,16 @@ std::shared_ptr<ChatWriting> ChatWritings::open(const std::shared_ptr<ChatServic
     if (!writing) writing = std::make_shared<ChatWriting>(service, account, groupId, runner);
     writing->sentAgain_.clear();
     return writing;
+}
+
+bool ChatWritings::finish(std::function<void()> done) {
+    const auto left = std::make_shared<std::size_t>(0);
+    for (const auto& [chat, writing] : writings_)
+        if (writing->finish([left, done] {
+                if (--*left == 0) done();
+            }))
+            ++*left;
+    return *left > 0;
 }
 
 }  // namespace kannu

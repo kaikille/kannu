@@ -31,11 +31,13 @@ struct SessionTiming {
     // How often what is still being published for the account is read.
     std::chrono::milliseconds setupPoll{1000};
     // How often the storage is tried again while another Kannu holds it, and for how long: longer
-    // than one that closes waits for the leave of its room, in app/window.cpp.
+    // than one that closes takes, in app/window.cpp.
     std::chrono::milliseconds storageRetry{500};
     std::chrono::milliseconds storageWait{30000};
     // How long a sign-out runs before the person may close Kannu in the middle of it, as on Linux.
     std::chrono::milliseconds signOutPatience{60000};
+    // How often the app looks whether a relay is connected.
+    std::chrono::milliseconds connectionLook{ConnectionWatch::interval};
 };
 
 // The app's way in: opens Marmot, picks the screen to show, and makes each screen's model.
@@ -102,6 +104,8 @@ public:
     std::shared_ptr<InviteModel> invite(const std::string& groupId);
     std::shared_ptr<SignOutModel> signOutQuestion();
     std::shared_ptr<SecretKeyModel> secretKey();
+    // For as long as an account is signed in, and empty otherwise.
+    const std::shared_ptr<ConnectionModel>& connection() const { return connection_; }
     // The account's voice rooms, for as long as it is signed in. Empty without an engine.
     const std::shared_ptr<VoiceRoomModel>& voiceRoom() const { return voiceRoom_; }
     // The account's guest rooms, as long. Empty without their factory or without an engine.
@@ -111,6 +115,10 @@ public:
     // for a sign-out to its end. False when there is nothing to wait for. left runs off the app's
     // thread, which may be waiting.
     bool leaveRoom(std::function<void()> left);
+    // Call when the window is closed and no sign-out is under way. Leaves the room as above, stores
+    // the drafts and waits for the messages on their way, then calls done on the app's thread.
+    // False when there is nothing to wait for.
+    bool finish(std::function<void()> done);
 
 private:
     struct FirstAccount {
@@ -170,6 +178,7 @@ private:
     const std::shared_ptr<RoomCalls> roomCalls_ = std::make_shared<RoomCalls>();
     std::shared_ptr<VoiceRoomModel> voiceRoom_;
     std::shared_ptr<GuestRoomsModel> guestRooms_;
+    std::shared_ptr<ConnectionModel> connection_;
     // Counts the setup watches started, so a watch that a newer one replaced does nothing.
     int setupWatch_ = 0;
     bool isWorking_ = false;

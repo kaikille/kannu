@@ -250,6 +250,7 @@ if(KANNU_BUILD_TESTS)
     ${_tests}/chat_writing_tests.cpp
     ${_tests}/client_tests.cpp
     ${_tests}/configuration_tests.cpp
+    ${_tests}/connection_watch_tests.cpp
     ${_tests}/guest_room_call_tests.cpp
     ${_tests}/guest_room_tests.cpp
     ${_tests}/guest_rooms_tests.cpp

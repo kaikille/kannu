@@ -152,10 +152,15 @@ public:
     std::vector<CreatedGroup> createdGroups();
     std::vector<std::vector<Member>> invited();
     int restoredConnectivity();
+    // What isConnected answers from now on, or throws.
+    void setIsConnected(bool isConnected);
+    void setConnectionFailure(std::optional<Error> failure);
+    int connectionLooks();
 
     void start() override;
     void close() override;
     void connectivityRestored() override;
+    bool isConnected() override;
     std::set<std::string> catchUp(const std::vector<std::string>& groupIds,
                                   const Account& account) override;
 
@@ -273,6 +278,9 @@ private:
     std::vector<CreatedGroup> createdGroups_;
     std::vector<std::vector<Member>> invited_;
     int restoredConnectivity_ = 0;
+    bool isConnected_ = true;
+    std::optional<Error> connectionFailure_;
+    int connectionLooks_ = 0;
     std::map<std::string, std::vector<GroupMember>> groupMembers_;
     std::function<void()> duringMembers_;
     std::vector<SentEvent> sentEvents_;

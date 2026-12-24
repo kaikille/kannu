@@ -52,6 +52,12 @@ TEST(KannuClient, opensWithNoAccountsAndLeavesTheStoreEmpty) {
     client.close();
 }
 
+TEST(KannuClient, aClientWithNoRelayIsNotConnected) {
+    test::TemporaryFolder folder;
+    KannuClient client(folder.configuration("alice"), std::make_shared<test::MemorySecretStore>());
+    EXPECT_FALSE(client.isConnected());
+}
+
 TEST(KannuClient, resolvesKeysAndRefusesAnythingElse) {
     test::TemporaryFolder folder;
     KannuClient client(folder.configuration("alice"), std::make_shared<test::MemorySecretStore>());

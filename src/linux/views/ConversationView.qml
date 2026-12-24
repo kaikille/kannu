@@ -64,13 +64,20 @@ Page {
                 }
             }
         }
+        ConnectionLine {
+            Layout.fillWidth: true
+            Layout.leftMargin: 12
+            Layout.rightMargin: 12
+            Layout.topMargin: 6
+            Layout.bottomMargin: 6
+            session: page.session
+        }
         // They leave the messages 120 px: a shared screen gets lower first, and past that they
         // scroll.
         ScrollView {
             id: rooms
 
-            readonly property real space: Math.max(0, page.height - titleBar.height
-                                                      - composer.height - 120)
+            readonly property real space: Math.max(0, page.height - y - composer.height - 120)
 
             Layout.fillWidth: true
             Layout.preferredHeight: Math.min(bars.implicitHeight, space)

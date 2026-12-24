@@ -49,6 +49,7 @@ public:
     void start() override;
     void close() override;
     void connectivityRestored() override;
+    bool isConnected() override;
     std::set<std::string> catchUp(const std::vector<std::string>& groupIds,
                                   const Account& account) override;
 

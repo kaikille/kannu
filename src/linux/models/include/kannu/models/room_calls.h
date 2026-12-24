@@ -8,8 +8,8 @@
 namespace kannu::models {
 
 // The calls to this device's rooms that are on their way, such as a join. Each runs on the thread
-// pool and may wait for relays, so signing out has to wait for those before it: a join that ends
-// after the leave would leave the device in the room.
+// pool and may wait for relays, so signing out and closing the app have to wait for those before
+// it: a join that ends after the leave would leave the device in the room.
 class RoomCalls : public std::enable_shared_from_this<RoomCalls> {
 public:
     // One call, on its way for as long as this is there.
@@ -39,6 +39,10 @@ public:
         const int number = ++last_;
         running_.insert(number);
         return std::make_shared<const Call>(shared_from_this(), number);
+    }
+    bool areRunning() {
+        std::lock_guard lock(mutex_);
+        return !running_.empty();
     }
 
 private:

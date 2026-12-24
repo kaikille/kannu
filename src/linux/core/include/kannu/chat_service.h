@@ -33,6 +33,8 @@ public:
     virtual void close() = 0;
     // Tells Marmot the network is usable again, so sends waiting on a retry go out now.
     virtual void connectivityRestored() = 0;
+    // Whether a relay is connected now, whichever account uses it. Throws when Marmot cannot tell.
+    virtual bool isConnected() = 0;
     // The groups among these whose relays answered in this call, with everything they had to say
     // taken in, so that the rosters are as the relays have them. Blocks for 3 to 11 seconds, and
     // for some 12 more for each message that the account is sending to a silent relay. Throws when

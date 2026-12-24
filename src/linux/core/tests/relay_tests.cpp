@@ -1087,8 +1087,10 @@ TEST(RelayIntegration, aSignOutThatNoRelayHearsSaysThatTheGroupsAreUnsure) {
     published(log, *alice.client, aliceAccount, "Alice");
     published(log, *bob.client, bobAccount, "Bob");
     groupOf(alice, aliceAccount, {{&bob, bobAccount}});
+    waitUntil("a relay is connected", [&] { return alice.client->isConnected(); });
 
     forwarder.stop();
+    waitUntil("no relay is connected", [&] { return !alice.client->isConnected(); });
     SignOutResult expected;
     expected.isKeyPackageLeft = true;
     expected.areGroupsUnsure = true;

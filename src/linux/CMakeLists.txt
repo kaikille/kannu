@@ -160,6 +160,7 @@ if(KANNU_BUILD_APP)
     models/src/audio_devices_model.cpp
     models/src/background.h
     models/src/chat_list_model.cpp
+    models/src/connection_model.cpp
     models/src/conversation_model.cpp
     models/src/group_models.cpp
     models/src/guest_rooms_model.cpp
@@ -173,6 +174,7 @@ if(KANNU_BUILD_APP)
     models/src/voice_room_model.cpp
     models/include/kannu/models/audio_devices_model.h
     models/include/kannu/models/chat_list_model.h
+    models/include/kannu/models/connection_model.h
     models/include/kannu/models/conversation_model.h
     models/include/kannu/models/enums.h
     models/include/kannu/models/group_models.h
@@ -204,6 +206,7 @@ if(KANNU_BUILD_APP)
       views/SignInView.qml
       views/ChatsView.qml
       views/ChatListView.qml
+      views/ConnectionLine.qml
       views/ConversationView.qml
       views/MemberEntrySection.qml
       views/NotAddedSection.qml
@@ -280,6 +283,7 @@ if(KANNU_BUILD_TESTS)
     core/tests/chat_writing_tests.cpp
     core/tests/client_tests.cpp
     core/tests/configuration_tests.cpp
+    core/tests/connection_watch_tests.cpp
     core/tests/guest_room_call_tests.cpp
     core/tests/guest_room_tests.cpp
     core/tests/guest_rooms_tests.cpp
@@ -320,6 +324,7 @@ if(KANNU_BUILD_TESTS)
       models/tests/session_tests.cpp
       models/tests/sign_out_tests.cpp
       models/tests/chat_tests.cpp
+      models/tests/connection_tests.cpp
       models/tests/group_tests.cpp
       models/tests/voice_room_tests.cpp
       models/tests/screen_zoom_tests.cpp
@@ -335,6 +340,8 @@ if(KANNU_BUILD_TESTS)
     add_executable(kannu_views_tests
       views/tests/main.cpp
       views/tests/audio_devices_button_tests.cpp
+      views/tests/closing_tests.cpp
+      views/tests/connection_line_tests.cpp
       views/tests/conversation_view_tests.cpp
       views/tests/leaving_button_tests.cpp
       views/tests/narrow_layout_tests.cpp
@@ -346,14 +353,14 @@ if(KANNU_BUILD_TESTS)
       kannu_viewsplugin kannu_testing GTest::gtest Qt6::Quick Qt6::QuickControls2 Qt6::Test
       Qt6::Widgets)
     target_include_directories(kannu_views_tests PRIVATE models/tests)
-    gtest_discover_tests(kannu_views_tests TEST_FILTER "-*Button.*:VoiceRoomBar.*:SignOutView.*:NarrowLayout.*:ConversationView.*"
+    gtest_discover_tests(kannu_views_tests TEST_FILTER "-*Button.*:VoiceRoomBar.*:SignOutView.*:NarrowLayout.*:ConversationView.*:ConnectionLine.*:Closing.*"
       PROPERTIES ENVIRONMENT "${_no_keyring};QT_QPA_PLATFORM=offscreen" TIMEOUT 120)
     set(_styles Fusion)
     if(EXISTS "${QT6_INSTALL_PREFIX}/${QT6_INSTALL_QML}/org/kde/desktop/qmldir")
       list(APPEND _styles org.kde.desktop)
     endif()
     foreach(_style ${_styles})
-      gtest_discover_tests(kannu_views_tests TEST_FILTER "*Button.*:VoiceRoomBar.*:SignOutView.*:NarrowLayout.*:ConversationView.*"
+      gtest_discover_tests(kannu_views_tests TEST_FILTER "*Button.*:VoiceRoomBar.*:SignOutView.*:NarrowLayout.*:ConversationView.*:ConnectionLine.*:Closing.*"
         TEST_PREFIX "${_style}/" TEST_LIST "kannu_views_tests_${_style}"
         PROPERTIES ENVIRONMENT
           "${_no_keyring};QT_QPA_PLATFORM=offscreen;QT_QUICK_CONTROLS_STYLE=${_style}"

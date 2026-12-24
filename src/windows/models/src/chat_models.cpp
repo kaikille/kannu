@@ -82,6 +82,25 @@ void ChatListModel::answer(const std::string& groupId, bool accept) {
         });
 }
 
+ConnectionModel::ConnectionModel(Dispatcher& dispatcher, std::shared_ptr<ChatService> service,
+                                 std::chrono::milliseconds interval)
+    : ViewModel(dispatcher), service_(std::move(service)), interval_(interval) {
+    look();
+}
+
+void ConnectionModel::look() {
+    inBackground(
+        [service = service_] { return service->isConnected(); },
+        [this](bool isConnected) {
+            const bool wasLost = isLost();
+            watch_.look(isConnected);
+            after(interval_, [this] { look(); });
+            if (isLost() != wasLost) changed();
+        },
+        // Marmot could not tell, which says nothing of the relays.
+        [this](const Error&) { after(interval_, [this] { look(); }); });
+}
+
 ConversationModel::ConversationModel(Dispatcher& dispatcher, Account account, std::string groupId,
                                      std::shared_ptr<ChatService> service,
                                      std::chrono::milliseconds retryInterval)

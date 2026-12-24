@@ -12,6 +12,7 @@
 #include "kannu/chat_service.h"
 #include "kannu/models/audio_devices_model.h"
 #include "kannu/models/chat_list_model.h"
+#include "kannu/models/connection_model.h"
 #include "kannu/models/conversation_model.h"
 #include "kannu/models/group_models.h"
 #include "kannu/models/guest_rooms_model.h"
@@ -55,6 +56,8 @@ class SessionModel final : public ViewModel {
     // The guest rooms of the account's groups, for as long as it is signed in. Null without the
     // factory, and without an engine for the voice room.
     Q_PROPERTY(kannu::models::GuestRoomsModel* guestRooms READ guestRooms NOTIFY phaseChanged)
+    // For as long as an account is signed in, and null otherwise.
+    Q_PROPERTY(kannu::models::ConnectionModel* connection READ connection NOTIFY phaseChanged)
     // The microphone and the speaker of both kinds of room. Null where the app gave none.
     Q_PROPERTY(kannu::models::AudioDevicesModel* audioDevices READ audioDevices CONSTANT)
 
@@ -69,7 +72,10 @@ public:
     explicit SessionModel(ServiceFactory makeService,
                           std::chrono::milliseconds setupPollInterval = std::chrono::seconds(1),
                           EngineFactory makeEngine = {}, GuestRoomsFactory makeGuestRooms = {},
-                          AudioDevicesModel* audioDevices = nullptr, QObject* parent = nullptr);
+                          AudioDevicesModel* audioDevices = nullptr,
+                          std::chrono::milliseconds connectionInterval = ConnectionWatch::interval,
+                          std::chrono::milliseconds closingLimit = std::chrono::seconds(5),
+                          QObject* parent = nullptr);
     ~SessionModel() override;
 
     KannuEnums::Phase phase() const { return phase_; }
@@ -91,6 +97,7 @@ public:
     QString storageFolder() const;
     VoiceRoomModel* voiceRoom() const { return voiceRoom_; }
     GuestRoomsModel* guestRooms() const { return guestRooms_; }
+    ConnectionModel* connection() const { return connection_; }
     AudioDevicesModel* audioDevices() const { return audioDevices_; }
     const std::optional<Account>& account() const { return account_; }
     const std::shared_ptr<ChatService>& service() const { return service_; }
@@ -101,6 +108,10 @@ public:
     // Leaves the account's chats and removes it from this device. It can take minutes.
     Q_INVOKABLE void signOut();
     Q_INVOKABLE void signOutWasRead();
+    // Call as the window closes. Leaves the room this device is in, stores the drafts and waits for
+    // the messages on their way. False when there is nothing to wait for; else finished comes, or
+    // endWanted once that took too long.
+    Q_INVOKABLE bool finish();
     // Call when the app comes back to the front or the network returns.
     Q_INVOKABLE void becameActive();
 
@@ -120,7 +131,9 @@ signals:
     void isWorkingChanged();
     void signOutChanged();
     void copiedKeyChanged();
-    // The person closes the app though signing out is still under way. Nothing here ends it.
+    void finished();
+    // The app is to end at once: the person closes it though signing out is still under way, or
+    // finish took too long. Nothing here ends it.
     void endWanted();
 
 private:
@@ -134,6 +147,10 @@ private:
         std::optional<SignOutResult> unreadSignOut;
     };
 
+    // Tries again until the deadline while another Kannu, such as one that is closing, holds the
+    // storage.
+    void open(std::chrono::steady_clock::time_point deadline);
+    std::chrono::milliseconds storageRetry() const;
     static FirstAccount firstAccount(ChatService& service);
     void endSignIn();
     void reopen();
@@ -146,6 +163,8 @@ private:
     void setSignOut(bool isUnfinished, const SignOutResult& result);
     void watchSetup();
     void followCall();
+    bool isInRoom() const;
+    std::function<void()> leavingRooms() const;
     void setPhase(KannuEnums::Phase phase);
     void setWorking(bool working);
     template <typename Work, typename Done>
@@ -157,6 +176,11 @@ private:
     VoiceRoomModel* voiceRoom_ = nullptr;
     GuestRoomsFactory makeGuestRooms_;
     GuestRoomsModel* guestRooms_ = nullptr;
+    const std::chrono::milliseconds connectionInterval_;
+    ConnectionModel* connection_ = nullptr;
+    const std::chrono::milliseconds closingLimit_;
+    // How much finish still waits for.
+    int unfinished_ = 0;
     AudioDevicesModel* audioDevices_ = nullptr;
     std::shared_ptr<ChatService> service_;
     bool isLoading_ = false;

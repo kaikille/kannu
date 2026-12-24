@@ -31,26 +31,37 @@ Page {
             SplitView.preferredWidth: 320
             SplitView.minimumWidth: 240
 
-            header: ToolBar {
-                RowLayout {
-                    anchors.fill: parent
-                    Label {
-                        Layout.fillWidth: true
-                        Layout.leftMargin: 12
-                        text: qsTr("Chats")
-                        font.bold: true
-                        elide: Text.ElideRight
+            header: ColumnLayout {
+                spacing: 0
+
+                ToolBar {
+                    Layout.fillWidth: true
+
+                    RowLayout {
+                        anchors.fill: parent
+                        Label {
+                            Layout.fillWidth: true
+                            Layout.leftMargin: 12
+                            text: qsTr("Chats")
+                            font.bold: true
+                            elide: Text.ElideRight
+                        }
+                        ToolButton {
+                            text: qsTr("Your key")
+                            icon.name: "user-identity"
+                            onClicked: profileDialog.open()
+                        }
+                        ToolButton {
+                            text: qsTr("New group")
+                            icon.name: "document-new"
+                            onClicked: newGroupDialog.open()
+                        }
                     }
-                    ToolButton {
-                        text: qsTr("Your key")
-                        icon.name: "user-identity"
-                        onClicked: profileDialog.open()
-                    }
-                    ToolButton {
-                        text: qsTr("New group")
-                        icon.name: "document-new"
-                        onClicked: newGroupDialog.open()
-                    }
+                }
+                ConnectionLine {
+                    Layout.fillWidth: true
+                    Layout.margins: 10
+                    session: page.session
                 }
             }
 

@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <deque>
 
 #include "fake_chat_service.h"
@@ -27,6 +28,11 @@ public:
         jobs_.pop_front();
         work();
         done();
+    }
+    // While the ones before it take longer.
+    void runNewest() {
+        std::rotate(jobs_.begin(), jobs_.end() - 1, jobs_.end());
+        runOne();
     }
     void run() {
         while (!jobs_.empty()) runOne();
@@ -61,10 +67,15 @@ protected:
         message.delivery = delivery;
         return message;
     }
+    // As the app closes. Whether there is something to wait for.
+    bool finish() {
+        return service->writings().finish([this] { ++finished; });
+    }
     static Error offline() { return Error(Error::Code::other, "offline"); }
 
     Threads threads;
     std::shared_ptr<FakeChatService> service = std::make_shared<FakeChatService>();
+    int finished = 0;
 };
 
 TEST_F(ChatWritingTest, whatIsWrittenIsKeptOncePerAccountAndChat) {
@@ -307,6 +318,88 @@ TEST_F(ChatWritingTest, aFailedMessageIsDeletedAndTheRefusalIsTold) {
     writing->discard(message(Delivery::failed));
     threads.run();
     EXPECT_EQ(writing->error()->code(), Error::Code::notReady);
+}
+
+TEST_F(ChatWritingTest, aClosingAppWaitsForNothingWhereAllIsStored) {
+    service->setDraft("eilinen", "g1");
+    EXPECT_FALSE(finish());
+    const auto writing = open();
+    writing->load();
+    EXPECT_FALSE(finish()) << "a draft that is being read";
+    threads.run();
+    EXPECT_FALSE(finish()) << "a draft that was read";
+    writing->setText("moi");
+    threads.pass();
+    EXPECT_FALSE(finish());
+    EXPECT_EQ(threads.waiting(), 0u);
+    EXPECT_EQ(finished, 0);
+}
+
+TEST_F(ChatWritingTest, aClosingAppStoresWhatWasJustTypedInEachChat) {
+    service->setDraft("eilinen", "g1");
+    const auto first = open("g1");
+    const auto second = open("g2");
+    first->setText("moi");
+    second->setText("hei");
+    ASSERT_TRUE(finish());
+    threads.runNewest();
+    EXPECT_EQ(finished, 0);
+    threads.run();
+    EXPECT_EQ(finished, 1);
+    EXPECT_EQ(service->draft("g1", test::testAccount("me")), "eilinen\nmoi");
+    EXPECT_EQ(service->draft("g2", test::testAccount("me")), "hei");
+}
+
+TEST_F(ChatWritingTest, aClosingAppStoresWhatWasTypedWhileAnOlderDraftIsStored) {
+    const auto writing = loaded();
+    writing->setText("moi");
+    writing->leave();
+    writing->setText("");
+    EXPECT_TRUE(finish());
+    threads.run();
+    EXPECT_EQ(finished, 1);
+    EXPECT_EQ(service->writes(), (Texts{"stored moi", "stored "}));
+}
+
+TEST_F(ChatWritingTest, aClosingAppWaitsForATextOnItsWayAndTakesItFromTheDraft) {
+    const auto writing = loaded();
+    writing->setText("moi");
+    threads.pass();
+    writing->send("moi");
+    EXPECT_TRUE(finish());
+    threads.runOne();
+    EXPECT_EQ(service->sentTexts().size(), 1u);
+    EXPECT_EQ(finished, 0) << "the draft still has it";
+    threads.run();
+    EXPECT_EQ(finished, 1);
+    EXPECT_EQ(service->draft("g1", test::testAccount("me")), "");
+}
+
+TEST_F(ChatWritingTest, aTextThatTakesLongerThanTheClosingAppWaitsIsInTheDraft) {
+    const auto writing = loaded();
+    writing->send("moi");
+    ASSERT_TRUE(finish());
+    threads.runNewest();
+    EXPECT_EQ(service->writes(), Texts{"stored moi"});
+    EXPECT_EQ(finished, 0);
+}
+
+TEST_F(ChatWritingTest, aClosingAppWaitsForAMessageThatIsSentAgain) {
+    const auto writing = loaded();
+    writing->sendAgain(message(Delivery::lost));
+    EXPECT_TRUE(finish());
+    threads.run();
+    EXPECT_EQ(finished, 1);
+    EXPECT_EQ(service->writes(), Texts{"sent moi"});
+}
+
+TEST_F(ChatWritingTest, aClosingAppGoesThoughTheDraftCannotBeStored) {
+    const auto writing = loaded();
+    service->setDraftFailure(Error(Error::Code::other, "full"));
+    writing->setText("moi");
+    EXPECT_TRUE(finish());
+    threads.run();
+    EXPECT_EQ(finished, 1);
 }
 
 TEST_F(ChatWritingTest, whoeverListensHearsOfEachChangeUntilTheyGo) {

@@ -45,11 +45,14 @@ void close(ChatService& service) {
 SessionModel::SessionModel(ServiceFactory makeService,
                            std::chrono::milliseconds setupPollInterval, EngineFactory makeEngine,
                            GuestRoomsFactory makeGuestRooms, AudioDevicesModel* audioDevices,
-                           QObject* parent)
+                           std::chrono::milliseconds connectionInterval,
+                           std::chrono::milliseconds closingLimit, QObject* parent)
     : ViewModel(parent),
       makeService_(std::move(makeService)),
       makeEngine_(std::move(makeEngine)),
       makeGuestRooms_(std::move(makeGuestRooms)),
+      connectionInterval_(connectionInterval),
+      closingLimit_(closingLimit),
       audioDevices_(audioDevices),
       copiedSecret_(new CopiedSecret(this)) {
     connect(copiedSecret_, &CopiedSecret::accountIdChanged, this, &SessionModel::copiedKeyChanged);
@@ -76,6 +79,12 @@ QString SessionModel::displayName() const {
 void SessionModel::load() {
     if (service_ || isLoading_) return;
     isLoading_ = true;
+    open(std::chrono::steady_clock::now() + closingLimit_ + 2 * storageRetry());
+}
+
+std::chrono::milliseconds SessionModel::storageRetry() const { return closingLimit_ / 10; }
+
+void SessionModel::open(std::chrono::steady_clock::time_point deadline) {
     inBackground(
         this,
         [make = makeService_] {
@@ -103,7 +112,12 @@ void SessionModel::load() {
             else if (loaded.unreadSignOut)
                 showUnreadSignOut(*loaded.unreadSignOut);
         },
-        [this](const Error& error) {
+        [this, deadline](const Error& error) {
+            if (error.code() == Error::Code::storageBusy &&
+                std::chrono::steady_clock::now() < deadline) {
+                QTimer::singleShot(storageRetry(), this, [this, deadline] { open(deadline); });
+                return;
+            }
             isLoading_ = false;
             unavailableError_ = errorCode(error.code());
             unavailableDetail_ = unavailableError_ == KannuEnums::ErrorCode::Other
@@ -140,8 +154,21 @@ void SessionModel::signOut() {
     drop(secretKey_);
     setSignOut(false, {});
 
-    const auto leaveRooms = [voice = voiceRoom_ ? voiceRoom_->room() : nullptr,
-                             guests = guestRooms_ ? guestRooms_->rooms() : nullptr] {
+    work(
+        [service = service_, account = *account_, leaveRooms = leavingRooms(),
+         call = roomCalls_->begin()] {
+            return service->signOut(account, [&] {
+                leaveRooms();
+                call->waitForEarlier();
+            });
+        },
+        [this](SignOutResult result) { leaveAccount(result); },
+        [this] { setPhase(KannuEnums::Phase::Ready); });
+}
+
+std::function<void()> SessionModel::leavingRooms() const {
+    return [voice = voiceRoom_ ? voiceRoom_->room() : nullptr,
+            guests = guestRooms_ ? guestRooms_->rooms() : nullptr] {
         // Of both at once, so that a join still to be sent is not sent, and beside each other: a
         // leave waits for the room before it too, and the microphone is the other one's.
         std::vector<std::function<void()>> leaves;
@@ -154,19 +181,40 @@ void SessionModel::signOut() {
             try {
                 leave.get();
             } catch (const std::exception&) {
-                // The account goes also when the others could not be told.
+                // The account, or the app, goes also when the others could not be told.
             }
         }
     };
-    work(
-        [service = service_, account = *account_, leaveRooms, call = roomCalls_->begin()] {
-            return service->signOut(account, [&] {
+}
+
+// By the rooms' own state, which their models learn of only later.
+bool SessionModel::isInRoom() const {
+    return roomCalls_->areRunning() ||
+           (voiceRoom_ && voiceRoom_->room()->state().joinedGroupId) ||
+           (guestRooms_ && guestRooms_->rooms()->state().joinedGroupId);
+}
+
+bool SessionModel::finish() {
+    if (unfinished_ > 0) return true;
+    const auto done = [this, guard = QPointer(this)] {
+        if (guard && --unfinished_ == 0) emit finished();
+    };
+    if (service_ && service_->writings().finish(done)) ++unfinished_;
+    if (isInRoom()) {
+        ++unfinished_;
+        inBackground(
+            this,
+            [leaveRooms = leavingRooms(), call = roomCalls_->begin()] {
                 leaveRooms();
                 call->waitForEarlier();
-            });
-        },
-        [this](SignOutResult result) { leaveAccount(result); },
-        [this] { setPhase(KannuEnums::Phase::Ready); });
+            },
+            done, [](const Error&) {});
+    }
+    if (unfinished_ == 0) return false;
+    QTimer::singleShot(closingLimit_, this, [this] {
+        if (unfinished_ > 0) emit endWanted();
+    });
+    return true;
 }
 
 void SessionModel::leaveAccount(const SignOutResult& result) {
@@ -179,6 +227,8 @@ void SessionModel::leaveAccount(const SignOutResult& result) {
     voiceRoom_ = nullptr;
     if (guestRooms_) guestRooms_->deleteLater();
     guestRooms_ = nullptr;
+    if (connection_) connection_->deleteLater();
+    connection_ = nullptr;
     followCall();
     if (audioDevices_) audioDevices_->forget();
     account_.reset();
@@ -342,6 +392,7 @@ void SessionModel::enter(const Account& account) {
         connect(guestRooms_, &GuestRoomsModel::joinedGroupIdChanged, this,
                 &SessionModel::followCall);
     }
+    if (!connection_) connection_ = new ConnectionModel(service_, connectionInterval_, this);
     setPhase(KannuEnums::Phase::Ready);
     watchSetup();
 }
