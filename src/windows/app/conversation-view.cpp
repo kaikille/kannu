@@ -357,7 +357,7 @@ void ConversationView::fillRow(const controls::Grid& grid, const ChatMessage& me
     footer.Children().Append(caption(texts::time(message.sentAt)));
     if (message.delivery) {
         auto delivery = caption(texts::delivery(*message.delivery));
-        if (*message.delivery == Delivery::failed)
+        if (*message.delivery == Delivery::failed || *message.delivery == Delivery::lost)
             delivery.Style(style(L"KannuWarningCaptionStyle"));
         footer.Children().Append(delivery);
     }

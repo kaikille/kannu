@@ -600,12 +600,12 @@ bfb3cd4, after Linux and Windows had changed both, and brought up to 4e993e6 fro
 | Rule | Linux and Windows | Android |
 | --- | --- | --- |
 | Older messages | Missing: the window's 200 rows are all | Missing |
-| Lost message | Missing: `mapping::delivery` calls a row with a source id sent, whatever its `invalidation_status` | Missing, in `Mapping.delivery` |
+| Lost message | Built on 2026-12-24, `mapping::delivery` | Built that day, `Mapping.delivery` |
 | Send again, Copy and Delete | Missing: "Not sent" is a text | Missing |
 | A failed text goes back in front of what was written since | Missing: with a new text in the field the failed one is dropped | Built |
 | No relay connected | Not said | Not said |
 | Drafts | In the open chat's model only, and gone with it | Kept by the app for each chat, in Android's saved state, not in MarmotKit's store |
-| Whose group lines are drawn | Every row that holds a group event, whatever its `provenance`, so a member can write one that claims a change. One Marmot took back is hidden since that evening | As there, in `Mapping.content` |
+| Whose group lines are drawn | Built on 2026-12-24, in the chat and the chat list, `mapping::content`. One Marmot took back is hidden since the evening before | As there, `Mapping.content` |
 | Reading a last row that is no text | Missing: the model marks a text only, so the number stays | Missing, as there |
 | The read marker passes own rows over | Missing: the newest text is marked, an own one too | Missing, as there |
 | The read marker waits for the end of the chat | Built | It waits until the newest message is the lowest one on the screen, also when that message goes on below it |

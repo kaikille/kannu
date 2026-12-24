@@ -343,14 +343,23 @@ std::optional<ChatMessage> message(const MarmotTimelineMessageRecord& record,
 }
 
 Delivery delivery(const MarmotTimelineMessageRecord& record) {
-    if (record.source_message_id_hex || record.recipient_confirmed) return Delivery::sent;
-    if (text(record.invalidation_status) == "local_publish_failed") return Delivery::failed;
-    return Delivery::pending;
+    if (record.recipient_confirmed) return Delivery::sent;
+    const bool reachedARelay = record.source_message_id_hex;
+    if (!record.invalidation_status) return reachedARelay ? Delivery::sent : Delivery::pending;
+    // The one kind marmot_discard_failed_send takes away.
+    return text(record.invalidation_status) == "local_publish_failed" && !reachedARelay
+        ? Delivery::failed
+        : Delivery::lost;
 }
 
 std::optional<MessageContent> content(std::uint64_t kind, const char* plaintext, bool deleted,
                                       const MarmotGroupSystemEvent* system) {
-    if (system) return MessageContent{systemEvent(*system)};
+    if (system) {
+        // A member can write such an event too, with a claim about the group in it.
+        if (system->provenance != MARMOT_GROUP_SYSTEM_EVENT_PROVENANCE_AUTHENTICATED_GROUP_STATE)
+            return std::nullopt;
+        return MessageContent{systemEvent(*system)};
+    }
     if (kind != GroupMessage::chatKind) return std::nullopt;
     if (deleted) return MessageContent{DeletedMessage{}};
     return MessageContent{text(plaintext)};

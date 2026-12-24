@@ -58,6 +58,23 @@ TEST(Mapping, anOwnMessageIsPendingUntilARelayStoredIt) {
     EXPECT_EQ(mapping::message(failed, {})->delivery, Delivery::failed);
 }
 
+TEST(Mapping, aMessageTheGroupWentOnWithoutIsLostAlsoOnceARelayTookIt) {
+    for (const char* source : {static_cast<const char*>(nullptr), "e1"}) {
+        for (const char* status : {"LosingBranch", "SupersededByBranchSelection", "something_new"}) {
+            auto lost = record("sent");
+            lost.source_message_id_hex = c(source);
+            lost.invalidation_status = c(status);
+            EXPECT_EQ(mapping::message(lost, {})->delivery, Delivery::lost) << status;
+        }
+    }
+    auto stored = record("sent");
+    stored.source_message_id_hex = c("e1");
+    stored.invalidation_status = c("local_publish_failed");
+    EXPECT_EQ(mapping::message(stored, {})->delivery, Delivery::lost);
+    stored.recipient_confirmed = true;
+    EXPECT_EQ(mapping::message(stored, {})->delivery, Delivery::sent);
+}
+
 TEST(Mapping, anAppDefinedEventIsNoChatMessage) {
     EXPECT_FALSE(mapping::message(record("received", 4810), {}));
 }
@@ -84,6 +101,15 @@ TEST(Mapping, aGroupNoticeIsShownWhateverItsKind) {
                               std::pair{"something_new", SystemEvent::Kind::other}}) {
         EXPECT_EQ(mapping::systemEvent(system(type)).kind, kind) << type;
     }
+}
+
+TEST(Mapping, aGroupChangeThatAMemberWroteIsNotShown) {
+    auto claimed = system("member_removed");
+    claimed.provenance = MARMOT_GROUP_SYSTEM_EVENT_PROVENANCE_MEMBER_AUTHORED;
+    auto notice = record();
+    notice.group_system = &claimed;
+    EXPECT_FALSE(mapping::message(notice, {}));
+    EXPECT_FALSE(mapping::content(9, "hi", false, &claimed));
 }
 
 TEST(Mapping, aGroupChangeThatWasTakenBackIsNotShown) {

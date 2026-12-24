@@ -309,6 +309,7 @@ Page {
                     }
                     Label {
                         visible: message.delivery === Kannu.Delivery.Failed
+                                 || message.delivery === Kannu.Delivery.Lost
                         text: Texts.delivery(message.delivery)
                         color: "#da4453"
                         font.pointSize: Application.font.pointSize * 0.8

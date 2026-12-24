@@ -57,7 +57,12 @@ data class ChatMessage(
 
         /** A relay stored it. Says nothing about who has read it. */
         Sent,
+
+        /** No relay is known to have taken it. */
         Failed,
+
+        /** The group went on without it, so the others cannot read it. */
+        Lost,
     }
 }
 

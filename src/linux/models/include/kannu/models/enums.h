@@ -41,7 +41,7 @@ Q_ENUM_NS(ContentKind)
 enum class SystemEventKind { MemberAdded, MemberRemoved, MemberLeft, GroupRenamed, Other };
 Q_ENUM_NS(SystemEventKind)
 
-enum class Delivery { None, Pending, Sent, Failed };
+enum class Delivery { None, Pending, Sent, Failed, Lost };
 Q_ENUM_NS(Delivery)
 
 enum class OutcomeStatus { Added, NotReachable, NeedsAppUpdate, NoInboxRelay, LookupIncomplete };

@@ -249,7 +249,10 @@ enum class Delivery {
     pending,
     // A relay stored it. Says nothing about who has read it.
     sent,
+    // No relay is known to have taken it.
     failed,
+    // The group went on without it, so the others cannot read it.
+    lost,
 };
 
 struct ChatMessage {

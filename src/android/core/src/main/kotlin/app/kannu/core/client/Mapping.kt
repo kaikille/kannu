@@ -16,6 +16,7 @@ import dev.ipf.marmotkit.ConversationWindowSnapshotFfi
 import dev.ipf.marmotkit.GroupEventKindFfi
 import dev.ipf.marmotkit.GroupMemberDetailsFfi
 import dev.ipf.marmotkit.GroupSystemEventFfi
+import dev.ipf.marmotkit.GroupSystemEventProvenanceFfi
 import dev.ipf.marmotkit.MarmotEventFfi
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.MemberResolutionOutcomeFfi
@@ -140,15 +141,23 @@ internal object Mapping {
     }
 
     fun delivery(record: TimelineMessageRecordFfi): ChatMessage.Delivery = when {
-        record.sourceMessageIdHex != null || record.recipientConfirmed -> ChatMessage.Delivery.Sent
-        record.invalidationStatus == "local_publish_failed" -> ChatMessage.Delivery.Failed
-        else -> ChatMessage.Delivery.Pending
+        record.recipientConfirmed -> ChatMessage.Delivery.Sent
+        record.invalidationStatus == null ->
+            if (record.sourceMessageIdHex != null) ChatMessage.Delivery.Sent else ChatMessage.Delivery.Pending
+        // The one kind MarmotKit's discardFailedSend takes away.
+        record.invalidationStatus == "local_publish_failed" && record.sourceMessageIdHex == null ->
+            ChatMessage.Delivery.Failed
+        else -> ChatMessage.Delivery.Lost
     }
 
     fun content(
         kind: ULong, plaintext: String, deleted: Boolean, system: GroupSystemEventFfi?,
     ): ChatMessage.Content? = when {
-        system != null -> ChatMessage.Content.System(systemEvent(system))
+        // A member can write such an event too, with a claim about the group in it.
+        system != null ->
+            if (system.provenance == GroupSystemEventProvenanceFfi.AUTHENTICATED_GROUP_STATE)
+                ChatMessage.Content.System(systemEvent(system))
+            else null
         kind != GroupMessage.CHAT_KIND.toULong() -> null
         deleted -> ChatMessage.Content.Deleted
         else -> ChatMessage.Content.Text(plaintext)

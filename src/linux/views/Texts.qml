@@ -311,6 +311,7 @@ QtObject {
         case Kannu.Delivery.Sent:
             return qsTr("Sent")
         case Kannu.Delivery.Failed:
+        case Kannu.Delivery.Lost:
             return qsTr("Not sent")
         }
         return ""

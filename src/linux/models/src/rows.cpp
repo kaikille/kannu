@@ -46,6 +46,8 @@ KannuEnums::Delivery delivery(const std::optional<Delivery>& value) {
         return KannuEnums::Delivery::Sent;
     case Delivery::failed:
         return KannuEnums::Delivery::Failed;
+    case Delivery::lost:
+        return KannuEnums::Delivery::Lost;
     }
     return KannuEnums::Delivery::None;
 }

@@ -269,7 +269,7 @@ private fun DeliverySymbol(delivery: ChatMessage.Delivery) {
         ChatMessage.Delivery.Sent -> Icon(
             painterResource(R.drawable.ic_check), stringResource(R.string.delivery_sent), size,
             tint = colors.onSurfaceVariant)
-        ChatMessage.Delivery.Failed -> {
+        ChatMessage.Delivery.Failed, ChatMessage.Delivery.Lost -> {
             Icon(painterResource(R.drawable.ic_error), contentDescription = null, size, tint = colors.error)
             Text(
                 stringResource(R.string.delivery_failed), color = colors.error,

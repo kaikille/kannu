@@ -61,8 +61,10 @@ private fun record(
     recipientConfirmed = confirmed, importedFrom = null, historyImportProvenance = null,
 )
 
-private fun system(type: String) = GroupSystemEventFfi(
-    provenance = GroupSystemEventProvenanceFfi.AUTHENTICATED_GROUP_STATE, actorDisplayName = "Alice",
+private fun system(
+    type: String, provenance: GroupSystemEventProvenanceFfi = GroupSystemEventProvenanceFfi.AUTHENTICATED_GROUP_STATE,
+) = GroupSystemEventFfi(
+    provenance = provenance, actorDisplayName = "Alice",
     subjectDisplayName = "Bob", systemType = type, text = "ignored", actorAccountIdHex = null,
     subjectAccountIdHex = null, name = "Sauna", oldName = null, oldRetentionSeconds = null,
     newRetentionSeconds = null,
@@ -120,6 +122,23 @@ class MappingTests {
         assertEquals(
             ChatMessage.Delivery.Sent,
             Mapping.delivery(record(invalidation = "local_publish_failed", confirmed = true)))
+    }
+
+    @Test fun aMessageTheGroupWentOnWithoutIsLostAlsoOnceARelayTookIt() {
+        for (source in listOf(null, "e1")) {
+            for (status in listOf("LosingBranch", "SupersededByBranchSelection", "something_new")) {
+                assertEquals(
+                    status, ChatMessage.Delivery.Lost, Mapping.delivery(record(source = source, invalidation = status)))
+            }
+        }
+        assertEquals(
+            ChatMessage.Delivery.Lost,
+            Mapping.delivery(record(source = "e1", invalidation = "local_publish_failed")))
+    }
+
+    @Test fun aChangeOfTheGroupThatAMemberWroteIsNotAChatRow() {
+        val claimed = system("member_removed", GroupSystemEventProvenanceFfi.MEMBER_AUTHORED)
+        assertNull(Mapping.message(record(system = claimed), emptyMap()))
     }
 
     @Test fun anAppDefinedEventIsNotAChatRow() {

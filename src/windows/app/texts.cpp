@@ -259,6 +259,7 @@ hstring delivery(Delivery delivery) {
     case Delivery::sent:
         return L"Sent";
     case Delivery::failed:
+    case Delivery::lost:
         break;
     }
     return L"Not sent";
