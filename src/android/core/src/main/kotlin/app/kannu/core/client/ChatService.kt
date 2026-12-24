@@ -27,6 +27,9 @@ interface ChatService {
     /** Tells MarmotKit the network is usable again, so sends waiting on a retry go out now. */
     suspend fun connectivityRestored()
 
+    /** Whether any relay is connected now. */
+    suspend fun isConnected(): Boolean
+
     suspend fun accounts(): List<Account>
     suspend fun createAccount(): Account
     suspend fun setupState(account: Account): AccountSetupState

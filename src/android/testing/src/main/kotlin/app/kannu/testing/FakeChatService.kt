@@ -38,6 +38,7 @@ class FakeChatService : ChatService {
     var failure: KannuError? = null
     var accountsFailure: KannuError? = null
     var closeFailure: KannuError? = null
+    var hasRelay = true
 
     /** Breaks the chat list off after its first rows. */
     var chatListFailure: KannuError? = null
@@ -117,6 +118,11 @@ class FakeChatService : ChatService {
 
     override suspend fun connectivityRestored() {
         restoredConnectivity += 1
+    }
+
+    override suspend fun isConnected(): Boolean {
+        answer()
+        return hasRelay
     }
 
     override suspend fun accounts(): List<Account> {

@@ -66,6 +66,7 @@
     <string name="action_continue">Continue</string>
 
     <!-- Chats -->
+    <string name="no_relay">No connection to a relay. Messages do not go out or come in.</string>
     <string name="chats">Chats</string>
     <string name="invitations">Invitations</string>
     <string name="accept">Accept</string>

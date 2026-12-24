@@ -115,6 +115,8 @@ class KannuClient private constructor(
         }
     }
 
+    override suspend fun isConnected(): Boolean = mapped { marmot.relayHealth().connected > 0u }
+
     // Accounts
 
     override suspend fun accounts(): List<Account> = mapped {

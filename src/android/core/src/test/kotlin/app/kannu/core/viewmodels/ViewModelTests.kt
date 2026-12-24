@@ -24,11 +24,13 @@ import app.kannu.testing.testConversation
 import app.kannu.testing.testMessage
 import app.kannu.testing.testSignIn
 import java.time.Instant
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -579,6 +581,88 @@ class ChatListModelTests {
         model.accept(testChat("g1", isInvitation = true))
         assertEquals(KannuError.Other("no"), model.error)
         assertNull(model.answering)
+    }
+}
+
+class ConnectionModelTests {
+    private val service = FakeChatService()
+    private var slept = Duration.ZERO
+
+    private fun TestScope.connection() =
+        ConnectionModel(service, clock = { testScheduler.currentTime.milliseconds + slept })
+
+    private fun TestScope.observing(model: ConnectionModel): Job = backgroundScope.launch { model.observe() }
+
+    /** Lets the model look once for each of [found], 5 seconds apart. */
+    private fun TestScope.look(vararg found: Boolean) = found.forEach {
+        service.hasRelay = it
+        runCurrent()
+        advanceTimeBy(5.seconds)
+    }
+
+    @Test fun onlyALossThatLastsIsSaidAndTheFirstRelayEndsIt() = runTest {
+        val model = connection()
+        observing(model)
+        look(false, false, false)
+        assertFalse(model.isLost)
+        look(true, false, false, false)
+        assertFalse(model.isLost)
+        look(false)
+        assertTrue(model.isLost)
+        look(false)
+        assertTrue(model.isLost)
+        look(true)
+        assertFalse(model.isLost)
+    }
+
+    @Test fun aDeviceThatSleptStartsTheCountAgain() = runTest {
+        val model = connection()
+        observing(model)
+        look(false, false, false)
+        slept += 60.seconds
+        look(false, false, false)
+        assertFalse(model.isLost)
+        look(false)
+        assertTrue(model.isLost)
+    }
+
+    @Test fun aLossThatIsSaidStaysAfterASleepUntilARelayIsThere() = runTest {
+        val model = connection()
+        observing(model)
+        look(false, false, false, false)
+        slept += 60.seconds
+        repeat(3) {
+            look(false)
+            assertTrue(model.isLost)
+        }
+        look(true)
+        assertFalse(model.isLost)
+    }
+
+    @Test fun aReturnToTheScreenCountsAsASleep() = runTest {
+        val model = connection()
+        val shown = observing(model)
+        look(false, false, false)
+        shown.cancel()
+        val shownAgain = observing(model)
+        look(false, false, false)
+        assertFalse(model.isLost)
+        look(false)
+        assertTrue(model.isLost)
+        shownAgain.cancel()
+        observing(model)
+        look(false)
+        assertTrue(model.isLost)
+        look(true)
+        assertFalse(model.isLost)
+    }
+
+    @Test fun aLookThatFailsFindsNoRelay() = runTest {
+        val model = connection()
+        observing(model)
+        service.failure = KannuError.Other("no")
+        look(true, true, true, true)
+        assertTrue(model.isLost)
     }
 }
 

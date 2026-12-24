@@ -41,6 +41,9 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import app.kannu.android.R
 import app.kannu.core.models.Chat
 import app.kannu.core.viewmodels.ChatListModel
@@ -58,9 +61,14 @@ fun ChatsView(session: SessionModel, ready: SessionModel.Phase.Ready) {
     val voiceRoom = ready.voiceRoom
     val list = remember { ChatListModel(account, service) }
     val conversations = ready.conversations
+    val connection = ready.connection
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
     var openChat: String? by rememberSaveable { mutableStateOf(null) }
     var screen: Screen? by rememberSaveable { mutableStateOf(null) }
     LaunchedEffect(list) { list.observe() }
+    LaunchedEffect(connection, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { connection.observe() }
+    }
     BackHandler(openChat != null || screen != null) {
         screen = null
         openChat = null
@@ -74,11 +82,13 @@ fun ChatsView(session: SessionModel, ready: SessionModel.Phase.Ready) {
         }
         screen == Screen.Profile -> ProfileView(session, ready) { screen = null }
         chat != null -> key(chat) {
-            ConversationView(remember { conversations.of(chat) }, service, voiceRoom) { openChat = null }
+            ConversationView(remember { conversations.of(chat) }, service, voiceRoom, connection.isLost) {
+                openChat = null
+            }
         }
         else -> ChatList(
-            list, session, voiceRoom, onOpen = { openChat = it }, onProfile = { screen = Screen.Profile },
-            onNewGroup = { screen = Screen.NewGroup })
+            list, session, voiceRoom, connection.isLost, onOpen = { openChat = it },
+            onProfile = { screen = Screen.Profile }, onNewGroup = { screen = Screen.NewGroup })
     }
     ErrorDialog(list.error) { list.error = null }
     conversations.failed?.let { failed ->
@@ -92,8 +102,8 @@ fun ChatsView(session: SessionModel, ready: SessionModel.Phase.Ready) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ChatList(
-    list: ChatListModel, session: SessionModel, voiceRoom: VoiceRoomModel, onOpen: (String) -> Unit,
-    onProfile: () -> Unit, onNewGroup: () -> Unit,
+    list: ChatListModel, session: SessionModel, voiceRoom: VoiceRoomModel, isConnectionLost: Boolean,
+    onOpen: (String) -> Unit, onProfile: () -> Unit, onNewGroup: () -> Unit,
 ) = Scaffold(
     topBar = {
         TopAppBar(
@@ -115,6 +125,7 @@ private fun ChatList(
     },
 ) { padding ->
     Column(Modifier.fillMaxSize().padding(padding)) {
+        if (isConnectionLost) StatusRow(R.drawable.ic_error, stringResource(R.string.no_relay))
         session.pendingSetup?.let { StatusRow(R.drawable.ic_sync, stringResource(it.text)) }
         list.listError?.let { StatusRow(R.drawable.ic_error, stringResource(R.string.chats_not_read, it.text)) }
         when {
@@ -134,9 +145,9 @@ private fun ChatList(
     }
 }
 
-/** What the whole list waits for. TalkBack reads it when it comes. */
+/** What the whole list or the chat waits for. TalkBack reads it when it comes. */
 @Composable
-private fun StatusRow(@DrawableRes icon: Int, text: String) {
+fun StatusRow(@DrawableRes icon: Int, text: String) {
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),

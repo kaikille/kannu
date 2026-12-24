@@ -10,6 +10,7 @@ import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import app.kannu.android.views.ChatsView
 import app.kannu.android.views.ConversationView
 import app.kannu.android.views.FullScreen
 import app.kannu.android.views.InviteView
@@ -40,6 +41,7 @@ import app.kannu.core.models.SignInProgress.Problem
 import app.kannu.core.models.SignInProgress.Status
 import app.kannu.core.models.SignInProgress.StepKind
 import app.kannu.core.models.SignOutResult
+import app.kannu.core.viewmodels.ConnectionModel
 import app.kannu.core.viewmodels.ConversationModel
 import app.kannu.core.viewmodels.SessionModel
 import app.kannu.core.viewmodels.SignOutModel
@@ -49,6 +51,7 @@ import app.kannu.testing.FakeChatService
 import app.kannu.testing.testSignIn
 import java.time.Duration
 import java.time.Instant
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -223,9 +226,11 @@ private fun rememberConversation(service: FakeChatService): ConversationModel {
 }
 
 @Composable
-private fun OpenChat(service: FakeChatService, script: suspend VoiceRoomModel.(RoomScript) -> Unit = {}) =
-    ConversationView(
-        rememberConversation(service), service, rememberRoom(service, script)) {}
+private fun OpenChat(
+    service: FakeChatService, isConnectionLost: Boolean = false,
+    script: suspend VoiceRoomModel.(RoomScript) -> Unit = {},
+) = ConversationView(
+    rememberConversation(service), service, rememberRoom(service, script), isConnectionLost) {}
 
 /** From nowhere, the message field is the last stop. */
 private fun FocusManager.focusTheField() = moveFocus(FocusDirection.Previous)
@@ -238,15 +243,22 @@ private fun SigningIn(progress: SignInProgress) = Root(FakeChatService().apply {
 })
 
 @Composable
-private fun Profile(service: FakeChatService, afterLoading: suspend (SessionModel) -> Unit = {}) {
+private fun SignedIn(
+    service: FakeChatService, afterLoading: suspend (SessionModel) -> Unit = {},
+    view: @Composable (SessionModel, SessionModel.Phase.Ready) -> Unit,
+) {
     val application = LocalContext.current.applicationContext as KannuApplication
     val session = remember { SessionModel(application.scope, ::FakeCallEngine) { service } }
     LaunchedEffect(session) {
         session.load()
         afterLoading(session)
     }
-    (session.phase as? SessionModel.Phase.Ready)?.let { ProfileView(session, it) {} }
+    (session.phase as? SessionModel.Phase.Ready)?.let { view(session, it) }
 }
+
+@Composable
+private fun Profile(service: FakeChatService, afterLoading: suspend (SessionModel) -> Unit = {}) =
+    SignedIn(service, afterLoading) { session, ready -> ProfileView(session, ready) {} }
 
 val shots: Map<String, @Composable () -> Unit> = mapOf(
     "loading" to { Root(FakeChatService().apply { beforeAnswering = { awaitCancellation() } }) },
@@ -262,7 +274,15 @@ val shots: Map<String, @Composable () -> Unit> = mapOf(
     "chats-failing" to {
         Root(signedIn().apply { chatListFailure = KannuError.Other("the relay closed the connection") })
     },
+    "chats-offline" to {
+        SignedIn(signedIn().apply { hasRelay = false }) { session, ready ->
+            // The app itself waits 15 seconds.
+            val connection = remember { ConnectionModel(ready.service, interval = 100.milliseconds) }
+            ChatsView(session, ready.copy(connection = connection))
+        }
+    },
     "conversation" to { OpenChat(signedIn()) },
+    "conversation-offline" to { OpenChat(signedIn(), isConnectionLost = true) },
     "conversation-keyboard" to {
         val focus = LocalFocusManager.current
         OpenChat(signedIn()) {

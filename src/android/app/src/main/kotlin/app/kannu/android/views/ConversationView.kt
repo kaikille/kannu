@@ -90,7 +90,8 @@ private enum class Sheet { Invite, Members }
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ConversationView(
-    model: ConversationModel, service: ChatService, voiceRoom: VoiceRoomModel, onClose: () -> Unit,
+    model: ConversationModel, service: ChatService, voiceRoom: VoiceRoomModel, isConnectionLost: Boolean,
+    onClose: () -> Unit,
 ) {
     var sheet: Sheet? by rememberSaveable { mutableStateOf(null) }
     val command = rememberCommands()
@@ -135,7 +136,12 @@ fun ConversationView(
             RoomLayout(
                 isHere, isWindowLowAndWide(),
                 Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding(),
-                bar = { VoiceRoomBar(voiceRoom, model) },
+                bar = {
+                    Column {
+                        if (isConnectionLost) StatusRow(R.drawable.ic_error, stringResource(R.string.no_relay))
+                        VoiceRoomBar(voiceRoom, model)
+                    }
+                },
                 screen = {
                     if (sharer != null && !voiceRoom.isScreenFull) {
                         SharedScreen(voiceRoom, sharer) { voiceRoom.isScreenFull = true }

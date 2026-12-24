@@ -628,9 +628,9 @@ bfb3cd4, after Linux and Windows had changed both, and brought up to 4e993e6 fro
 | Lost message | Built on 2026-12-24, `mapping::delivery` | Built that day, `Mapping.delivery` |
 | Send again, Copy and Delete | Built on 2026-12-24, `ChatWriting` in the shared core. All three seen in a Windows VM, with a relay that refuses messages | Built that day, `ConversationModel` |
 | A failed text goes back in front of what was written since | Built that day, there too | Built, and in the order they were written since that day |
-| No relay connected | Not said | Not said |
+| No relay connected | Not said | Built on 2026-12-24, `ConnectionModel`. Seen in the emulator with the test relay stopped and started again: the line came after 16 seconds and was gone 8 seconds after the start |
 | Drafts | Built that day, in Marmot's store, with "Draft:" in the chat list. Seen after a restart in a Windows VM | As there, in MarmotKit's store |
-| Closing the app waits for the draft and the messages on their way | Missing: the last half second of typing can be lost, and a message sent right before the close can stand in the field at the next start although it went out | The same where Android ends the app. As the app leaves the screen the draft is stored |
+| Closing the app waits for the draft and the messages on their way | Missing: the last half second of typing can be lost, and a message sent right before the close can stand in the field at the next start although it went out | Missing: where Android ends the app right after MarmotKit took a message, before the draft is stored without it, the text can stand in the field although it goes out. No wait on the network lies between the two, as Kannu's code and MDK 0.21.0's read. As the app leaves the screen the draft is stored |
 | Whose group lines are drawn | Built on 2026-12-24, in the chat and the chat list, `mapping::content`. One Marmot took back is hidden since the evening before | As there, `Mapping.content` |
 | Reading a last row that is no text | Missing: the model marks a text only, so the number stays | Missing, as there |
 | The read marker passes own rows over | Missing: the newest text is marked, an own one too | Missing, as there |
