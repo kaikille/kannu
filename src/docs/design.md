@@ -609,9 +609,11 @@ when the store had moved or deleted one before the app heard of it, as Android a
   container with MarmotKit 0.21.0, and the unit tests passed on a simulator of iOS 27. Both ran
   before the last test was added, on the same code.
 - That last test deletes a message between two reads of one change. It fails where the mark on that
-  message is taken away before the reads are done, the order the port in the shared core for Linux
-  and Windows has: a message placed by the deleted one then stays out until the chat is opened
-  again. That port itself was not run for this.
+  message is taken away before the reads are done. The shared core for Linux and Windows does that,
+  and its class, run by itself on the Mac, had the same fault: when the
+  message went at the second read of four, the one placed by it was missing from the chat after
+  the deletion was told of. Opening the chat again reads it. By its code Android has no such
+  fault, since it reads all the older messages again there. It was not run for this.
 - Not shown: older messages in either app's window with this change.
 
 #### What the other apps lack in the chat
