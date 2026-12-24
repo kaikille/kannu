@@ -31,6 +31,7 @@ import dev.ipf.marmotkit.OnboardingStepStateFfi
 import dev.ipf.marmotkit.PresentationTextFfi
 import dev.ipf.marmotkit.PresentedChatRowFfi
 import dev.ipf.marmotkit.SelectedChatPreviewFfi
+import dev.ipf.marmotkit.TimelineMessageQueryFfi
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.marmotkit.WipeOutcomeFfi
 import java.time.Instant
@@ -117,16 +118,41 @@ internal object Mapping {
 
     fun draft(preview: SelectedChatPreviewFfi): String? = (preview as? SelectedChatPreviewFfi.Draft)?.draft?.text
 
+    /** What the window says of the chat. Its messages are [rows], and [MessageHistory] has the older ones. */
     fun conversation(snapshot: ConversationWindowSnapshotFfi): Conversation {
-        val names = snapshot.identities.associate { it.accountIdHex to it.displayName }
         val capabilities = snapshot.header.capabilities
         return Conversation(
             title = title(snapshot.header.selected.title),
             memberCount = snapshot.header.memberCount?.toInt(),
-            messages = snapshot.messages.mapNotNull { message(it.timeline, names) },
+            messages = emptyList(),
             isInvitation = snapshot.pendingConfirmation,
             canSend = capabilities.canSend, canInvite = capabilities.canInvite,
+            hasOlder = snapshot.hasMoreBefore,
         )
+    }
+
+    fun conversation(state: Conversation, history: MessageHistory): Conversation = state.copy(
+        messages = history.all.mapNotNull { it.message }, hasOlder = history.hasOlder,
+        failure = history.failure?.let(::error))
+
+    fun rows(snapshot: ConversationWindowSnapshotFfi): List<MessageHistory.Row> {
+        val names = snapshot.identities.associate { it.accountIdHex to it.displayName }
+        return snapshot.messages.map { row(it.timeline, names) }
+    }
+
+    fun row(record: TimelineMessageRecordFfi, names: Map<String, String>) = MessageHistory.Row(
+        MessageHistory.Position(record.messageIdHex, record.timelineAt), message(record, names))
+
+    /** Asks for at most [pageSize] rows. */
+    fun query(groupId: String, span: MessageHistory.Span, pageSize: UInt): TimelineMessageQueryFfi {
+        val before = span as? MessageHistory.Span.Before
+        val after = span as? MessageHistory.Span.After
+        val isPage = before?.isNearest == false || after?.isNearest == false
+        return TimelineMessageQueryFfi(
+            groupIdHex = groupId, search = null, sender = null, since = null, until = null, cursorGroupId = null,
+            before = before?.position?.timelineAt, beforeMessageId = before?.position?.id,
+            after = after?.position?.timelineAt, afterMessageId = after?.position?.id,
+            limit = if (isPage) pageSize else 1u)
     }
 
     /**

@@ -47,15 +47,15 @@ import org.junit.Test
 
 private val noMarkdown = MarkdownDocumentFfi(emptyList(), truncated = false, blankLinesBefore = ByteArray(0))
 
-private fun record(
+internal fun record(
     kind: ULong = 9u, direction: String = "received", text: String = "hi", source: String? = null,
     system: GroupSystemEventFfi? = null, deleted: Boolean = false, invalidation: String? = null,
-    confirmed: Boolean = false,
+    confirmed: Boolean = false, id: String = "m1", timelineAt: ULong = 1_800_000_000u,
 ) = TimelineMessageRecordFfi(
-    clientToken = null, hasReports = false, poll = null, messageIdHex = "m1", sourceMessageIdHex = source,
+    clientToken = null, hasReports = false, poll = null, messageIdHex = id, sourceMessageIdHex = source,
     sourceEpoch = null, retentionSeconds = null, retentionExpiresAt = null, direction = direction,
     groupIdHex = "g1", sender = "alice", plaintext = text, contentTokens = noMarkdown, kind = kind,
-    tags = emptyList(), sticker = null, timelineAt = 1_800_000_000u, receivedAt = 1_800_000_001u,
+    tags = emptyList(), sticker = null, timelineAt = timelineAt, receivedAt = 1_800_000_001u,
     replyToMessageIdHex = null, replyPreview = null, thread = null, mediaJson = null, media = emptyList(),
     groupSystem = system, agentItem = null, agentItemFirstEventMissing = false,
     reactions = TimelineReactionSummaryFfi(emptyList(), emptyList()), edit = null, deleted = deleted,
@@ -108,6 +108,26 @@ class MappingTests {
     /** The sender picks the time, and Java has no date for the largest number. */
     @Test fun aTimePastTheYear9999BecomesItsLastSecond() {
         assertEquals(Instant.parse("9999-12-31T23:59:59Z"), Mapping.date(ULong.MAX_VALUE))
+    }
+
+    @Test fun aRowTheChatDoesNotDrawKeepsItsPlace() {
+        val row = Mapping.row(record(kind = 1210u), emptyMap())
+        assertEquals(MessageHistory.Position("m1", 1_800_000_000u), row.position)
+        assertNull(row.message)
+    }
+
+    @Test fun olderRowsAreAskedForFromAPositionAndTheLastOneWithout() {
+        fun asked(span: MessageHistory.Span) = Mapping.query("g1", span, pageSize = 200u).run {
+            listOf(groupIdHex, before, beforeMessageId, after, afterMessageId, limit)
+        }
+        val position = MessageHistory.Position("m1", 7u)
+        assertEquals(listOf("g1", 7uL, "m1", null, null, 200u), asked(MessageHistory.Span.Before(position)))
+        assertEquals(listOf("g1", null, null, 7uL, "m1", 200u), asked(MessageHistory.Span.After(position)))
+        assertEquals(
+            listOf("g1", 7uL, "m1", null, null, 1u), asked(MessageHistory.Span.Before(position, isNearest = true)))
+        assertEquals(
+            listOf("g1", null, null, 7uL, "m1", 1u), asked(MessageHistory.Span.After(position, isNearest = true)))
+        assertEquals(listOf("g1", null, null, null, null, 1u), asked(MessageHistory.Span.Last))
     }
 
     @Test fun anOwnMessageIsPendingUntilARelayStoredIt() {

@@ -679,6 +679,111 @@ class ConversationModelTests {
         assertEquals(1, service.conversationFeed.subscriptionCount.value)
     }
 
+    // Older messages
+
+    private fun texts(count: Int) = List(count) { testMessage("t$it") }
+
+    @Test fun aChatThatOpensOnVoiceRoomEventsReadsBackToAScreenfulOfMessages() = runTest {
+        val service = FakeChatService()
+        service.olderPages = listOf(0, 0, 25, 15, 60)
+        service.conversationFeed.emit(testConversation(texts(3), hasOlder = true))
+        observing(service)
+        assertEquals(4, service.olderReads)
+    }
+
+    @Test fun aFullScreenReadsOlderMessagesOnlyWhenAskedAndStopsAtTheFirst() = runTest {
+        val service = FakeChatService()
+        service.olderPages = listOf(10, 5)
+        val opened = testConversation(texts(ConversationModel.SCREENFUL), hasOlder = true)
+        service.conversationFeed.emit(opened)
+        val model = observing(service)
+        assertEquals(0, service.olderReads)
+        model.loadOlder()
+        model.loadOlder()
+        runCurrent()
+        // The two pages, and the read that finds nothing older.
+        assertEquals(3, service.olderReads)
+        service.conversationFeed.emit(opened.copy(hasOlder = false))
+        runCurrent()
+        model.loadOlder()
+        runCurrent()
+        assertEquals(3, service.olderReads)
+    }
+
+    @Test fun messagesThatCannotBeReadAreSaidOnceUntilTheyCan() = runTest {
+        val service = FakeChatService()
+        val model = observing(service)
+        for (count in 1..2) {
+            service.conversationFeed.emit(testConversation(texts(count), failure = KannuError.Other("busy")))
+            runCurrent()
+            assertEquals(KannuError.Other("busy"), model.error)
+            model.closeError()
+            // The window moves on and they still cannot be read.
+            service.conversationFeed.emit(testConversation(texts(count + 5), failure = KannuError.Other("busy")))
+            runCurrent()
+            assertEquals(count + 5, model.conversation?.messages?.size)
+            assertNull(model.error)
+            service.conversationFeed.emit(testConversation())
+            runCurrent()
+        }
+    }
+
+    @Test fun olderMessagesThatFailTooAreNotSaidAgain() = runTest {
+        val service = FakeChatService()
+        service.olderFailure = KannuError.Other("busy")
+        service.conversationFeed.emit(
+            testConversation(texts(50), hasOlder = true, failure = KannuError.Other("busy")))
+        val model = observing(service)
+        assertEquals(KannuError.Other("busy"), model.error)
+        model.closeError()
+        model.loadOlder()
+        runCurrent()
+        assertEquals(1, service.olderReads)
+        assertNull(model.error)
+    }
+
+    @Test fun olderMessagesThatFailAreSaidOnceUntilTheyCanBeRead() = runTest {
+        val service = FakeChatService()
+        service.conversationFeed.emit(testConversation(texts(50), hasOlder = true))
+        val model = observing(service)
+        repeat(2) {
+            service.olderFailure = KannuError.Other("busy")
+            model.loadOlder()
+            runCurrent()
+            assertEquals(KannuError.Other("busy"), model.error)
+            model.closeError()
+            model.loadOlder()
+            runCurrent()
+            assertNull(model.error)
+            service.olderFailure = null
+            model.loadOlder()
+            runCurrent()
+        }
+        assertEquals(6, service.olderReads)
+    }
+
+    @Test fun aChatThatIsLeftReadsNoFurtherAndSaysTheFailureAgainOnceOpened() = runTest {
+        val service = FakeChatService()
+        service.olderPages = List(100) { 0 }
+        service.beforeAnswering = { delay(1.seconds) }
+        service.conversationFeed.emit(testConversation(hasOlder = true, failure = KannuError.Other("busy")))
+        val model = ConversationModel(testAccount("me"), "g1", service, this)
+        repeat(2) {
+            val opened = backgroundScope.launch { model.observe() }
+            advanceTimeBy(2.seconds + 1.milliseconds)
+            assertEquals(3 * (it + 1), service.olderReads)
+            assertEquals(KannuError.Other("busy"), model.error)
+            model.closeError()
+            assertEquals(it, service.left.size)
+            opened.cancel()
+            advanceTimeBy(5.seconds)
+            assertEquals(3 * (it + 1), service.olderReads)
+        }
+        assertEquals(listOf("g1", "g1"), service.left)
+    }
+
+    // Messages that did not go out
+
     private fun notSent(delivery: ChatMessage.Delivery = ChatMessage.Delivery.Failed, text: String = "moi") =
         testMessage("m1", ChatMessage.Content.Text(text)).copy(isOwn = true, delivery = delivery)
 

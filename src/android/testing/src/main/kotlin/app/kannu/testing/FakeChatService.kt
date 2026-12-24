@@ -45,6 +45,10 @@ class FakeChatService : ChatService {
     var draftFailure: KannuError? = null
     var discardFailure: KannuError? = null
 
+    /** How many messages each page of older rows holds, in the order they are read. */
+    var olderPages = listOf<Int>()
+    var olderFailure: KannuError? = null
+
     /** What discarding a failed send answers. */
     var isDiscarded = true
 
@@ -72,6 +76,11 @@ class FakeChatService : ChatService {
     /** What was sent, discarded and stored in the chats, in that order. */
     val writes = mutableListOf<String>()
     val readMarks = mutableListOf<String>()
+    var olderReads = 0
+        private set
+
+    /** The chats whose reader went away. */
+    val left = mutableListOf<String>()
     val accepted = mutableListOf<String>()
     val declined = mutableListOf<String>()
     val createdGroups = mutableListOf<Pair<String, List<Member>>>()
@@ -228,6 +237,17 @@ class FakeChatService : ChatService {
     }
 
     override fun conversation(groupId: String, account: Account): Flow<Conversation> = feed(conversationFeed)
+
+    override suspend fun leaveConversation(groupId: String, account: Account) {
+        left += groupId
+    }
+
+    override suspend fun loadOlder(groupId: String, account: Account): Int? {
+        olderReads += 1
+        beforeAnswering()
+        olderFailure?.let { throw it }
+        return olderPages.firstOrNull().also { olderPages = olderPages.drop(1) }
+    }
 
     private fun <T> feed(updates: Flow<T>): Flow<T> = flow {
         failure?.let { throw it }

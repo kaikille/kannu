@@ -24,6 +24,7 @@ import dev.ipf.marmotkit.EventsSubscription
 import dev.ipf.marmotkit.GroupMemberDetailsFfi
 import dev.ipf.marmotkit.Marmot
 import dev.ipf.marmotkit.MarmotAndroid
+import dev.ipf.marmotkit.MarmotEventFfi
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.MarmotOptions
 import dev.ipf.marmotkit.OnboardingOptionsFfi
@@ -63,6 +64,7 @@ class KannuClient private constructor(
     private var eventLoop: Job? = null
     private val signOutMark = SignOutMark(configuration.rootPath)
     private val files = StorageFiles(configuration.rootPath)
+    private val openChats = OpenChats(::name, ::rows)
 
     // Never full, so a slow listener loses no event of the voice room.
     private val events = MutableSharedFlow<GroupEvent>(extraBufferCapacity = Int.MAX_VALUE)
@@ -83,6 +85,9 @@ class KannuClient private constructor(
                     while (true) {
                         val event = it.next() ?: return
                         Mapping.logLine(event)?.let { line -> CallLog.note { line } }
+                        if (event is MarmotEventFfi.ProjectionUpdated) {
+                            openChats.follow(event.update.accountIdHex, event.update.update)
+                        }
                         Mapping.groupEvent(event)?.let(events::tryEmit)
                     }
                 }
@@ -317,21 +322,40 @@ class KannuClient private constructor(
         }
     }
 
-    override fun conversation(groupId: String, account: Account): Flow<Conversation> = mappedFlow {
-        marmot.openConversationWindow(
-            account.reference, groupId, ConversationOpenModeFfi.LATEST, messageIdHex = null,
-            initialRows = CONVERSATION_ROWS, timeoutMs = 0u,
-        ).use { window ->
-            try {
-                window.snapshot()?.use { emit(Mapping.conversation(it)) }
-                while (true) {
-                    val next = window.next() ?: break
-                    next.use { emit(Mapping.conversation(it)) }
+    override fun conversation(groupId: String, account: Account): Flow<Conversation> =
+        openChats.conversation(groupId, account) { windowMoved ->
+            marmot.openConversationWindow(
+                account.reference, groupId, ConversationOpenModeFfi.LATEST, messageIdHex = null,
+                initialRows = CONVERSATION_ROWS, timeoutMs = 0u,
+            ).use { window ->
+                try {
+                    window.snapshot()?.use { windowMoved(Mapping.conversation(it), Mapping.rows(it)) }
+                    while (true) {
+                        val next = window.next() ?: break
+                        next.use { windowMoved(Mapping.conversation(it), Mapping.rows(it)) }
+                    }
+                } finally {
+                    withContext(NonCancellable) { window.cancel() }
                 }
-            } finally {
-                withContext(NonCancellable) { window.cancel() }
             }
         }
+
+    override suspend fun leaveConversation(groupId: String, account: Account) = mapped {
+        openChats.leave(groupId, account)
+    }
+
+    override suspend fun loadOlder(groupId: String, account: Account): Int? = mapped {
+        openChats.loadOlder(groupId, account)
+    }
+
+    /**
+     * A page of the chat's stored rows. MarmotKit's window cannot give them: it holds 200 rows at most,
+     * so paging it back takes the newest ones away.
+     */
+    private fun rows(groupId: String, account: Account, span: MessageHistory.Span): MessageHistory.Page {
+        val page = marmot.timelineMessages(account.reference, Mapping.query(groupId, span, CONVERSATION_ROWS))
+        val names = page.messages.map { it.sender }.distinct().associateWith(::name)
+        return MessageHistory.Page(page.messages.map { Mapping.row(it, names) }, page.hasMoreBefore)
     }
 
     override suspend fun sendText(text: String, groupId: String, account: Account) {

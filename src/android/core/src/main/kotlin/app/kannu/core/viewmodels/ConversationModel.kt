@@ -75,20 +75,54 @@ class ConversationModel(
     private val loading = Mutex()
     private val storing = Mutex()
     private var lastMarkedRead: String? = null
+    private var reading: Job? = null
+    private var hasFailedToLoad = false
+
+    /** Whether the person has been told already that messages could not be read. */
+    private val hasFailedToRead: Boolean get() = hasFailedToLoad || conversation?.failure != null
 
     /** Follows the chat until the view goes away. From then on a lost message can be sent again once more. */
     suspend fun observe() {
         sentAgain = emptySet()
+        hasFailedToLoad = false
+        conversation = conversation?.copy(failure = null)
         scope.launch { ifPossible { load() } }
-        while (true) {
+        try {
+            while (true) {
+                try {
+                    service.conversation(groupId, account).collect(::show)
+                    return
+                } catch (_: KannuError.NotReady) {
+                    delay(retryInterval)
+                } catch (error: KannuError) {
+                    tell(error)
+                    untilRead(retryInterval) { errors.find { it == error } }
+                }
+            }
+        } finally {
+            reading?.cancel()
+            withContext(NonCancellable) { service.leaveConversation(groupId, account) }
+        }
+    }
+
+    private fun show(next: Conversation) {
+        next.failure?.let { if (!hasFailedToRead) tell(it) }
+        conversation = next
+        // Voice room events are rows too, and can fill the whole window the chat opens with.
+        if (next.messages.size < SCREENFUL) loadOlder()
+    }
+
+    /** Reads on until a screenful more messages are there, or none are left. */
+    fun loadOlder() {
+        if (reading?.isActive == true || conversation?.hasOlder != true) return
+        reading = scope.launch {
+            var found = 0
             try {
-                service.conversation(groupId, account).collect { conversation = it }
-                return
-            } catch (_: KannuError.NotReady) {
-                delay(retryInterval)
+                while (found < SCREENFUL) found += service.loadOlder(groupId, account) ?: break
+                hasFailedToLoad = false
             } catch (error: KannuError) {
-                tell(error)
-                untilRead(retryInterval) { errors.find { it == error } }
+                if (!hasFailedToRead) tell(error)
+                hasFailedToLoad = true
             }
         }
     }
@@ -230,9 +264,10 @@ class ConversationModel(
         }
     }
 
-    private companion object {
-        val pause = 500.milliseconds
+    internal companion object {
+        const val SCREENFUL = 40
+        private val pause = 500.milliseconds
 
-        fun joined(text: String, rest: String) = if (rest.isEmpty()) text else "$text\n$rest"
+        private fun joined(text: String, rest: String) = if (rest.isEmpty()) text else "$text\n$rest"
     }
 }

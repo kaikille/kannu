@@ -1,5 +1,6 @@
 package app.kannu.testing
 
+import app.kannu.core.client.KannuError
 import app.kannu.core.models.Account
 import app.kannu.core.models.Chat
 import app.kannu.core.models.ChatMessage
@@ -16,8 +17,11 @@ fun testChat(id: String, isInvitation: Boolean = false) =
 fun testMessage(id: String, content: ChatMessage.Content = ChatMessage.Content.Text("hello")) =
     ChatMessage(id, "peer", "Peer", isOwn = false, content, Instant.EPOCH, delivery = null)
 
-fun testConversation(messages: List<ChatMessage> = emptyList(), canSend: Boolean = true) =
-    Conversation(ChatTitle.Named("Group"), 2, messages, isInvitation = false, canSend, canInvite = true)
+fun testConversation(
+    messages: List<ChatMessage> = emptyList(), canSend: Boolean = true, hasOlder: Boolean = false,
+    failure: KannuError? = null,
+) = Conversation(
+    ChatTitle.Named("Group"), 2, messages, isInvitation = false, canSend, canInvite = true, hasOlder, failure)
 
 fun testSignIn(
     revision: Int = 1, isReady: Boolean = false, steps: List<SignInProgress.Step> = emptyList(),

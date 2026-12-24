@@ -4,8 +4,10 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.channels.ProducerScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.FlowCollector
+import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
@@ -22,6 +24,15 @@ internal suspend fun <T> mapped(body: suspend () -> T): T = withContext(Dispatch
 
 /** A flow whose every value replaces the last, so a slow reader gets the newest alone. */
 internal fun <T> mappedFlow(body: suspend FlowCollector<T>.() -> Unit): Flow<T> = flow {
+    try {
+        body()
+    } catch (error: Exception) {
+        throw kannuError(error)
+    }
+}.conflate().flowOn(Dispatchers.IO)
+
+/** A [mappedFlow] whose values can come from any thread, through [ProducerScope.trySend]. */
+internal fun <T> mappedChannelFlow(body: suspend ProducerScope<T>.() -> Unit): Flow<T> = channelFlow {
     try {
         body()
     } catch (error: Exception) {

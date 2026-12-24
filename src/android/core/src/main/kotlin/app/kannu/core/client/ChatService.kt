@@ -70,7 +70,18 @@ interface ChatService {
     suspend fun members(groupId: String, account: Account): List<GroupMember>
 
     fun chats(account: Account): Flow<List<Chat>>
+
+    /** When the flow ends by itself, the next one of the same chat still has the older messages read for it. */
     fun conversation(groupId: String, account: Account): Flow<Conversation>
+
+    /** Call when the chat is no longer read, so nothing is kept for a next flow. */
+    suspend fun leaveConversation(groupId: String, account: Account)
+
+    /**
+     * Reads one page of rows from before those of the open chat, whose flow then carries them too.
+     * Answers how many of them are messages, which can be none, or null when no row is older.
+     */
+    suspend fun loadOlder(groupId: String, account: Account): Int?
     suspend fun sendText(text: String, groupId: String, account: Account)
 
     /**

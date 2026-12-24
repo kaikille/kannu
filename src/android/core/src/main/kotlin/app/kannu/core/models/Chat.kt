@@ -1,5 +1,6 @@
 package app.kannu.core.models
 
+import app.kannu.core.client.KannuError
 import java.time.Instant
 
 sealed interface ChatTitle {
@@ -77,4 +78,8 @@ data class Conversation(
     /** False until MarmotKit has caught up with the group, and after leaving it. */
     val canSend: Boolean,
     val canInvite: Boolean,
+    /** Whether there are rows from before [messages], which may all be ones no view draws. */
+    val hasOlder: Boolean = false,
+    /** Why some of the older messages may be missing. */
+    val failure: KannuError? = null,
 )

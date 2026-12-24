@@ -40,6 +40,7 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -210,6 +211,21 @@ private fun Messages(
         if (newest.isOwn || state.firstVisibleItemIndex <= 1) launch { state.animateScrollToItem(0) }
         snapshotFlow { state.firstVisibleItemIndex }.first { it == 0 }
         model.appeared(newest)
+    }
+    if (conversation.hasOlder) {
+        LaunchedEffect(state, model) {
+            snapshotFlow {
+                state.layoutInfo.run { visibleItemsInfo.lastOrNull()?.takeIf { it.index == totalItemsCount - 1 }?.key }
+            }.collect { oldest -> if (oldest != null) model.loadOlder() }
+        }
+    }
+    // The list looks for the message at its bottom edge no further than 100 rows from where it was, and
+    // the chat can go on by more at once.
+    SideEffect {
+        val lowest = state.layoutInfo.visibleItemsInfo.find { it.index == state.firstVisibleItemIndex }
+        if (lowest == null || lowest.index <= 1) return@SideEffect
+        val index = conversation.messages.asReversed().indexOfFirst { it.id == lowest.key }
+        if (index > lowest.index + 100) state.requestScrollToItem(index, state.firstVisibleItemScrollOffset)
     }
     LazyColumn(
         Modifier.fillMaxSize().indication(interactions, LocalIndication.current)
