@@ -346,7 +346,10 @@ public actor KannuClient: ChatService {
                     }
                     hasChanged = isOlder || hasChanged
                 case .remove(let messageID, _):
-                    hasChanged = chat.history.remove(messageID) || hasChanged
+                    let wasOlder = chat.history.remove(messageID) {
+                        try rows($0, inGroup: groupID, account: account)
+                    }
+                    hasChanged = wasOlder || hasChanged
                 }
             }
             if hasChanged { chat.show() }

@@ -401,8 +401,8 @@ a review of its chat found them missing. Claude's, 2026-12-23. What the other ap
 - The store can be ahead of its events: a row may have moved, or be gone, before the app hears of it.
   So the app remembers each row it placed others by in the meantime, and reads the older ones again
   once an event names it. Without that, rows between its old and its new place could stay out of the
-  chat. A row that is gone by the time its event is read is no failure to tell the person of. Android,
-  Linux and Windows do both since 2026-12-24. The Mac and iPhone apps do not yet.
+  chat. A row that is gone by the time its event is read is no failure to tell the person of. Every
+  app does both since 2026-12-24.
 - A line about the group is drawn only from a row whose `provenance` is `authenticatedGroupState`,
   in the chat and in the chat list. A member can write a row that claims such a change, and
   `timelineMessages` hands it out like any other. That one shows nothing. Neither does a line in the
@@ -595,6 +595,24 @@ On 2026-12-23, on the M5 Mac:
   front, or with the Mac's window minimised, on another desktop, covered whole or behind a locked
   screen, where the app rests on what Apple's header says of `occlusionState`; a second alert after
   the first on the iPhone; what VoiceOver says; and a real race that loses a message.
+
+On 2026-12-24, on the M5 Mac, after `MessageHistory` was changed to read the older messages again
+when the store had moved or deleted one before the app heard of it, as Android and Linux do:
+
+- The new tests, the last one below aside, came from those two ports. Before the change, ten tests
+  of single faults and both random tests failed. After it, the 350 unit tests passed, with the relay
+  tests among them skipped.
+- One random test has a store that always answers, the other one that fails now and then. Each
+  passed 1,000,000 seeds in an optimised run. Of 400,000 seeds each, the code before showed a
+  message twice in 3,283 and 13,724, and was still wrong at the end in 167 and 501.
+- `ChatRelayTests` and `RelayIntegrationTests`, 9 tests, passed against nostr-rs-relay in a
+  container with MarmotKit 0.21.0, and the unit tests passed on a simulator of iOS 27. Both ran
+  before the last test was added, on the same code.
+- That last test deletes a message between two reads of one change. It fails where the mark on that
+  message is taken away before the reads are done, the order the port in the shared core for Linux
+  and Windows has: a message placed by the deleted one then stays out until the chat is opened
+  again. That port itself was not run for this.
+- Not shown: older messages in either app's window with this change.
 
 #### What the other apps lack in the chat
 

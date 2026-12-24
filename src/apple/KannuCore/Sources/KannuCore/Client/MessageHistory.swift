@@ -6,7 +6,7 @@ struct MessageHistory {
         var timelineAt: UInt64
     }
 
-    struct Row {
+    struct Row: Equatable {
         var position: Position
         /// Nil for a row the chat view does not draw, such as a voice room's event.
         var message: ChatMessage?
@@ -40,6 +40,11 @@ struct MessageHistory {
     private var loose: [Row] = []
     /// Whether nothing is missing between `rows` and the window, as far as the store has told.
     private var isJoined = true
+    /// Rows that others were placed by before the store told where these stand, by id. One can have
+    /// moved, so the older rows are all read again once the store tells of it. Where the only row
+    /// it placed is none of the older ones, that one's id is here, and the older rows are read
+    /// again only when it no longer comes next.
+    private var unsure: [String: String?] = [:]
     /// The window as MarmotKit last gave it.
     private var window: [Row] = []
 
@@ -63,7 +68,7 @@ struct MessageHistory {
         window = newest
         defer {
             if !zip(ahead, window).allSatisfy({ $0.position.id == $1.position.id }) { ahead = [] }
-            if rows.isEmpty { (ahead, hasOlder) = ([], windowHasOlder) }
+            if rows.isEmpty { (ahead, unsure, hasOlder) = ([], [:], windowHasOlder) }
         }
         guard windowHasOlder, let start = windowStart, !left.isEmpty else {
             (rows, loose, isJoined, failure) = ([], [], true, nil)
@@ -94,6 +99,7 @@ struct MessageHistory {
         // A row can have moved past the window's first one, or be gone.
         for end in rows.indices.reversed() {
             guard let next = try path(from: rows[end].position, to: start, read: read) else { continue }
+            unsure.updateValue(nil, forKey: rows[end].position.id)
             var joined = Array(rows[...end])
             joined.removeAll(among: next)
             return joined + next
@@ -142,19 +148,24 @@ struct MessageHistory {
     /// Reads one page further back and answers how many of its rows the chat view draws, or nil
     /// when there is nothing older.
     mutating func loadOlder(read: (Span) throws -> Page) throws -> Int? {
-        guard hasOlder, let start = older.first?.position ?? windowStart else { return nil }
-        let page: Page
-        do {
-            page = try read(.before(start))
-        } catch {
-            guard !older.isEmpty, isGone(start, read: read) else { throw error }
-            _ = remove(start.id)
-            return try loadOlder(read: read)
+        while hasOlder, let start = older.first?.position ?? windowStart {
+            let page: Page
+            do {
+                page = try read(.before(start))
+            } catch {
+                guard !older.isEmpty, isGone(start, read: read) else { throw error }
+                _ = remove(start.id, read: read)
+                continue
+            }
+            unsure.updateValue(nil, forKey: start.id)
+            for list in [\MessageHistory.rows, \.ahead, \.loose] {
+                self[keyPath: list].removeAll(among: page.rows)
+            }
+            rows.insert(contentsOf: page.rows, at: 0)
+            hasOlder = page.hasOlder && !page.rows.isEmpty
+            return page.rows.count { $0.message != nil }
         }
-        rows.removeAll(among: page.rows)
-        rows.insert(contentsOf: page.rows, at: 0)
-        hasOlder = page.hasOlder && !page.rows.isEmpty
-        return page.rows.count { $0.message != nil }
+        return nil
     }
 
     /// Takes over a row that is new in the store or has changed there, and answers whether that
@@ -164,44 +175,84 @@ struct MessageHistory {
     mutating func update(_ row: Row, read: (Span) throws -> Page) -> Bool {
         window.replace(row)
         loose.replace(row)
-        guard let last = rows.last else { return loose.index(of: row.position) != nil }
-        let held = rows.index(of: row.position)
-        rows.replace(row)
+        let isLoose = loose.index(of: row.position) != nil
+        guard let last = rows.last else { return isLoose }
         do {
-            let older = try read(.before(row.position, nearest: true)).rows.first?.position.id
-            let isFirst = older == nil && !hasOlder
-            if let held {
-                if held > 0 {
-                    if rows[held - 1].position.id == older { return true }
-                } else if hasOlder || isFirst {
-                    // It may have moved back, past rows that are not here.
-                    let next = rows.count > 1 ? rows[1].position : windowStart
-                    let newer = try read(.after(row.position, nearest: true)).rows.first?.position.id
-                    if newer == next?.id { return true }
-                }
-            } else {
-                keepAhead(row, after: older, last: last)
-                if row.position.id == windowStart?.id {
-                    if older == last.position.id { return false }
-                } else if !isFirst, rows.index(ofID: older) == nil {
-                    return false
-                }
-            }
-            ahead = []
-            if isFirst { rows.insert(row, at: 0) }
-            while let first = rows.first {
-                if let span = try span(from: first, past: last, read: read) {
-                    rows = span
-                    break
-                }
-                rows.removeFirst()
-            }
-            loose.removeAll(among: rows)
-            hasOlder = try rows.first.map { try !read(.before($0.position, nearest: true)).rows.isEmpty } ?? true
+            return try place(row, last: last, read: read) || isLoose
         } catch {
-            (rows, ahead, loose, isJoined, failure) = ([], [], older, false, error)
+            // The store tells next that it is gone.
+            if isGone(row.position, read: read) { return isLoose }
+            loosen(error)
+            return true
         }
-        return true
+    }
+
+    /// Puts the row where the store has it, and answers whether that changed `rows` or `hasOlder`.
+    private mutating func place(_ row: Row, last: Row, read: (Span) throws -> Page) throws -> Bool {
+        let id = row.position.id
+        let held = rows.index(ofID: id)
+        rows.replace(row)
+        let before = try read(.before(row.position, nearest: true)).rows.first?.position.id
+        let isFirst = before == nil && !hasOlder
+        if try isUnsure(row.position, read: read) {
+            // Its neighbours do not show what else has moved.
+        } else if let held, held > 0 {
+            if rows[held - 1].position.id == before { return true }
+        } else if held != nil {
+            if hasOlder || isFirst {
+                // It may have moved back, past rows that are not here.
+                let next = rows.count > 1 ? rows[1].position : windowStart
+                let after = try read(.after(row.position, nearest: true)).rows.first?.position.id
+                if after == next?.id { return true }
+            }
+        } else {
+            keepAhead(row, after: before, last: last)
+            if id == windowStart?.id {
+                if before == last.position.id { return false }
+            } else if !isFirst, rows.index(ofID: before) == nil {
+                if let before {
+                    unsure.updateValue(unsure[before, default: id] == id ? id : nil, forKey: before)
+                }
+                return false
+            }
+        }
+        let (shown, hadOlder) = (older, hasOlder)
+        if isFirst {
+            rows.removeAll(among: [row])
+            rows.insert(row, at: 0)
+        }
+        try readAgain(last: last, read: read)
+        return held != nil || hasOlder != hadOlder || older != shown
+    }
+
+    /// Whether more than the row itself may have moved since others were placed by it.
+    private mutating func isUnsure(_ position: Position, read: (Span) throws -> Page) throws -> Bool {
+        guard let placed = unsure[position.id] else { return false }
+        guard let placed, try read(.after(position, nearest: true)).rows.first?.position.id == placed else {
+            return true
+        }
+        unsure[position.id] = nil
+        return false
+    }
+
+    /// Reads the rows here again, `last` and what the store has before the window among them.
+    private mutating func readAgain(last: Row?, read: (Span) throws -> Page) throws {
+        while let last, let first = rows.first {
+            if let span = try span(from: first, past: last, read: read) {
+                rows = span
+                break
+            }
+            rows.removeFirst()
+        }
+        (ahead, unsure) = ([], [:])
+        loose.removeAll(among: rows)
+        hasOlder = try rows.first.map { try !read(.before($0.position, nearest: true)).rows.isEmpty } ?? true
+    }
+
+    /// Keeps the rows as they are until the window's next change reads them.
+    private mutating func loosen(_ error: Error) {
+        loose.removeAll(among: rows)
+        (rows, ahead, loose, isJoined, failure) = ([], [], older, false, error)
     }
 
     /// Takes over a row that changed in its place or came after the last one. Any other change is
@@ -238,13 +289,20 @@ struct MessageHistory {
         }
     }
 
-    /// Answers whether the row stood among the older ones.
-    mutating func remove(_ id: String) -> Bool {
-        let count = rows.count + loose.count
+    /// Drops a row that is gone from the store, and answers whether that changed the older ones.
+    mutating func remove(_ id: String, read: (Span) throws -> Page) -> Bool {
+        let count = older.count
+        let wasOnly = rows.count == 1 && rows[0].position.id == id
         for list in [\MessageHistory.rows, \.ahead, \.loose] {
             self[keyPath: list].removeAll { $0.position.id == id }
         }
-        return rows.count + loose.count < count
+        guard unsure.removeValue(forKey: id) != nil || wasOnly else { return older.count < count }
+        do {
+            try readAgain(last: rows.last, read: read)
+        } catch {
+            loosen(error)
+        }
+        return true
     }
 }
 

@@ -17,6 +17,10 @@ private final class Timeline {
     private(set) var reads = 0
     private(set) var rowsRead = 0
     var fails = false
+    /// The first read that fails, counted by `reads`.
+    var failsFrom: Int?
+    /// A row that is taken away right before a read, counted by `reads`.
+    var goes: (id: Int, read: Int)?
     /// A page that holds a row from before this one cannot be read.
     var damagedBefore: Int?
 
@@ -44,7 +48,8 @@ private final class Timeline {
 
     private func page(_ span: MessageHistory.Span) throws -> MessageHistory.Page {
         reads += 1
-        if fails { throw Gone() }
+        if let goes, reads == goes.read { remove(goes.id) }
+        if fails || reads >= failsFrom ?? .max { throw Gone() }
         switch span {
         case .before(let position, let nearest):
             guard let index = ids.firstIndex(of: Int(position.id)!) else { throw Gone() }
@@ -76,8 +81,19 @@ private final class Timeline {
         insert([last], after: other)
     }
 
-    /// Tells the history that a row is new or has changed.
+    /// Gives a row another place, before all when there is no other one.
+    func place(_ id: Int, after other: Int?) {
+        remove(id)
+        insert([id], after: other)
+    }
+
+    func remove(_ id: Int) { ids.removeAll { $0 == id } }
+
+    /// Tells the history that a row is new or has changed, also when it is gone by now.
     func tell(_ id: Int, to history: inout MessageHistory) -> Bool { history.update(row(id), read: read) }
+
+    /// Tells the history that a row is gone.
+    func tellGone(_ id: Int, to history: inout MessageHistory) -> Bool { history.remove("\(id)", read: read) }
 
     /// What MarmotKit's window holds now.
     var newest: (ids: [Int], hasOlder: Bool) { (ids.suffix(window), window < ids.count) }
@@ -274,8 +290,7 @@ private struct SeededGenerator: RandomNumberGenerator {
         var history = MessageHistory()
         timeline.move(&history)
         _ = try history.loadOlder(read: timeline.read)
-        let removed = history.remove("4")
-        #expect(removed)
+        #expect(timeline.tellGone(4, to: &history))
         #expect(timeline.shown(history) == [3, 5, 6, 7, 8, 9])
     }
 
@@ -412,8 +427,7 @@ private struct SeededGenerator: RandomNumberGenerator {
         var history = MessageHistory()
         timeline.move(&history)
         #expect(!timeline.tell(4, to: &history))
-        let removed = history.remove("4")
-        #expect(!removed)
+        #expect(!timeline.tellGone(4, to: &history))
         #expect(timeline.reads == 0)
     }
 
@@ -459,62 +473,214 @@ private struct SeededGenerator: RandomNumberGenerator {
         #expect(history.hasOlder)
     }
 
-    /// The store changes in every way, and what tells of it comes late: each row in its order, and
-    /// the window in its own. Once all is told the chat shows the store's newest rows, each once
-    /// and with none missing.
-    @Test func whateverChangesInTheStoreTheChatShowsItInTheEnd() throws {
-        for seed in 0..<2000 {
-            var random = SeededGenerator(state: UInt64(seed))
-            let timeline = Timeline(0..<Int.random(in: 0...12, using: &random))
-            var history = MessageHistory()
-            var changes: [Int] = []
-            var windows = [timeline.newest]
-            var window = timeline.newest
-            var next = 100
-            func tellOne() {
-                if !windows.isEmpty, changes.isEmpty || Bool.random(using: &random) {
-                    window = windows.removeFirst()
-                    timeline.move(&history, to: window)
-                } else if !changes.isEmpty {
-                    let id = changes.removeFirst()
-                    if timeline.ids.contains(id) {
-                        _ = timeline.tell(id, to: &history)
-                    } else {
-                        _ = history.remove("\(id)")
-                    }
-                }
-            }
-            for _ in 0..<40 {
-                let place = Int.random(in: 0...timeline.ids.count, using: &random)
-                switch Int.random(in: 0..<10, using: &random) {
-                case 0, 1:
-                    timeline.insert([next], at: timeline.ids.count)
-                    changes.append(next)
-                    next += 1
-                case 2:
-                    timeline.insert([next], at: place)
-                    changes.append(next)
-                    next += 1
-                case 3, 4:
-                    guard let id = timeline.ids.randomElement(using: &random) else { continue }
-                    timeline.ids.removeAll { $0 == id }
-                    timeline.insert([id], at: min(place, timeline.ids.count))
-                    changes.append(id)
-                case 5:
-                    guard let id = timeline.ids.randomElement(using: &random) else { continue }
-                    timeline.ids.removeAll { $0 == id }
-                    changes.append(id)
-                case 6: _ = try? history.loadOlder(read: timeline.read)
-                default: tellOne()
-                }
-                if Bool.random(using: &random) { windows.append(timeline.newest) }
-            }
-            windows.append(timeline.newest)
-            while !changes.isEmpty || !windows.isEmpty { tellOne() }
-            let shown = history.messages.map { Int($0.id)! }.filter { !window.ids.contains($0) } + window.ids
-            #expect(shown == timeline.ids.suffix(shown.count), "seed \(seed)")
-            #expect(history.hasOlder || shown.count == timeline.ids.count, "seed \(seed)")
+    @Test func rowsBehindAFirstOneThatMovedBackAreReadOnceItIsToldOf() throws {
+        let timeline = Timeline(0..<10)
+        var history = try timeline.opened()
+        timeline.place(3, after: 0)
+        #expect(try history.loadOlder(read: timeline.read) == 1)
+        #expect(!history.hasOlder)
+        #expect(timeline.tell(3, to: &history))
+        #expect(timeline.shown(history) == [0, 3, 1, 2, 4, 5, 6, 7, 8, 9])
+    }
+
+    @Test func rowsAreReadThatTheLastOneHadMovedPastAndBackBeforeItIsToldOf() throws {
+        let timeline = Timeline(0..<10)
+        var history = try timeline.opened()
+        timeline.insert(Array(10..<14), after: 9)
+        timeline.place(5, after: 7)
+        timeline.move(&history)
+        timeline.place(5, after: 4)
+        #expect(timeline.tell(5, to: &history))
+        #expect(timeline.shown(history) == Array(3..<14))
+    }
+
+    @Test(arguments: [false, true])
+    func aRowToldOfBeforeTheOneInFrontOfItIsShownWhereverThatOneGoes(isRemoved: Bool) throws {
+        let timeline = Timeline(0..<10)
+        var history = try timeline.opened()
+        timeline.insert([20, 21], after: 4)
+        #expect(!timeline.tell(21, to: &history))
+        if isRemoved {
+            timeline.remove(20)
+            #expect(timeline.tellGone(20, to: &history))
+        } else {
+            timeline.place(20, after: 9)
+            #expect(timeline.tell(20, to: &history))
         }
+        #expect(history.messages.map(\.id) == ["3", "4", "21", "5"])
+    }
+
+    @Test func aRowBeforeTheFirstOneIsThereToReadAlsoWhenTheOneBeforeItWentToTheEnd() throws {
+        let timeline = Timeline(0..<7)
+        var history = try timeline.opened()
+        timeline.insert([20, 21], after: nil)
+        #expect(!timeline.tell(21, to: &history))
+        timeline.place(20, after: 6)
+        timeline.insert([22], after: 20)
+        #expect(!timeline.tell(22, to: &history))
+        #expect(!history.hasOlder)
+        #expect(timeline.tell(20, to: &history))
+        #expect(history.hasOlder)
+    }
+
+    @Test func moreIsThereToReadOnceTheOnlyOlderRowIsGone() throws {
+        let timeline = Timeline(0..<5)
+        var history = try timeline.opened()
+        #expect(!history.hasOlder)
+        timeline.insert([20], after: nil)
+        timeline.remove(0)
+        #expect(timeline.tellGone(0, to: &history))
+        #expect(history.hasOlder)
+        #expect(try history.loadOlder(read: timeline.read) == 1)
+        #expect(timeline.shown(history) == [20, 1, 2, 3, 4])
+    }
+
+    @Test func aRowKeptWhileTheStoreFailedIsShownOnceWhenAPageHoldsItToo() throws {
+        let timeline = Timeline(0..<10)
+        var history = try timeline.opened()
+        timeline.insert([10], after: 9)
+        timeline.fails = true
+        timeline.move(&history)
+        timeline.fails = false
+        timeline.place(6, after: 1)
+        _ = try history.loadOlder(read: timeline.read)
+        #expect(timeline.shown(history) == [1, 6, 2, 3, 4, 5, 7, 8, 9, 10])
+    }
+
+    @Test func aRowTheStoreFailedOnIsShownOnceWhenItBecomesTheFirst() throws {
+        let timeline = Timeline(0..<10)
+        var history = try timeline.opened()
+        timeline.insert([10], after: 9)
+        timeline.fails = true
+        timeline.move(&history)
+        timeline.fails = false
+        _ = try history.loadOlder(read: timeline.read)
+        timeline.place(6, after: nil)
+        timeline.failsFrom = timeline.reads + 2
+        #expect(timeline.tell(6, to: &history))
+        #expect(timeline.shown(history) == [6] + Array(0..<6) + Array(7..<11))
+    }
+
+    @Test func aRowToldOfOnceItIsGoneAlreadyIsNoFailure() throws {
+        let timeline = Timeline(0..<10)
+        var history = try timeline.opened()
+        #expect(!timeline.tell(20, to: &history))
+        #expect(history.failure == nil)
+        #expect(!timeline.tellGone(20, to: &history))
+        #expect(timeline.shown(history) == Array(3..<10))
+    }
+
+    @Test func rowsPlacedByOneThatIsGoneAsItIsToldOfAreReadAgain() throws {
+        let timeline = Timeline(0..<10)
+        var history = try timeline.opened()
+        timeline.insert([20, 21], after: 4)
+        _ = timeline.tell(21, to: &history)
+        timeline.remove(20)
+        #expect(!timeline.tell(20, to: &history))
+        #expect(timeline.tellGone(20, to: &history))
+        #expect(history.messages.map(\.id) == ["3", "4", "21", "5"])
+    }
+
+    @Test(arguments: 1...4)
+    func rowsPlacedByOneThatGoesBetweenTwoReadsAreStillRead(read: Int) throws {
+        let timeline = Timeline(0..<10)
+        var history = try timeline.opened()
+        timeline.insert([20, 21], after: 4)
+        _ = timeline.tell(21, to: &history)
+        timeline.goes = (20, timeline.reads + read)
+        _ = timeline.tell(20, to: &history)
+        #expect(!timeline.ids.contains(20))
+        _ = timeline.tellGone(20, to: &history)
+        #expect(history.messages.map(\.id) == ["3", "4", "21", "5"])
+        #expect(history.failure == nil)
+    }
+
+    @Test func theOthersStayWhenARowGoesWhileTheStoreCannotBeRead() throws {
+        let timeline = Timeline(0..<10)
+        var history = try timeline.opened()
+        timeline.insert([20, 21], after: 4)
+        _ = timeline.tell(21, to: &history)
+        timeline.remove(20)
+        timeline.fails = true
+        #expect(timeline.tellGone(20, to: &history))
+        #expect(timeline.shown(history) == Array(3..<10))
+        #expect(history.failure is Timeline.Gone)
+        timeline.fails = false
+        timeline.move(&history)
+        #expect(timeline.shown(history) == [3, 4, 21, 5, 6, 7, 8, 9])
+        #expect(history.failure == nil)
+    }
+
+    @Test func whateverChangesInTheStoreTheChatShowsItInTheEnd() {
+        for seed: UInt64 in 0..<2000 { whateverChanges(seed: seed) }
+    }
+
+    @Test func whateverChangesWhileTheStoreFailsNowAndThenTheChatShowsItInTheEnd() {
+        for seed: UInt64 in 0..<2000 { whateverChanges(seed: seed, canFail: true) }
+    }
+
+    /// The store changes in every way, and what tells of it comes late: each row in its order, and
+    /// the window in its own. No row is ever there twice, and once all is told the chat shows the
+    /// store's newest rows with none missing.
+    private func whateverChanges(seed: UInt64, canFail: Bool = false) {
+        var random = SeededGenerator(state: seed)
+        let timeline = Timeline(0..<Int.random(in: 0...12, using: &random))
+        var history = MessageHistory()
+        var changes: [Int] = []
+        var windows = [timeline.newest]
+        var window = timeline.newest
+        var next = 100
+        func tellOne() {
+            if !windows.isEmpty, changes.isEmpty || Bool.random(using: &random) {
+                window = windows.removeFirst()
+                timeline.move(&history, to: window)
+            } else if !changes.isEmpty {
+                let id = changes.removeFirst()
+                let isGone = !timeline.ids.contains(id)
+                // MarmotKit may have told of it before it went.
+                if !isGone || canFail { _ = timeline.tell(id, to: &history) }
+                if isGone { _ = timeline.tellGone(id, to: &history) }
+            }
+        }
+        for _ in 0..<40 {
+            if canFail {
+                let fails = Int.random(in: 0..<3, using: &random) == 0
+                timeline.failsFrom = fails ? timeline.reads + 1 + Int.random(in: 0..<5, using: &random) : nil
+            }
+            let place = Int.random(in: 0...timeline.ids.count, using: &random)
+            switch Int.random(in: 0..<10, using: &random) {
+            case 0, 1:
+                timeline.insert([next], at: timeline.ids.count)
+                changes.append(next)
+                next += 1
+            case 2:
+                timeline.insert([next], at: place)
+                changes.append(next)
+                next += 1
+            case 3, 4:
+                guard let id = timeline.ids.randomElement(using: &random) else { continue }
+                timeline.remove(id)
+                timeline.insert([id], at: min(place, timeline.ids.count))
+                changes.append(id)
+            case 5:
+                guard let id = timeline.ids.randomElement(using: &random) else { continue }
+                timeline.remove(id)
+                changes.append(id)
+            // The store failed, or the window begins with a row that is gone.
+            case 6: _ = try? history.loadOlder(read: timeline.read)
+            default: tellOne()
+            }
+            if Bool.random(using: &random) { windows.append(timeline.newest) }
+            let shown = timeline.shown(history)
+            #expect(Set(shown).count == shown.count, "seed \(seed)")
+        }
+        timeline.failsFrom = nil
+        windows.append(timeline.newest)
+        while !changes.isEmpty || !windows.isEmpty { tellOne() }
+        let shown = timeline.shown(history)
+        #expect(shown == timeline.ids.suffix(shown.count), "seed \(seed)")
+        #expect(shown.count >= window.ids.count, "seed \(seed)")
+        #expect(history.hasOlder || shown.count == timeline.ids.count, "seed \(seed)")
     }
 
     // MARK: A window that fills up
@@ -546,6 +712,20 @@ private struct SeededGenerator: RandomNumberGenerator {
             #expect(timeline.rowsRead - rows <= (id == 500 ? 201 : 1))
         }
         #expect(timeline.shown(history) == Array(300..<1000))
+    }
+
+    @Test func aChangeToAMessageOfTheWindowCostsTwoReadsOfOneRow() throws {
+        let timeline = Timeline(0..<500, window: 200, page: 200)
+        var history = try timeline.opened()
+        timeline.insert([500, 501], after: 499)
+        _ = timeline.tell(500, to: &history)
+        _ = timeline.tell(501, to: &history)
+        // As one that went out while the next was written.
+        for id in 499...501 {
+            let rows = timeline.rowsRead
+            #expect(!timeline.tell(id, to: &history))
+            #expect(timeline.rowsRead - rows <= 2)
+        }
     }
 
     @Test func aWindowThatMovesOnByMoreThanAPageLeavesNoMessageOut() throws {
