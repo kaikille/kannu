@@ -6,6 +6,7 @@
 
 namespace kannu::app::texts {
 
+using kannu::win::AudioDevicesModel;
 using kannu::win::CopiedKey;
 using winrt::hstring;
 
@@ -286,6 +287,13 @@ hstring link(CallLinkState state) {
     return L"Could not connect";
 }
 
+hstring link(const VoiceRoom::Participant& participant) {
+    if (!participant.link) return {};
+    if (participant.isConnectingAgain) return L"Connecting again";
+    if (participant.isMuted) return L"Muted";
+    return link(*participant.link);
+}
+
 hstring participant(const VoiceRoom::Participant& participant) {
     if (participant.isOwnAccount) return L"You, on another device";
     return present(participant.name) ? text(*participant.name) : hstring(L"A member");
@@ -303,6 +311,35 @@ hstring inTheRoom(const std::vector<VoiceRoom::Participant>& seen) {
         listed += participant(seen[i]);
     }
     return hstring(L"In the room: " + listed);
+}
+
+hstring audioDevice(const AudioDevicesModel::Option& device) {
+    if (device.id.empty()) return L"System default";
+    return device.isMissing ? text(device.name) + L" (not connected)" : text(device.name);
+}
+
+hstring replacedDevices(const AudioDevicesModel& devices) {
+    std::wstring lines;
+    const auto add = [&](const hstring& line) {
+        if (!lines.empty()) lines += L'\n';
+        lines += line;
+    };
+    const auto addKind = [&](AudioDevicesModel::Kind kind, const wchar_t* none,
+                             const hstring& standsIn) {
+        if (devices.hasNone(kind))
+            add(none);
+        else if (const auto missing = devices.missing(kind); !missing.empty())
+            add(text(missing) + L" is not connected. " + standsIn + L" is used until it is back.");
+        if (const auto refused = devices.refused(kind); !refused.empty())
+            add(text(refused) + L" does not open. " + standsIn + L" is used instead.");
+    };
+    addKind(AudioDevicesModel::Kind::microphone,
+            L"No microphone is connected, so nobody in a call hears you.",
+            L"The system's default microphone");
+    addKind(AudioDevicesModel::Kind::speaker,
+            L"No speaker is connected, so you hear nobody in a call.",
+            L"The system's default speaker");
+    return hstring(lines);
 }
 
 std::vector<hstring> keyOnClipboard(CopiedKey copied) {

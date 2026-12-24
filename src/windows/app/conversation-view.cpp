@@ -290,11 +290,11 @@ void ConversationView::render() {
     const auto& voice = session_->voiceRoom();
     const auto& guests = session_->guestRooms();
     if (voice && loaded && !voiceBar_) {
-        voiceBar_ = voiceRoomBar(voice, guests, model_->groupId());
+        voiceBar_ = voiceRoomBar(voice, guests, session_->audioDevices(), model_->groupId());
         voiceHost_.Child(voiceBar_->element());
     }
     if (guests && loaded && !guestBar_) {
-        guestBar_ = guestRoomBar(guests, voice, model_->groupId());
+        guestBar_ = guestRoomBar(guests, voice, session_->audioDevices(), model_->groupId());
         guestHost_.Child(guestBar_->element());
     }
     if (voiceBar_) voiceBar_->setCanJoinRoom(model_->canJoinRoom());

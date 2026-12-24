@@ -8,6 +8,7 @@ namespace kannu::app {
 
 namespace {
 
+using kannu::win::AudioDevicesModel;
 using kannu::win::GuestRoomsModel;
 using kannu::win::VoiceRoomModel;
 using Automation = xaml::Automation::AutomationProperties;
@@ -18,7 +19,7 @@ public:
     explicit GuestRoomControls(std::shared_ptr<GuestRoomsModel> guests)
         : guests_(std::move(guests)) {}
 
-    void build();
+    void build(std::shared_ptr<AudioDevicesModel> devices);
     xaml::UIElement element() const override { return root_; }
 
 private:
@@ -27,10 +28,11 @@ private:
     std::shared_ptr<GuestRoomsModel> guests_;
     controls::StackPanel root_;
     controls::Button mute_;
+    std::shared_ptr<View> devices_;
     Connection changed_;
 };
 
-void GuestRoomControls::build() {
+void GuestRoomControls::build(std::shared_ptr<AudioDevicesModel> devices) {
     root_.Orientation(controls::Orientation::Horizontal);
     root_.Spacing(8);
     root_.VerticalAlignment(xaml::VerticalAlignment::Center);
@@ -38,6 +40,10 @@ void GuestRoomControls::build() {
         self.guests_->setMuted(!self.guests_->isMuted());
     }));
     root_.Children().Append(mute_);
+    if (devices) {
+        devices_ = audioDevicesButton(std::move(devices));
+        root_.Children().Append(devices_->element());
+    }
     auto leave = button(L"Leave");
     leave.Click(weakly(*this, [](GuestRoomControls& self) {
         leavingGuestRoom(self.root_.XamlRoot(), self.guests_, L"End the room",
@@ -59,8 +65,11 @@ void GuestRoomControls::build() {
 class GuestRoomBar final : public RoomBar, public std::enable_shared_from_this<GuestRoomBar> {
 public:
     GuestRoomBar(std::shared_ptr<GuestRoomsModel> guests, std::shared_ptr<VoiceRoomModel> voice,
-                 std::string groupId)
-        : guests_(std::move(guests)), voice_(std::move(voice)), groupId_(std::move(groupId)) {}
+                 std::shared_ptr<AudioDevicesModel> devices, std::string groupId)
+        : guests_(std::move(guests)),
+          voice_(std::move(voice)),
+          devices_(std::move(devices)),
+          groupId_(std::move(groupId)) {}
 
     void build();
     xaml::UIElement element() const override { return root_; }
@@ -89,6 +98,7 @@ private:
 
     std::shared_ptr<GuestRoomsModel> guests_;
     std::shared_ptr<VoiceRoomModel> voice_;
+    std::shared_ptr<AudioDevicesModel> devices_;
     std::string groupId_;
     bool canJoinRoom_ = false;
     controls::Border root_;
@@ -96,6 +106,7 @@ private:
     std::shared_ptr<View> controls_;
     controls::Button join_{nullptr};
     controls::Button make_{nullptr};
+    controls::TextBlock replaced_{nullptr};
     controls::Grid linkRow_;
     controls::TextBox link_;
     controls::TextBlock notCopied_{nullptr};
@@ -107,6 +118,7 @@ private:
     Connection changed_;
     Connection participantsChanged_;
     Connection voiceChanged_;
+    Connection devicesChanged_;
 };
 
 void GuestRoomBar::build() {
@@ -127,7 +139,7 @@ void GuestRoomBar::build() {
     title.TextTrimming(xaml::TextTrimming::CharacterEllipsis);
     title.VerticalAlignment(xaml::VerticalAlignment::Center);
     top.Children().Append(title);
-    controls_ = guestRoomControls(guests_);
+    controls_ = guestRoomControls(guests_, devices_);
     join_ = button(L"Join", true);
     Automation::SetName(join_, L"Join the guest room");
     join_.Click(weakly(*this, [](GuestRoomBar& self) {
@@ -151,6 +163,9 @@ void GuestRoomBar::build() {
 
     error_ = errorBar(std::weak_ptr<kannu::win::ViewModel>(guests_));
     panel.Children().Append(error_);
+    replaced_ = caption(L"");
+    replaced_.TextWrapping(xaml::TextWrapping::Wrap);
+    panel.Children().Append(replaced_);
 
     linkRow_.ColumnSpacing(8);
     linkRow_.ColumnDefinitions().Append(column(star));
@@ -210,6 +225,9 @@ void GuestRoomBar::build() {
     if (voice_)
         voiceChanged_ = Connection(voice_, voice_->changed,
                                    weakly(*this, [](GuestRoomBar& self) { self.render(); }));
+    if (devices_)
+        devicesChanged_ = Connection(devices_, devices_->changed,
+                                     weakly(*this, [](GuestRoomBar& self) { self.render(); }));
     render();
 }
 
@@ -218,6 +236,7 @@ void GuestRoomBar::render() {
     const bool here = isHere();
     const auto link = winrt::to_hstring(guests_->link(groupId_));
     controls_->element().Visibility(visible(here));
+    showReplacedDevices(replaced_, devices_, here);
     join_.Visibility(visible(!here && !link.empty()));
     const bool isOpening = voice_ && voice_->isOpeningRoom();
     join_.IsEnabled(!isOpening);
@@ -342,17 +361,20 @@ void GuestRoomBar::fillRow(Row& row, const GuestRoomCall::Participant& participa
 
 }  // namespace
 
-std::shared_ptr<View> guestRoomControls(std::shared_ptr<kannu::win::GuestRoomsModel> guests) {
+std::shared_ptr<View> guestRoomControls(
+    std::shared_ptr<kannu::win::GuestRoomsModel> guests,
+    std::shared_ptr<kannu::win::AudioDevicesModel> devices) {
     auto view = std::make_shared<GuestRoomControls>(std::move(guests));
-    view->build();
+    view->build(std::move(devices));
     return view;
 }
 
 std::shared_ptr<RoomBar> guestRoomBar(std::shared_ptr<kannu::win::GuestRoomsModel> guests,
                                       std::shared_ptr<kannu::win::VoiceRoomModel> voice,
+                                      std::shared_ptr<kannu::win::AudioDevicesModel> devices,
                                       std::string groupId) {
     auto view = std::make_shared<GuestRoomBar>(std::move(guests), std::move(voice),
-                                               std::move(groupId));
+                                               std::move(devices), std::move(groupId));
     view->build();
     return view;
 }

@@ -192,6 +192,29 @@ void showMicrophone(const controls::Button& button, bool isMuted) {
     showIcon(button, isMuted ? L"\xEC54" : L"\xE720", isMuted, isMuted ? L"Unmute" : L"Mute");
 }
 
+SpeakingMark::SpeakingMark(const hstring& name) {
+    place_.Width(13);
+    place_.Height(14);
+    place_.VerticalAlignment(xaml::VerticalAlignment::Center);
+    double left = 0;
+    for (const double height : {7, 14, 10}) {
+        xaml::Shapes::Rectangle bar;
+        bar.Style(style(L"KannuSpeakingBarStyle"));
+        bar.Width(3);
+        bar.Height(height);
+        bar.Margin(xaml::ThicknessHelper::FromLengths(left, 0, 0, 0));
+        mark_.Children().Append(bar);
+        left += 5;
+    }
+    // Shapes and panels are nothing to a screen reader, a text with a name is.
+    controls::TextBlock text;
+    text.Text(L"\xA0");
+    xaml::Automation::AutomationProperties::SetName(text, name);
+    mark_.Children().Append(text);
+    place_.Children().Append(mark_);
+    show(false);
+}
+
 controls::ProgressRing ring(double size) {
     controls::ProgressRing ring;
     ring.Width(size);

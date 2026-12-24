@@ -864,7 +864,7 @@ device reads it, in the room or not, and nobody else does.
 
 | Kind | Name | Sent | Fields |
 | --- | --- | --- | --- |
-| 4810 | join | when the device has entered the room, and again after a pause, see [Rules](#rules) | `v`, `session` |
+| 4810 | join | when the device has entered the room, and again after a pause or for a lost link, see [Rules](#rules) | `v`, `session` |
 | 4811 | leave | when the device leaves the room | `v`, `session` |
 | 4812 | offer | to open a link to one device | `v`, `session`, `to`, `link`, `sdp` |
 | 4813 | answer | once, by the device an offer names | `v`, `session`, `to`, `link`, `sdp` |
@@ -931,7 +931,7 @@ What a device in the room does:
   gives up on. Since 2026-12-23, Claude's: a device closes its end of a failed link, which stays
   failed whatever WebRTC still says of it. Every app does, and Windows shares Linux's code. A
   failed link is shown and not tried again, unless its device says its join again, see the next
-  rule. Leaving and joining anew, as a new session, makes every device offer again.
+  two rules. Leaving and joining anew, as a new session, makes every device offer again.
 - Since 2026-12-23, Claude's reading, in the Mac build, on Android and on Linux, whose library
   Windows shares: a device sends its join again, under the session it has, when its app runs again
   after it did not run for more than 60 seconds, the time an event stays fresh. The others' links to
@@ -950,6 +950,26 @@ What a device in the room does:
   opens a new one and offers. The 60 seconds and the leave hold as for a first join: one that is too
   old, or whose session has left, is ignored. Outside the room a second join is recorded like a
   first one: it adds the device if it is not on the record, and changes nothing if it is.
+- Since 2026-12-24, Claude's, on Linux, and on Windows by its shared code: a link that was connected
+  and then failed comes back by itself. The device says its join again, under the session it has,
+  and by the rule before the other one closes the dead link and offers anew. The Mac, the iPhone and
+  Android take such a join and do not send one yet.
+  - The first join goes out 1 second after the failure, so links that fail together cost one. While
+    the link is still not back, three more follow, 10, 30 and 90 seconds after the one before. Each
+    is sent at a look every 5 seconds, so up to 5 seconds late. After the fourth the device waits 30
+    seconds more, then shows the link as failed and sends nothing further for it.
+  - One join is for every link that failed, and counts as a try for each. The join after a pause
+    counts too.
+  - A link that was connected for 60 seconds or longer has its four joins anew when it fails. One
+    that comes back and fails sooner goes on where it was, so a link that keeps breaking ends too.
+  - A link that never connected calls for no join: two networks that cannot reach each other would
+    not do so at the next try either.
+  - While the app knows that it has no relay, nothing is sent and no try is used up. The join goes
+    out at the first look after a relay is back, and the four begin anew.
+  - A leave of the other device, its removal from the group and the device's own leave end it.
+  - When both ends notice the failure, both may say their join and both may offer. The rule on two
+    devices that offer at the same moment settles that as at a first join.
+  - An app shows such a link as "Connecting again", until it is back or the tries are over.
 
 One account in the room on two devices is two devices like any other two: they link to each
 other and to everyone else, and each shows the other as its own account on another device.
@@ -964,6 +984,59 @@ guest room sends the group nothing, so Linux and Windows leave it on. The Mac an
 off all the same, since a host is a device of a member.
 `canSend` is false too right after a chat is opened, until Marmot has loaded the group, read in its
 code. So the text field stays on then, or nobody could type at once.
+
+Who is speaking, since 2026-12-24, Claude's, on Linux and Windows, which share the rules. No event
+says it. WebRTC writes how loud each sound packet is into the packet, in decibels below the
+loudest there is, as RFC 6464 has it, and every app and the guests' page send with WebRTC. So:
+
+- A device reads that number of the newest sound of each connected link five times a second, while
+  it is in a room and at no other time. For itself it takes the same measure of what its microphone
+  sends, after echo cancellation, noise suppression and gain control.
+- 45 or less, so -45 dB or louder, is speech, and a person counts as speaking for 0.8 seconds after
+  the last of it. A muted person, and one whose link is not connected, does not.
+- It is only shown. Nothing a device sends, plays or draws of a screen follows from it, so a changed
+  app that writes another number gains a mark by its member's name.
+
+A sender whose packets carry no such number is never shown as speaking. The measurement behind 45
+and 0.8 seconds is under [What the Linux tests showed](#what-the-linux-tests-showed).
+
+Who is muted, since 2026-12-24, Claude's, on Linux and Windows, which share the rules. No event
+says it either. A muted device on Linux or Windows sends no sound packet, and an open microphone
+sends 50 a second, in a silent room too. So:
+
+- A person is shown as muted once the looks have found no new sound packet on their connected link
+  for a second, and something else of the link arrived meanwhile: a check of the connection, a
+  report or a part of a screen's picture. The first sound packet ends it.
+- That something else comes after the first look that found no sound, and one more look without
+  sound follows it. When a network comes back, a check can arrive just before the sound does, and
+  says nothing of a mute.
+- With neither, the link itself may be dying, and nothing is shown until WebRTC says so.
+- A device whose microphone is gone or was refused sends nothing either and is shown as muted. That
+  nobody hears the person is true of both.
+- A muted Mac, iPhone, Android phone or guest is not shown as muted. They go on sending digital
+  silence, 127 in every packet, and a made-up microphone that gave nothing but zeros sent the same,
+  see [What the Linux tests showed](#what-the-linux-tests-showed). A headset with a switch or a
+  noise gate of its own may give zeros too, which nobody has measured. A wrong "Muted" is worse than
+  none. To be shown, those apps can stop sending while muted, as Linux and Windows do. That needs no
+  event and no change here.
+- Every app leaves Opus' discontinuous transmission off, WebRTC's default, which sends a packet only
+  now and then while nobody speaks.
+
+Each sound packet carries the one before it too, since 2026-12-24, Claude's, on Linux, and on
+Windows by its shared code. A single lost packet then costs nothing: its sound comes with the next.
+
+- It is RFC 2198's format, which WebRTC calls RED. WebRTC names it in every description it makes,
+  and sends it only when the description it was given names it before Opus. So a device moves it
+  there in the description it receives, before WebRTC reads it. Nothing in the events changes.
+- It is each device's choice for what it sends. In its own offers and answers Opus stays first, so
+  the Mac, the iPhone, Android and the guests' page read such packets and go on sending single ones.
+  An end that does not name the format gets single ones too. That is read in WebRTC's source and run
+  between two Linux engines alone.
+- It costs 31 kbit/s more for each person the device sends to, on top of 55, so 430 kbit/s up in
+  place of 275 with five others. What it gains is under [What the Linux tests
+  showed](#what-the-linux-tests-showed).
+- Everything else stays as WebRTC has it: Opus in mono at 32 kbit/s with its own repair of lost
+  packets, 20 ms in a packet, and echo cancellation, noise suppression and gain control on.
 
 A device outside the room keeps the same record of who joined and left, for the events that
 arrive while the app runs. It is a hint: a device that dropped out without a leave stays on it.
@@ -1209,13 +1282,16 @@ which network each device was on in the test of 2026-12-07, and which addresses 
 
 ### Not built
 
-- A second try for a failed link other than after a pause, and a new path when a device changes
-  network. The person leaves and joins again.
+- On the Mac, the iPhone and Android: a second try for a failed link other than after a pause. They
+  answer the one that Linux and Windows send. The person leaves and joins again.
+- A new path for a link that still lives when a device changes network. The link fails first.
 - A leave when the iPhone app is ended or a device loses its network: the others see the link fail.
   The Mac app sends one when it quits, since 2026-12-23, see [The chat](#the-chat).
 - Removing a member. The apps act on a removal, and no Kannu app can make one yet.
 - Ringing, notifications and CallKit.
-- Who is speaking, who is muted, and a choice of microphone and speaker.
+- Who is speaking, and a choice of microphone and speaker, on the Mac, the iPhone and Android.
+- Who is muted: on the Mac, the iPhone and Android nothing shows it, and on Linux and Windows a
+  muted Mac, iPhone, Android phone or guest is not shown.
 - The relay for pairs of networks that cannot connect directly.
 
 ## Screen sharing
@@ -1720,18 +1796,18 @@ All rows: Claude, 2026-12-08, apart from those that name another day. What a row
 | Pictures of the views | 2026-12-09: `kannu_view_shots`, which loads each screen over the fake service with sample data under the offscreen platform and Qt's software renderer and saves a PNG of it. It sets `org.kde.desktop` itself unless `QT_QUICK_CONTROLS_STYLE` names another, and the Breeze icons | The offscreen platform loads no platform theme, so nothing else would pick the style the app gets on Plasma |
 | WebRTC | Behind one shared library of Kannu's own that exports C functions only. It is built with clang against WebRTC's libc++, with every symbol of `libwebrtc.a` hidden (`-Wl,--exclude-libs,ALL`). Qt, `kannu_core` and the app use the system's libstdc++ | Two standard libraries meet in one program. Linked straight into a Qt program, WebRTC's `operator new` and `operator delete` became the program's, for Qt too (`nm -D` showed `_Znwm` and `_ZdlPv` exported). Sealed, the library exported one symbol. LiveKit's build script calls the libc++ an ABI contract: libstdc++ lays out `std::span` differently [20] |
 | The sealed library | 2026-12-10: `libkannu_webrtc.so` from `src/linux/webrtc/`, a CMake project of its own that the main build runs through `ExternalProject` with clang, so `kannu_core` and the app stay on GCC. CMake downloads the archive into `src/linux/build/deps` and checks its SHA-256. The library links with `-nostdlib++`, a version script that exports `kannu_call_*` alone, `-z defs` and `--gc-sections`. Its C API in `kannu_webrtc.h`: an engine with options, start, stop, mute, offer, answer, accept, close and audio counters per link, link states through a callback, and strings the caller frees with `kannu_call_string_free`. Since 2026-12-13 also a share's start, pictures and stop, the watching of a link's screen, callbacks for a screen on or off and for its pictures, and the desktop's portal as `kannu_call_portal_*`, see [Screen sharing on Linux](#screen-sharing-on-linux) | One CMake project has one C++ compiler. Only C types cross the boundary, so no `std::string` of one library reaches the other. `-z defs` makes a symbol the library lacks a link error instead of a fault at run time |
-| Call engine | 2026-12-10: `CallEngine` in `kannu_core`, the interface the room uses, and `WebRTCCallEngine` over the C API, as `CallEngine` and `WebRTCCallEngine` are on the Mac. Options: STUN servers, sound from the devices or silent, loopback addresses only, and how long a description waits for candidates. Since 2026-12-13 also the screen source, `PortalScreenSource` by default and none or a generated one in the tests, how often a still share is sent again and when a link's screen counts as off | The room's rules are tested against a fake engine, as on the Mac |
+| Call engine | 2026-12-10: `CallEngine` in `kannu_core`, the interface the room uses, and `WebRTCCallEngine` over the C API, as `CallEngine` and `WebRTCCallEngine` are on the Mac. Options: STUN servers, sound from the devices or silent, loopback addresses only, and how long a description waits for candidates. Since 2026-12-13 also the screen source, `PortalScreenSource` by default and none or a generated one in the tests, how often a still share is sent again and when a link's screen counts as off. Since 2026-12-24 `sound` gives a link's count of sound packets, a count of all that arrived on it, from WebRTC's statistics, and the loudness of the newest sound packet, from `RtpReceiver::GetSources`, and `ownLoudness` that of the sound this device sends, which `LoudnessMeter` reads behind WebRTC's processing of the microphone and before the encoder. `VoiceRoom` asks for both while it is in a room with a link that is connected | The room's rules are tested against a fake engine, as on the Mac. WebRTC's statistics give the loudest sample in place of the loudness, which took the clicks of a keyboard for speech, see [What the Linux tests showed](#what-the-linux-tests-showed) |
 | Silent sound | 2026-12-10: with silent sound the engine uses an audio device of Kannu's own that opens nothing and drops what it is given to play. Every 10 ms it hands WebRTC 10 ms at 48 kHz, a low hum of 200 Hz since 2026-12-23. The tests read the energy of the sound a link has played, which silence leaves at zero whether the link plays or not. WebRTC's audio processing runs only with the real devices | WebRTC's `AudioDeviceModuleDefault`, the base of its dummy device, does nothing in each of its methods (its header), so no audio packet would leave a test's link and the tests could not count them as the Mac's do. Echo cancellation and noise suppression act on a microphone, which a test never opens |
 | Microphone | 2026-12-10: starting the engine with the devices fails with `microphoneUnavailable` when WebRTC finds no device to record from, and the room is not joined. The view says so. Since 2026-12-23 the microphone is closed while the person is muted, see [The voice room](#the-voice-room), and a call whose last microphone goes says that nobody hears the person | As on the Mac, nobody sits in a room unheard without knowing. Linux asks no permission, so the one case is a missing device. Not checked on a machine without a microphone |
 | Choosing devices | Claude, 2026-12-23: the controls of the voice room and of a guest room list the system's microphones and speakers, each list led by the system's default, which holds until the person picks another. A choice holds for a call that runs and for every later one, the voice room's and the guest room's alike. It is kept by the sound system's own name for the device, such as PulseAudio's `alsa_input.usb-...`, with the words people know it by beside it | A place in the list changes when a device comes or goes, the name does not. One choice, since a person has one headset on, whichever room they talk in |
-| A chosen device that is gone | Claude, 2026-12-23: the call goes on with the system's default, the controls name the device that is missing, and the choice stays. Once the device is back the call returns to it by itself. A device that is listed and does not open is treated the same, and tried again only once the list or the choice changes. The same holds when the default does not open either, as when the only microphone is unplugged: the call goes on without one, and once the list or the choice changes it is tried again. A device that was away between two readings is opened again, told by the serial the sound server gave it. With no microphone in the list none is opened, since PulseAudio's default is then a monitor, which records what the computer plays, and the controls say that nobody hears the person. On Windows, whose build shares this code, the speaker plays for as long as the microphone is open, also with nobody to hear, and a microphone waits for a speaker that opens. The Windows app does not follow the list of devices yet, so there the microphone is tried again only as a link opens or the person unmutes | A headset that runs out of battery in a game must not end the call or need a second choice after charging. Each try stops the sound of the call for a moment. WebRTC asks for its microphone again only as a link opens or the person unmutes. Its echo canceller on Windows records only while a speaker plays, read in its source and not run there |
+| A chosen device that is gone | Claude, 2026-12-23: the call goes on with the system's default, the controls name the device that is missing, and the choice stays. Once the device is back the call returns to it by itself. A device that is listed and does not open is treated the same, and tried again only once the list or the choice changes. The same holds when the default does not open either, as when the only microphone is unplugged: the call goes on without one, and once the list or the choice changes it is tried again. A device that was away between two readings is opened again, told by the serial the sound server gave it. With no microphone in the list none is opened, since PulseAudio's default is then a monitor, which records what the computer plays, and the controls say that nobody hears the person. On Windows, whose build shares this code, the speaker plays for as long as the microphone is open, also with nobody to hear, and a microphone waits for a speaker that opens. The Windows app follows the list the same way since 2026-12-24, see [Order of work](#order-of-work) | A headset that runs out of battery in a game must not end the call or need a second choice after charging. Each try stops the sound of the call for a moment. WebRTC asks for its microphone again only as a link opens or the person unmutes. Its echo canceller on Windows records only while a speaker plays, read in its source and not run there |
 | Listing devices | Claude, 2026-12-23: the PulseAudio server, or PipeWire in its place, is asked for its sources and sinks through libpulse, loaded when first needed as WebRTC loads it, every 2 seconds while a call runs or the menu is open and never otherwise. No reading opens a device. With no such server nothing is listed and nobody can join a call: WebRTC's audio device opens PulseAudio alone, and ALSA by itself is not supported. A server that is there and does not answer within 2 seconds is an error, for the list and for the start of a call. When the server starts again during a call, the engine connects to the new one and opens the devices anew | WebRTC's PulseAudio list gives a device's description and no stable name. Its order is the server's, and it opens the device that stands at a place, so the place of the chosen name is looked for each time WebRTC opens a device, with the description checked beside it. A reading took 1.3 ms, 0.2 ms of it processor time, on a private PipeWire with made-up devices on 2026-12-23 |
 | Where the choice is kept | Claude, 2026-12-23: `~/.config/Kannu/settings.ini`, or under `$XDG_CONFIG_HOME`, Qt's `QSettings` in its INI format, the app's first settings | The place the XDG Base Directory spec gives a person's settings. It is no secret, so it needs no keyring |
 | Candidates | 2026-12-10: as on the Mac: UDP only, gathered once, and a description goes out when gathering is done or after 2 seconds. Leaving meanwhile closes the microphone and the speaker at once, and the link that was being made opens none any more, since 2026-12-23. The STUN server is `Configuration::defaultStunServers()`, Cloudflare's, as the Mac's. With loopback only, the engine gathers on the loopback interface and keeps only candidates on 127.0.0.1 or ::1 in its descriptions; the tests also pass no STUN server, but for one that leaves while a link is made, whose server on 127.0.0.1 never answers | Two platforms that gather alike link alike. The tests stay off the network. A link lives until its description is made, up to those 2 seconds, and until 2026-12-23 it kept the microphone open for as long |
 | Video section | 2026-12-10: every offer has a video section open both ways, since 2026-12-23 with VP8 alone and its rtx, red and ulpfec entries; the answer keeps it. It stays the one section when a card's format joins its list. Since 2026-12-13 a share goes out on it and a shared screen is drawn from it, see [Screen sharing on Linux](#screen-sharing-on-linux) | The rules of [Screen sharing](#screen-sharing) |
 | Events and rules | 2026-12-10: `CallSignal` writes and reads the four events of [Events](#events) as the Swift `CallSignal` does, with sorted keys. `VoiceRoom` holds the rules of [Rules](#rules), as `VoiceRoomModel` does on the Mac, and since 2026-12-13 those of the screen. A small JSON reader and writer of its own, `core/src/json.cpp`, strict to RFC 8259 and at most 32 levels deep, reads the events | `kannu_core` had no JSON library, and the events are small. A reader that refuses what Swift's `JSONDecoder` refuses keeps the two platforms' rules alike |
 | Threads in the room | 2026-12-10: one lock guards the room's state. Calls into the engine and the service, which block, run on threads of the room's own, and so do the 30-second timers; the room's destructor leaves the room and waits for them all. Ending a subscription of the client, the engine or the room waits for a handler of it that runs (`kannu/listeners.h`) | So no handler runs on a room that is gone. `KannuClient`'s event subscription did not wait before |
-| The room in the app | 2026-12-10: `VoiceRoomModel` in `kannu_models`, one per account, which `SessionModel` makes when it is given an engine factory; the app gives it `WebRTCCallEngine` with its defaults. The bar of the voice room is above a group's messages and, while the device is in a room, below the chat list with the room's chat, mute and leave, as `VoiceRoomView.swift` and `ChatsView.swift` have it. Since 2026-12-13 both have the share button, and a shared screen shows under the bar | A call goes on while another chat is open, as on the Mac |
+| The room in the app | 2026-12-10: `VoiceRoomModel` in `kannu_models`, one per account, which `SessionModel` makes when it is given an engine factory; the app gives it `WebRTCCallEngine` with its defaults. The bar of the voice room is above a group's messages and, while the device is in a room, below the chat list with the room's chat, mute and leave, as `VoiceRoomView.swift` and `ChatsView.swift` have it. Since 2026-12-13 both have the share button, and a shared screen shows under the bar. Since 2026-12-24, Claude's, three bars beside a name show who speaks, and the same beside the mute button that this person is heard speaking. They keep their place while nobody speaks, and a screen reader finds "Speaking" or "You are speaking" there and is told of no change. "Muted" stands in place of "Connected" for a person who is muted | A call goes on while another chat is open, as on the Mac. A shape tells it without the colour, no row moves as people talk, and a reader that spoke each change would drown the call it is in |
 | Test doubles | 2026-12-10: the fake `ChatService` moved to `core/testing/`, the library `kannu_testing`, with group members, group events and a hub that hands one account's events to every account's fake; beside it a fake `CallEngine`, and since 2026-12-13 `GeneratedScreenSource` | The room's tests in `kannu_core` need them, and the model tests and the pictures keep using them |
 | Video codecs | The app builds its own codec factories from WebRTC's template headers, since 2026-12-23 for VP8 alone, so nothing of OpenH264 or FFmpeg is linked: `nm` and `strings` find neither in `libkannu_webrtc.so`, which went from 17.4 to 14.1 MB. Not built yet, Claude, 2026-12-23: both factories also name a card's format, the one for decoding with no decoder behind it where Linux has none | `libwebrtc.a` has neither `EnableMediaWithDefaults` nor built-in video factories: the probe's first link failed on the former. The codec is [Video format and quality](#video-format-and-quality)'s |
 | Test relay | 2026-12-12: `Configuration::allowsLoopbackRelays` gives Marmot C the relay policy `MARMOT_RELAY_POLICY_ALLOW_LOOPBACK`, which lets `ws://` through at 127.0.0.1 and localhost, as `KannuConfiguration.allowsLoopbackRelays` does on the Mac. The relay test turns it on when every relay it is given is on this machine; since 2026-12-13 it also shares a generated screen in the voice room. A build without `NDEBUG` started with `--test-relay <address>` uses that relay alone, under the storage root `marmot-test` and the keyring service `app.kannu.test`; a build with `NDEBUG` ignores the argument | As on the Mac: a relay test runs on a relay that no public relay's slow day stops, and the app's normal accounts stay apart |
@@ -1995,11 +2071,89 @@ own with two made-up devices of each kind, and no window or real device:
 - The picked microphone was taken away: the call went on with the default one. It came back, and
   the call returned to it.
 
+A lost link, 2026-12-24, with two rooms in one process, each over a real engine, in a network of
+their own whose loopback went down 6 seconds into the call, over a group in memory:
+
+- WebRTC said that the link lost its packets after 7.5 seconds, and the engine that it failed 10
+  seconds after that.
+- Down for 10 seconds, the link went on by itself 0.1 seconds after the network was back, and no
+  join was sent.
+- Down for 20 seconds, with the app told that it had no relay: no join went out meanwhile. One did
+  4.0 seconds after the network was back, and the sound's link was up 0.1 seconds later.
+- Down for 40 seconds with the relay still answering: the first join went out 1.0 second after the
+  failure, and the link it opened failed after its 30 seconds. The second join brought it back, 9.7
+  seconds after the network. Both devices had seen the failure each time, and one join was enough.
+
+Who is speaking, 2026-12-24, on a private PipeWire with made-up devices: made-up sounds played into
+the microphone of one engine, and what another engine on loopback found of it five times a second.
+Loudness is in dB, 0 the loudest:
+
+| Sound into the microphone | Loudest look | Middle look | Looks at -45 or louder | Time the mark was lit |
+| --- | --- | --- | --- | --- |
+| Digital silence | -127 | -127 | 0 % | 0 % |
+| Noise at -60 | -56 | -57 | 0 % | 0 % |
+| Noise at -50 | -46 | -46 | 0 % | 0 % |
+| A voice at full level | -8 | -36 | 57 % | 94 % |
+| The same 15 dB lower | -17 | -37 | 54 % | 94 % |
+| 30 dB lower | -27 | -47 | 47 % | 100 % |
+| 40 dB lower | -37 | -62 | 28 % | 85 % |
+| 15 dB lower, in noise at -60 | -14 | -45 | 50 % | 94 % |
+| 15 dB lower, in noise at -45 | -14 | -35 | 98 % | 100 % |
+| Clicks of a keyboard | -22 | -76 | 5 % | 22 % |
+
+- Over the 11 seconds of each voice the mark changed 1 to 5 times. With a hold of 0.4 seconds it
+  changed 15 to 23 times in five of the six, and with a limit of -50 the noise at -50 lit it.
+- The level in WebRTC's statistics, which is that of the loudest sample, was above -45 in 95 % of
+  the looks at the clicks and in 62 % of those at the noise at -60.
+- What a device found of its own sound was what the other end found, within the time between two
+  looks.
+- Four rooms in one process, each linked to the three others: the looks took 0.33 % of one processor
+  core for each room, beside 4.8 % for the call. With two rooms, 0.09 % beside 2.9 %.
+
+Who is muted, 2026-12-24:
+
+- On a made-up microphone, no sound packet arrived after the mute, and sound was back within 0.2
+  seconds of its end. The other packets went on: 3 to 7 between two looks while the other end sent
+  sound, 0 to 2 with gaps of up to 1.3 seconds while both were muted.
+- Two rooms on loopback with silent devices, both muted, ten times: "Muted" came 1.2 to 1.8 seconds
+  after the mute and went 0.01 to 0.21 seconds after its end.
+- With nobody muted, the network was taken away for 0.5, 0.9, 1.3, 1.7, 2.5, 3.5, 4.5 and 12 seconds
+  and given back. "Muted" was never shown. The one of 12 seconds showed "Connecting again".
+- 127, the number of digital silence, is no sign of a mute: a live microphone that gave zeros had it
+  in every packet, and so had pauses in the recording of a voice.
+
+How the sound is sent, 2026-12-24, with a recorded voice from one engine to another through a relay
+on loopback that lost sound packets and delayed them by up to 10 ms, 60 seconds each. The figures
+are the share of the sound that the other end had to make up:
+
+| Packets lost | Opus alone | With Opus' own repair, as before | With the packet before too, as now |
+| --- | --- | --- | --- |
+| 1 %, one at a time | 1.2 % | 0.4 % | 0 % |
+| 3 % | 2.7 % | 0.8 % | 0 % |
+| 5 % | 4.7 % | 1.3 % | 0.06 % |
+| 10 % | 9.8 % | 2.6 % | 0.12 % |
+| 5 %, three in a row on average | 4.4 % | 3.2 % | 2.2 % |
+| 10 %, three in a row on average | 8.8 % | 4.8 % | 3.0 % |
+
+- Sent were 29 kbit/s of sound before and 58 to 60 now, in 50 packets a second either way. Two
+  earlier packets in each took 88 and left 1.7 % to make up at 5 % lost in threes, so one it is.
+- The sound waited 21 ms in the other end's buffer with no loss, either way. With loss it was 30 to
+  37 ms before and 37 to 58 now. Delayed by up to 40 ms and with no loss it was 55 and 65.
+- At 48 and 64 kbit/s the voice's spectrum came nearer to that at 256 by 1.1 dB at most in any band.
+  Nobody has listened, so Opus stays at WebRTC's 32.
+- WebRTC's processing was on with made-up devices and did its work. Noise at -60 went out 17 dB
+  lower than without noise suppression. The loudest of a voice went out 10 to 12 dB louder than
+  without gain control. A speaker wired straight into the microphone went out 31 dB lower than
+  without echo cancellation in the first 5 seconds and 69 dB lower after 15. With three programs in
+  between, which held the sound back and let 30 % of it through, it was 12 dB and 3 dB. Why so much
+  less was not looked into. A real speaker and microphone in a room were not tried.
+
 Not built: translations, a package for other people, the map, the voice room's log in the app, the
 test in which an account of the Linux library chats with the Mac app, and the one in which a Linux
 device and the Mac link in a voice room. Not checked: the app's microphone
 and speakers, a choice among real ones, and its main account outside the
-test relay; that the link to the Mac works with its DTLS key exchange, see the WebRTC row above;
+test relay; how a call sounds to a person, and how the sound and a dropped connection fare on a real
+network; that the link to the Mac works with its DTLS key exchange, see the WebRTC row above;
 in KDE's picker, a picker closed with nothing chosen, the pointer in the pictures, a screen or
 another app's window shared, a share stopped from the desktop and whether a still screen sends
 pictures; a share between Linux and the Mac either way; the window on a real desktop, since the
@@ -2820,6 +2974,55 @@ cannot connect directly, store releases, and what [The voice room](#the-voice-ro
     where it keeps its data on a Windows with no such folder, where a packaged app's new files
     in AppData go to its package's own folder, and whether the Store's certification accepts
     it.
+  - Choosing the microphone and the speaker, Claude, 2026-12-24: `AudioDevicesModel` in
+    `kannu_win_models` holds the rules of the Linux rows Choosing devices, A chosen device that is
+    gone and Listing devices, over the library's `AudioDevices`. A button with a headset in the
+    controls of both rooms' bars opens the two lists, each led by "System default". What stands in
+    for a picked device that is gone, and that nobody hears the person with no microphone, stands
+    in the bar too, in the Linux app's words, and a screen reader reads it as it changes. The
+    devices are read every 2 seconds while the lists are open or the device is in a room, and
+    never otherwise. The controls below the chat list have no such button, as on Linux.
+  - Where the choice is kept on Windows, Claude, 2026-12-24: `marmot.audio-devices` beside the
+    storage's directory in `%LOCALAPPDATA%\kannu`, four lines of text with the id and the name of
+    each picked device, and no file while both are the system's default. The app is unpackaged, so
+    Windows gives it no settings store of its own, and the files `marmot.lock` and
+    `marmot.sign-out` stand there already. Signing out deletes it, since a headset is often named
+    after its owner, and so does a start that finds no account. Removing the app leaves it with
+    the rest of the account's data.
+  - What the call engine does with a device on Windows, read on 2026-12-24 in
+    `audio_device_core_win.cc` of the WebRTC that LiveKit's release `webrtc-a6e4448` was built
+    from, and not run: a device's id is the one Windows gives the endpoint, and the list holds the
+    endpoints that are plugged in and enabled. The system's default is the default communications
+    device, which Windows' sound settings set apart from the default device. An open stream stays
+    with the device that was the default as it opened. When its device goes, WebRTC's sound thread
+    ends while WebRTC goes on saying that it plays or records; closing and opening the side again
+    brings the sound back. The echo canceller is told both devices as the microphone opens and
+    gives sound only while something plays on that speaker.
+    So since 2026-12-24 the engine opens the default anew when another device becomes it, and
+    opens the microphone anew after the speaker, both on Windows alone. Not handled: a stream that
+    Windows ends while its device stays in the list, as when the device's format is changed in the
+    sound settings, another program takes the device for itself or a headset is away for less than
+    2 seconds. The call is then silent on that side until another device is picked or the person
+    joins again.
+  - Other programs' sound during a call on Windows, Claude, 2026-12-24: a game keeps its volume
+    when someone joins the voice room. Windows lowers other programs by 80 percent by default
+    while a stream is open on the device it gave out for calls, or one of the category
+    Communications. WebRTC asks for the default in that role and sets no category. So on Windows
+    "System default" is still the default communications device, but the engine asks only for its
+    id and opens it by its place in the list, as a picked device is. The cost is that Windows' own
+    setting for other sound during a call does nothing for Kannu. The microphone is opened by
+    Windows' echo canceller, and whether that lowers other programs by itself is not known. Nobody
+    has run this on Windows yet.
+  - Who is speaking, who is muted and a lost connection, Claude, 2026-12-24: the voice room's bar
+    shows them by the rules of [Rules](#rules), which Windows shares. A person who speaks has three
+    upright bars right after the name, as on Linux, in WinUI's colour for success, which is the
+    text's colour in a contrast theme. The same bars stand before the mute button while the others
+    hear this person speak. "Muted" stands in place of "Connected" and "Connecting again" in place
+    of "Could not connect". The bars keep their place while hidden. A screen reader finds them as
+    the texts "Speaking" and "You are speaking" and is told nothing as they come and go. The rows
+    stay as they are while people speak: only what changed in one is set anew. Speech changes
+    several times a second in a full room, so `VoiceRoomModel` tells the person's own in a signal
+    apart from the rest. A guest room has none of the three, since its rules tell none of them.
   - Open: the association's account in Partner Center, which waits for its entry in the
     register and its D-U-N-S number, the name reserved there, and the first submission. Until
     then a Windows player builds the app as above, or takes the test version from GitHub.

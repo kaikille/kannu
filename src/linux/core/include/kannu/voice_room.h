@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <chrono>
 #include <functional>
 #include <map>
@@ -21,6 +22,8 @@ class Listeners;
 class OneRoom;
 class PauseWatch;
 class RoomTurn;
+class SoundWatch;
+class SpeechWatch;
 class Tasks;
 
 struct VoiceRoomTiming {
@@ -29,8 +32,22 @@ struct VoiceRoomTiming {
     std::chrono::seconds maxEventAge{60};
     // A link that has not connected within this time has failed.
     std::chrono::milliseconds connectTimeout{30000};
-    // How often a device in a room looks whether the app was paused.
+    // How often a device in a room looks whether the app was paused, and whether a link that
+    // failed calls for a join.
     std::chrono::milliseconds pauseCheck{5000};
+    // A device says its join again this long after a link that was connected failed, and then this
+    // long after each such join while the link is still failed.
+    std::array<std::chrono::milliseconds, 4> joinAgainAfter{
+        std::chrono::milliseconds{1000}, std::chrono::milliseconds{10000},
+        std::chrono::milliseconds{30000}, std::chrono::milliseconds{90000}};
+    // A link that was connected for this long has all those joins again when it fails.
+    std::chrono::milliseconds linkHolds{60000};
+    // How often a device in a room looks who is speaking and who is muted.
+    std::chrono::milliseconds soundCheck{200};
+    // How long a person counts as speaking after the last loud look.
+    std::chrono::milliseconds speechHolds{800};
+    // A link that lives and brought no sound packet for this long is a muted person's.
+    std::chrono::milliseconds mutedAfter{1000};
 };
 
 // The voice rooms of one account on this device: the room it is in, its links to the other
@@ -49,6 +66,15 @@ public:
         bool isSharingScreen = false;
         // Whether its screen is the one shown.
         bool isShown = false;
+        // Whether the link was connected before in this stay, is not now, and may come back by
+        // itself: it is being opened anew, or it failed and this device still says its join for it.
+        bool isConnectingAgain = false;
+        // Whether the person speaks. It changes all through a call, so a view updates the row it
+        // has in place of making it anew.
+        bool isSpeaking = false;
+        // Whether the device sends no sound, as Linux and Windows do while muted. A muted Mac,
+        // iPhone, Android phone or guest sends silence and is not told from a quiet person.
+        bool isMuted = false;
 
         bool operator==(const Participant&) const = default;
     };
@@ -72,6 +98,8 @@ public:
         // By group, the devices seen joining a room this device is not in. Only a hint: a device
         // that dropped out without leaving stays listed.
         std::map<std::string, std::vector<Participant>> seen;
+        // Whether the person at this device speaks, as the others hear it.
+        bool isSpeaking = false;
 
         bool operator==(const State&) const = default;
     };
@@ -152,12 +180,23 @@ private:
         CallLinkState state = CallLinkState::connecting;
         bool hasConnected = false;
         bool screenIsOn = false;
+        // Null while it is not connected.
+        std::shared_ptr<SoundWatch> sound = nullptr;
 
         // Whether it carries sound or is being opened. One that lost its packets does not count.
         bool isAlive() const {
             return state == CallLinkState::connected ||
                    (state == CallLinkState::connecting && !hasConnected);
         }
+    };
+
+    // A device whose link was connected in this stay. Times are the uptime's.
+    struct Reached {
+        std::chrono::milliseconds connectedAt{0};
+        // The joins said for its failed link since a link to it last held.
+        std::size_t joins = 0;
+        // When the next one is due, or after the last when it is given up; empty once it is.
+        std::optional<std::chrono::milliseconds> due;
     };
 
     using Members = std::map<std::string, GroupMember>;
@@ -180,6 +219,11 @@ private:
     void send(const CallSignal& signal, const std::string& session, const std::string& groupId);
     void apply(const CallLinkUpdate& update);
     void apply(const CallScreenUpdate& update);
+    // Says the join again after a pause, unless every link lives, and for a link that failed.
+    void joinAgain(const std::string& session);
+    bool hasRelay();
+    // One look at each connected link's sound and at the own.
+    void lookAtSounds(const std::string& session);
 
     // Called with the lock held.
     void receive(const CallSignal& signal, const CallPeer& peer, const std::string& groupId,
@@ -192,8 +236,17 @@ private:
     void negotiate(const Link& link, const CallPeer& peer, std::function<CallSignal()> describe);
     void fail(const std::string& engineId);
     void closeLink(const CallPeer& peer);
-    // Says the join again after a pause, unless every link lives.
-    void watchForPauses(const std::string& session);
+    // Looks every pauseCheck whether to say the join again.
+    void watchLinks(const std::string& session);
+    // Looks every soundCheck who is speaking and who is muted.
+    void watchSounds(const std::string& session);
+    // How many looks fit in that time.
+    int looksIn(std::chrono::milliseconds time) const;
+    // The devices whose link was connected and failed.
+    std::vector<Reached*> lost();
+    // Whether a join is due for one of them.
+    bool isJoinDue();
+    void countJoin();
     // Empty when the device is in no room.
     std::optional<Departure> depart();
     void endRoom();
@@ -233,6 +286,9 @@ private:
     std::optional<std::string> session_;
     std::set<std::string> ownSessions_;
     std::map<CallPeer, Link> links_;
+    std::map<CallPeer, Reached> reached_;
+    bool isJoiningAgain_ = false;
+    std::unique_ptr<SpeechWatch> ownSpeech_;
     std::optional<CallPeer> pickedScreen_;
     std::map<std::string, std::set<CallPeer>> hints_;
     // Devices that said they left. A join of theirs that arrives late is not acted on.

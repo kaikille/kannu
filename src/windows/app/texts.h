@@ -1,6 +1,7 @@
 #pragma once
 
 #include "kannu/models.h"
+#include "kannu/win/audio_devices_model.h"
 #include "kannu/win/group_models.h"
 #include "kannu/win/guest_rooms_model.h"
 #include "kannu/win/session_model.h"
@@ -29,11 +30,18 @@ winrt::hstring action(SignInProgress::Action action);
 winrt::hstring otherDevices(const std::optional<SignInProgress::OtherDevices>& found);
 winrt::hstring delivery(Delivery delivery);
 winrt::hstring link(CallLinkState state);
+// The same of a device in the voice room, whose lost link may come back and which may be muted.
+winrt::hstring link(const VoiceRoom::Participant& participant);
 winrt::hstring participant(const VoiceRoom::Participant& participant);
 // A device in a guest room, by the name it gave.
 winrt::hstring guest(const GuestRoomCall::Participant& participant);
 // Who a device saw in a room it is not in.
 winrt::hstring inTheRoom(const std::vector<VoiceRoom::Participant>& seen);
+// A microphone or a speaker in the lists to pick from.
+winrt::hstring audioDevice(const kannu::win::AudioDevicesModel::Option& device);
+// Which device the system's default stands in for and which kind there is none of, a line each.
+// Empty while the picks are in use.
+winrt::hstring replacedDevices(const kannu::win::AudioDevicesModel& devices);
 // Before Kannu closes with a secret key it copied on the clipboard. Empty without one.
 std::vector<winrt::hstring> keyOnClipboard(kannu::win::CopiedKey copied);
 // While signing out runs: whether Kannu closes after it, and whether it can be closed already.

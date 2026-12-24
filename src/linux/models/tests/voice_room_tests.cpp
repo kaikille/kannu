@@ -74,6 +74,77 @@ TEST(VoiceRoomModel, joiningShowsWhoIsHereAndEachLink) {
     EXPECT_EQ(seen.front().toMap().value("name").toString(), "Mia");
 }
 
+TEST(VoiceRoomModel, aLinkThatMayComeBackSaysSo) {
+    Room room;
+    room.model.join(group);
+    ASSERT_TRUE(eventually([&] { return room.model.joinedGroupId() == group; }));
+    push(*room.service, CallSignal::join(), "mia", "00000000000000b0");
+    ASSERT_TRUE(eventually([&] { return room.engine->offered().size() == 1; }));
+    const auto isAgain = [&] {
+        return room.model.participants()->index(0).data(ParticipantRows::IsConnectingAgain).toBool();
+    };
+    const std::string link = room.engine->offered().front();
+    room.engine->report(CallLinkState::connected, link);
+    room.engine->report(CallLinkState::failed, link);
+    EXPECT_TRUE(eventually(isAgain));
+    push(*room.service, CallSignal::join(), "mia", "00000000000000b0");
+    ASSERT_TRUE(eventually([&] { return room.engine->offered().size() == 2; }));
+    room.engine->report(CallLinkState::connected, room.engine->offered().back());
+    EXPECT_TRUE(eventually([&] { return !isAgain(); }));
+}
+
+TEST(VoiceRoomModel, whoSpeaksIsShownInTheRowTheyHave) {
+    Room room;
+    room.model.join(group);
+    ASSERT_TRUE(eventually([&] { return room.model.joinedGroupId() == group; }));
+    push(*room.service, CallSignal::join(), "mia", "00000000000000b0");
+    ASSERT_TRUE(eventually([&] { return room.engine->offered().size() == 1; }));
+    const std::string link = room.engine->offered().front();
+    room.engine->report(CallLinkState::connected, link);
+    const auto isSpeaking = [&] {
+        return room.model.participants()->index(0).data(ParticipantRows::IsSpeaking).toBool();
+    };
+    ASSERT_TRUE(eventually([&] { return room.model.participants()->rowCount() == 1; }));
+    EXPECT_FALSE(isSpeaking());
+    int madeAnew = 0;
+    int ownChanges = 0;
+    QObject::connect(room.model.participants(), &QAbstractItemModel::modelReset,
+                     [&] { ++madeAnew; });
+    QObject::connect(room.model.participants(), &QAbstractItemModel::rowsInserted,
+                     [&] { ++madeAnew; });
+    QObject::connect(&room.model, &VoiceRoomModel::isSpeakingChanged, [&] { ++ownChanges; });
+    room.engine->setLoudness(20, link);
+    EXPECT_TRUE(eventually(isSpeaking));
+    EXPECT_FALSE(room.model.isSpeaking());
+    room.engine->setOwnLoudness(20);
+    EXPECT_TRUE(eventually([&] { return room.model.isSpeaking(); }));
+    room.engine->setLoudness(127, link);
+    EXPECT_TRUE(eventually([&] { return !isSpeaking(); }));
+    room.model.setMuted(true);
+    EXPECT_TRUE(eventually([&] { return !room.model.isSpeaking(); }));
+    EXPECT_EQ(ownChanges, 2);
+    EXPECT_EQ(madeAnew, 0);
+}
+
+TEST(VoiceRoomModel, aPersonWhoseLinkBringsNoSoundIsMuted) {
+    Room room;
+    room.model.join(group);
+    ASSERT_TRUE(eventually([&] { return room.model.joinedGroupId() == group; }));
+    push(*room.service, CallSignal::join(), "mia", "00000000000000b0");
+    ASSERT_TRUE(eventually([&] { return room.model.participants()->rowCount() == 1; }));
+    ASSERT_TRUE(eventually([&] { return room.engine->offered().size() == 1; }));
+    const std::string link = room.engine->offered().front();
+    const auto isMuted = [&] {
+        return room.model.participants()->index(0).data(ParticipantRows::IsMuted).toBool();
+    };
+    room.engine->setLoudness(127, link);
+    room.engine->setArrives(false, true, link);
+    room.engine->report(CallLinkState::connected, link);
+    EXPECT_TRUE(eventually(isMuted));
+    room.engine->setArrives(true, true, link);
+    EXPECT_TRUE(eventually([&] { return !isMuted(); }));
+}
+
 TEST(VoiceRoomModel, eachClickCountsInItsOrder) {
     Room room;
     {

@@ -80,6 +80,44 @@ TEST(VoiceRoomModel, joiningShowsWhoIsHereAndEachLink) {
     EXPECT_EQ(seen.front().name, "Mia");
 }
 
+TEST(VoiceRoomModel, whoSpeaksIsToldWithoutTheRestOfTheRoom) {
+    Room room;
+    auto& dispatcher = room.dispatcher;
+    auto& model = room.model;
+    model.join(group);
+    ASSERT_TRUE(dispatcher.eventually([&] { return model.joinedGroupId() == group; }));
+    push(*room.service, CallSignal::join(), "mia", "00000000000000b0");
+    ASSERT_TRUE(dispatcher.eventually([&] { return room.engine->offered().size() == 1; }));
+    const auto link = room.engine->offered().front();
+    room.engine->report(CallLinkState::connected, link);
+    const auto mia = [&] { return model.participants().rows().front(); };
+    ASSERT_TRUE(dispatcher.eventually([&] { return mia().link == CallLinkState::connected; }));
+
+    int changes = 0;
+    int ownChanges = 0;
+    std::vector<RowChange> rowChanges;
+    model.changed.connect([&] { ++changes; });
+    model.speakingChanged.connect([&] { ++ownChanges; });
+    model.participants().changed.connect(
+        [&](const RowChange& change) { rowChanges.push_back(change); });
+    room.engine->setLoudness(20, link);
+    EXPECT_TRUE(dispatcher.eventually([&] { return mia().isSpeaking; }));
+    EXPECT_FALSE(model.isSpeaking());
+    room.engine->setOwnLoudness(20);
+    EXPECT_TRUE(dispatcher.eventually([&] { return model.isSpeaking(); }));
+    room.engine->setLoudness(127, link);
+    EXPECT_TRUE(dispatcher.eventually([&] { return !mia().isSpeaking; }));
+    room.engine->setOwnLoudness(std::nullopt);
+    EXPECT_TRUE(dispatcher.eventually([&] { return !model.isSpeaking(); }));
+    EXPECT_EQ(ownChanges, 2);
+    EXPECT_EQ(changes, 0);
+    // Each in the row the view has.
+    EXPECT_EQ(rowChanges, std::vector<RowChange>(2, RowChange{.changed = {0}}));
+
+    room.engine->setArrives(false, true, link);
+    EXPECT_TRUE(dispatcher.eventually([&] { return mia().isMuted; }));
+}
+
 TEST(VoiceRoomModel, eachClickCountsInItsOrder) {
     Room room;
     auto& dispatcher = room.dispatcher;

@@ -32,6 +32,8 @@ public:
     // While this room or a guest room is being made or joined, when no other can be.
     bool isOpeningRoom() const { return isOpeningRoom_; }
     bool isMuted() const { return isMuted_; }
+    // Whether the others hear the person at this device speak.
+    bool isSpeaking() const { return isSpeaking_; }
     // The group whose room error() is about.
     const std::string& errorGroupId() const { return errorGroupId_; }
     // The other devices in the joined room.
@@ -43,6 +45,9 @@ public:
     void join(const std::string& groupId);
     void leave();
     void setMuted(bool muted);
+
+    // Apart from changed, since it comes all through a call.
+    Signal<> speakingChanged;
 
     // The room itself, which the guest rooms leave when a device joins one of them.
     const std::shared_ptr<VoiceRoom>& room() const { return room_; }
@@ -58,6 +63,7 @@ private:
     std::string errorGroupId_;
     bool isOpeningRoom_ = false;
     bool isMuted_ = false;
+    bool isSpeaking_ = false;
     ParticipantRows participants_;
     std::map<std::string, std::vector<VoiceRoom::Participant>> seen_;
 };

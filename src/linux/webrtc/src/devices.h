@@ -86,4 +86,16 @@ inline Listing listDevices(webrtc::AudioDeviceModule& module, KannuCallDeviceKin
     return Listing::whole;
 }
 
+// The id of the system's default for calls, from a module that tells it, as the one on Windows.
+// Empty when there is none.
+inline std::string defaultDevice(webrtc::AudioDeviceModule& module, KannuCallDeviceKind kind) {
+    const auto standard = uint16_t(webrtc::AudioDeviceModule::kDefaultCommunicationDevice);
+    char name[webrtc::kAdmMaxDeviceNameSize] = {};
+    char id[webrtc::kAdmMaxGuidSize] = {};
+    const int32_t result = kind == KANNU_CALL_MICROPHONE
+                               ? module.RecordingDeviceName(standard, name, id)
+                               : module.PlayoutDeviceName(standard, name, id);
+    return result == 0 ? id : std::string();
+}
+
 }  // namespace kannu_webrtc

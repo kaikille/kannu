@@ -79,6 +79,8 @@ public:
     void stop() override;
     void setMuted(bool muted) override;
     void setPlaying(bool playing, const std::string& link) override;
+    std::optional<CallSound> sound(const std::string& link) override;
+    std::optional<int> ownLoudness() override;
     std::string offer(const std::string& link) override;
     std::string answer(const std::string& link, const std::string& offer) override;
     void accept(const std::string& answer, const std::string& link) override;

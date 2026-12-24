@@ -31,12 +31,15 @@ QtObject {
         return ""
     }
 
-    function link(state) {
+    // isAgain is true for a link that was there before and may come back by itself, isMuted for a
+    // connected one whose person is muted.
+    function link(state, isAgain, isMuted) {
+        if (isAgain) return qsTr("Connecting again")
         switch (state) {
         case Kannu.LinkState.Connecting:
             return qsTr("Connecting")
         case Kannu.LinkState.Connected:
-            return qsTr("Connected")
+            return isMuted ? qsTr("Muted") : qsTr("Connected")
         case Kannu.LinkState.Failed:
             return qsTr("Could not connect")
         }

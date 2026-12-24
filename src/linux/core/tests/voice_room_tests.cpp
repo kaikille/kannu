@@ -18,6 +18,7 @@
 #include "fake_uptime.h"
 #include "gate.h"
 #include "kannu/voice_room.h"
+#include "sound_watch.h"
 
 // The voice room's rules against a fake engine and a fake group, as VoiceRoomTests.swift has
 // them. Alice ranks below Bob and Bob below Carol, as their account names do.
@@ -55,16 +56,16 @@ class Room {
 public:
     explicit Room(const std::string& account = "alice", bool joined = true,
                   std::chrono::milliseconds connectTimeout = 30s,
-                  std::chrono::milliseconds pauseCheck = 5s) {
+                  std::chrono::milliseconds pauseCheck = 5s)
+        : Room(account, joined, timing(connectTimeout, pauseCheck)) {}
+
+    Room(const std::string& account, bool joined, const VoiceRoom::Timing& timing) {
         const unsigned long long first = account == "alice" ? 0xa0 : 0xc5;
         me = {account, hex(first)};
         service->setMembers({"alice", "bob", "carol"}, group);
         auto next = std::make_shared<unsigned long long>(first);
         auto ids = std::make_shared<std::mutex>();
         const Timestamp fixed = now;
-        VoiceRoom::Timing timing;
-        timing.connectTimeout = connectTimeout;
-        timing.pauseCheck = pauseCheck;
         model = std::make_unique<VoiceRoom>(
             test::testAccount(account), service, engine, timing, [fixed] { return fixed; },
             [next, ids] {
@@ -159,6 +160,44 @@ public:
         return peers;
     }
 
+    // The engine's name for a new link to another device, connected.
+    std::string connect(const CallPeer& peer) {
+        receive(CallSignal::join(), peer);
+        const std::string link = engineLink(peer).value_or("");
+        engine->report(CallLinkState::connected, link);
+        return link;
+    }
+
+    // Whether each participant is shown as connecting again.
+    std::vector<bool> again() {
+        std::vector<bool> shown;
+        for (const auto& participant : model->state().participants)
+            shown.push_back(participant.isConnectingAgain);
+        return shown;
+    }
+
+    // Whether each participant is shown as speaking.
+    std::vector<bool> speaking() {
+        std::vector<bool> shown;
+        for (const auto& participant : model->state().participants)
+            shown.push_back(participant.isSpeaking);
+        return shown;
+    }
+
+    // Whether each participant is shown as muted.
+    std::vector<bool> muted() {
+        std::vector<bool> shown;
+        for (const auto& participant : model->state().participants)
+            shown.push_back(participant.isMuted);
+        return shown;
+    }
+
+    // Lets the room look a few times at who is speaking, before a test claims nothing changed.
+    void look() {
+        const int before = engine->looks();
+        EXPECT_TRUE(eventually([&] { return engine->looks() >= before + 40; }));
+    }
+
     // Lets everything already delivered be handled, before a test claims nothing happened.
     static void settle() { std::this_thread::sleep_for(40ms); }
 
@@ -170,6 +209,17 @@ public:
     CallPeer me;
 
 private:
+    static VoiceRoom::Timing timing(std::chrono::milliseconds connectTimeout,
+                                    std::chrono::milliseconds pauseCheck) {
+        VoiceRoom::Timing timing;
+        timing.connectTimeout = connectTimeout;
+        timing.pauseCheck = pauseCheck;
+        timing.soundCheck = 2ms;
+        timing.speechHolds = 8ms;
+        timing.mutedAfter = 10ms;
+        return timing;
+    }
+
     int nextEvent_ = 0;
 };
 
@@ -886,16 +936,18 @@ TEST(VoiceRoom, aPausedDeviceSaysNothingWhileEveryLinkLives) {
     EXPECT_EQ(room.joins().size(), 2u);
 }
 
-TEST(VoiceRoom, aLinkLostLongAfterAPauseIsNoReasonToJoinAgain) {
+TEST(VoiceRoom, aLinkThatOnlyLostItsPacketsIsNoReasonToJoinAgain) {
     Room room("alice", true, 30s, 5ms);
-    room.receive(CallSignal::join(), bob);
-    const auto link = room.engineLink(bob);
-    ASSERT_TRUE(link);
-    room.engine->report(CallLinkState::connected, *link);
+    const auto link = room.connect(bob);
     for (const auto time : {61s, 31s, 31s}) room.uptime->pass(time);
-    room.engine->report(CallLinkState::failed, *link);
+    EXPECT_EQ(room.again(), std::vector{false});
+    room.engine->report(CallLinkState::connecting, link);
+    EXPECT_EQ(room.again(), std::vector{true});
+    room.uptime->pass(50s);
     Room::settle();
     EXPECT_EQ(room.joins().size(), 1u);
+    room.engine->report(CallLinkState::connected, link);
+    EXPECT_EQ(room.again(), std::vector{false});
 }
 
 TEST(VoiceRoom, aJoinAfterAPauseIsTriedUntilItIsSent) {
@@ -947,6 +999,452 @@ TEST(VoiceRoom, aSecondJoinReplacesOnlyADeadLink) {
         const auto closed = room.engine->closed();
         return std::find(closed.begin(), closed.end(), second) != closed.end();
     }));
+}
+
+TEST(VoiceRoom, aLinkThatWasConnectedAndFailsComesBackByItself) {
+    Room room("alice", true, 30s, 5ms);
+    room.receive(CallSignal::join(), bob);
+    const auto link = room.engineLink(bob);
+    ASSERT_TRUE(link);
+    EXPECT_EQ(room.again(), std::vector{false});
+    room.engine->report(CallLinkState::connected, *link);
+    room.engine->report(CallLinkState::failed, *link);
+    EXPECT_EQ(room.links(), States{CallLinkState::failed});
+    EXPECT_EQ(room.again(), std::vector{true});
+    Room::settle();
+    EXPECT_EQ(room.joins().size(), 1u);
+    room.uptime->pass(1s);
+    EXPECT_TRUE(eventually([&] { return room.joins().size() == 2; }));
+    EXPECT_EQ(room.joins(), (std::vector{room.me.sessionId, room.me.sessionId}));
+
+    // Bob offers anew, as every app does at a second join when its own end is dead.
+    room.receive(CallSignal::offer(room.me, "00000000000000f1", "again"), bob);
+    ASSERT_TRUE(eventually([&] { return room.engine->answered().size() == 1; }));
+    EXPECT_EQ(room.links(), States{CallLinkState::connecting});
+    EXPECT_EQ(room.again(), std::vector{true});
+    room.engine->report(CallLinkState::connected, room.engine->answered().front().first);
+    EXPECT_EQ(room.links(), States{CallLinkState::connected});
+    EXPECT_EQ(room.again(), std::vector{false});
+    for (int i = 0; i < 6; ++i) room.uptime->pass(50s);
+    Room::settle();
+    EXPECT_EQ(room.joins().size(), 2u);
+}
+
+TEST(VoiceRoom, theJoinForALostLinkWaitsForNoLook) {
+    VoiceRoom::Timing timing;
+    timing.joinAgainAfter.front() = 20ms;
+    timing.pauseCheck = 10min;
+    Room room("alice", true, timing);
+    room.engine->report(CallLinkState::failed, room.connect(bob));
+    room.uptime->passed += 20;
+    EXPECT_TRUE(eventually([&] { return room.joins().size() == 2; }));
+}
+
+TEST(VoiceRoom, linksThatFailTogetherCostOneJoin) {
+    Room room("alice", true, 30s, 5ms);
+    const auto toBob = room.connect(bob);
+    const auto toCarol = room.connect(carol);
+    room.engine->report(CallLinkState::failed, toBob);
+    room.uptime->passed += 500;
+    room.engine->report(CallLinkState::failed, toCarol);
+    room.uptime->passed += 500;
+    EXPECT_TRUE(eventually([&] { return room.joins().size() == 2; }));
+    room.uptime->pass(9s);
+    Room::settle();
+    EXPECT_EQ(room.joins().size(), 2u);
+}
+
+TEST(VoiceRoom, aDeviceThatNeverAnswersEndsTheJoins) {
+    Room room("alice", true, 30s, 5ms);
+    room.engine->report(CallLinkState::failed, room.connect(bob));
+    std::size_t said = 1;
+    const auto isSaidAfter = [&](std::vector<std::chrono::seconds> times) {
+        for (const auto time : times) {
+            Room::settle();
+            EXPECT_EQ(room.joins().size(), said);
+            EXPECT_EQ(room.again(), std::vector{true});
+            room.uptime->pass(time);
+        }
+        ++said;
+        EXPECT_TRUE(eventually([&] { return room.joins().size() == said; }));
+    };
+    isSaidAfter({1s});
+    isSaidAfter({9s, 1s});
+    isSaidAfter({29s, 1s});
+    isSaidAfter({59s, 30s, 1s});
+    room.uptime->pass(29s);
+    Room::settle();
+    EXPECT_EQ(room.again(), std::vector{true});
+    room.uptime->pass(1s);
+    EXPECT_TRUE(eventually([&] { return room.again() == std::vector{false}; }));
+    EXPECT_EQ(room.links(), States{CallLinkState::failed});
+    for (int i = 0; i < 20; ++i) room.uptime->pass(50s);
+    Room::settle();
+    EXPECT_EQ(room.joins().size(), 5u);
+
+    // Its own join still brings the link back.
+    room.receive(CallSignal::join(), bob);
+    EXPECT_TRUE(eventually([&] { return room.engine->offered().size() == 2; }));
+}
+
+TEST(VoiceRoom, aLinkThatComesBackAndNeverConnectsEndsTheJoinsToo) {
+    Room room("alice", true, 30ms, 5ms);
+    room.engine->report(CallLinkState::failed, room.connect(bob));
+    for (int i = 1; i <= 8; ++i) {
+        for (const auto time : {50s, 50s}) room.uptime->pass(time);
+        room.receive(CallSignal::offer(room.me, hex(0xf0 + i), "again"), bob);
+        ASSERT_TRUE(eventually([&] { return room.engine->answered().size() == std::size_t(i); }));
+        ASSERT_TRUE(eventually([&] { return room.links() == States{CallLinkState::failed}; }));
+    }
+    for (const auto time : {50s, 50s}) room.uptime->pass(time);
+    Room::settle();
+    EXPECT_EQ(room.joins().size(), 5u);
+    EXPECT_EQ(room.again(), std::vector{false});
+}
+
+TEST(VoiceRoom, onlyALinkThatHeldHasAllItsJoinsAgain) {
+    Room room("alice", true, 30s, 5ms);
+    std::string link = room.connect(bob);
+    const auto joinsUntilGivenUp = [&] {
+        const std::size_t before = room.joins().size();
+        room.engine->report(CallLinkState::failed, link);
+        for (int i = 0; i < 6; ++i) room.uptime->pass(50s);
+        EXPECT_TRUE(eventually([&] { return room.again() == std::vector{false}; }));
+        return room.joins().size() - before;
+    };
+    const auto comesBack = [&](int offer) {
+        room.receive(CallSignal::offer(room.me, hex(0xf0 + offer), "again"), bob);
+        ASSERT_TRUE(
+            eventually([&] { return room.engine->answered().size() == std::size_t(offer); }));
+        link = room.engine->answered().back().first;
+        room.engine->report(CallLinkState::connected, link);
+    };
+    EXPECT_EQ(joinsUntilGivenUp(), 4u);
+    comesBack(1);
+    room.uptime->pass(59s);
+    EXPECT_EQ(joinsUntilGivenUp(), 0u);
+    comesBack(2);
+    for (const auto time : {30s, 30s}) room.uptime->pass(time);
+    EXPECT_EQ(joinsUntilGivenUp(), 4u);
+}
+
+TEST(VoiceRoom, aLinkThatNeverConnectedCallsForNoJoin) {
+    Room room("alice", true, 30ms, 5ms);
+    room.receive(CallSignal::join(), bob);
+    EXPECT_TRUE(eventually([&] { return room.links() == States{CallLinkState::failed}; }));
+    EXPECT_EQ(room.again(), std::vector{false});
+    for (const auto time : {1s, 50s, 50s}) room.uptime->pass(time);
+    Room::settle();
+    EXPECT_EQ(room.joins().size(), 1u);
+}
+
+TEST(VoiceRoom, withoutARelayTheJoinWaitsUntilOneIsBack) {
+    Room room("alice", true, 30s, 5ms);
+    room.service->setIsConnected(false);
+    room.engine->report(CallLinkState::failed, room.connect(bob));
+    for (int i = 0; i < 8; ++i) room.uptime->pass(50s);
+    Room::settle();
+    EXPECT_EQ(room.joins().size(), 1u);
+    EXPECT_EQ(room.again(), std::vector{true});
+    room.service->setIsConnected(true);
+    EXPECT_TRUE(eventually([&] { return room.joins().size() == 2; }));
+    for (int i = 0; i < 8; ++i) room.uptime->pass(50s);
+    EXPECT_TRUE(eventually([&] { return room.again() == std::vector{false}; }));
+    EXPECT_EQ(room.joins().size(), 5u);
+
+    // The joins may have gone nowhere before Marmot noticed that the relays were gone.
+    room.service->setIsConnected(false);
+    EXPECT_TRUE(eventually([&] { return room.again() == std::vector{true}; }));
+    EXPECT_EQ(room.joins().size(), 5u);
+    room.service->setIsConnected(true);
+    EXPECT_TRUE(eventually([&] { return room.joins().size() == 6; }));
+}
+
+TEST(VoiceRoom, nobodyIsCalledAgainAfterALeave) {
+    const auto removed = [](Room& room) {
+        room.service->setMembers({"alice", "carol"}, group);
+        room.service->pushEvent(GroupEvent{"alice", group, GroupStateChanged{}});
+    };
+    const auto left = [](Room& room) { room.receive(CallSignal::leave(), bob); };
+    const auto leaves = [](Room& room) { room.model->leave(); };
+    for (const auto& ends : std::vector<std::function<void(Room&)>>{removed, left, leaves}) {
+        Room room("alice", true, 30s, 5ms);
+        room.engine->report(CallLinkState::failed, room.connect(bob));
+        ends(room);
+        EXPECT_TRUE(eventually([&] { return room.participants().empty(); }));
+        room.uptime->passed += 50'000;
+        Room::settle();
+        EXPECT_EQ(room.joins().size(), 1u);
+    }
+}
+
+TEST(VoiceRoom, theJoinAfterAPauseIsOneOfThoseForALostLink) {
+    Room room("alice", true, 30s, 5ms);
+    const auto link = room.connect(bob);
+    room.uptime->pass(61s);
+    room.engine->report(CallLinkState::failed, link);
+    EXPECT_TRUE(eventually([&] { return room.joins().size() == 2; }));
+    room.uptime->pass(9s);
+    Room::settle();
+    EXPECT_EQ(room.joins().size(), 2u);
+    for (int i = 0; i < 8; ++i) room.uptime->pass(50s);
+    EXPECT_TRUE(eventually([&] { return room.again() == std::vector{false}; }));
+    EXPECT_EQ(room.joins().size(), 5u);
+}
+
+// Two rooms on one group: each says its join, each offers, and one link is left.
+TEST(VoiceRoom, bothEndsOfALostLinkComeBackAsOne) {
+    auto hub = std::make_shared<test::FakeGroupHub>();
+    struct End {
+        std::shared_ptr<test::FakeChatService> service = std::make_shared<test::FakeChatService>();
+        std::shared_ptr<test::FakeCallEngine> engine = std::make_shared<test::FakeCallEngine>();
+        std::shared_ptr<test::FakeUptime> uptime = std::make_shared<test::FakeUptime>();
+        std::unique_ptr<VoiceRoom> room;
+
+        std::optional<CallLinkState> link() {
+            const auto participants = room->state().participants;
+            return participants.size() == 1 ? participants.front().link : std::nullopt;
+        }
+    };
+    End alice, bob;
+    for (auto& [name, end] : std::vector<std::pair<std::string, End*>>{{"alice", &alice},
+                                                                       {"bob", &bob}}) {
+        end->service->setMembers({"alice", "bob"}, group);
+        end->service->setHub(hub);
+        hub->add(end->service, name);
+        VoiceRoom::Timing timing;
+        timing.pauseCheck = 5ms;
+        end->room = std::make_unique<VoiceRoom>(test::testAccount(name), end->service, end->engine,
+                                                timing, VoiceRoom::Clock(), VoiceRoom::MakeId(),
+                                                [uptime = end->uptime] { return uptime->read(); });
+    }
+    alice.room->join(group);
+    bob.room->join(group);
+    ASSERT_TRUE(eventually([&] { return alice.engine->accepted().size() == 1; }));
+    const std::string first = alice.engine->offered().front();
+    ASSERT_EQ(bob.engine->answered().size(), 1u);
+    alice.engine->report(CallLinkState::connected, first);
+    bob.engine->report(CallLinkState::connected, bob.engine->answered().front().first);
+    ASSERT_EQ(alice.link(), CallLinkState::connected);
+    ASSERT_EQ(bob.link(), CallLinkState::connected);
+
+    alice.engine->report(CallLinkState::failed, first);
+    bob.engine->report(CallLinkState::failed, bob.engine->answered().front().first);
+    alice.uptime->passed += 1000;
+    bob.uptime->passed += 1000;
+    ASSERT_TRUE(eventually([&] {
+        return alice.engine->accepted().size() + bob.engine->accepted().size() == 2 &&
+               alice.link() == CallLinkState::connecting &&
+               bob.link() == CallLinkState::connecting;
+    }));
+    Room::settle();
+    // Whichever end offered in the end, the other holds the link that answers it.
+    const bool isAlices = alice.engine->accepted().size() == 2;
+    End& offering = isAlices ? alice : bob;
+    End& answering = isAlices ? bob : alice;
+    const std::string offered = offering.engine->accepted().back().first;
+    const auto [answered, offer] = answering.engine->answered().back();
+    EXPECT_EQ(offer, "offer:" + offered);
+    EXPECT_EQ(offering.engine->accepted().back().second, "answer:" + answered);
+    offering.engine->report(CallLinkState::connected, offered);
+    answering.engine->report(CallLinkState::connected, answered);
+    EXPECT_EQ(alice.link(), CallLinkState::connected);
+    EXPECT_EQ(bob.link(), CallLinkState::connected);
+    alice.room.reset();
+    bob.room.reset();
+}
+
+TEST(VoiceRoom, aLoudSoundShowsWhoIsSpeaking) {
+    Room room;
+    const auto toBob = room.connect(bob);
+    const auto toCarol = room.connect(carol);
+    EXPECT_EQ(room.speaking(), (std::vector{false, false}));
+    room.engine->setLoudness(45, toBob);
+    room.engine->setLoudness(46, toCarol);
+    EXPECT_TRUE(eventually([&] { return room.speaking() == std::vector{true, false}; }));
+    room.look();
+    EXPECT_EQ(room.speaking(), (std::vector{true, false}));
+    room.engine->setLoudness(127, toBob);
+    room.engine->setLoudness(0, toCarol);
+    EXPECT_TRUE(eventually([&] { return room.speaking() == std::vector{false, true}; }));
+    // One that sends no loudness.
+    room.engine->setLoudness(std::nullopt, toCarol);
+    EXPECT_TRUE(eventually([&] { return room.speaking() == std::vector{false, false}; }));
+}
+
+TEST(VoiceRoom, speechHoldsBetweenWords) {
+    SpeechWatch speech(4);
+    EXPECT_FALSE(speech.isSpeaking());
+    const std::vector<std::optional<int>> looks{20, 60, std::nullopt, 60, 60, 60, 45, 46};
+    std::vector<bool> shown;
+    for (const auto& loudness : looks) {
+        speech.look(loudness);
+        shown.push_back(speech.isSpeaking());
+    }
+    EXPECT_EQ(shown, (std::vector{true, true, true, true, false, false, true, true}));
+}
+
+TEST(VoiceRoom, aLoudSoundThatStoppedIsNoSpeech) {
+    Room room;
+    const auto toBob = room.connect(bob);
+    room.engine->setLoudness(20, toBob);
+    EXPECT_TRUE(eventually([&] { return room.speaking() == std::vector{true}; }));
+    room.engine->setArrives(false, true, toBob);
+    EXPECT_TRUE(eventually([&] { return room.speaking() == std::vector{false}; }));
+    room.engine->setArrives(true, true, toBob);
+    EXPECT_TRUE(eventually([&] { return room.speaking() == std::vector{true}; }));
+}
+
+TEST(VoiceRoom, onlyAConnectedLinkShowsSpeech) {
+    Room room;
+    room.receive(CallSignal::join(), bob);
+    const auto toBob = room.engineLink(bob).value_or("");
+    room.engine->setLoudness(20, toBob);
+    std::this_thread::sleep_for(40ms);
+    EXPECT_EQ(room.engine->looks(), 0);
+    room.engine->report(CallLinkState::connected, toBob);
+    EXPECT_TRUE(eventually([&] { return room.speaking() == std::vector{true}; }));
+    // It lost its packets, and may go on by itself.
+    room.engine->report(CallLinkState::connecting, toBob);
+    EXPECT_EQ(room.speaking(), std::vector{false});
+    room.engine->report(CallLinkState::connected, toBob);
+    EXPECT_TRUE(eventually([&] { return room.speaking() == std::vector{true}; }));
+    room.engine->report(CallLinkState::failed, toBob);
+    EXPECT_EQ(room.speaking(), std::vector{false});
+}
+
+TEST(VoiceRoom, aLinkThatLivesWithoutSoundIsAMutedPersons) {
+    Room room;
+    const auto toBob = room.connect(bob);
+    const auto toCarol = room.connect(carol);
+    room.engine->setLoudness(127, toBob);
+    room.engine->setLoudness(127, toCarol);
+    room.look();
+    // Digital silence is what some muted devices send, and some microphones too.
+    EXPECT_EQ(room.muted(), (std::vector{false, false}));
+    room.engine->setArrives(false, true, toBob);
+    room.engine->setArrives(false, false, toCarol);
+    EXPECT_TRUE(eventually([&] { return room.muted() == std::vector{true, false}; }));
+    room.look();
+    EXPECT_EQ(room.muted(), (std::vector{true, false}));
+    room.engine->setArrives(true, true, toBob);
+    EXPECT_TRUE(eventually([&] { return room.muted() == std::vector{false, false}; }));
+
+    room.engine->setArrives(false, true, toBob);
+    EXPECT_TRUE(eventually([&] { return room.muted() == std::vector{true, false}; }));
+    room.engine->report(CallLinkState::connecting, toBob);
+    EXPECT_EQ(room.muted(), (std::vector{false, false}));
+}
+
+TEST(VoiceRoom, aGapInTheSoundIsNoMuteYet) {
+    VoiceRoom::Timing timing;
+    timing.soundCheck = 2ms;
+    timing.mutedAfter = 10min;
+    Room room("alice", true, timing);
+    const auto toBob = room.connect(bob);
+    room.engine->setArrives(false, true, toBob);
+    room.look();
+    EXPECT_EQ(room.muted(), (std::vector{false}));
+}
+
+// The device at the other end was muted before this one came.
+TEST(VoiceRoom, aLinkThatNeverBroughtSoundIsAMutedPersonsToo) {
+    Room room;
+    const auto toBob = room.connect(bob);
+    room.engine->setArrives(false, true, toBob);
+    room.engine->setLoudness(std::nullopt, toBob);
+    EXPECT_TRUE(eventually([&] { return room.muted() == std::vector{true}; }));
+}
+
+TEST(VoiceRoom, aMuteTakesASecondWithoutSoundAndASignAmongTheLooks) {
+    // After how many looks without sound the person is shown as muted, 0 for never. A sign arrives
+    // at the looks named.
+    const auto shownAt = [](std::vector<int> signsAt) {
+        SoundWatch watch(4, 5);
+        CallSound sound{7, 7, 60};
+        watch.look(sound);
+        for (int look = 1; look <= 20; ++look) {
+            if (std::find(signsAt.begin(), signsAt.end(), look) != signsAt.end()) ++sound.signs;
+            watch.look(sound);
+            if (watch.isMuted()) return look;
+        }
+        return 0;
+    };
+    EXPECT_EQ(shownAt({1, 2, 3, 4, 5, 6, 7}), 6);
+    EXPECT_EQ(shownAt({2}), 6);
+    // A sign from before the sound stopped.
+    EXPECT_EQ(shownAt({1}), 0);
+    EXPECT_EQ(shownAt({}), 0);
+    // A network that comes back: the sound may follow before the next look.
+    EXPECT_EQ(shownAt({9}), 10);
+
+    SoundWatch watch(4, 5);
+    CallSound sound{7, 7, 60};
+    for (int look = 0; look < 8; ++look) {
+        ++sound.signs;
+        watch.look(sound);
+    }
+    EXPECT_TRUE(watch.isMuted());
+    ++sound.packets;
+    watch.look(sound);
+    EXPECT_FALSE(watch.isMuted());
+    // Neither the signs nor the looks of that mute count for the next gap.
+    for (int look = 0; look < 8; ++look) watch.look(sound);
+    EXPECT_FALSE(watch.isMuted());
+    ++sound.packets;
+    watch.look(sound);
+    for (int look = 0; look < 4; ++look) {
+        ++sound.signs;
+        watch.look(sound);
+    }
+    EXPECT_FALSE(watch.isMuted());
+}
+
+TEST(VoiceRoom, thisDeviceShowsItsOwnSpeechWhileItIsHeard) {
+    Room room;
+    room.engine->setOwnLoudness(20);
+    std::this_thread::sleep_for(40ms);
+    // Nobody hears it.
+    EXPECT_FALSE(room.model->state().isSpeaking);
+    room.connect(bob);
+    EXPECT_TRUE(eventually([&] { return room.model->state().isSpeaking; }));
+    room.model->setMuted(true);
+    EXPECT_FALSE(room.model->state().isSpeaking);
+    room.look();
+    EXPECT_FALSE(room.model->state().isSpeaking);
+    room.model->setMuted(false);
+    EXPECT_TRUE(eventually([&] { return room.model->state().isSpeaking; }));
+    room.engine->setOwnLoudness(46);
+    EXPECT_TRUE(eventually([&] { return !room.model->state().isSpeaking; }));
+    room.engine->setOwnLoudness(45);
+    EXPECT_TRUE(eventually([&] { return room.model->state().isSpeaking; }));
+    room.model->leave();
+    EXPECT_FALSE(room.model->state().isSpeaking);
+}
+
+TEST(VoiceRoom, nothingListensOutsideARoom) {
+    Room room;
+    room.engine->setLoudness(20, room.connect(bob));
+    EXPECT_TRUE(eventually([&] { return room.speaking() == std::vector{true}; }));
+    room.model->leave();
+    Room::settle();
+    const int looks = room.engine->looks();
+    Room::settle();
+    EXPECT_EQ(room.engine->looks(), looks);
+}
+
+TEST(VoiceRoom, aLookThatFindsNothingNewIsNotTold) {
+    Room room;
+    const auto toBob = room.connect(bob);
+    room.engine->setLoudness(20, toBob);
+    EXPECT_TRUE(eventually([&] { return room.speaking() == std::vector{true}; }));
+    Room::settle();
+    std::atomic<int> told = 0;
+    const auto changes = room.model->changes([&](const VoiceRoom::State&) { ++told; });
+    room.look();
+    EXPECT_EQ(told, 0);
+    room.engine->setLoudness(127, toBob);
+    EXPECT_TRUE(eventually([&] { return told == 1; }));
 }
 
 TEST(VoiceRoom, theRoomLeavesWhenItGoesAway) {

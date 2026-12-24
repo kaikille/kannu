@@ -9,6 +9,7 @@
 
 #include "kannu/chat_service.h"
 #include "kannu/guest_rooms.h"
+#include "kannu/win/audio_devices_model.h"
 #include "kannu/win/chat_models.h"
 #include "kannu/win/group_models.h"
 #include "kannu/win/guest_rooms_model.h"
@@ -50,7 +51,8 @@ public:
 
     SessionModel(Dispatcher& dispatcher, ServiceFactory makeService,
                  SessionTiming timing = {}, EngineFactory makeEngine = {},
-                 GuestRoomsFactory makeGuestRooms = {});
+                 GuestRoomsFactory makeGuestRooms = {},
+                 std::shared_ptr<AudioDevicesModel> audioDevices = {});
     ~SessionModel() override;
 
     Phase phase() const { return phase_; }
@@ -110,6 +112,8 @@ public:
     const std::shared_ptr<VoiceRoomModel>& voiceRoom() const { return voiceRoom_; }
     // The account's guest rooms, as long. Empty without their factory or without an engine.
     const std::shared_ptr<GuestRoomsModel>& guestRooms() const { return guestRooms_; }
+    // The microphone and the speaker of every room. Empty where they cannot be picked.
+    const std::shared_ptr<AudioDevicesModel>& audioDevices() const { return audioDevices_; }
     // Leaves the voice or guest room this device is in, or is on its way into, and calls left once
     // the leave is sent or has failed. It waits for the calls before it, a leave among them, and
     // for a sign-out to its end. False when there is nothing to wait for. left runs off the app's
@@ -156,6 +160,7 @@ private:
     void show(const FirstAccount& first);
     void showSignIn(const SignInProgress& progress);
     void enter(const Account& account);
+    void followCall();
     void watchSetup();
     void setPhase(Phase phase);
     void setWorking(bool working);
@@ -166,6 +171,7 @@ private:
     const SessionTiming timing_;
     EngineFactory makeEngine_;
     GuestRoomsFactory makeGuestRooms_;
+    const std::shared_ptr<AudioDevicesModel> audioDevices_;
     std::shared_ptr<ChatService> service_;
     bool isLoading_ = false;
     bool isWaitingForStorage_ = false;

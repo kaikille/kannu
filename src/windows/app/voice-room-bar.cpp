@@ -1,5 +1,6 @@
 #include "pch.h"
 
+#include "kannu/win/rows.h"
 #include "texts.h"
 #include "ui.h"
 #include "views.h"
@@ -8,6 +9,7 @@ namespace kannu::app {
 
 namespace {
 
+using kannu::win::AudioDevicesModel;
 using kannu::win::GuestRoomsModel;
 using kannu::win::VoiceRoomModel;
 
@@ -16,7 +18,7 @@ class VoiceRoomControls final : public View,
 public:
     explicit VoiceRoomControls(std::shared_ptr<VoiceRoomModel> voice) : voice_(std::move(voice)) {}
 
-    void build();
+    void build(std::shared_ptr<AudioDevicesModel> devices);
     xaml::UIElement element() const override { return root_; }
 
 private:
@@ -24,23 +26,37 @@ private:
 
     std::shared_ptr<VoiceRoomModel> voice_;
     controls::StackPanel root_;
+    SpeakingMark speaking_{L"You are speaking"};
     controls::Button mute_;
+    std::shared_ptr<View> devices_;
     Connection changed_;
+    Connection speakingChanged_;
 };
 
-void VoiceRoomControls::build() {
+void VoiceRoomControls::build(std::shared_ptr<AudioDevicesModel> devices) {
     root_.Orientation(controls::Orientation::Horizontal);
     root_.Spacing(8);
     root_.VerticalAlignment(xaml::VerticalAlignment::Center);
+    root_.Children().Append(speaking_.element());
     mute_.Click(weakly(*this, [](VoiceRoomControls& self) {
         self.voice_->setMuted(!self.voice_->isMuted());
     }));
     root_.Children().Append(mute_);
+    if (devices) {
+        devices_ = audioDevicesButton(std::move(devices));
+        root_.Children().Append(devices_->element());
+    }
     auto leave = button(L"Leave");
     leave.Click(weakly(*this, [](VoiceRoomControls& self) { self.voice_->leave(); }));
     root_.Children().Append(leave);
     changed_ = Connection(voice_, voice_->changed,
                           weakly(*this, [](VoiceRoomControls& self) { self.render(); }));
+    // Without the rest, so that the tooltip under the mouse stays while the person speaks.
+    speakingChanged_ = Connection(voice_, voice_->speakingChanged,
+                                  weakly(*this, [](VoiceRoomControls& self) {
+                                      self.speaking_.show(self.voice_->isSpeaking());
+                                  }));
+    speaking_.show(voice_->isSpeaking());
     render();
 }
 
@@ -50,8 +66,11 @@ void VoiceRoomControls::render() { showMicrophone(mute_, voice_->isMuted()); }
 class VoiceRoomBar final : public RoomBar, public std::enable_shared_from_this<VoiceRoomBar> {
 public:
     VoiceRoomBar(std::shared_ptr<VoiceRoomModel> voice, std::shared_ptr<GuestRoomsModel> guests,
-                 std::string groupId)
-        : voice_(std::move(voice)), guests_(std::move(guests)), groupId_(std::move(groupId)) {}
+                 std::shared_ptr<AudioDevicesModel> devices, std::string groupId)
+        : voice_(std::move(voice)),
+          guests_(std::move(guests)),
+          devices_(std::move(devices)),
+          groupId_(std::move(groupId)) {}
 
     void build();
     xaml::UIElement element() const override { return root_; }
@@ -60,25 +79,41 @@ public:
     }
 
 private:
+    struct Row {
+        std::string id;
+        std::optional<VoiceRoom::Participant> shown;
+        controls::Grid line;
+        controls::TextBlock name{nullptr};
+        SpeakingMark speaking{L"Speaking"};
+        controls::TextBlock sharing{nullptr};
+        controls::TextBlock link{nullptr};
+    };
+
     bool isHere() const { return voice_->joinedGroupId() == groupId_; }
     void render();
     void renderParticipants();
+    static Row makeRow(const std::string& id);
+    static void fillRow(Row& row, const VoiceRoom::Participant& participant);
 
     std::shared_ptr<VoiceRoomModel> voice_;
     std::shared_ptr<GuestRoomsModel> guests_;
+    std::shared_ptr<AudioDevicesModel> devices_;
     std::string groupId_;
     bool canJoinRoom_ = false;
     controls::Border root_;
     controls::InfoBar error_{nullptr};
     std::shared_ptr<View> controls_;
     controls::Button join_{nullptr};
+    controls::TextBlock replaced_{nullptr};
     controls::TextBlock alone_{nullptr};
     controls::StackPanel participants_;
+    std::vector<Row> rows_;
     controls::TextBlock seen_{nullptr};
     controls::TextBlock elsewhere_{nullptr};
     Connection changed_;
     Connection participantsChanged_;
     Connection guestsChanged_;
+    Connection devicesChanged_;
 };
 
 void VoiceRoomBar::build() {
@@ -98,7 +133,7 @@ void VoiceRoomBar::build() {
     title.TextTrimming(xaml::TextTrimming::CharacterEllipsis);
     title.VerticalAlignment(xaml::VerticalAlignment::Center);
     top.Children().Append(title);
-    controls_ = voiceRoomControls(voice_);
+    controls_ = voiceRoomControls(voice_, devices_);
     const auto inRoom = controls_->element().as<xaml::FrameworkElement>();
     controls::Grid::SetColumn(inRoom, 1);
     top.Children().Append(inRoom);
@@ -114,6 +149,9 @@ void VoiceRoomBar::build() {
 
     error_ = errorBar(std::weak_ptr<kannu::win::ViewModel>(voice_));
     panel.Children().Append(error_);
+    replaced_ = caption(L"");
+    replaced_.TextWrapping(xaml::TextWrapping::Wrap);
+    panel.Children().Append(replaced_);
     alone_ = caption(L"Nobody else is here yet.");
     panel.Children().Append(alone_);
     participants_.Spacing(2);
@@ -134,6 +172,9 @@ void VoiceRoomBar::build() {
     if (guests_)
         guestsChanged_ = Connection(guests_, guests_->changed,
                                     weakly(*this, [](VoiceRoomBar& self) { self.render(); }));
+    if (devices_)
+        devicesChanged_ = Connection(devices_, devices_->changed,
+                                     weakly(*this, [](VoiceRoomBar& self) { self.render(); }));
     render();
 }
 
@@ -143,6 +184,7 @@ void VoiceRoomBar::render() {
     controls_->element().Visibility(visible(here));
     join_.Visibility(visible(!here));
     join_.IsEnabled(canJoinRoom_ && !voice_->isOpeningRoom());
+    showReplacedDevices(replaced_, devices_, here);
     const auto seen = voice_->seen(groupId_);
     seen_.Visibility(visible(!here && !seen.empty()));
     if (!seen.empty()) seen_.Text(texts::inTheRoom(seen));
@@ -155,55 +197,93 @@ void VoiceRoomBar::render() {
 }
 
 void VoiceRoomBar::renderParticipants() {
-    const bool here = isHere();
-    const auto& rows = voice_->participants().rows();
-    alone_.Visibility(visible(here && rows.empty()));
-    participants_.Children().Clear();
-    participants_.Visibility(visible(here && !rows.empty()));
-    if (!here) return;
-    for (const auto& participant : rows) {
-        controls::Grid line;
-        line.ColumnSpacing(8);
-        line.ColumnDefinitions().Append(
-            column(xaml::GridLengthHelper::FromValueAndType(1, xaml::GridUnitType::Star)));
-        line.ColumnDefinitions().Append(column(xaml::GridLengthHelper::Auto()));
-        line.ColumnDefinitions().Append(column(xaml::GridLengthHelper::Auto()));
-        auto name = label(texts::participant(participant));
-        name.TextWrapping(xaml::TextWrapping::NoWrap);
-        name.MaxLines(1);
-        name.TextTrimming(xaml::TextTrimming::CharacterEllipsis);
-        line.Children().Append(name);
-        if (participant.isSharingScreen) {
-            auto sharing = caption(L"Sharing a screen");
-            sharing.VerticalAlignment(xaml::VerticalAlignment::Center);
-            controls::Grid::SetColumn(sharing, 1);
-            line.Children().Append(sharing);
+    static const std::vector<VoiceRoom::Participant> nobody;
+    const auto& present = isHere() ? voice_->participants().rows() : nobody;
+    alone_.Visibility(visible(isHere() && present.empty()));
+    participants_.Visibility(visible(!present.empty()));
+    std::vector<std::string> shown;
+    for (const auto& row : rows_) shown.push_back(row.id);
+    std::vector<std::string> ids;
+    for (const auto& participant : present)
+        ids.push_back(participant.id.accountId + ' ' + participant.id.sessionId);
+    for (const auto& step : kannu::win::rowSteps(shown, ids, {})) {
+        const auto at = rows_.begin() + static_cast<std::ptrdiff_t>(step.index);
+        const auto index = static_cast<uint32_t>(step.index);
+        if (step.id) {
+            participants_.Children().InsertAt(index, rows_.insert(at, makeRow(*step.id))->line);
+        } else {
+            rows_.erase(at);
+            participants_.Children().RemoveAt(index);
         }
-        if (participant.link) {
-            auto link = caption(texts::link(*participant.link));
-            link.VerticalAlignment(xaml::VerticalAlignment::Center);
-            if (*participant.link == CallLinkState::failed)
-                link.Style(style(L"KannuWarningCaptionStyle"));
-            controls::Grid::SetColumn(link, 2);
-            line.Children().Append(link);
-        }
-        participants_.Children().Append(line);
     }
+    for (std::size_t i = 0; i < present.size(); ++i) fillRow(rows_[i], present[i]);
+}
+
+VoiceRoomBar::Row VoiceRoomBar::makeRow(const std::string& id) {
+    Row row;
+    row.id = id;
+    row.line.ColumnDefinitions().Append(
+        column(xaml::GridLengthHelper::FromValueAndType(1, xaml::GridUnitType::Star)));
+    for (int i = 0; i < 2; ++i)
+        row.line.ColumnDefinitions().Append(column(xaml::GridLengthHelper::Auto()));
+    row.name = label(L"");
+    row.name.TextWrapping(xaml::TextWrapping::NoWrap);
+    row.name.MaxLines(1);
+    row.name.TextTrimming(xaml::TextTrimming::CharacterEllipsis);
+    row.sharing = caption(L"Sharing a screen");
+    row.link = caption(L"");
+    // As wide as the name and the mark, so that the mark stands right after the name, and a long
+    // name is cut off before it.
+    controls::Grid person;
+    person.HorizontalAlignment(xaml::HorizontalAlignment::Left);
+    person.ColumnSpacing(8);
+    person.ColumnDefinitions().Append(
+        column(xaml::GridLengthHelper::FromValueAndType(1, xaml::GridUnitType::Star)));
+    person.ColumnDefinitions().Append(column(xaml::GridLengthHelper::Auto()));
+    person.Children().Append(row.name);
+    controls::Grid::SetColumn(row.speaking.element(), 1);
+    person.Children().Append(row.speaking.element());
+    row.line.Children().Append(person);
+    int32_t place = 1;
+    for (const auto& each : {row.sharing, row.link}) {
+        each.VerticalAlignment(xaml::VerticalAlignment::Center);
+        // Not the grid's spacing, which stays around a column whose text is hidden.
+        each.Margin(xaml::ThicknessHelper::FromLengths(8, 0, 0, 0));
+        controls::Grid::SetColumn(each, place++);
+        row.line.Children().Append(each);
+    }
+    return row;
+}
+
+void VoiceRoomBar::fillRow(Row& row, const VoiceRoom::Participant& participant) {
+    if (row.shown == participant) return;
+    row.shown = participant;
+    row.name.Text(texts::participant(participant));
+    row.speaking.show(participant.isSpeaking);
+    row.sharing.Visibility(visible(participant.isSharingScreen));
+    row.link.Visibility(visible(participant.link.has_value()));
+    row.link.Text(texts::link(participant));
+    row.link.Style(style(participant.link == CallLinkState::failed && !participant.isConnectingAgain
+                             ? L"KannuWarningCaptionStyle"
+                             : L"KannuCaptionStyle"));
 }
 
 }  // namespace
 
-std::shared_ptr<View> voiceRoomControls(std::shared_ptr<kannu::win::VoiceRoomModel> voice) {
+std::shared_ptr<View> voiceRoomControls(
+    std::shared_ptr<kannu::win::VoiceRoomModel> voice,
+    std::shared_ptr<kannu::win::AudioDevicesModel> devices) {
     auto view = std::make_shared<VoiceRoomControls>(std::move(voice));
-    view->build();
+    view->build(std::move(devices));
     return view;
 }
 
 std::shared_ptr<RoomBar> voiceRoomBar(std::shared_ptr<kannu::win::VoiceRoomModel> voice,
                                       std::shared_ptr<kannu::win::GuestRoomsModel> guests,
+                                      std::shared_ptr<kannu::win::AudioDevicesModel> devices,
                                       std::string groupId) {
     auto view = std::make_shared<VoiceRoomBar>(std::move(voice), std::move(guests),
-                                               std::move(groupId));
+                                               std::move(devices), std::move(groupId));
     view->build();
     return view;
 }

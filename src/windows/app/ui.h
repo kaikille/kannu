@@ -90,6 +90,19 @@ void showIcon(const controls::Button& button, const wchar_t* glyph, bool warns,
               const winrt::hstring& tip, const winrt::hstring& name = {});
 // The button that mutes this device in a room of either kind, as it stands.
 void showMicrophone(const controls::Button& button, bool isMuted);
+// Three upright bars while somebody speaks, whose place stays while nobody does. A screen reader
+// finds them under name, and is not told that they come and go.
+class SpeakingMark {
+public:
+    explicit SpeakingMark(const winrt::hstring& name);
+
+    const controls::Grid& element() const { return place_; }
+    void show(bool isSpeaking) const { mark_.Visibility(visible(isSpeaking)); }
+
+private:
+    controls::Grid place_;
+    controls::Grid mark_;
+};
 controls::ProgressRing ring(double size = 32);
 controls::Border card(const xaml::UIElement& content);
 controls::ColumnDefinition column(xaml::GridLength width);

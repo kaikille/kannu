@@ -138,6 +138,26 @@ KannuCallStatus kannu_call_engine_audio_counters(KannuCallEngine* engine, const 
                                                  uint64_t* sent, uint64_t* received,
                                                  double* played);
 
+/* What tells whether the other device speaks and whether its microphone is closed. */
+typedef struct {
+    /* The sound packets that arrived since the link was opened, and a count of all that did, the
+     * checks by which the two ends keep the link open included. */
+    uint64_t sounds;
+    uint64_t signs;
+    /* How loud the newest sound played was, as its sender wrote it into the packet: decibels below
+     * the loudest there is, 127 for silence. -1 before the first, and for a sender that writes
+     * none. It stands still while no sound arrives. */
+    int loudness;
+} KannuCallSound;
+
+KANNU_CALL_API
+KannuCallStatus kannu_call_engine_sound(KannuCallEngine* engine, const char* link,
+                                        KannuCallSound* sound);
+/* The same of what this device sends, after echo cancellation and the rest. -1 while the
+ * microphone is closed, and always with the silent audio device. */
+KANNU_CALL_API
+int kannu_call_engine_own_loudness(KannuCallEngine* engine);
+
 typedef enum {
     KANNU_CALL_MICROPHONE = 0,
     KANNU_CALL_SPEAKER = 1,

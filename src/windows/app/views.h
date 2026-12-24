@@ -44,20 +44,33 @@ std::shared_ptr<View> conversationView(std::shared_ptr<kannu::win::SessionModel>
                                        std::shared_ptr<kannu::win::ConversationModel> model,
                                        std::shared_ptr<WindowSight> window);
 // The group's voice room, above its messages, as VoiceRoomBar.qml on Linux. Without guest
-// rooms, guests is empty.
+// rooms, guests is empty, and devices where they cannot be picked.
 std::shared_ptr<RoomBar> voiceRoomBar(std::shared_ptr<kannu::win::VoiceRoomModel> voice,
                                       std::shared_ptr<kannu::win::GuestRoomsModel> guests,
+                                      std::shared_ptr<kannu::win::AudioDevicesModel> devices,
                                       std::string groupId);
-// Mute and leave, wherever the room the device is in is shown, as VoiceRoomControls.qml on
-// Linux.
-std::shared_ptr<View> voiceRoomControls(std::shared_ptr<kannu::win::VoiceRoomModel> voice);
+// Mute, the devices unless they are empty, and leave, wherever the room the device is in is
+// shown, as VoiceRoomControls.qml on Linux.
+std::shared_ptr<View> voiceRoomControls(
+    std::shared_ptr<kannu::win::VoiceRoomModel> voice,
+    std::shared_ptr<kannu::win::AudioDevicesModel> devices = {});
 // The group's guest room, under its voice room, as GuestRoomBar.qml on Linux.
 std::shared_ptr<RoomBar> guestRoomBar(std::shared_ptr<kannu::win::GuestRoomsModel> guests,
                                       std::shared_ptr<kannu::win::VoiceRoomModel> voice,
+                                      std::shared_ptr<kannu::win::AudioDevicesModel> devices,
                                       std::string groupId);
-// Mute, leave and end, wherever the guest room the device is in is shown, as
-// GuestRoomControls.qml on Linux.
-std::shared_ptr<View> guestRoomControls(std::shared_ptr<kannu::win::GuestRoomsModel> guests);
+// Mute, the devices unless they are empty, leave and end, wherever the guest room the device is
+// in is shown, as GuestRoomControls.qml on Linux.
+std::shared_ptr<View> guestRoomControls(
+    std::shared_ptr<kannu::win::GuestRoomsModel> guests,
+    std::shared_ptr<kannu::win::AudioDevicesModel> devices = {});
+// The microphones and the speakers to pick from, for the controls of a room.
+std::shared_ptr<View> audioDevicesButton(std::shared_ptr<kannu::win::AudioDevicesModel> devices);
+// Says in the bar of a room which device the system's default stands in for, and has a screen
+// reader read it as that changes.
+void showReplacedDevices(const winrt::Microsoft::UI::Xaml::Controls::TextBlock& line,
+                         const std::shared_ptr<kannu::win::AudioDevicesModel>& devices,
+                         bool isHere);
 
 // Dialogs over the window, each over a model of its own. A window shows one dialog at a time,
 // so each returns false when another one is open.

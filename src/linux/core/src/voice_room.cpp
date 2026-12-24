@@ -7,6 +7,7 @@
 #include "kannu/listeners.h"
 #include "one_room.h"
 #include "pause_watch.h"
+#include "sound_watch.h"
 #include "tasks.h"
 
 namespace kannu {
@@ -153,7 +154,8 @@ void VoiceRoom::enter(const std::string& groupId, const std::shared_ptr<RoomTurn
             hints_.erase(groupId);
             publish();
             pauses_->start();
-            watchForPauses(sessionId);
+            watchLinks(sessionId);
+            watchSounds(sessionId);
         }
     }
     if (!isIn) {
@@ -225,6 +227,8 @@ std::function<void()> VoiceRoom::muting(bool muted) {
     std::lock_guard lock(mutex_);
     if (!state_.joinedGroupId) return [] {};
     state_.isMuted = muted;
+    state_.isSpeaking = false;
+    ownSpeech_.reset();
     publish();
     return [this] {
         std::lock_guard lock(mutingMutex_);
@@ -402,7 +406,7 @@ void VoiceRoom::receive(const CallSignal& signal, const CallPeer& peer,
         receiveOffer(signal.sdp, signal.link, peer, me);
     else if (signal.type == CallSignal::Type::answer && signal.to == me)
         receiveAnswer(signal.sdp, signal.link, peer);
-    // A device says its join again when it was paused and lost a link.
+    // A device says its join again when it lost a link.
     if (signal.type == CallSignal::Type::join)
         if (auto held = links_.find(peer); held != links_.end() && !held->second.isAlive())
             closeLink(peer);
@@ -513,7 +517,14 @@ void VoiceRoom::apply(const CallLinkUpdate& update) {
     // What the engine still says of a link that failed comes from before its close.
     if (found->second.state == CallLinkState::failed) return;
     found->second.state = update.state;
-    if (update.state == CallLinkState::connected) found->second.hasConnected = true;
+    if (update.state != CallLinkState::connected)
+        found->second.sound.reset();
+    else if (!found->second.sound)
+        found->second.sound = std::make_shared<SoundWatch>(looksIn(timing_.speechHolds),
+                                                           looksIn(timing_.mutedAfter));
+    if (update.state == CallLinkState::connected &&
+        !std::exchange(found->second.hasConnected, true))
+        reached_[found->first].connectedAt = pauses_->now();
     note("link to " + shortId(found->first.accountId) + " is " + stateName(update.state));
     publish();
 }
@@ -542,7 +553,21 @@ void VoiceRoom::fail(const std::string& engineId) {
     if (found == links_.end() || found->second.state == CallLinkState::failed) return;
     found->second.state = CallLinkState::failed;
     found->second.screenIsOn = false;
+    found->second.sound.reset();
     note("link to " + shortId(found->first.accountId) + " failed");
+    if (auto reached = reached_.find(found->first); reached != reached_.end()) {
+        Reached& device = reached->second;
+        const auto now = pauses_->now();
+        if (found->second.hasConnected && now - device.connectedAt >= timing_.linkHolds)
+            device.joins = 0;
+        device.due.reset();
+        if (device.joins < timing_.joinAgainAfter.size()) {
+            const auto wait = timing_.joinAgainAfter[device.joins];
+            device.due = now + wait;
+            if (device.joins == 0)
+                tasks_->after(wait, [this, session = *session_] { joinAgain(session); });
+        }
+    }
     publish();
     tasks_->spawn([this, engineId] { engine_->close(engineId); });
 }
@@ -554,33 +579,147 @@ void VoiceRoom::closeLink(const CallPeer& peer) {
     links_.erase(found);
 }
 
-void VoiceRoom::watchForPauses(const std::string& session) {
+void VoiceRoom::watchLinks(const std::string& session) {
     tasks_->after(timing_.pauseCheck, [this, session] {
-        std::string groupId;
-        {
-            std::lock_guard lock(mutex_);
-            if (session_ != session) return;
-            const bool eachLives =
-                !links_.empty() && std::all_of(links_.begin(), links_.end(), [](const auto& entry) {
-                    return entry.second.isAlive();
-                });
-            if (!pauses_->look() || state_.isJoining || eachLives) {
-                watchForPauses(session);
-                return;
-            }
-            groupId = *state_.joinedGroupId;
-        }
-        bool isSent = false;
-        try {
-            send(CallSignal::join(), session, groupId);
-            isSent = true;
-        } catch (...) {
-        }
+        joinAgain(session);
+        std::lock_guard lock(mutex_);
+        if (session_ == session) watchLinks(session);
+    });
+}
+
+void VoiceRoom::joinAgain(const std::string& session) {
+    std::string groupId;
+    bool isAfterPause = false;
+    {
         std::lock_guard lock(mutex_);
         if (session_ != session) return;
-        if (isSent) pauses_->answer();
-        watchForPauses(session);
+        const bool eachLives =
+            !links_.empty() && std::all_of(links_.begin(), links_.end(), [](const auto& entry) {
+                return entry.second.isAlive();
+            });
+        isAfterPause = pauses_->look() && !eachLives;
+        if (isJoiningAgain_ || state_.isJoining || (!isAfterPause && lost().empty())) return;
+        isJoiningAgain_ = true;
+        groupId = *state_.joinedGroupId;
+    }
+    struct Done {
+        VoiceRoom* room;
+        ~Done() {
+            std::lock_guard lock(room->mutex_);
+            room->isJoiningAgain_ = false;
+        }
+    } done{this};
+
+    const bool isConnected = isAfterPause || hasRelay();
+    {
+        std::lock_guard lock(mutex_);
+        if (session_ != session) return;
+        if (!isConnected) {
+            for (Reached* device : lost()) *device = {device->connectedAt, 0, pauses_->now()};
+            publish();
+            return;
+        }
+        if (!isAfterPause && !isJoinDue()) return;
+        countJoin();
+    }
+    try {
+        send(CallSignal::join(), session, groupId);
+    } catch (...) {
+        return;
+    }
+    std::lock_guard lock(mutex_);
+    if (session_ == session && isAfterPause) pauses_->answer();
+}
+
+bool VoiceRoom::hasRelay() {
+    try {
+        return service_->isConnected();
+    } catch (...) {
+        // Marmot could not tell, which says nothing of the relays.
+        return true;
+    }
+}
+
+std::vector<VoiceRoom::Reached*> VoiceRoom::lost() {
+    std::vector<Reached*> found;
+    for (auto& [peer, device] : reached_)
+        if (auto link = links_.find(peer);
+            link != links_.end() && link->second.state == CallLinkState::failed)
+            found.push_back(&device);
+    return found;
+}
+
+bool VoiceRoom::isJoinDue() {
+    const auto now = pauses_->now();
+    bool isDue = false;
+    bool isGivenUp = false;
+    for (Reached* device : lost()) {
+        if (!device->due || now < *device->due) continue;
+        if (device->joins < timing_.joinAgainAfter.size()) {
+            isDue = true;
+        } else {
+            device->due.reset();
+            isGivenUp = true;
+        }
+    }
+    if (isGivenUp) publish();
+    return isDue;
+}
+
+// The join that is about to be sent reaches every device, so it counts for each that is lost.
+void VoiceRoom::countJoin() {
+    const auto& waits = timing_.joinAgainAfter;
+    for (Reached* device : lost()) {
+        if (device->joins < waits.size()) ++device->joins;
+        device->due = pauses_->now() + (device->joins < waits.size() ? waits[device->joins]
+                                                                     : timing_.connectTimeout);
+    }
+    publish();
+}
+
+void VoiceRoom::watchSounds(const std::string& session) {
+    tasks_->after(timing_.soundCheck, [this, session] {
+        lookAtSounds(session);
+        std::lock_guard lock(mutex_);
+        if (session_ == session) watchSounds(session);
     });
+}
+
+void VoiceRoom::lookAtSounds(const std::string& session) {
+    std::map<std::string, std::optional<CallSound>> sounds;
+    {
+        std::lock_guard lock(mutex_);
+        if (session_ != session) return;
+        for (const auto& [peer, link] : links_)
+            if (link.sound) sounds.emplace(link.engineId, std::nullopt);
+    }
+    for (auto& [engineId, sound] : sounds) sound = engine_->sound(engineId);
+    const auto own = sounds.empty() ? std::nullopt : engine_->ownLoudness();
+
+    std::lock_guard lock(mutex_);
+    if (session_ != session) return;
+    bool hasChanged = false;
+    for (auto& [peer, link] : links_) {
+        const auto found = sounds.find(link.engineId);
+        if (!link.sound || found == sounds.end() || !found->second) continue;
+        const auto shown = [&watch = *link.sound] {
+            return std::pair(watch.isSpeaking(), watch.isMuted());
+        };
+        const auto before = shown();
+        link.sound->look(*found->second);
+        hasChanged = hasChanged || shown() != before;
+    }
+    if (!state_.isMuted) {
+        if (!ownSpeech_) ownSpeech_ = std::make_unique<SpeechWatch>(looksIn(timing_.speechHolds));
+        ownSpeech_->look(own);
+        const bool isSpeaking = ownSpeech_->isSpeaking();
+        hasChanged = std::exchange(state_.isSpeaking, isSpeaking) != isSpeaking || hasChanged;
+    }
+    if (hasChanged) publish();
+}
+
+int VoiceRoom::looksIn(std::chrono::milliseconds time) const {
+    return static_cast<int>(time / timing_.soundCheck);
 }
 
 std::optional<VoiceRoom::Departure> VoiceRoom::depart() {
@@ -601,7 +740,10 @@ void VoiceRoom::endRoom() {
     state_.joinedGroupId.reset();
     session_.reset();
     links_.clear();
+    reached_.clear();
+    ownSpeech_.reset();
     state_.isMuted = false;
+    state_.isSpeaking = false;
     state_.isSharingScreen = false;
 }
 
@@ -675,6 +817,13 @@ void VoiceRoom::publish() {
     for (const auto& [peer, link] : links_) {
         participants.push_back(participant(peer, state_.joinedGroupId, link.state));
         participants.back().isSharingScreen = link.screenIsOn;
+        participants.back().isSpeaking = link.sound && link.sound->isSpeaking();
+        participants.back().isMuted = link.sound && link.sound->isMuted();
+        const auto reached = reached_.find(peer);
+        participants.back().isConnectingAgain =
+            reached != reached_.end() &&
+            (link.state == CallLinkState::connecting ||
+             (link.state == CallLinkState::failed && reached->second.due));
     }
     std::sort(participants.begin(), participants.end(), inOrder);
     const auto sharing = [&](const CallPeer& peer) {

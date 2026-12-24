@@ -30,9 +30,10 @@ option(KANNU_BUILD_TESTS "Build the tests of what never leaves the library" ON)
 if(KANNU_BUILD_TESTS)
   # Without pulse_devices.cc, whose place the test takes.
   add_executable(chosen_devices_tests tests/chosen_devices_tests.cc ${_engine})
+  add_executable(own_loudness_tests tests/own_loudness_tests.cc)
   add_executable(vp8_encoder_tests tests/vp8_encoder_tests.cc)
   add_executable(screen_tests tests/screen_tests.cc src/screen.cc)
-  list(APPEND _targets chosen_devices_tests vp8_encoder_tests screen_tests)
+  list(APPEND _targets chosen_devices_tests own_loudness_tests vp8_encoder_tests screen_tests)
 endif()
 
 foreach(_target ${_targets})

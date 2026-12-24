@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -33,6 +34,20 @@ struct CallScreenUpdate {
     bool isOn = false;
 
     bool operator==(const CallScreenUpdate&) const = default;
+};
+
+// What arrived of a link's sound, all since the link was opened.
+struct CallSound {
+    std::uint64_t packets = 0;
+    // All that arrived, such as checks of the connection, reports and a screen's packets too. It
+    // goes on while the device at the other end is muted and stops with the network.
+    std::uint64_t signs = 0;
+    // How loud the newest one played was, as its sender wrote it into the packet: decibels below
+    // the loudest there is, so 0 is the loudest and 127 silence. Empty before the first and for a
+    // sender that writes none.
+    std::optional<int> loudness;
+
+    bool operator==(const CallSound&) const = default;
 };
 
 // What this device sends of its screen. The person picks both, before or during a share.
@@ -70,6 +85,16 @@ public:
     virtual void setMuted(bool muted) = 0;
     // Stopped, the sound that arrives on the link is not played. The link stays as it is.
     virtual void setPlaying(bool playing, const std::string& link) = 0;
+
+    // What tells who is speaking and who is muted, empty for a link the engine does not have. Read
+    // several times a second.
+    virtual std::optional<CallSound> sound(const std::string& link) {
+        (void)link;
+        return std::nullopt;
+    }
+    // How loud this device's own sound goes out, in the numbers of CallSound. Empty while its
+    // microphone is closed.
+    virtual std::optional<int> ownLoudness() { return std::nullopt; }
 
     // Opens a link and returns its offer, complete with this device's network candidates.
     virtual std::string offer(const std::string& link) = 0;

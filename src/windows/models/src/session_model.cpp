@@ -18,12 +18,14 @@ void close(ChatService& service) {
 
 SessionModel::SessionModel(Dispatcher& dispatcher, ServiceFactory makeService,
                            SessionTiming timing, EngineFactory makeEngine,
-                           GuestRoomsFactory makeGuestRooms)
+                           GuestRoomsFactory makeGuestRooms,
+                           std::shared_ptr<AudioDevicesModel> audioDevices)
     : ViewModel(dispatcher),
       makeService_(std::move(makeService)),
       timing_(timing),
       makeEngine_(std::move(makeEngine)),
       makeGuestRooms_(std::move(makeGuestRooms)),
+      audioDevices_(std::move(audioDevices)),
       copiedChanged_(copiedSecret_->changed.connect([this] { changed(); })) {}
 
 SessionModel::~SessionModel() { copiedSecret_->changed.disconnect(copiedChanged_); }
@@ -164,6 +166,7 @@ void SessionModel::leaveAccount(SignedOut signedOut) {
     connection_.reset();
     account_.reset();
     service_.reset();
+    if (audioDevices_) audioDevices_->forget();
     if (auto* loaded = std::get_if<Loaded>(&signedOut.opened)) return install(std::move(*loaded));
     isLoading_ = true;
     openingFailed(std::get<Error>(signedOut.opened),
@@ -300,6 +303,8 @@ void SessionModel::endSignIn() {
 }
 
 void SessionModel::show(const FirstAccount& first) {
+    // A sign-out that ended with the app may have left the picks.
+    if (!first.account && audioDevices_) audioDevices_->forget();
     if (!first.account)
         setPhase(Phase::welcome);
     else if (first.pending)
@@ -319,18 +324,30 @@ void SessionModel::enter(const Account& account) {
     account_ = account;
     signedOutId_.reset();
     signIn_.reset();
-    if (makeEngine_ && !voiceRoom_)
+    // A view may hold a room for longer than this model lives.
+    const auto follow = [this, post = poster()] { post([this] { followCall(); }); };
+    if (makeEngine_ && !voiceRoom_) {
         voiceRoom_ =
             std::make_shared<VoiceRoomModel>(dispatcher(), account, service_, makeEngine_(),
                                              roomCalls_);
-    if (voiceRoom_ && makeGuestRooms_ && !guestRooms_)
+        voiceRoom_->changed.connect(follow);
+    }
+    if (voiceRoom_ && makeGuestRooms_ && !guestRooms_) {
         guestRooms_ = std::make_shared<GuestRoomsModel>(
             dispatcher(), makeGuestRooms_(account, service_, voiceRoom_->room()), roomCalls_);
+        guestRooms_->changed.connect(follow);
+    }
     if (!connection_)
         connection_ =
             std::make_shared<ConnectionModel>(dispatcher(), service_, timing_.connectionLook);
     setPhase(Phase::ready);
     watchSetup();
+}
+
+void SessionModel::followCall() {
+    if (!audioDevices_) return;
+    const auto isIn = [](const auto& rooms) { return rooms && !rooms->joinedGroupId().empty(); };
+    audioDevices_->setInCall(isIn(voiceRoom_) || isIn(guestRooms_));
 }
 
 void SessionModel::watchSetup() {

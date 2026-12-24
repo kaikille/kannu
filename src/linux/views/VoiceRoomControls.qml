@@ -12,6 +12,10 @@ RowLayout {
     // Null where the devices cannot be picked.
     property AudioDevicesModel devices: null
 
+    SpeakingMark {
+        isSpeaking: controls.voice.isSpeaking
+        Accessible.name: qsTr("You are speaking")
+    }
     ToolButton {
         text: controls.voice.isMuted ? qsTr("Unmute") : qsTr("Mute")
         display: AbstractButton.IconOnly

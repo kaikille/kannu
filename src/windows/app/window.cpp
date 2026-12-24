@@ -61,17 +61,31 @@ std::string testRelay() {
     return relay;
 }
 
-std::shared_ptr<kannu::WebRTCCallEngine> makeEngine() {
+// Beside the storage, as the rest of what this PC keeps for the account. Empty without a place
+// for either, which opening the storage tells of.
+std::filesystem::path audioDevicesFile() {
+    try {
+        const auto storage = kannu::Configuration::standard(testRelay()).rootPath;
+        return std::wstring(winrt::to_hstring(storage + ".audio-devices"));
+    } catch (const std::exception&) {
+        return {};
+    }
+}
+
+std::shared_ptr<kannu::WebRTCCallEngine> makeEngine(
+    std::shared_ptr<kannu::AudioDevices> devices) {
     kannu::WebRTCCallEngine::Options options;
     if (!testRelay().empty()) options.stunServers.clear();
+    options.audioDevices = std::move(devices);
     return std::make_shared<kannu::WebRTCCallEngine>(options);
 }
 
 std::shared_ptr<kannu::GuestRooms> makeGuestRooms(const kannu::Account& account,
                                                   std::shared_ptr<kannu::ChatService> service,
-                                                  std::shared_ptr<kannu::VoiceRoom> voice) {
+                                                  std::shared_ptr<kannu::VoiceRoom> voice,
+                                                  std::shared_ptr<kannu::AudioDevices> devices) {
     const auto relays = kannu::Configuration::standard(testRelay()).guestRelays;
-    auto room = std::make_shared<kannu::GuestRoomCall>(makeEngine(), [relays] {
+    auto room = std::make_shared<kannu::GuestRoomCall>(makeEngine(std::move(devices)), [relays] {
         return std::make_shared<kannu::win::RelayGuestRoomTransport>(
             relays, kannu::win::winHttpRelaySockets());
     });
@@ -79,17 +93,29 @@ std::shared_ptr<kannu::GuestRooms> makeGuestRooms(const kannu::Account& account,
                                                std::move(voice));
 }
 
+std::shared_ptr<kannu::win::SessionModel> makeSession(kannu::win::Dispatcher& dispatcher) {
+    auto model = std::make_shared<kannu::win::AudioDevicesModel>(
+        dispatcher, std::make_shared<kannu::WebRTCAudioDeviceSource>(), audioDevicesFile());
+    const auto devices = model->devices();
+    return std::make_shared<kannu::win::SessionModel>(
+        dispatcher,
+        [] {
+            return std::make_shared<kannu::KannuClient>(
+                kannu::Configuration::standard(testRelay()));
+        },
+        kannu::win::SessionTiming{}, [devices] { return makeEngine(devices); },
+        [devices](const kannu::Account& account, std::shared_ptr<kannu::ChatService> service,
+                  std::shared_ptr<kannu::VoiceRoom> voice) {
+            return makeGuestRooms(account, std::move(service), std::move(voice), devices);
+        },
+        std::move(model));
+}
+
 }  // namespace
 
 MainWindow::MainWindow(kannu::win::Dispatcher& dispatcher)
     : dispatcher_(dispatcher),
-      session_(std::make_shared<kannu::win::SessionModel>(
-          dispatcher,
-          [] {
-              return std::make_shared<kannu::KannuClient>(
-                  kannu::Configuration::standard(testRelay()));
-          },
-          kannu::win::SessionTiming{}, makeEngine, makeGuestRooms)) {
+      session_(makeSession(dispatcher)) {
     window_.Title(L"Kannu");
     window_.SystemBackdrop(xaml::Media::MicaBackdrop());
 

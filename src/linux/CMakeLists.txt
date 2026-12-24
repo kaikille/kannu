@@ -225,6 +225,7 @@ if(KANNU_BUILD_APP)
       views/RoomBar.qml
       views/VoiceRoomBar.qml
       views/VoiceRoomControls.qml
+      views/SpeakingMark.qml
       views/PopupButton.qml
       views/ChoiceList.qml
       views/ShareSettingsButton.qml
@@ -306,6 +307,7 @@ if(KANNU_BUILD_TESTS)
   target_link_libraries(kannu_call_tests PRIVATE kannu_core kannu_testing GTest::gtest_main)
   gtest_discover_tests(kannu_call_tests PROPERTIES ENVIRONMENT "${_no_keyring}" TIMEOUT 120)
   add_test(NAME ChosenDevices COMMAND "${_webrtc_build}/chosen_devices_tests")
+  add_test(NAME OwnLoudness COMMAND "${_webrtc_build}/own_loudness_tests")
   add_test(NAME Vp8Encoder COMMAND "${_webrtc_build}/vp8_encoder_tests")
   add_test(NAME Screen COMMAND "${_webrtc_build}/screen_tests")
 

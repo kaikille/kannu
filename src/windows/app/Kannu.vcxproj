@@ -136,6 +136,7 @@
     <ClCompile Include="App.xaml.cpp">
       <DependentUpon>App.xaml</DependentUpon>
     </ClCompile>
+    <ClCompile Include="audio-devices-button.cpp" />
     <ClCompile Include="chats-view.cpp" />
     <ClCompile Include="conversation-view.cpp" />
     <ClCompile Include="dialogs.cpp" />

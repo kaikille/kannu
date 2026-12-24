@@ -94,6 +94,11 @@ ToolBar {
                 required property int link
                 required property bool isSharingScreen
                 required property bool isShown
+                required property bool isConnectingAgain
+                required property bool isSpeaking
+                required property bool isMuted
+                readonly property bool hasFailed: link === Kannu.LinkState.Failed
+                                                  && !isConnectingAgain
 
                 Layout.fillWidth: true
 
@@ -101,9 +106,14 @@ ToolBar {
                     id: name
 
                     Layout.fillWidth: true
+                    Layout.maximumWidth: Math.ceil(implicitWidth)
                     text: Texts.participant(participant.name, participant.isOwnAccount)
                     textFormat: Text.PlainText
                     elide: Text.ElideRight
+                }
+                SpeakingMark {
+                    Layout.fillWidth: true
+                    isSpeaking: participant.isSpeaking
                 }
                 RadioButton {
                     visible: participant.isSharingScreen && bar.voice.canPickScreen
@@ -123,9 +133,10 @@ ToolBar {
                     font.pointSize: Application.font.pointSize * 0.9
                 }
                 Label {
-                    text: Texts.link(participant.link)
-                    color: participant.link === Kannu.LinkState.Failed ? "#da4453" : name.color
-                    opacity: participant.link === Kannu.LinkState.Failed ? 1 : 0.6
+                    text: Texts.link(participant.link, participant.isConnectingAgain,
+                                     participant.isMuted)
+                    color: participant.hasFailed ? "#da4453" : name.color
+                    opacity: participant.hasFailed ? 1 : 0.6
                     font.pointSize: Application.font.pointSize * 0.9
                 }
             }

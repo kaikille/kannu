@@ -46,6 +46,11 @@ public:
         std::string opened;
         int stops = 0;
         int inits = 0;
+        int roles = 0;
+        // The device that is the default, which only Windows' module tells.
+        std::string standard = "one";
+        // The device that sounds, also where the default was opened.
+        std::string sounds;
         // Runs once, as the device starts.
         std::function<void()> beforeStart;
 
@@ -55,6 +60,10 @@ public:
                                                                : devices[size_t(device)];
         }
         int32_t name(uint16_t place, char* name, char* guid) const {
+            if (place == uint16_t(-1)) {
+                std::snprintf(guid, webrtc::kAdmMaxGuidSize, "%s", standard.c_str());
+                return 0;
+            }
             if (place >= firstDevice + devices.size()) return -1;
             std::snprintf(name, webrtc::kAdmMaxDeviceNameSize, "Device %s", at(place).c_str());
             if (!isPulse) std::snprintf(guid, webrtc::kAdmMaxGuidSize, "%s", at(place).c_str());
@@ -64,6 +73,11 @@ public:
             if (isReady || place >= int(firstDevice + devices.size())) return -1;
             index = place;
             return 0;
+        }
+        // Asked for as the system's default for calls, for which Windows lowers other programs.
+        int32_t setRole() {
+            ++roles;
+            return set(-1);
         }
         int32_t init() {
             if (isReady) return 0;
@@ -80,6 +94,7 @@ public:
             if (!isReady || refusesStart.contains(opened)) return -1;
             isRunning = true;
             running = opened;
+            sounds = opened == "default" ? standard : opened;
             return 0;
         }
         int32_t stop() {
@@ -92,6 +107,8 @@ public:
     Side microphone, speaker;
     // As with WebRTC's echo canceller on Windows.
     bool needsSpeaker = false;
+    // Whether the speaker that the open microphone's canceller hears has stopped.
+    bool isDeaf = false;
     // Whether the devices have no ids, as with PulseAudio, whose server is asked for them.
     static inline bool isPulse = false;
     // Whether the server went away and came back. A dead stream goes on as if it ran.
@@ -123,10 +140,13 @@ public:
         return speaker.name(index, name, guid);
     }
     int32_t SetRecordingDevice(uint16_t index) override { return microphone.set(index); }
-    int32_t SetRecordingDevice(WindowsDeviceType) override { return microphone.set(-1); }
+    int32_t SetRecordingDevice(WindowsDeviceType) override { return microphone.setRole(); }
     int32_t SetPlayoutDevice(uint16_t index) override { return speaker.set(index); }
-    int32_t SetPlayoutDevice(WindowsDeviceType) override { return speaker.set(-1); }
-    int32_t InitRecording() override { return isLost ? -1 : microphone.init(); }
+    int32_t SetPlayoutDevice(WindowsDeviceType) override { return speaker.setRole(); }
+    int32_t InitRecording() override {
+        if (!microphone.isReady) isDeaf = false;
+        return isLost ? -1 : microphone.init();
+    }
     int32_t InitPlayout() override { return isLost ? -1 : speaker.init(); }
     bool RecordingIsInitialized() const override { return microphone.isReady; }
     bool PlayoutIsInitialized() const override { return speaker.isReady; }
@@ -135,7 +155,10 @@ public:
     }
     int32_t StartPlayout() override { return speaker.start(); }
     int32_t StopRecording() override { return microphone.stop(); }
-    int32_t StopPlayout() override { return speaker.stop(); }
+    int32_t StopPlayout() override {
+        isDeaf = isDeaf || microphone.isReady;
+        return speaker.stop();
+    }
     bool Recording() const override { return microphone.isRunning; }
     bool Playing() const override { return speaker.isRunning; }
 
@@ -153,8 +176,10 @@ struct Call {
     webrtc::scoped_refptr<ChosenDevices> chosen;
     ListedModule::Side& microphone = module->microphone;
 
+    // With Windows' ways, or those of PulseAudio.
     explicit Call(std::vector<std::string> devices, bool needsSpeaker = false)
-        : chosen(webrtc::make_ref_counted<ChosenDevices>(module, picks, needsSpeaker)) {
+        : chosen(webrtc::make_ref_counted<ChosenDevices>(module, picks, needsSpeaker,
+                                                         needsSpeaker)) {
         microphone.devices = module->speaker.devices = std::move(devices);
         module->needsSpeaker = needsSpeaker;
     }
@@ -174,7 +199,8 @@ struct Call {
     }
     // Whether what is said is recorded.
     bool isHeard() const {
-        return microphone.isRunning && (!module->needsSpeaker || module->speaker.isRunning);
+        return microphone.isRunning &&
+               (!module->needsSpeaker || (module->speaker.isRunning && !module->isDeaf));
     }
     // What each reading of the devices does.
     void plug(std::vector<std::string> devices) {
@@ -621,6 +647,112 @@ void theSpeakerPlaysForAsLongAsTheMicrophoneNeedsIt() {
     EXPECT(!speaker.isRunning);
 }
 
+void theMicrophoneIsOpenedAgainWithAnotherSpeaker() {
+    Call call({"one", "two"}, true);
+    const ListedModule::Side& speaker = call.module->speaker;
+    call.link();
+    EXPECT(call.isHeard());
+    call.picks->speaker.wanted = "two";
+    call.chosen->follow();
+    EXPECT(speaker.running == "two");
+    EXPECT(call.isHeard());
+    EXPECT(call.used() == "default");
+    // Another microphone leaves the speaker as it is.
+    const int stops = speaker.stops;
+    call.pick("two");
+    EXPECT(call.isHeard());
+    EXPECT(speaker.stops == stops);
+    // One that is muted stays closed.
+    call.chosen->setMuted(true);
+    call.picks->speaker.wanted = "one";
+    call.chosen->follow();
+    EXPECT(speaker.running == "one");
+    EXPECT(!call.microphone.isRunning);
+}
+
+void theDefaultIsFollowedWhereItIsTold() {
+    Call call({"one", "two", "three"}, true);
+    ListedModule::Side& speaker = call.module->speaker;
+    call.link();
+    call.chosen->follow();
+    EXPECT(speaker.sounds == "one" && speaker.stops == 0);
+    EXPECT(call.microphone.sounds == "one" && call.microphone.stops == 0);
+    // As when a headset is unplugged and the speakers become the default.
+    speaker.standard = call.microphone.standard = "two";
+    speaker.devices = {"two", "three"};
+    call.plug({"two", "three"});
+    EXPECT(speaker.sounds == "two");
+    EXPECT(call.microphone.sounds == "two");
+    EXPECT(call.isHeard());
+    // A picked one stays when the default changes.
+    call.pick("three");
+    const int stops = call.microphone.stops;
+    call.microphone.standard = "three";
+    call.chosen->follow();
+    EXPECT(call.microphone.stops == stops);
+}
+
+void theDefaultIsOpenedByItsPlaceWhereItIsTold() {
+    Call call({"one", "two", "three"}, true);
+    ListedModule::Side& speaker = call.module->speaker;
+    speaker.standard = call.microphone.standard = "two";
+    // As WebRTC does when it starts.
+    const auto standard = webrtc::AudioDeviceModule::kDefaultCommunicationDevice;
+    EXPECT(call.chosen->SetPlayoutDevice(standard) == 0);
+    EXPECT(call.chosen->SetRecordingDevice(standard) == 0);
+    EXPECT(speaker.at(speaker.index) == "two");
+    call.link();
+    EXPECT(speaker.running == "two" && call.microphone.running == "two");
+    EXPECT(call.used() == "default");
+    EXPECT(call.picks->speaker.used == "");
+    // Another device moves into its place as it starts.
+    call.unlink();
+    speaker.beforeStart = [&] { speaker.devices = {"zero", "one", "two", "three"}; };
+    call.link();
+    EXPECT(speaker.running == "two");
+    EXPECT(call.picks->speaker.used == "");
+    speaker.beforeStart = [&] { speaker.devices = {"one", "two", "three"}; };
+    speaker.standard = "three";
+    call.chosen->follow();
+    EXPECT(speaker.running == "three");
+    call.pick("three");
+    call.pick("");
+    EXPECT(call.microphone.running == "two");
+    EXPECT(speaker.roles == 0 && call.microphone.roles == 0);
+    // One that is not in the list is still asked for.
+    call.microphone.standard = "four";
+    call.chosen->follow();
+    EXPECT(call.microphone.running == "default" && call.microphone.roles == 1);
+    EXPECT(call.used() == "default");
+}
+
+void aToldDefaultThatDoesNotStartIsTriedAtTheNextReading() {
+    Call call({"one"}, true);
+    call.module->speaker.refusesStart = {"one"};
+    call.link();
+    EXPECT(!call.isHeard());
+    EXPECT(call.used() == "none");
+    call.module->speaker.refusesStart.clear();
+    call.chosen->follow();
+    EXPECT(call.isHeard());
+    EXPECT(call.used() == "default");
+}
+
+void aToldDefaultThatMovesEachTimeIsNotTriedForGood() {
+    Call call({"one"}, true);
+    ListedModule::Side& speaker = call.module->speaker;
+    const std::function<void()> move = [&] {
+        speaker.devices.insert(speaker.devices.begin(), "another");
+        speaker.beforeStart = move;
+    };
+    move();
+    EXPECT(call.chosen->InitPlayout() == 0);
+    EXPECT(call.chosen->StartPlayout() == -1);
+    speaker.beforeStart = {};
+    call.chosen->follow();
+    EXPECT(speaker.running == "one");
+}
+
 void aMicrophoneThatNeedsASpeakerWaitsForOne() {
     Call call({"one"}, true);
     call.module->speaker.devices.clear();
@@ -668,6 +800,11 @@ int main() {
     }
     aMicrophonePluggedInDuringTheCallIsUsed();
     theSpeakerPlaysForAsLongAsTheMicrophoneNeedsIt();
+    theMicrophoneIsOpenedAgainWithAnotherSpeaker();
+    theDefaultIsFollowedWhereItIsTold();
+    theDefaultIsOpenedByItsPlaceWhereItIsTold();
+    aToldDefaultThatDoesNotStartIsTriedAtTheNextReading();
+    aToldDefaultThatMovesEachTimeIsNotTriedForGood();
     aMicrophoneThatNeedsASpeakerWaitsForOne();
     nothingPlaysForAMicrophoneThatNeedsNoSpeaker();
     anotherPickIsTriedWhereNothingOpened();

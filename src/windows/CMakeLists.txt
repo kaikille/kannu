@@ -139,6 +139,7 @@ target_link_libraries(kannu_testing PUBLIC kannu_core)
 
 # One model per screen over ChatService, in plain C++, which the WinUI views bind to.
 add_library(kannu_win_models STATIC
+  models/src/audio_devices_model.cpp
   models/src/chat_models.cpp
   models/src/group_models.cpp
   models/src/guest_rooms_model.cpp
@@ -294,6 +295,7 @@ if(KANNU_BUILD_TESTS)
   gtest_discover_tests(kannu_relay_tests DISCOVERY_MODE PRE_TEST PROPERTIES TIMEOUT 300)
 
   add_executable(kannu_win_model_tests
+    models/tests/audio_devices_tests.cpp
     models/tests/chat_tests.cpp
     models/tests/group_tests.cpp
     models/tests/guest_rooms_tests.cpp

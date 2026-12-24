@@ -161,6 +161,8 @@ What the app keeps:
 - `%LOCALAPPDATA%\kannu\marmot`: Marmot C's databases, and beside it the files `marmot.lock` and,
   until a sign-out is over and read, `marmot.sign-out`. A build for a test relay keeps its accounts
   in `marmot-test` there instead.
+- `%LOCALAPPDATA%\kannu\marmot.audio-devices`: the microphone and the speaker the person picked, by
+  their names, once they picked one. Signing out deletes it.
 - Once the app has the map: `map` and `places` beside `marmot`, the map's pictures of the areas
   looked at, at most 50 MB, and the file of shops and other places, 12.5 MB.
 - Each account's key in Windows' Credential Manager, under the service `app.kannu`, or

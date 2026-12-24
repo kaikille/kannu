@@ -58,9 +58,9 @@ docs are given from the root.
     with what sends and receives a screen's pictures, `portal_screen_source.cc` with the
     desktop portal's picker and capture, `chosen_devices.h`, which finds the picked microphone
     and speaker each time WebRTC opens one, `pulse_devices.cc`, which asks PulseAudio for their
-    stable names, and the silent audio device the tests use; `tests/` the rules of
-    `chosen_devices.h`, what reaches the VP8 encoder and what a share gives each watcher's encoder,
-    in programs without GoogleTest.
+    stable names, `own_loudness.h`, which measures the sound the device sends, and the silent audio
+    device the tests use; `tests/` the rules of `chosen_devices.h`, that measure, what reaches the
+    VP8 encoder and what a share gives each watcher's encoder, in programs without GoogleTest.
   - `core/`: `kannu_core`, everything that is not a view. `include/kannu/` holds the models,
     `ChatService` and `KannuClient`, the one class that calls Marmot C, `CallEngine` and
     `WebRTCCallEngine`, the classes that call `libkannu_webrtc.so` with `PortalScreenSource`
@@ -110,8 +110,9 @@ docs are given from the root.
   hold none.
   - `models/`: `kannu_win_models`, one view model per screen over `ChatService` in plain C++ without
     Qt, giving typed values only, `VoiceRoomModel` over the library's `VoiceRoom` and
-    `GuestRoomsModel` among them; `include/kannu/win/view_model.h` holds the `Dispatcher` they run
-    their work through, `rows.h` the lists that report which rows changed and the steps from one
+    `GuestRoomsModel` among them, and `AudioDevicesModel` with the picked microphone and speaker,
+    kept in a file beside the storage; `include/kannu/win/view_model.h` holds the `Dispatcher` they
+    run their work through, `rows.h` the lists that report which rows changed and the steps from one
     order of rows to another, and `room_calls.h` counts the calls to a room that are on their way,
     which a closing app waits for. `RelayGuestRoomTransport` talks to a guest room's relays through
     `RelaySocket`, which `win_http_relay_socket.cpp` implements with WinHTTP. `tests/` holds their

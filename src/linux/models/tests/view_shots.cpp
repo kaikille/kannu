@@ -484,6 +484,32 @@ int main(int argc, char* argv[]) {
                      [](QQuickWindow& window) { pick(window, "hiking"); });
     }
     {
+        // In the room: Mia linked and speaking, Eve muted, Leo's link lost and coming back, Sam's
+        // phone never reached.
+        VoiceSample sample;
+        auto* voice = sample.model->voiceRoom();
+        voice->join("hiking");
+        eventually([&] { return voice->joinedGroupId() == "hiking"; });
+        const std::string mias = sample.join("mia");
+        const std::string eves = sample.join("eve");
+        sample.engine->report(CallLinkState::failed, sample.join("leo"));
+        voiceEvent(*sample.service, CallSignal::join(), "hiking", "5a3e", phoneSession);
+        sample.engine->report(CallLinkState::failed, linkTo(*sample.service, phoneSession));
+        eventually([&] { return voice->participants()->count() == 4; });
+        sample.engine->setLoudness(20, mias);
+        sample.engine->setOwnLoudness(20);
+        sample.engine->setLoudness(127, eves);
+        sample.engine->setArrives(false, true, eves);
+        eventually([&] {
+            const auto people = voice->room()->state().participants;
+            return voice->isSpeaking() &&
+                   std::any_of(people.begin(), people.end(),
+                               [](const auto& each) { return each.isMuted; });
+        });
+        shots.window("voice-room-people", {{"session", QVariant::fromValue(sample.model.get())}},
+                     [](QQuickWindow& window) { pick(window, "hiking"); });
+    }
+    {
         // In the room with a picked headset whose microphone is gone, choosing among the devices.
         VoiceSample sample;
         auto* voice = sample.model->voiceRoom();

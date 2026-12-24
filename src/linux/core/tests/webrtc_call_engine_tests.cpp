@@ -6,6 +6,7 @@
 #endif
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <cstdio>
@@ -14,6 +15,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <regex>
 #include <set>
 #include <sstream>
 #include <string>
@@ -920,6 +922,74 @@ TEST(WebRTCCallEngine, aMutedDeviceOpensNoMicrophone) {
     carol.stop();
 }
 
+// The silent device hums 30 dB below the loudest, and is sent at 29 to 65.
+TEST(WebRTCCallEngine, aLinksSoundSaysHowLoudItWasSent) {
+    WebRTCCallEngine alice(testOptions());
+    WebRTCCallEngine bob(testOptions());
+    alice.start();
+    bob.start();
+    EXPECT_EQ(alice.sound("to-bob"), std::nullopt);
+    link(alice, "to-bob", bob, "to-alice");
+    CallSound heard;
+    EXPECT_TRUE(until([&] {
+        heard = bob.sound("to-alice").value_or(CallSound{});
+        return heard.packets > 20 && heard.loudness;
+    }));
+    EXPECT_GE(heard.loudness.value_or(-1), 25);
+    EXPECT_LE(heard.loudness.value_or(-1), 80);
+    // It has no microphone to measure.
+    EXPECT_EQ(alice.ownLoudness(), std::nullopt);
+    alice.stop();
+    bob.stop();
+    EXPECT_EQ(bob.sound("to-alice"), std::nullopt);
+}
+
+// By which a room tells a muted person from a link that is dying.
+TEST(WebRTCCallEngine, aMutedDevicesLinkBringsNoSoundAndGoesOnShowingThatItLives) {
+    WebRTCCallEngine alice(testOptions());
+    WebRTCCallEngine bob(testOptions());
+    alice.start();
+    bob.start();
+    link(alice, "to-bob", bob, "to-alice");
+    const auto heard = [&] { return bob.sound("to-alice").value_or(CallSound{}); };
+    EXPECT_TRUE(until([&] { return heard().packets > 20; }));
+    alice.setMuted(true);
+    std::this_thread::sleep_for(200ms);
+    const auto muted = heard();
+    EXPECT_TRUE(until([&] { return heard().signs > muted.signs + 3; }));
+    EXPECT_EQ(heard().packets, muted.packets);
+    alice.setMuted(false);
+    EXPECT_TRUE(until([&] { return heard().packets > muted.packets; }));
+    alice.stop();
+    bob.stop();
+}
+
+TEST(WebRTCCallEngine, aRoomShowsWhoIsMuted) {
+    auto hub = std::make_shared<test::FakeGroupHub>();
+    std::map<std::string, std::unique_ptr<VoiceRoom>> rooms;
+    for (const std::string name : {"alice", "bob"}) {
+        auto service = std::make_shared<test::FakeChatService>();
+        service->setMembers({"alice", "bob"}, "group");
+        service->setHub(hub);
+        hub->add(service, name);
+        rooms[name] = std::make_unique<VoiceRoom>(
+            test::testAccount(name), service, std::make_shared<WebRTCCallEngine>(testOptions()));
+        rooms[name]->join("group");
+    }
+    const auto isMuted = [&]() -> std::optional<bool> {
+        const auto seen = rooms["bob"]->state().participants;
+        if (seen.size() != 1 || seen[0].link != CallLinkState::connected) return std::nullopt;
+        return seen[0].isMuted;
+    };
+    ASSERT_TRUE(until([&] { return isMuted().has_value(); }));
+    std::this_thread::sleep_for(2s);
+    EXPECT_EQ(isMuted(), false);
+    rooms["alice"]->setMuted(true);
+    EXPECT_TRUE(until([&] { return isMuted() == true; }));
+    rooms["alice"]->setMuted(false);
+    EXPECT_TRUE(until([&] { return isMuted() == false; }));
+}
+
 TEST(WebRTCCallEngine, noDeviceStaysOpenAfterAnOfferNobodyAnswered) {
     WebRTCCallEngine alice(testOptions());
     using Used = WebRTCCallEngine::UsedDevices;
@@ -976,6 +1046,137 @@ TEST(WebRTCCallEngine, noDeviceStaysOpenAfterALinkClosedAsItIsMade) {
 }
 
 #ifndef _WIN32
+// Passes on what two engines on loopback send each other and keeps the format each sound packet from
+// an engine names, which stays readable in an encrypted one.
+class Between {
+public:
+    Between() : ends_{End(), End()}, thread_([this] { pass(); }) {}
+    ~Between() {
+        going_ = false;
+        thread_.join();
+        for (const End& end : ends_) close(end.socket);
+    }
+
+    // The engine's description as the other one is to get it, with this in the engine's place.
+    std::string from(int engine, std::string description) {
+        static const std::regex sixth("a=candidate:[^\r\n]* ::1 [^\r\n]*\r\n");
+        static const std::regex fourth("a=candidate:[^\r\n]* 127\\.0\\.0\\.1 (\\d+) typ host");
+        description = std::regex_replace(description, sixth, "");
+        std::smatch found;
+        if (!std::regex_search(description, found, fourth)) return "";
+        const std::string port = found[1];
+        ends_[engine].engine = std::stoi(port);
+        return std::regex_replace(description, std::regex(" " + port + " "),
+                                  " " + std::to_string(ends_[1 - engine].port) + " ");
+    }
+
+    std::set<int> formats(int engine) {
+        std::lock_guard lock(mutex_);
+        return formats_[engine];
+    }
+
+private:
+    static sockaddr_in local(int port) {
+        sockaddr_in address{};
+        address.sin_family = AF_INET;
+        address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+        address.sin_port = htons(static_cast<std::uint16_t>(port));
+        return address;
+    }
+
+    // Where one engine sends to, in the other's place.
+    struct End {
+        End() : socket(::socket(AF_INET, SOCK_DGRAM, 0)) {
+            sockaddr_in address = local(0);
+            socklen_t length = sizeof address;
+            const timeval wait{0, 1000};
+            setsockopt(socket, SOL_SOCKET, SO_RCVTIMEO, &wait, sizeof wait);
+            bind(socket, reinterpret_cast<const sockaddr*>(&address), length);
+            getsockname(socket, reinterpret_cast<sockaddr*>(&address), &length);
+            port = ntohs(address.sin_port);
+        }
+
+        int socket;
+        int port = 0;
+        std::atomic<int> engine = 0;
+    };
+
+    void pass() {
+        std::array<unsigned char, 2048> packet;
+        while (going_) {
+            for (int engine : {0, 1}) {
+                const auto size = recv(ends_[engine].socket, packet.data(), packet.size(), 0);
+                if (size < 2) continue;
+                // RFC 5761: a report's second byte lies where no format of sound does.
+                const int format = packet[1] & 0x7f;
+                if (packet[0] >> 6 == 2 && (format < 64 || format >= 96)) {
+                    std::lock_guard lock(mutex_);
+                    formats_[engine].insert(format);
+                }
+                const sockaddr_in to = local(ends_[1 - engine].engine);
+                sendto(ends_[1 - engine].socket, packet.data(), static_cast<std::size_t>(size), 0,
+                       reinterpret_cast<const sockaddr*>(&to), sizeof to);
+            }
+        }
+    }
+
+    std::array<End, 2> ends_;
+    std::mutex mutex_;
+    std::array<std::set<int>, 2> formats_;
+    std::atomic<bool> going_ = true;
+    std::thread thread_;
+};
+
+// 63 is the format whose packets carry the one before too, 111 Opus alone.
+TEST(WebRTCCallEngine, eachSoundPacketCarriesTheOneBefore) {
+    WebRTCCallEngine alice(testOptions());
+    WebRTCCallEngine bob(testOptions());
+    alice.start();
+    bob.start();
+    const std::string opusFirst = "SAVPF 111 63 ";
+    Between between;
+    const std::string offer = alice.offer("to-bob");
+    EXPECT_NE(offer.find(opusFirst), std::string::npos);
+    EXPECT_NE(offer.find("a=rtpmap:63 red/48000/2"), std::string::npos);
+    const std::string answer = bob.answer("to-alice", between.from(0, offer));
+    // What the other device sends stays its own choice.
+    EXPECT_NE(answer.find(opusFirst), std::string::npos);
+    alice.accept(between.from(1, answer), "to-bob");
+    const auto heard = [](WebRTCCallEngine& engine, const std::string& link) {
+        return engine.sound(link).value_or(CallSound{}).packets;
+    };
+    EXPECT_TRUE(until([&] { return heard(bob, "to-alice") > 20 && heard(alice, "to-bob") > 20; }));
+    EXPECT_EQ(between.formats(0), std::set<int>{63});
+    EXPECT_EQ(between.formats(1), std::set<int>{63});
+    alice.stop();
+    bob.stop();
+}
+
+// A browser that cannot read the doubled packets gets single ones.
+TEST(WebRTCCallEngine, anEndThatNamesNoDoubledSoundGetsOpusAlone) {
+    WebRTCCallEngine alice(testOptions());
+    WebRTCCallEngine bob(testOptions());
+    alice.start();
+    bob.start();
+    const auto without = [](std::string description) {
+        description = std::regex_replace(description, std::regex("SAVPF 111 63 "), "SAVPF 111 ");
+        return std::regex_replace(description, std::regex("a=[a-z]+:63 [^\r\n]*\r\n"), "");
+    };
+    Between between;
+    const std::string offer = without(between.from(0, alice.offer("to-bob")));
+    const std::string answer = bob.answer("to-alice", offer);
+    EXPECT_EQ(answer.find("red/48000"), std::string::npos);
+    alice.accept(between.from(1, answer), "to-bob");
+    EXPECT_TRUE(until([&] {
+        return bob.sound("to-alice").value_or(CallSound{}).packets > 20 &&
+               alice.sound("to-bob").value_or(CallSound{}).packets > 20;
+    }));
+    EXPECT_EQ(between.formats(0), std::set<int>{111});
+    EXPECT_EQ(between.formats(1), std::set<int>{111});
+    alice.stop();
+    bob.stop();
+}
+
 // The offer waits for a STUN server, a socket here that never answers. Its link goes on being made
 // after the call has ended, and into the next one.
 TEST(WebRTCCallEngine, noDeviceStaysOpenAfterACallEndedAsItsLinkIsMade) {

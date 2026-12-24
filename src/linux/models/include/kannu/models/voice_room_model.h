@@ -28,6 +28,11 @@ public:
         Link,
         IsSharingScreen,
         IsShown,
+        // Whether the link was there before and may come back by itself.
+        IsConnectingAgain,
+        IsSpeaking,
+        // Whether the device sends no sound. A muted Mac, phone or guest is not told.
+        IsMuted,
     };
 
     using Rows::Rows;
@@ -94,6 +99,8 @@ class VoiceRoomModel final : public ViewModel {
     // Whether this room or a guest room is being made or joined: every Join button is off then.
     Q_PROPERTY(bool isOpeningRoom READ isOpeningRoom NOTIFY isOpeningRoomChanged)
     Q_PROPERTY(bool isMuted READ isMuted NOTIFY isMutedChanged)
+    // Whether the others hear this person speak.
+    Q_PROPERTY(bool isSpeaking READ isSpeaking NOTIFY isSpeakingChanged)
     // The other devices in the joined room.
     Q_PROPERTY(kannu::models::RowList* participants READ participants CONSTANT)
     // By group id, the devices seen in a room this device is not in: a list of {name,
@@ -124,6 +131,7 @@ public:
     bool isJoining() const { return isJoining_; }
     bool isOpeningRoom() const { return isOpeningRoom_; }
     bool isMuted() const { return isMuted_; }
+    bool isSpeaking() const { return isSpeaking_; }
     RowList* participants() { return &participants_; }
     const ParticipantRows& participantRows() const { return participants_; }
     QVariantMap seen() const { return seen_; }
@@ -157,6 +165,7 @@ signals:
     void isJoiningChanged();
     void isOpeningRoomChanged();
     void isMutedChanged();
+    void isSpeakingChanged();
     void seenChanged();
     void isSharingScreenChanged();
     void shareSettingsChanged();
@@ -176,6 +185,7 @@ private:
     bool isJoining_ = false;
     bool isOpeningRoom_ = false;
     bool isMuted_ = false;
+    bool isSpeaking_ = false;
     ParticipantRows participants_;
     QVariantMap seen_;
     const bool canShareScreen_;

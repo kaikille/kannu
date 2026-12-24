@@ -154,7 +154,7 @@ ToolBar {
                     font.pointSize: Application.font.pointSize * 0.9
                 }
                 Label {
-                    text: Texts.link(participant.link)
+                    text: Texts.link(participant.link, false, false)
                     color: participant.link === Kannu.LinkState.Failed ? "#da4453" : name.color
                     opacity: participant.link === Kannu.LinkState.Failed ? 1 : 0.6
                     font.pointSize: Application.font.pointSize * 0.9

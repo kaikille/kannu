@@ -42,6 +42,7 @@
 #include "api/video_codecs/video_encoder_factory_template.h"
 #include "chosen_devices.h"
 #include "devices.h"
+#include "own_loudness.h"
 #include "pc/session_description.h"
 #include "rtc_base/network_constants.h"
 #include "rtc_base/ssl_adapter.h"
@@ -185,6 +186,7 @@ struct Counters {
     uint64_t sent = 0;
     uint64_t received = 0;
     double played = 0;
+    uint64_t signs = 0;
     KannuCallShareCounters share{};
 };
 
@@ -208,6 +210,11 @@ public:
             counters.received += stream->packets_received.value_or(0);
             counters.played += stream->total_audio_energy.value_or(0);
         }
+        for (const auto* pair : report->GetStatsOfType<webrtc::RTCIceCandidatePairStats>())
+            counters.signs +=
+                pair->requests_received.value_or(0) + pair->responses_received.value_or(0);
+        for (const auto* transport : report->GetStatsOfType<webrtc::RTCTransportStats>())
+            counters.signs += transport->packets_received.value_or(0);
         result.set(counters);
     }
 
@@ -441,6 +448,8 @@ struct KannuCallEngine {
     // The worker thread takes its mutex, so it is never held while waiting on WebRTC.
     const std::shared_ptr<kannu_webrtc::DevicePicks> picks =
         std::make_shared<kannu_webrtc::DevicePicks>();
+    const std::shared_ptr<kannu_webrtc::OwnLoudness> ownLoudness =
+        std::make_shared<kannu_webrtc::OwnLoudness>();
 
     KannuCallStatus start(char** error);
     void stop();
@@ -456,6 +465,7 @@ struct KannuCallEngine {
     KannuCallStatus abandon(const std::string& id, std::shared_ptr<Link> link, char** error,
                             const std::string& problem);
     std::optional<Counters> counters(const std::string& id, KannuCallStatus& status);
+    int loudness(const std::string& id);
 
     using UsedDevices = std::pair<std::optional<std::string>, std::optional<std::string>>;
     void setDevices(std::string wantedMicrophone, std::string wantedSpeaker);
@@ -474,6 +484,7 @@ private:
     void attachShare(Link& link);
     void limit(webrtc::RtpSenderInterface& sender);
     void preferScreenCodecs(webrtc::RtpTransceiverInterface& transceiver);
+    void preferSoundCodecs(webrtc::RtpTransceiverInterface& transceiver);
     std::optional<std::string> describe(const std::shared_ptr<Link>& link, bool offering,
                                         std::string& error);
     bool isCurrent(const std::string& id, const std::shared_ptr<Link>& link);
@@ -510,7 +521,11 @@ KannuCallStatus KannuCallEngine::start(char** error) {
     // Echo cancellation and the rest for a microphone; silence needs none.
     webrtc::scoped_refptr<webrtc::AudioProcessing> processing;
     if (audio == KANNU_CALL_AUDIO_DEVICES)
-        processing = webrtc::BuiltinAudioProcessingBuilder().Build(environment);
+        processing =
+            webrtc::BuiltinAudioProcessingBuilder()
+                .SetCapturePostProcessing(
+                    std::make_unique<kannu_webrtc::LoudnessMeter>(ownLoudness))
+                .Build(environment);
 
     auto made = webrtc::CreatePeerConnectionFactory(
         network.get(), worker.get(), signaling.get(), device,
@@ -613,7 +628,8 @@ void KannuCallEngine::setMuted(bool muted) {
 namespace {
 
 // Another device's description. WebRTC gives each audio section a track of its own, and
-// setPlaying switches one, so a description with a second one is refused.
+// setPlaying switches one, so a description with a second one is refused. WebRTC puts the packet
+// before into each sound packet when the description names "red" before Opus.
 std::unique_ptr<webrtc::SessionDescriptionInterface> received(webrtc::SdpType type,
                                                               const std::string& sdp,
                                                               std::string& error) {
@@ -633,18 +649,27 @@ std::unique_ptr<webrtc::SessionDescriptionInterface> received(webrtc::SdpType ty
             stream.ssrcs.clear();
             stream.ssrc_groups.clear();
         }
+        auto codecs = media->codecs();
+        std::stable_partition(codecs.begin(), codecs.end(),
+                              [](const auto& codec) { return sameName(codec.name, "red"); });
+        media->set_codecs(codecs);
     }
     if (sounds < 2) return description;
     error = "a description with more than one audio section";
     return nullptr;
 }
 
-// The track of the link's incoming sound. A disabled remote audio track plays at volume 0.
-webrtc::scoped_refptr<webrtc::MediaStreamTrackInterface> incomingAudio(const Link& link) {
+webrtc::scoped_refptr<webrtc::RtpReceiverInterface> audioReceiver(const Link& link) {
     for (const auto& transceiver : link.connection->GetTransceivers())
         if (transceiver->media_type() == webrtc::MediaType::AUDIO && !transceiver->stopped())
-            return transceiver->receiver()->track();
+            return transceiver->receiver();
     return nullptr;
+}
+
+// The track of the link's incoming sound. A disabled remote audio track plays at volume 0.
+webrtc::scoped_refptr<webrtc::MediaStreamTrackInterface> incomingAudio(const Link& link) {
+    const auto receiver = audioReceiver(link);
+    return receiver ? receiver->track() : nullptr;
 }
 
 }  // namespace
@@ -810,6 +835,18 @@ void KannuCallEngine::preferScreenCodecs(webrtc::RtpTransceiverInterface& transc
     transceiver.SetCodecPreferences(chosen);
 }
 
+// All of them in WebRTC's own order, Opus first.
+void KannuCallEngine::preferSoundCodecs(webrtc::RtpTransceiverInterface& transceiver) {
+    webrtc::scoped_refptr<webrtc::PeerConnectionFactoryInterface> factory;
+    {
+        std::lock_guard lock(mutex);
+        factory = this->factory;
+    }
+    if (!factory) return;
+    auto all = factory->GetRtpReceiverCapabilities(webrtc::MediaType::AUDIO).codecs;
+    transceiver.SetCodecPreferences(all);
+}
+
 bool KannuCallEngine::isCurrent(const std::string& id, const std::shared_ptr<Link>& link) {
     std::lock_guard lock(mutex);
     auto found = links.find(id);
@@ -874,6 +911,8 @@ KannuCallStatus KannuCallEngine::answer(const std::string& id, const std::string
     // The answer uses the video section the offer made: a transceiver added here would get a
     // section of its own. An offer without one leaves the link without a screen.
     for (const auto& transceiver : link->connection->GetTransceivers()) {
+        // An answer names the codecs in the offer's order otherwise, "red" first.
+        if (transceiver->media_type() == webrtc::MediaType::AUDIO) preferSoundCodecs(*transceiver);
         if (transceiver->media_type() != webrtc::MediaType::VIDEO || transceiver->stopped())
             continue;
         transceiver->SetDirectionWithError(webrtc::RtpTransceiverDirection::kSendRecv);
@@ -979,6 +1018,21 @@ std::optional<Counters> KannuCallEngine::counters(const std::string& id,
             webrtc::DegradationPreference::MAINTAIN_FRAMERATE_AND_RESOLUTION;
     }
     return counted;
+}
+
+int KannuCallEngine::loudness(const std::string& id) {
+    std::shared_ptr<Link> link;
+    {
+        std::lock_guard lock(mutex);
+        if (auto found = links.find(id); found != links.end()) link = found->second;
+    }
+    const auto receiver = link ? audioReceiver(*link) : nullptr;
+    if (!receiver) return -1;
+    // One for each sender of the sound, the newest first.
+    for (const auto& source : receiver->GetSources())
+        if (source.source_type() == webrtc::RtpSourceType::SSRC)
+            return source.audio_level() ? int(*source.audio_level()) : -1;
+    return -1;
 }
 
 KannuCallStatus KannuCallEngine::shareStart() {
@@ -1181,6 +1235,18 @@ KANNU_EXPORT KannuCallStatus kannu_call_engine_audio_counters(KannuCallEngine* e
         if (played) *played = counted->played;
     }
     return status;
+}
+
+KANNU_EXPORT KannuCallStatus kannu_call_engine_sound(KannuCallEngine* engine, const char* link,
+                                                     KannuCallSound* sound) {
+    KannuCallStatus status = KANNU_CALL_OK;
+    if (const auto counted = engine->counters(link, status))
+        *sound = {counted->received, counted->signs, engine->loudness(link)};
+    return status;
+}
+
+KANNU_EXPORT int kannu_call_engine_own_loudness(KannuCallEngine* engine) {
+    return engine->ownLoudness->get();
 }
 
 KANNU_EXPORT KannuCallStatus kannu_call_devices_list(

@@ -39,18 +39,32 @@ class ChosenDevices : public ForwardingAudioDevice {
 public:
     // Whether no microphone records while no speaker plays, as with WebRTC's echo canceller on
     // Windows. The speaker then plays for as long as the microphone is open, also with nobody
-    // to hear.
+    // to hear, and the microphone is opened again with another speaker, since the canceller hears
+    // the one that was there as it opened.
+    //
+    // Whether the default tells which device it is, as on Windows, where an open stream stays with
+    // the device that was the default as it opened. PulseAudio's streams go with the default.
 #if defined(WEBRTC_WIN)
     static constexpr bool needsSpeakerHere = true;
+    static constexpr bool tellsDefaultHere = true;
 #else
     static constexpr bool needsSpeakerHere = false;
+    static constexpr bool tellsDefaultHere = false;
 #endif
 
     ChosenDevices(webrtc::scoped_refptr<webrtc::AudioDeviceModule> module,
-                  std::shared_ptr<DevicePicks> picks, bool needsSpeaker = needsSpeakerHere)
+                  std::shared_ptr<DevicePicks> picks, bool needsSpeaker = needsSpeakerHere,
+                  bool tellsDefault = tellsDefaultHere)
         : ForwardingAudioDevice(std::move(module)),
           picks_(std::move(picks)),
-          needsSpeaker_(needsSpeaker) {}
+          needsSpeaker_(needsSpeaker),
+          tellsDefault_(tellsDefault) {}
+
+    // How WebRTC itself sets the default on Windows, as it starts.
+    int32_t SetRecordingDevice(WindowsDeviceType) override { return setDefault(microphone_); }
+    int32_t SetPlayoutDevice(WindowsDeviceType) override { return setDefault(speaker_); }
+    using ForwardingAudioDevice::SetPlayoutDevice;
+    using ForwardingAudioDevice::SetRecordingDevice;
 
     int32_t InitRecording() override { return openWanted(microphone_); }
     int32_t StartRecording() override { return begin(microphone_); }
@@ -107,6 +121,8 @@ private:
         // The open device, and its place when it was opened.
         std::optional<std::string> opened;
         std::optional<uint16_t> place;
+        // The device that was the default as that was opened, where tellsDefault_.
+        std::string standard;
         std::vector<Device> listed;
         // The list the open device was last seen in.
         std::vector<Device> stood;
@@ -143,19 +159,46 @@ private:
         (records(side) ? picks_->microphone : picks_->speaker).used = id;
     }
 
+    Listing list(Side& side) {
+        Listing listing = Listing::changed;
+        for (int reading = 0; reading < 3 && listing == Listing::changed; ++reading)
+            listing = listDevices(module(), side.kind, side.listed);
+        return listing;
+    }
+
+    static std::optional<uint16_t> placeOf(const Side& side, const std::string& id) {
+        for (size_t i = 0; i < side.listed.size(); ++i)
+            if (side.listed[i].id == id) return uint16_t(firstDevice + i);
+        return {};
+    }
+
     Place find(Side& side, const std::string& id) {
         if (side.refused && side.refused->first != id) side.refused.reset();
-        Place place;
-        for (int reading = 0; reading < 3; ++reading) {
-            place.listing = listDevices(module(), side.kind, side.listed);
-            if (place.listing != Listing::changed) break;
-        }
+        Place place{.listing = list(side)};
         if (place.listing != Listing::whole) return place;
         if (side.refused && side.refused->second != side.listed) side.refused.reset();
-        if (id.empty() || side.refused) return place;
-        for (size_t i = 0; i < side.listed.size() && !place.index; ++i)
-            if (side.listed[i].id == id) place.index = uint16_t(firstDevice + i);
+        if (!id.empty() && !side.refused) place.index = placeOf(side, id);
         return place;
+    }
+
+    int32_t set(const Side& side, uint16_t place) {
+        return records(side) ? module().SetRecordingDevice(place)
+                             : module().SetPlayoutDevice(place);
+    }
+
+    // Where the default tells which device it is, that one is set by its place, as a picked one is.
+    // Windows lowers what other programs play for as long as a stream runs on the device it gave
+    // out as the one for calls.
+    int32_t setDefault(Side& side) {
+        side.place.reset();
+        if (!tellsDefault_) return set(side, 0);
+        side.standard = standardOf(side);
+        if (list(side) == Listing::whole) side.place = placeOf(side, side.standard);
+        if (side.place && set(side, *side.place) == 0) return 0;
+        side.place.reset();
+        const auto standard = webrtc::AudioDeviceModule::kDefaultCommunicationDevice;
+        return records(side) ? module().SetRecordingDevice(standard)
+                             : module().SetPlayoutDevice(standard);
     }
 
     bool isHeld(const Side& side) const { return isMuted_ && records(side); }
@@ -174,10 +217,15 @@ private:
         if (needsSpeaker_ && !isNeeded(speaker_)) close(speaker_);
     }
 
+    std::string standardOf(const Side& side) const {
+        return tellsDefault_ ? defaultDevice(module(), side.kind) : std::string();
+    }
+
     // Whether the open device was there all the time since it was last seen. One that was away has
-    // another serial, and the sound server ended its stream or moved it to another device. Which
-    // one the system's default is, nobody tells: it counts as gone once all the others are.
-    static bool hasStayedThere(const Side& side) {
+    // another serial, and the sound server ended its stream or moved it to another device. Where
+    // nobody tells which one the system's default is, it counts as gone once all the others are.
+    bool hasStayedThere(const Side& side) const {
+        if (side.opened->empty() && standardOf(side) != side.standard) return false;
         const auto isThere = [&](const Device& device) {
             return (side.opened->empty() || device.id == *side.opened) &&
                    std::find(side.listed.begin(), side.listed.end(), device) != side.listed.end();
@@ -233,9 +281,7 @@ private:
         const auto place = find(side, id);
         if (place.listing == Listing::noAnswer || side.listed.empty()) return -1;
         if (place.index) {
-            const auto set = records(side) ? module().SetRecordingDevice(*place.index)
-                                           : module().SetPlayoutDevice(*place.index);
-            if (set == 0 && init(side) == 0) {
+            if (set(side, *place.index) == 0 && init(side) == 0) {
                 side.opened = id;
                 side.place = place.index;
                 side.stood = side.listed;
@@ -248,12 +294,7 @@ private:
     }
 
     int32_t openDefault(Side& side) {
-#if defined(WEBRTC_WIN)
-        const auto standard = webrtc::AudioDeviceModule::kDefaultCommunicationDevice;
-#else
-        const uint16_t standard = 0;
-#endif
-        records(side) ? module().SetRecordingDevice(standard) : module().SetPlayoutDevice(standard);
+        setDefault(side);
         if (init(side) != 0) {
             close(side);
             return -1;
@@ -267,8 +308,8 @@ private:
     // the device starts, and by then another one may stand there.
     bool hasStayed(Side& side) {
         if (!side.place) return true;
-        const auto now = find(side, *side.opened);
-        return now.listing != Listing::whole || now.index == side.place;
+        const auto& id = side.opened->empty() ? side.standard : *side.opened;
+        return list(side) != Listing::whole || placeOf(side, id) == side.place;
     }
 
     int32_t begin(Side& side) {
@@ -282,12 +323,12 @@ private:
                 if (needsSpeaker_ && !records(side)) microphone_.failed.reset();
                 return 0;
             }
-            const bool isDefault = !side.place;
+            const bool isDefault = side.opened->empty();
             const bool isEarly = needsSpeaker_ && records(side) && !module().Playing();
             if (!hasStarted && !isDefault && !isEarly)
                 side.refused.emplace(*side.opened, side.listed);
             close(side);
-            if (isDefault) break;
+            if (isDefault && (!hasStarted || tries >= 3)) break;
             tries < 3 && (hasStarted || !isEarly) ? open(side) : openDefault(side);
         }
         return -1;
@@ -307,6 +348,8 @@ private:
         }
         if (!wasOpen && side.failed == std::pair(id, side.listed)) return true;
         const bool runs = !wasOpen || isRunning(side);
+        // It is followed next, and opened with the new speaker.
+        if (needsSpeaker_ && !records(side)) close(microphone_);
         close(side);
         if (open(side) == 0 && runs) begin(side);
         side.failed.reset();
@@ -316,6 +359,7 @@ private:
 
     const std::shared_ptr<DevicePicks> picks_;
     const bool needsSpeaker_;
+    const bool tellsDefault_;
     bool isMuted_ = false;
     bool isRetired_ = false;
     Side microphone_{.kind = KANNU_CALL_MICROPHONE};

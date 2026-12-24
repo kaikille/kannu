@@ -68,6 +68,22 @@ public:
         }
         readers->deliver(frame);
     }
+    // What the looks at a link's sound find, one more packet and one more sign at each unless they
+    // have stopped, and at this device's own.
+    void setLoudness(std::optional<int> loudness, const std::string& link) {
+        std::lock_guard lock(mutex_);
+        sounds_[link].loudness = loudness;
+    }
+    void setArrives(bool packets, bool signs, const std::string& link) {
+        std::lock_guard lock(mutex_);
+        arrives_[link] = {packets, signs};
+    }
+    void setOwnLoudness(std::optional<int> loudness) {
+        std::lock_guard lock(mutex_);
+        ownLoudness_ = loudness;
+    }
+    // How often a sound was looked at, this device's own included.
+    int looks() { return locked(looks_); }
     int shareStartCount() { return locked(shareStartCount_); }
     int shareStopCount() { return locked(shareStopCount_); }
     ShareSettings shareSettings() { return locked(shareSettings_); }
@@ -114,6 +130,21 @@ public:
     void setPlaying(bool playing, const std::string& link) override {
         std::lock_guard lock(mutex_);
         playing_[link] = playing;
+    }
+    std::optional<CallSound> sound(const std::string& link) override {
+        std::lock_guard lock(mutex_);
+        ++looks_;
+        const auto found = sounds_.find(link);
+        if (found == sounds_.end()) return std::nullopt;
+        const auto [packets, signs] = arrives_.try_emplace(link, true, true).first->second;
+        found->second.packets += packets;
+        found->second.signs += signs;
+        return found->second;
+    }
+    std::optional<int> ownLoudness() override {
+        std::lock_guard lock(mutex_);
+        ++looks_;
+        return ownLoudness_;
     }
     std::string offer(const std::string& link) override {
         std::lock_guard lock(mutex_);
@@ -193,6 +224,10 @@ private:
     int stopCount_ = 0;
     bool isMuted_ = false;
     std::map<std::string, bool> playing_;
+    std::map<std::string, CallSound> sounds_;
+    std::map<std::string, std::pair<bool, bool>> arrives_;
+    std::optional<int> ownLoudness_;
+    int looks_ = 0;
     std::vector<std::string> offered_;
     std::vector<std::pair<std::string, std::string>> answered_;
     std::vector<std::pair<std::string, std::string>> accepted_;

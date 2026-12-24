@@ -44,9 +44,33 @@ protected:
             if (QQuickItem* found = button(child, text)) return found;
         return nullptr;
     }
+    static QQuickItem* label(QQuickItem* item, const QString& text) {
+        if (item->inherits("QQuickLabel") && item->isVisible() && item->property("text") == text)
+            return item;
+        for (QQuickItem* child : item->childItems())
+            if (QQuickItem* found = label(child, text)) return found;
+        return nullptr;
+    }
     static QString heard(QQuickItem* item) {
         QAccessibleInterface* read = QAccessible::queryAccessibleInterface(item);
         return read ? read->text(QAccessible::Name) : QString();
+    }
+    // The visible item a screen reader calls that.
+    static QQuickItem* named(QQuickItem* item, const QString& name) {
+        if (item->isVisible() && heard(item) == name) return item;
+        for (QQuickItem* child : item->childItems())
+            if (QQuickItem* found = named(child, name)) return found;
+        return nullptr;
+    }
+    // What a screen reader calls each mark that is shown.
+    static QStringList marks(QQuickItem* item) {
+        QStringList names;
+        if (QByteArray(item->metaObject()->className()).startsWith("SpeakingMark")) {
+            QAccessibleInterface* read = QAccessible::queryAccessibleInterface(item);
+            if (read && !read->state().invisible) names.append(heard(item));
+        }
+        for (QQuickItem* child : item->childItems()) names += marks(child);
+        return names;
     }
     // The button that shows a person's screen, null while there is none to see.
     QQuickItem* showing(const QString& name) const { return showing(bar.get(), name); }
@@ -76,6 +100,75 @@ protected:
 
     std::unique_ptr<QQuickItem> bar;
 };
+
+TEST_F(VoiceRoomBar, aLinkThatMayComeBackIsNotCalledFailed) {
+    const std::string mias = join("mia");
+    QQuickItem* const list = bar.get();
+    ASSERT_TRUE(eventually([&] { return label(list, "Connecting") != nullptr; }));
+    const QColor plain = label(list, "Connecting")->property("color").value<QColor>();
+    engine->report(CallLinkState::connected, mias);
+    EXPECT_TRUE(eventually([&] { return label(list, "Connected") != nullptr; }));
+    engine->report(CallLinkState::failed, mias);
+    ASSERT_TRUE(eventually([&] { return label(list, "Connecting again") != nullptr; }));
+    EXPECT_EQ(label(list, "Connecting again")->property("color").value<QColor>(), plain);
+
+    engine->report(CallLinkState::failed, join("zoe"));
+    ASSERT_TRUE(eventually([&] { return label(list, "Could not connect") != nullptr; }));
+    EXPECT_NE(label(list, "Could not connect")->property("color").value<QColor>(), plain);
+}
+
+TEST_F(VoiceRoomBar, whoSpeaksHasAMarkThatMovesNothingAndIsNotAnnounced) {
+    // A button has a name for a reader only while there is one.
+    QAccessible::setActive(true);
+    const std::string mias = join("mia");
+    engine->report(CallLinkState::connected, mias);
+    ASSERT_TRUE(eventually([&] { return label(bar.get(), "Connected") != nullptr; }));
+    QQuickItem* const name = label(bar.get(), "Mia");
+    QQuickItem* const mute = named(bar.get(), "Mute");
+    ASSERT_TRUE(name);
+    ASSERT_TRUE(mute);
+    QCoreApplication::processEvents();
+    const auto places = [&] {
+        return std::pair(name->mapRectToScene(name->boundingRect()),
+                         mute->mapRectToScene(mute->boundingRect()));
+    };
+    const auto before = places();
+    EXPECT_EQ(marks(bar.get()), QStringList());
+
+    static int told;
+    told = 0;
+    const auto earlier =
+        QAccessible::installUpdateHandler([](QAccessibleEvent*) { ++told; });
+    engine->setLoudness(20, mias);
+    EXPECT_TRUE(eventually([&] { return marks(bar.get()) == QStringList("Speaking"); }));
+    engine->setOwnLoudness(20);
+    EXPECT_TRUE(eventually([&] {
+        return marks(bar.get()) == QStringList({"You are speaking", "Speaking"});
+    }));
+    QCoreApplication::processEvents();
+    EXPECT_EQ(places(), before);
+    engine->setLoudness(127, mias);
+    engine->setOwnLoudness(std::nullopt);
+    EXPECT_TRUE(eventually([&] { return marks(bar.get()).isEmpty(); }));
+    EXPECT_EQ(told, 0);
+    // A change that a reader does hear of.
+    voice.setMuted(true);
+    EXPECT_TRUE(eventually([&] { return told > 0; }));
+    QAccessible::installUpdateHandler(earlier);
+    QAccessible::setActive(false);
+}
+
+TEST_F(VoiceRoomBar, aMutedPersonIsCalledMuted) {
+    const std::string mias = join("mia");
+    engine->report(CallLinkState::connected, mias);
+    engine->setLoudness(127, mias);
+    ASSERT_TRUE(eventually([&] { return label(bar.get(), "Connected") != nullptr; }));
+    engine->setArrives(false, true, mias);
+    EXPECT_TRUE(eventually([&] { return label(bar.get(), "Muted") != nullptr; }));
+    EXPECT_EQ(label(bar.get(), "Connected"), nullptr);
+    engine->setArrives(true, true, mias);
+    EXPECT_TRUE(eventually([&] { return label(bar.get(), "Connected") != nullptr; }));
+}
 
 TEST_F(VoiceRoomBar, theKeyboardStaysOnAPersonAsOthersJoin) {
     share("mia");
