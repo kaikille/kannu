@@ -1,4 +1,4 @@
-// A guest's side of a guest room: the rules of "Rules in the room" in src/docs/design.md, as
+// A guest's side of a guest room: the rules of "Rules in the room" in src/docs/guest-rooms.md, as
 // GuestRoomCall has them on Linux, over relays and an engine that tests replace.
 import * as signals from './signal.js';
 
@@ -6,8 +6,16 @@ export const TIMING = {
   maxEventAge: 60,
   connectTimeout: 30000,
   hostlessTimeout: 30000,
+  // How often the page looks whether it was paused.
+  pauseCheck: 5000,
 };
 export const MAX_LINKS = 8;
+// How many links a device opens to one other within the time a link has to connect. An honest
+// device needs two: its offer and the one that crosses it.
+export const MAX_NEW_LINKS = 8;
+
+// Whether a link carries sound or is being opened. One that lost its packets does not count.
+const isAlive = ({ state, hasConnected }) => state === 'connected' || (state === 'connecting' && !hasConnected);
 
 const randomLinkId = () => signals.toHex(crypto.getRandomValues(new Uint8Array(8)));
 
@@ -28,6 +36,9 @@ export class GuestRoom {
     this.stays = 0;
     this.ownKeys = new Set();
     this.queue = Promise.resolve();
+    // The join that was asked for last, null once it was left, and the entries that go one by one.
+    this.asked = null;
+    this.entries = Promise.resolve();
     this.state = { phase: 'out', ending: null, deviceKey: null, devices: [], isSilenced: false, isMuted: false };
     this.reset();
   }
@@ -37,6 +48,7 @@ export class GuestRoom {
     this.key = null;
     this.relays = null;
     this.links = new Map();
+    this.opened = new Map();
     this.names = new Map();
     this.hosts = new Set();
     this.gone = new Set();
@@ -46,17 +58,44 @@ export class GuestRoom {
     this.hostWatch = (this.hostWatch ?? 0) + 1;
   }
 
-  // Joins a room that openRoom gave, under a new key. Resolves once a relay took the join.
+  // Joins a room that openRoom gave, under a new key. Resolves once a relay took the join, or once
+  // a join that was left on its way is undone.
   async join(room, name) {
     if (this.state.phase !== 'out') return;
+    const asked = {};
+    this.asked = asked;
     this.state = { ...this.state, phase: 'joining', ending: null };
     this.publish();
+    const entering = this.entries.then(() => this.enter(room, name, asked));
+    this.entries = entering.catch(() => {});
+    let stay;
     try {
-      await this.engine.start();
+      stay = await entering;
     } catch (error) {
+      if (this.asked !== asked) return;
       this.state = { ...this.state, phase: 'out' };
       this.publish();
       throw error;
+    }
+    if (!stay) return;
+    const took = await this.send(signals.join(this.name), stay);
+    if (this.stay !== stay) return;
+    if (!took) {
+      this.depart(null, null);
+      throw new Error('no relay took the join');
+    }
+    this.state = { ...this.state, phase: 'in' };
+    this.publish();
+  }
+
+  // Starts the engine and opens the room, and gives the stay's number: none when the join was left
+  // before that. The microphone may wait for the person's answer that long.
+  async enter(room, name, asked) {
+    if (this.asked !== asked) return 0;
+    await this.engine.start();
+    if (this.asked !== asked) {
+      this.engine.stop();
+      return 0;
     }
     const key = this.makeKey();
     const stay = ++this.stays;
@@ -69,18 +108,17 @@ export class GuestRoom {
         this.log(`an event failed: ${error.message}`);
       });
     });
-    const took = await this.send(signals.join(this.name), stay);
-    if (this.stay !== stay) return;
-    if (!took) {
-      this.depart(null, null);
-      throw new Error('no relay took the join');
-    }
-    this.state = { ...this.state, phase: 'in' };
-    this.publish();
+    this.watchForPauses(stay);
+    return stay;
   }
 
   leave() {
+    this.asked = null;
     this.depart(signals.leave(), null);
+    if (this.state.phase === 'out') return;
+    // Still on its way in: nothing was sent, and the join undoes itself.
+    this.state = { ...this.state, phase: 'out' };
+    this.publish();
   }
 
   setMuted(isMuted) {
@@ -110,7 +148,11 @@ export class GuestRoom {
     const proves =
       !this.hosts.has(sender) && opened.host && (await signals.isHost(room, opened.host, sender));
     if (stay !== this.stay || this.removed.has(sender)) return;
-    if (proves) this.hosts.add(sender);
+    if (proves) {
+      this.hosts.add(sender);
+      // Taken before this device knew that no decision stands against the sender.
+      if (this.decisions.delete(sender)) this.silence(sender);
+    }
     this.take(opened.signal, sender, event.created_at);
   }
 
@@ -156,25 +198,35 @@ export class GuestRoom {
         }
         break;
       case 'join':
-        if (this.gone.has(sender) || !this.hasRoom(sender)) return;
-        this.names.set(sender, signal.name);
-        this.publish();
+        if (this.gone.has(sender)) return;
+        this.learn(signal.name, sender);
+        // A device says its join again when it was paused and lost a link.
+        if (this.links.has(sender) && !isAlive(this.links.get(sender)) && this.hasRoom(sender) && this.mayOpen(sender)) {
+          this.closeLink(sender);
+          this.publish();
+        }
         break;
       case 'offer':
         if (this.gone.has(sender)) return;
-        if (signal.name && this.hasRoom(sender)) {
-          this.names.set(sender, signal.name);
-          this.publish();
-        }
+        this.learn(signal.name, sender);
         if (signal.to === me) this.receiveOffer(signal.sdp, signal.link, sender, me);
         break;
       case 'answer':
         if (this.gone.has(sender)) return;
+        this.learn(signal.name, sender);
         if (signal.to === me) this.receiveAnswer(signal.sdp, signal.link, sender);
         break;
     }
     // Any fresh event shows its sender is in the room, also when its join never arrived.
     if (!this.links.has(sender) && !this.gone.has(sender)) this.startOffer(sender);
+  }
+
+  // Takes the name a join, an offer or an answer carried. One that shows nothing counts as none.
+  learn(name, device) {
+    const shown = signals.shownName(name);
+    if (!shown || (!this.links.has(device) && !this.hasRoom(device))) return;
+    this.names.set(device, shown);
+    this.publish();
   }
 
   // Whether a mute is the newest decision for its device: an older one is ignored, and of two
@@ -203,15 +255,22 @@ export class GuestRoom {
     this.publish();
   }
 
+  // Whether a new link to the device, in place of the one it may have, finds a place.
   hasRoom(peer) {
-    if (this.links.has(peer)) return true;
     let open = 0;
-    for (const link of this.links.values()) if (link.state !== 'failed') open++;
+    for (const [key, link] of this.links) if (key !== peer && link.state !== 'failed') open++;
     return open < MAX_LINKS;
   }
 
+  // Whether this device may open one more link to a device, whatever became of the latest ones.
+  mayOpen(peer) {
+    if ((this.opened.get(peer) ?? 0) < MAX_NEW_LINKS) return true;
+    this.log(`dropped, too many links to ${peer.slice(0, 8)}`);
+    return false;
+  }
+
   startOffer(peer) {
-    if (!this.hasRoom(peer)) return;
+    if (!this.hasRoom(peer) || !this.mayOpen(peer)) return;
     const link = this.openLink(peer, this.makeLinkId(), 'offering');
     const name = this.name;
     this.negotiate(link, peer, async () => signals.offer(peer, link.id, await link.adapter.offer(), name));
@@ -223,11 +282,12 @@ export class GuestRoom {
       if (existing.id === linkId) return;
       // Both devices offered. The offer of the lower key stands while it can still be answered.
       if (existing.phase === 'offering' && existing.state !== 'failed' && me < peer) return;
-      this.closeLink(peer);
     }
-    if (!this.hasRoom(peer)) return;
+    if (!this.mayOpen(peer) || !this.hasRoom(peer)) return;
+    this.closeLink(peer);
     const link = this.openLink(peer, linkId, 'answering');
-    this.negotiate(link, peer, async () => signals.answer(peer, linkId, await link.adapter.answer(sdp)));
+    const name = this.name;
+    this.negotiate(link, peer, async () => signals.answer(peer, linkId, await link.adapter.answer(sdp), name));
   }
 
   receiveAnswer(sdp, linkId, peer) {
@@ -245,8 +305,12 @@ export class GuestRoom {
     const link = { id, adapter, phase, state: 'connecting', hasConnected: false };
     adapter.onState = (state) => this.apply(peer, link, state);
     this.links.set(peer, link);
+    const { opened } = this;
+    opened.set(peer, (opened.get(peer) ?? 0) + 1);
     this.publish();
     this.after(this.timing.connectTimeout, () => {
+      if (opened.get(peer) > 1) opened.set(peer, opened.get(peer) - 1);
+      else opened.delete(peer);
       if (this.links.get(peer) === link && !link.hasConnected) this.fail(peer, link);
     });
     return link;
@@ -293,6 +357,31 @@ export class GuestRoom {
     if (!link) return;
     link.adapter.close();
     this.links.delete(peer);
+  }
+
+  // Says the join again once the page runs after a pause, unless every link lives: at the first look
+  // that finds a dead one, in the time that an event stays fresh. A look that comes late by more
+  // than that time shows a pause. Not one that is as long after the last: a hidden tab's timers may
+  // run once a minute. The clock is the wall's, since performance.now() stands still in the
+  // computer's sleep except on Windows, so a clock set forward costs the looks too.
+  watchForPauses(stay) {
+    const { pauseCheck } = this.timing;
+    const longest = this.timing.maxEventAge * 1000;
+    let last = this.now();
+    let until = -Infinity;
+    const look = async () => {
+      if (stay !== this.stay) return;
+      const now = this.now();
+      if (now - last - pauseCheck > longest) until = now + longest;
+      last = now;
+      const links = [...this.links.values()];
+      if (now <= until && this.state.phase === 'in' && !(links.length && links.every(isAlive))) {
+        const took = await this.send(signals.join(this.name), stay).catch(() => false);
+        if (took) until = -Infinity;
+      }
+      if (stay === this.stay) this.after(pauseCheck, look);
+    };
+    this.after(pauseCheck, look);
   }
 
   // Leaves the room: sends a last signal if there is one, and says why the stay ended.
