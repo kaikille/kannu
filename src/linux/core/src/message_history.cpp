@@ -278,9 +278,12 @@ bool MessageHistory::place(const Row& row, const Read& read) {
 }
 
 bool MessageHistory::isUnsure(const Position& position, const Read& read) {
-    const auto placed = unsure_.extract(position.id);
-    return !placed.empty() &&
-           !(placed.mapped() && placed.mapped() == idOf(first(read(after(position, true)).rows)));
+    const auto placed = unsure_.find(position.id);
+    if (placed == unsure_.end()) return false;
+    if (!placed->second || placed->second != idOf(first(read(after(position, true)).rows)))
+        return true;
+    unsure_.erase(placed);
+    return false;
 }
 
 // Reads the rows here again, the last one and what the store has before the window among them.

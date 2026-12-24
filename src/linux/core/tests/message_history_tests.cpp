@@ -49,6 +49,8 @@ public:
     bool fails = false;
     // The read that fails, as all after it do.
     std::optional<int> failsFrom;
+    // A row that goes right before a read, by that read's number.
+    std::optional<std::pair<int, int>> goes;
     // A page that holds a row from before this one cannot be read.
     std::optional<int> damagedBefore;
 
@@ -121,6 +123,7 @@ private:
     }
     Page pageOf(const Span& span) {
         ++reads;
+        if (goes && reads == goes->second) take(goes->first);
         if (fails || (failsFrom && reads >= *failsFrom))
             throw Error(Error::Code::other, "the store cannot be read");
         if (span.kind == Span::Kind::last)
@@ -546,6 +549,21 @@ TEST(MessageHistory, aRowToldOfBeforeTheOneInFrontOfItIsShownWhereverThatOneGoes
         if (!isRemoved) timeline.insert({20}, 9);
         EXPECT_TRUE(isRemoved ? history.remove("20", timeline.read()) : timeline.tell(20, history));
         EXPECT_EQ(drawn(history.older()), (Ids{3, 4, 21, 5})) << isRemoved;
+    }
+}
+
+TEST(MessageHistory, rowsPlacedByOneThatGoesBetweenTwoReadsAreStillRead) {
+    for (int read = 1; read <= 4; ++read) {
+        Timeline timeline(10);
+        MessageHistory history = timeline.opened();
+        timeline.insert({20, 21}, 4);
+        EXPECT_FALSE(timeline.tell(21, history));
+        timeline.goes = {20, timeline.reads + read};
+        timeline.tell(20, history);
+        EXPECT_FALSE(std::ranges::count(timeline.ids, 20)) << read;
+        history.remove("20", timeline.read());
+        EXPECT_EQ(drawn(history.older()), (Ids{3, 4, 21, 5})) << read;
+        EXPECT_FALSE(history.failure()) << read;
     }
 }
 

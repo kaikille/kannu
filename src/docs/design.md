@@ -609,11 +609,11 @@ when the store had moved or deleted one before the app heard of it, as Android a
   container with MarmotKit 0.21.0, and the unit tests passed on a simulator of iOS 27. Both ran
   before the last test was added, on the same code.
 - That last test deletes a message between two reads of one change. It fails where the mark on that
-  message is taken away before the reads are done. The shared core for Linux and Windows does that,
-  and its class, run by itself on the Mac, had the same fault: when the
-  message went at the second read of four, the one placed by it was missing from the chat after
-  the deletion was told of. Opening the chat again reads it. By its code Android has no such
-  fault, since it reads all the older messages again there. It was not run for this.
+  message is taken away before the reads are done. The shared core for Linux and Windows did that:
+  when the message went at the second read of four, the one placed by it was missing from the chat
+  after the deletion was told of, until the chat was opened again. Later that day the mark stays
+  there too. The test was added to the shared core, where it failed before, and to Android, where it
+  passed with no change.
 - Not shown: older messages in either app's window with this change.
 
 #### What the other apps lack in the chat
@@ -624,12 +624,12 @@ bfb3cd4, after Linux and Windows had changed both, and brought up to 4e993e6 fro
 
 | Rule | Linux and Windows | Android |
 | --- | --- | --- |
-| Older messages | Built on 2026-12-24, `MessageHistory` and `OpenChat` in the shared core. Tested over a relay on Linux. Not seen on Windows: that scrolling up loads more and that the place holds | Built on 2026-12-24, `MessageHistory` and `OpenChats`. Not run on a device or over a relay |
+| Older messages | Built on 2026-12-24, `MessageHistory` and `OpenChat` in the shared core. Tested over a relay on Linux. Seen in a Windows VM: scrolling up loads more, by a jump and by steps, and the place holds, also as a message comes | Built on 2026-12-24, `MessageHistory` and `OpenChats`. Not run on a device or over a relay |
 | Lost message | Built on 2026-12-24, `mapping::delivery` | Built that day, `Mapping.delivery` |
-| Send again, Copy and Delete | Built on 2026-12-24, `ChatWriting` in the shared core | Built that day, `ConversationModel` |
+| Send again, Copy and Delete | Built on 2026-12-24, `ChatWriting` in the shared core. All three seen in a Windows VM, with a relay that refuses messages | Built that day, `ConversationModel` |
 | A failed text goes back in front of what was written since | Built that day, there too | Built, and in the order they were written since that day |
 | No relay connected | Not said | Not said |
-| Drafts | Built that day, in Marmot's store, with "Draft:" in the chat list | As there, in MarmotKit's store |
+| Drafts | Built that day, in Marmot's store, with "Draft:" in the chat list. Seen after a restart in a Windows VM | As there, in MarmotKit's store |
 | Closing the app waits for the draft and the messages on their way | Missing: the last half second of typing can be lost, and a message sent right before the close can stand in the field at the next start although it went out | The same where Android ends the app. As the app leaves the screen the draft is stored |
 | Whose group lines are drawn | Built on 2026-12-24, in the chat and the chat list, `mapping::content`. One Marmot took back is hidden since the evening before | As there, `Mapping.content` |
 | Reading a last row that is no text | Missing: the model marks a text only, so the number stays | Missing, as there |

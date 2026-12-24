@@ -34,6 +34,9 @@ private class Timeline(
     /** The first read that fails, counted by [reads]. */
     var failsFrom: Int? = null
 
+    /** A row that goes right before a read, by that read's number. */
+    var goes: Pair<Int, Int>? = null
+
     /** A page that holds a row from before this one cannot be read. */
     var damagedBefore: Int? = null
 
@@ -44,6 +47,7 @@ private class Timeline(
 
     private fun read(span: MessageHistory.Span): MessageHistory.Page {
         reads += 1
+        goes?.let { (id, read) -> if (reads == read) ids -= id }
         if (fails || reads >= (failsFrom ?: Int.MAX_VALUE)) throw Gone()
         return page(span).also { rowsRead += it.rows.size }
     }
@@ -444,6 +448,21 @@ class MessageHistoryTests {
             if (!isRemoved) timeline.insert(listOf(20), after = 9)
             assertTrue(if (isRemoved) history.remove("20") else timeline.tell(20, history))
             assertEquals(listOf(3, 4, 21, 5), history.olderIds)
+        }
+    }
+
+    @Test fun rowsPlacedByOneThatGoesBetweenTwoReadsAreStillRead() {
+        for (read in 1..4) {
+            val timeline = Timeline(0..9)
+            val history = timeline.opened()
+            timeline.insert(20..21, after = 4)
+            assertFalse(timeline.tell(21, history))
+            timeline.goes = 20 to timeline.reads + read
+            timeline.tell(20, history)
+            assertFalse(20 in timeline.ids)
+            history.remove("20")
+            assertEquals("read $read", listOf(3, 4, 21, 5), history.olderIds)
+            assertNull(history.failure)
         }
     }
 
