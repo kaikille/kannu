@@ -765,8 +765,8 @@ src/windows/installer/collect.ps1 src/windows/build/installer-input.tar
 Then on Linux, with that file copied to the same place and `src/windows/build/marmot-c` as
 `build-marmot-c.sh` left it, make `Kannu-windows-test-installer-<date>-<commit>.exe` in
 `src/windows/build/installer`. It is made only of sources that a commit on the public main branch
-holds, and names that commit. Nobody signs it, and Akira is asked before each one goes on the
-[releases page](https://github.com/kaikille/kannu/releases):
+holds, and names that commit. Nobody signs it. One whose tests in Windows have passed goes on the
+[releases page](https://github.com/kaikille/kannu/releases) as a pre-release without asking Akira:
 
 ```bash
 src/windows/installer/build-installer.sh src/windows/build/installer-input.tar

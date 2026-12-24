@@ -2736,7 +2736,9 @@ cannot connect directly, store releases, and what [The voice room](#the-voice-ro
     whether to put it in a folder to send to friends: "can you put that to github also the file name
     should probably tell if its installer or just non installer". So the file is
     `Kannu-windows-test-installer-<date>-<commit>.exe`, where it was `Kannu-test-setup-...`, and the
-    release's tag stands on the commit the name gives. Akira is asked before each new one.
+    release's tag stands on the commit the name gives. Akira on 2026-12-24, on whether to put the
+    second one there: "yes always". Claude's reading: a new one goes there without asking once its
+    tests in Windows have passed, and the reply says that it went.
   - The test version's installer, built on 2026-12-23 in `src/windows/installer/`, and Claude's
     choices in it. NSIS 3.11 makes it on Linux in a container. NSIS and the bzip2 compression used
     are under the zlib and bzip2 licences; its better LZMA module is under the Common Public License
