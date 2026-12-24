@@ -39,8 +39,11 @@ void AppDispatcher::after(std::chrono::milliseconds delay, std::function<void()>
     timer.Tick([this, job](dispatching::DispatcherQueueTimer const& sender,
                            winrt::Windows::Foundation::IInspectable const&) {
         const auto keep = job;
-        sender.Stop();
-        std::erase(timers_, sender);
+        const auto ticked = sender;
+        ticked.Stop();
+        std::erase(timers_, ticked);
+        // The list may have held the last reference, and a timer may not go before its tick is over.
+        queue_.TryEnqueue([ticked] {});
         (*keep)();
     });
     timers_.push_back(timer);
