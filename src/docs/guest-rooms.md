@@ -954,7 +954,9 @@ day, those from the review of that day too as far as they concern a guest: its a
 guest's name, it takes a name from an answer, it drops a decision against a device that proves to be
 a host, it shows a name as one line, it refuses the JSON and the times that the apps refuse, it
 takes at most 8 new links from one device in 30 seconds, and it plays one audio stream of a link.
-The published page has none of this until `publish.sh` runs again.
+It is published with all of this since 2026-12-24, from main at 4eb7b33: Akira, "Yes, update the
+page", when asked "Shall I update the guests' web page at kaikille.github.io/kannu to the newer
+version?".
 
 | Part | Decision | Why |
 | --- | --- | --- |
