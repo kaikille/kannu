@@ -201,10 +201,10 @@ internal class MessageHistory(private val read: (Span) -> Page) {
         loose = loose.replacing(row)
         val last = rows.lastOrNull() ?: return loose.indexOf(row.id) >= 0
         val held = rows.indexOf(row.id)
-        val isUnsure = unsure.remove(row.id)
         rows = rows.replacing(row)
         try {
             val before = read(Span.Before(row.position, isNearest = true)).rows.firstOrNull()?.id
+            val isUnsure = unsure.remove(row.id)
             val isFirst = before == null && !hasOlder
             if (isUnsure) {
                 // Its neighbours do not show what else has moved.
@@ -229,6 +229,8 @@ internal class MessageHistory(private val read: (Span) -> Page) {
             if (isFirst) rows = listOf(row) + rows
             readAgain(last)
         } catch (error: Exception) {
+            // The store tells next that it is gone.
+            if (isGone(row.position)) return loose.indexOf(row.id) >= 0
             loosen(error)
             return true
         }

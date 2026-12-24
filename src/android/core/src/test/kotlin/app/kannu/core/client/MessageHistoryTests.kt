@@ -31,17 +31,20 @@ private class Timeline(
         private set
     var fails = false
 
+    /** The first read that fails, counted by [reads]. */
+    var failsFrom: Int? = null
+
     /** A page that holds a row from before this one cannot be read. */
     var damagedBefore: Int? = null
 
-    private fun row(id: Int): MessageHistory.Row {
+    fun row(id: Int): MessageHistory.Row {
         val message = testMessage("$id", ChatMessage.Content.Text(edits[id] ?: "hello"))
         return MessageHistory.Row(MessageHistory.Position("$id", id.toULong()), message.takeIf { id in texts })
     }
 
     private fun read(span: MessageHistory.Span): MessageHistory.Page {
         reads += 1
-        if (fails) throw Gone()
+        if (fails || reads >= (failsFrom ?: Int.MAX_VALUE)) throw Gone()
         return page(span).also { rowsRead += it.rows.size }
     }
 
@@ -468,6 +471,57 @@ class MessageHistoryTests {
         assertEquals(listOf(1, 6, 2, 3, 4, 5, 7, 8, 9, 10), history.shown)
     }
 
+    @Test fun aRowToldOfOnceItIsGoneAlreadyIsNoFailure() {
+        val timeline = Timeline(0..9)
+        val history = timeline.opened()
+        timeline.insert(listOf(20), after = 4)
+        val row = timeline.row(20)
+        timeline.ids -= 20
+        assertFalse(history.update(row))
+        assertNull(history.failure)
+        assertFalse(history.remove("20"))
+        assertEquals((3..9).toList(), history.shown)
+    }
+
+    @Test fun aRowThatWasUnsureIsReadAgainAlsoWhenItIsGoneAsItIsToldOf() {
+        val timeline = Timeline(0..9)
+        val history = timeline.opened()
+        timeline.insert(20..21, after = 4)
+        timeline.tell(21, history)
+        val row = timeline.row(20)
+        timeline.ids -= 20
+        assertFalse(history.update(row))
+        assertTrue(history.remove("20"))
+        assertEquals(listOf(3, 4, 21, 5), history.olderIds)
+    }
+
+    @Test fun rowsAreReadThatTheLastOneHadMovedPastAndBackBeforeItIsToldOf() {
+        val timeline = Timeline(0..9)
+        val history = timeline.opened()
+        timeline.insert(10..13, after = 9)
+        timeline.move(5, after = 7)
+        timeline.move(history)
+        timeline.move(5, after = 4)
+        assertTrue(timeline.tell(5, history))
+        assertEquals((3..13).toList(), history.shown)
+    }
+
+    @Test fun theOthersStayWhenARowGoesWhileTheStoreCannotBeRead() {
+        val timeline = Timeline(0..9)
+        val history = timeline.opened()
+        timeline.insert(20..21, after = 4)
+        timeline.tell(21, history)
+        timeline.ids -= 20
+        timeline.fails = true
+        assertTrue(history.remove("20"))
+        assertEquals((3..9).toList(), history.shown)
+        assertTrue(history.failure != null)
+        timeline.fails = false
+        timeline.move(history)
+        assertEquals(listOf(3, 4, 21, 5, 6, 7, 8, 9), history.shown)
+        assertNull(history.failure)
+    }
+
     /**
      * The store changes in every way, and what tells of it comes late: each row in its order, and the
      * window in its own. No row is ever there twice, which the list on the screen would crash on, and once
@@ -477,18 +531,22 @@ class MessageHistoryTests {
         for (seed in 0 until 2000) whateverChanges(seed)
     }
 
-    private fun whateverChanges(seed: Int) {
+    @Test fun whateverChangesWhileTheStoreFailsNowAndThenTheChatShowsItInTheEnd() {
+        for (seed in 0 until 2000) whateverChanges(seed, canFail = true)
+    }
+
+    private fun whateverChanges(seed: Int, canFail: Boolean = false) {
         val random = Random(seed)
         val timeline = Timeline(0 until random.nextInt(13))
         val history = timeline.history()
-        val changes = ArrayDeque<Int>()
+        val changes = ArrayDeque<MessageHistory.Row>()
         val windows = ArrayDeque(listOf(timeline.newest))
         var window = timeline.newest
         var next = 100
 
         fun add(index: Int) {
             timeline.insertAt(index, listOf(next))
-            changes += next++
+            changes += timeline.row(next++)
         }
 
         fun tellOne() {
@@ -496,12 +554,16 @@ class MessageHistoryTests {
                 window = windows.removeFirst()
                 timeline.move(history, window)
             } else if (changes.isNotEmpty()) {
-                val id = changes.removeFirst()
-                if (id in timeline.ids) timeline.tell(id, history) else history.remove("$id")
+                val row = changes.removeFirst()
+                val isGone = row.id.toInt() !in timeline.ids
+                // MarmotKit may have told of it before it went.
+                if (!isGone || canFail) history.update(row)
+                if (isGone) history.remove(row.id)
             }
         }
 
         repeat(40) {
+            timeline.failsFrom = if (canFail && random.nextInt(3) == 0) timeline.reads + 1 + random.nextInt(5) else null
             val id = timeline.ids.randomOrNull(random)
             when (random.nextInt(10)) {
                 0, 1 -> add(timeline.ids.size)
@@ -509,22 +571,23 @@ class MessageHistoryTests {
                 3, 4 -> if (id != null) {
                     timeline.ids -= id
                     timeline.insertAt(random.nextInt(timeline.ids.size + 1), listOf(id))
-                    changes += id
+                    changes += timeline.row(id)
                 }
                 5 -> if (id != null) {
                     timeline.ids -= id
-                    changes += id
+                    changes += timeline.row(id)
                 }
                 6 -> try {
                     history.loadOlder()
                 } catch (_: Timeline.Gone) {
-                    // The window's first row is gone, which the window has not said yet.
+                    // The store failed, or the window begins with a row that is gone.
                 }
                 else -> tellOne()
             }
             if (random.nextBoolean()) windows += timeline.newest
             assertEquals("seed $seed", history.all.distinctBy { it.id }, history.all)
         }
+        timeline.failsFrom = null
         windows += timeline.newest
         while (changes.isNotEmpty() || windows.isNotEmpty()) tellOne()
         val shown = history.shown
