@@ -472,8 +472,13 @@ bool ConversationView::isEndInSight() const {
 }
 
 bool ConversationView::isStartInSight() const {
-    const auto panel = messages_.ItemsPanelRoot().try_as<controls::ItemsStackPanel>();
-    return panel && scroller_ && items_.Size() > 0 && panel.FirstVisibleIndex() == 0;
+    if (!scroller_ || items_.Size() == 0) return false;
+    // By where the row stands, since the panel's first visible index stays 0 after rows came above
+    // it, until the list has laid them out.
+    const auto row = messages_.ContainerFromIndex(0).try_as<xaml::FrameworkElement>();
+    if (!row || !row.IsLoaded()) return false;
+    const auto start = row.TransformToVisual(scroller_).TransformPoint({0, 0}).Y;
+    return start < scroller_.ViewportHeight() && start + row.ActualHeight() > 0;
 }
 
 void ConversationView::look() {
