@@ -15,6 +15,8 @@ winrt::hstring title(const ChatTitle& title);
 winrt::hstring content(const MessageContent& content);
 winrt::hstring systemEvent(const SystemEvent& event);
 winrt::hstring preview(const ChatPreview& preview);
+// What the chat list shows under the title: a draft before the last message.
+winrt::hstring lastLine(const Chat& chat);
 winrt::hstring outcome(MemberOutcome::Status status);
 winrt::hstring memberProblem(kannu::win::MemberProblem problem);
 winrt::hstring setup(AccountSetupState state);

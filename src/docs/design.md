@@ -601,10 +601,11 @@ bfb3cd4, after Linux and Windows had changed both, and brought up to 4e993e6 fro
 | --- | --- | --- |
 | Older messages | Missing: the window's 200 rows are all | Missing |
 | Lost message | Built on 2026-12-24, `mapping::delivery` | Built that day, `Mapping.delivery` |
-| Send again, Copy and Delete | Missing: "Not sent" is a text | Missing |
-| A failed text goes back in front of what was written since | Missing: with a new text in the field the failed one is dropped | Built |
+| Send again, Copy and Delete | Built on 2026-12-24, `ChatWriting` in the shared core | Built that day, `ConversationModel` |
+| A failed text goes back in front of what was written since | Built that day, there too | Built, and in the order they were written since that day |
 | No relay connected | Not said | Not said |
-| Drafts | In the open chat's model only, and gone with it | Kept by the app for each chat, in Android's saved state, not in MarmotKit's store |
+| Drafts | Built that day, in Marmot's store, with "Draft:" in the chat list | As there, in MarmotKit's store |
+| Closing the app waits for the draft and the messages on their way | Missing: the last half second of typing can be lost, and a message sent right before the close can stand in the field at the next start although it went out | The same where Android ends the app. As the app leaves the screen the draft is stored |
 | Whose group lines are drawn | Built on 2026-12-24, in the chat and the chat list, `mapping::content`. One Marmot took back is hidden since the evening before | As there, `Mapping.content` |
 | Reading a last row that is no text | Missing: the model marks a text only, so the number stays | Missing, as there |
 | The read marker passes own rows over | Missing: the newest text is marked, an own one too | Missing, as there |
@@ -616,8 +617,10 @@ bfb3cd4, after Linux and Windows had changed both, and brought up to 4e993e6 fro
 | Opening again | Missing: a list or chat that Marmot closes stays as it is, and one that fails says so and stays | The list opens again after a failure, and a chat once the error is read. Neither does after a close |
 | Links and days | Missing | Missing |
 
-The chat list of all three would show no last message for a chat that has a draft in MarmotKit's
-store. None of them writes one there today.
+What was built on 2026-12-24 passed its tests on Linux and Android, and the Windows view models'
+tests on Linux. Over a local relay that refuses messages, on Linux, a text Marmot reported as failed
+was taken from the chat, and the chat list showed the draft stored beside it. Not run: the Windows
+app itself, whose changed files were only compiled, and the Android app on a device.
 
 A limit of Marmot, so likely one on every platform, found on 2026-12-23 by the relay test of the row
 "Unread from the start": someone who has just joined misses a message whose sender's device had not

@@ -113,6 +113,7 @@ add_subdirectory("${KANNU_SECP256K1_DIR}" "${CMAKE_BINARY_DIR}/secp256k1" EXCLUD
 set(_core "${_linux}/core")
 add_library(kannu_core STATIC
   ${_core}/src/call_signal.cpp
+  ${_core}/src/chat_writing.cpp
   ${_core}/src/configuration.cpp
   ${_core}/src/guest_crypto_windows.cpp
   ${_core}/src/guest_room.cpp
@@ -245,6 +246,7 @@ if(KANNU_BUILD_TESTS)
   set(_tests "${_core}/tests")
   add_executable(kannu_core_tests
     ${_tests}/audio_devices_tests.cpp
+    ${_tests}/chat_writing_tests.cpp
     ${_tests}/client_tests.cpp
     ${_tests}/configuration_tests.cpp
     ${_tests}/guest_room_call_tests.cpp

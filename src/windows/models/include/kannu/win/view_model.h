@@ -11,6 +11,7 @@
 #include <utility>
 #include <vector>
 
+#include "kannu/chat_writing.h"
 #include "kannu/models.h"
 
 namespace kannu::win {
@@ -28,6 +29,20 @@ public:
     // Runs work on the app's thread once delay has passed. Called on the app's thread.
     virtual void after(std::chrono::milliseconds delay, std::function<void()> work) = 0;
 };
+
+// For what outlives the models, on the same threads as theirs.
+inline ChatRunner chatRunner(Dispatcher& dispatcher) {
+    return {[&dispatcher](std::function<void()> work, std::function<void()> done) {
+                dispatcher.background(
+                    [&dispatcher, work = std::move(work), done = std::move(done)] {
+                        work();
+                        dispatcher.post(done);
+                    });
+            },
+            [&dispatcher](std::chrono::milliseconds delay, std::function<void()> work) {
+                dispatcher.after(delay, std::move(work));
+            }};
+}
 
 // Calls each function connected to it, on the app's thread.
 template <typename... Args>
@@ -64,7 +79,7 @@ public:
     const std::optional<Error::Code>& error() const { return error_; }
     // Marmot's own words for an error the app has no wording for, empty otherwise.
     const std::string& errorDetail() const { return errorDetail_; }
-    void clearError();
+    virtual void clearError();
 
     // Something the model shows changed.
     Signal<> changed;

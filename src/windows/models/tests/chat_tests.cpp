@@ -293,6 +293,88 @@ TEST(ConversationModel, aFailedSendPutsTheTextBack) {
     EXPECT_EQ(model->errorDetail(), "offline");
 }
 
+ChatMessage notSent(const std::string& id, const std::string& text) {
+    ChatMessage message = kannu::test::testMessage(id, text);
+    message.isOwn = true;
+    message.delivery = Delivery::failed;
+    return message;
+}
+
+TEST(ConversationModel, whatWasTypedIsThereAsTheChatIsOpenedAgain) {
+    TestDispatcher dispatcher;
+    auto service = std::make_shared<FakeChatService>();
+    auto model = conversation(dispatcher, service);
+    model->observe();
+    model->setDraft("moi");
+    model = conversation(dispatcher, service);
+    EXPECT_EQ(model->draft(), "moi");
+    EXPECT_TRUE(dispatcher.eventually(
+        [&] { return service->draft("g1", kannu::test::testAccount("me")) == "moi"; }));
+}
+
+TEST(ConversationModel, theStoredDraftIsThereAsTheAppStarts) {
+    TestDispatcher dispatcher;
+    auto service = std::make_shared<FakeChatService>();
+    service->setDraft("moi", "g1");
+    auto model = conversation(dispatcher, service);
+    model->observe();
+    EXPECT_TRUE(dispatcher.eventually([&] { return model->draft() == "moi"; }));
+}
+
+TEST(ConversationModel, aMessageThatWasNotSentIsSentAgainInItsPlace) {
+    TestDispatcher dispatcher;
+    auto service = std::make_shared<FakeChatService>();
+    service->setConversation("g1", kannu::test::testConversation({notSent("m1", "moi")}));
+    auto model = conversation(dispatcher, service);
+    model->observe();
+    ASSERT_TRUE(dispatcher.eventually([&] { return model->isLoaded(); }));
+    EXPECT_FALSE(model->canSendAgain("m2"));
+    ASSERT_TRUE(model->canSendAgain("m1"));
+    model->sendAgain("m1");
+    EXPECT_FALSE(model->canSendAgain("m1"));
+    EXPECT_TRUE(dispatcher.eventually([&] {
+        return service->writes() == std::vector<std::string>{"stored moi", "discarded m1",
+                                                             "sent moi", "stored "};
+    }));
+    EXPECT_TRUE(model->canSendAgain("m1"));
+}
+
+TEST(ConversationModel, nothingIsSentAgainWhereTheAccountMayNotWrite) {
+    TestDispatcher dispatcher;
+    auto service = std::make_shared<FakeChatService>();
+    service->setConversation("g1", kannu::test::testConversation({notSent("m1", "moi")}, false));
+    auto model = conversation(dispatcher, service);
+    model->observe();
+    ASSERT_TRUE(dispatcher.eventually([&] { return model->isLoaded(); }));
+    EXPECT_FALSE(model->canSendAgain("m1"));
+    EXPECT_TRUE(model->canDiscard("m1"));
+    model->discard("m1");
+    EXPECT_TRUE(dispatcher.eventually(
+        [&] { return service->writes() == std::vector<std::string>{"discarded m1"}; }));
+}
+
+TEST(ConversationModel, theNextErrorIsShownOnceTheFirstIsClosed) {
+    TestDispatcher dispatcher;
+    auto service = std::make_shared<FakeChatService>();
+    service->setConversation("g1", kannu::test::testConversation({notSent("m1", "moi")}));
+    auto model = conversation(dispatcher, service);
+    model->observe();
+    ASSERT_TRUE(dispatcher.eventually([&] { return model->isLoaded(); }));
+    service->setDiscardFailure(Error(Error::Code::notReady, ""));
+    model->discard("m1");
+    ASSERT_TRUE(dispatcher.eventually([&] { return model->error() == Error::Code::notReady; }));
+    service->setFailure(Error(Error::Code::other, "offline"));
+    model->setDraft("hei");
+    model->send();
+    ASSERT_TRUE(dispatcher.eventually([&] { return model->draft() == "hei"; }));
+    EXPECT_EQ(model->error(), Error::Code::notReady);
+    model->clearError();
+    EXPECT_EQ(model->error(), Error::Code::other);
+    EXPECT_EQ(model->errorDetail(), "offline");
+    model->clearError();
+    EXPECT_FALSE(model->error().has_value());
+}
+
 TEST(ConversationModel, onlyTheNewestTextMessageMovesTheReadMarker) {
     TestDispatcher dispatcher;
     auto service = std::make_shared<FakeChatService>();

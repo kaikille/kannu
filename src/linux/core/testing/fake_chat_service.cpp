@@ -4,6 +4,7 @@
 #include <cctype>
 #include <ctime>
 #include <iterator>
+#include <utility>
 
 namespace kannu::test {
 
@@ -213,6 +214,36 @@ std::vector<std::string> FakeChatService::cancelledSignIns() {
 std::vector<std::string> FakeChatService::sentTexts() {
     std::lock_guard lock(mutex_);
     return sentTexts_;
+}
+
+void FakeChatService::onSendText(std::function<void()> work) {
+    std::lock_guard lock(mutex_);
+    onSendText_ = std::move(work);
+}
+
+void FakeChatService::setDraft(const std::string& text, const std::string& groupId) {
+    std::lock_guard lock(mutex_);
+    drafts_[groupId] = text;
+}
+
+void FakeChatService::setDraftFailure(std::optional<Error> failure) {
+    std::lock_guard lock(mutex_);
+    draftFailure_ = std::move(failure);
+}
+
+void FakeChatService::setDiscardAnswer(bool isDiscarded) {
+    std::lock_guard lock(mutex_);
+    isDiscarded_ = isDiscarded;
+}
+
+void FakeChatService::setDiscardFailure(std::optional<Error> failure) {
+    std::lock_guard lock(mutex_);
+    discardFailure_ = std::move(failure);
+}
+
+std::vector<std::string> FakeChatService::writes() {
+    std::lock_guard lock(mutex_);
+    return writes_;
 }
 
 std::vector<std::string> FakeChatService::readMarks() {
@@ -484,9 +515,37 @@ std::unique_ptr<Subscription> FakeChatService::conversation(
 }
 
 void FakeChatService::sendText(const std::string& text, const std::string&, const Account&) {
+    std::function<void()> work;
+    {
+        std::lock_guard lock(mutex_);
+        work = onSendText_;
+    }
+    if (work) work();
     std::lock_guard lock(mutex_);
     failIfAsked();
     sentTexts_.push_back(text);
+    writes_.push_back("sent " + text);
+}
+
+bool FakeChatService::discardFailedSend(const std::string& messageId, const std::string&,
+                                        const Account&) {
+    std::lock_guard lock(mutex_);
+    if (discardFailure_) throw *discardFailure_;
+    writes_.push_back("discarded " + messageId);
+    return isDiscarded_;
+}
+
+std::string FakeChatService::draft(const std::string& groupId, const Account&) {
+    std::lock_guard lock(mutex_);
+    if (draftFailure_) throw *draftFailure_;
+    return drafts_[groupId];
+}
+
+void FakeChatService::saveDraft(const std::string& text, const std::string& groupId,
+                                const Account&) {
+    std::lock_guard lock(mutex_);
+    if (draftFailure_) throw *draftFailure_;
+    if (std::exchange(drafts_[groupId], text) != text) writes_.push_back("stored " + text);
 }
 
 void FakeChatService::markRead(const std::string& messageId, const std::string&,

@@ -144,6 +144,7 @@ public:
         PreviewSenderName,
         PreviewIsOwn,
         PreviewSentAt,
+        Draft,
         UnreadCount,
         LastActivity,
     };

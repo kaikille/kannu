@@ -19,6 +19,7 @@ import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.AttachmentAcquisitionModeFfi
 import dev.ipf.marmotkit.ChatListViewFfi
 import dev.ipf.marmotkit.ConversationOpenModeFfi
+import dev.ipf.marmotkit.DiscardFailedSendOutcomeFfi
 import dev.ipf.marmotkit.EventsSubscription
 import dev.ipf.marmotkit.GroupMemberDetailsFfi
 import dev.ipf.marmotkit.Marmot
@@ -339,6 +340,30 @@ class KannuClient private constructor(
         command {
             marmot.sendTextWithClientToken(
                 account.reference, groupId, text, clientToken = UUID.randomUUID().toString())
+        }
+    }
+
+    override suspend fun discardFailedSend(messageId: String, groupId: String, account: Account): Boolean {
+        val result = command { marmot.discardFailedSend(account.reference, groupId, messageId) }
+        if (result.outcome == DiscardFailedSendOutcomeFfi.STILL_SENDING) throw KannuError.NotReady
+        return result.outcome == DiscardFailedSendOutcomeFfi.DISCARDED
+    }
+
+    override suspend fun draft(groupId: String, account: Account): String = mapped {
+        marmot.selectedMessageDraft(account.reference, groupId).use { it.draft?.content.orEmpty() }
+    }
+
+    override suspend fun saveDraft(text: String, groupId: String, account: Account) = command {
+        marmot.selectedMessageDraft(account.reference, groupId).use { stored ->
+            if (text.isBlank()) {
+                if (stored.draft != null) {
+                    marmot.clearMessageDraftIfRevision(account.reference, stored.revision).destroy()
+                }
+            } else if (text != stored.draft?.content) {
+                marmot.saveMessageDraftIfRevision(
+                    account.reference, stored.revision, text, replyToMessageIdHex = null,
+                    mediaAttachments = emptyList()).destroy()
+            }
         }
     }
 

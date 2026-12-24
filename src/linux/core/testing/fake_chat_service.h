@@ -93,6 +93,17 @@ public:
     void setRosterFailure(std::optional<Error> failure, const std::string& groupId);
     // Runs inside roster on the calling thread, once it has the answer.
     void onRoster(std::function<void()> during);
+    // What is stored of the chat's draft, which setFailure leaves alone, as no relay is asked.
+    void setDraft(const std::string& text, const std::string& groupId);
+    void setDraftFailure(std::optional<Error> failure);
+    // What discardFailedSend answers or throws.
+    void setDiscardAnswer(bool isDiscarded);
+    void setDiscardFailure(std::optional<Error> failure);
+    // The texts sent, the messages discarded and the drafts stored, in the order that happened,
+    // such as "sent moi", "discarded m1" and "stored moi".
+    std::vector<std::string> writes();
+    // Runs before each text is sent, off the app's thread.
+    void onSendText(std::function<void()> work);
     // Fails sendGroupEvent alone.
     void setSendFailure(std::optional<Error> failure);
     // Runs inside sendGroupEvent on the calling thread, before the group has the event.
@@ -179,6 +190,11 @@ public:
                                                ErrorHandler onError) override;
     void sendText(const std::string& text, const std::string& groupId,
                   const Account& account) override;
+    bool discardFailedSend(const std::string& messageId, const std::string& groupId,
+                           const Account& account) override;
+    std::string draft(const std::string& groupId, const Account& account) override;
+    void saveDraft(const std::string& text, const std::string& groupId,
+                   const Account& account) override;
     void markRead(const std::string& messageId, const std::string& groupId,
                   const Account& account) override;
 
@@ -231,6 +247,12 @@ private:
     std::vector<SignInCommand> commands_;
     std::vector<std::string> cancelledSignIns_;
     std::vector<std::string> sentTexts_;
+    std::function<void()> onSendText_;
+    std::map<std::string, std::string> drafts_;
+    std::optional<Error> draftFailure_;
+    bool isDiscarded_ = true;
+    std::optional<Error> discardFailure_;
+    std::vector<std::string> writes_;
     std::vector<std::string> readMarks_;
     std::vector<std::string> accepted_;
     std::vector<std::string> declined_;

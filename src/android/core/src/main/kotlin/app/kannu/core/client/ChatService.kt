@@ -72,6 +72,17 @@ interface ChatService {
     fun chats(account: Account): Flow<List<Chat>>
     fun conversation(groupId: String, account: Account): Flow<Conversation>
     suspend fun sendText(text: String, groupId: String, account: Account)
+
+    /**
+     * Takes a message that did not go out from the chat, on this device alone. False when no such
+     * message is there, as when it went out after all. Throws [KannuError.NotReady] while MarmotKit may
+     * still publish it.
+     */
+    suspend fun discardFailedSend(messageId: String, groupId: String, account: Account): Boolean
+
+    /** What was written in the chat and not sent, or an empty text. */
+    suspend fun draft(groupId: String, account: Account): String
+    suspend fun saveDraft(text: String, groupId: String, account: Account)
     suspend fun markRead(messageId: String, groupId: String, account: Account)
 
     /**

@@ -3,25 +3,17 @@ package app.kannu.core.viewmodels
 import androidx.compose.runtime.mutableStateMapOf
 import app.kannu.core.client.ChatService
 import app.kannu.core.models.Account
+import kotlinx.coroutines.CoroutineScope
 
-/**
- * The chats opened so far. Each keeps its draft, and a message that fails after its chat was closed
- * still has a model to say so.
- */
+/** The chats opened since the account was, so a message that fails after its chat was left is not lost. */
 class ConversationModels(
-    private val account: Account, private val service: ChatService, drafts: Map<String, String> = emptyMap(),
+    private val account: Account, private val service: ChatService, private val scope: CoroutineScope,
 ) {
     private val models = mutableStateMapOf<String, ConversationModel>()
-
-    init {
-        for ((groupId, draft) in drafts) of(groupId).draft = draft
-    }
-
-    val drafts: Map<String, String> get() = models.mapValues { it.value.draft }.filterValues(String::isNotEmpty)
 
     /** A chat with an error nobody has read, open or not. */
     val failed: ConversationModel? get() = models.values.firstOrNull { it.error != null }
 
     fun of(groupId: String): ConversationModel =
-        models.getOrPut(groupId) { ConversationModel(account, groupId, service) }
+        models.getOrPut(groupId) { ConversationModel(account, groupId, service, scope) }
 }

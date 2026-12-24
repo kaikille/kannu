@@ -121,6 +121,7 @@ ListView {
         required property string previewSenderName
         required property bool previewIsOwn
         required property var previewSentAt
+        required property string draft
         required property int unreadCount
 
         width: view.width
@@ -160,11 +161,12 @@ ListView {
                 Layout.fillWidth: true
                 Label {
                     Layout.fillWidth: true
-                    visible: row.hasPreview
-                    text: Texts.preview(row.previewContentKind, row.previewText,
-                                        row.previewSystemKind, row.previewActorName,
-                                        row.previewSubjectName, row.previewGroupName,
-                                        row.previewSenderName, row.previewIsOwn)
+                    visible: row.hasPreview || row.draft
+                    text: row.draft ? qsTr("Draft: %1").arg(row.draft)
+                                    : Texts.preview(row.previewContentKind, row.previewText,
+                                                    row.previewSystemKind, row.previewActorName,
+                                                    row.previewSubjectName, row.previewGroupName,
+                                                    row.previewSenderName, row.previewIsOwn)
                     textFormat: Text.PlainText
                     maximumLineCount: 1
                     elide: Text.ElideRight

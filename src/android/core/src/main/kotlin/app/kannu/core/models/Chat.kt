@@ -17,6 +17,8 @@ data class Chat(
     val preview: Preview?,
     val unreadCount: Int,
     val lastActivity: Instant,
+    /** What was written in the chat and not sent. */
+    val draft: String? = null,
 ) {
     data class Preview(
         val senderName: String?,

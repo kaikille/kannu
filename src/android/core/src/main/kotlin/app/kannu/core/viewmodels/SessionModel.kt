@@ -41,7 +41,10 @@ class SessionModel(
         data class Unavailable(val error: KannuError) : Phase
         data object Welcome : Phase
         data class SigningIn(val model: SignInModel) : Phase
-        data class Ready(val account: Account, val service: ChatService, val voiceRoom: VoiceRoomModel) : Phase
+        data class Ready(
+            val account: Account, val service: ChatService, val voiceRoom: VoiceRoomModel,
+            val conversations: ConversationModels,
+        ) : Phase
 
         /** Shown alone: a group made meanwhile would be neither left nor named. */
         data object SigningOut : Phase
@@ -227,7 +230,7 @@ class SessionModel(
         roomWatch?.cancel()
         roomWatch = scope.launch { voiceRoom.observe() }
         this.voiceRoom = voiceRoom
-        phase = Phase.Ready(account, service, voiceRoom)
+        phase = Phase.Ready(account, service, voiceRoom, ConversationModels(account, service, scope))
         CallLog.note { "signed in as ${account.npub}" }
         setupWatch?.cancel()
         setupWatch = scope.launch { watchSetup(account, service) }

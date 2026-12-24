@@ -286,6 +286,8 @@ struct Chat {
     std::optional<ChatPreview> preview;
     int unreadCount = 0;
     Timestamp lastActivity = 0;
+    // What was written in the chat and not sent.
+    std::optional<std::string> draft;
 
     bool operator==(const Chat&) const = default;
 };

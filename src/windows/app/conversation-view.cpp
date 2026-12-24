@@ -65,7 +65,8 @@ private:
     void render();
     void syncMessages(const RowChange& change);
     std::vector<std::string> rowsInSight() const;
-    void fillRow(const controls::Grid& grid, const ChatMessage& message) const;
+    void fillRow(const controls::Grid& grid, const ChatMessage& message);
+    controls::MenuFlyout notSentMenu(const ChatMessage& message);
     void scrollToEnd();
     void scrolled();
     bool isEndInSight() const;
@@ -77,6 +78,7 @@ private:
     std::shared_ptr<WindowSight> window_;
     controls::Grid root_;
     controls::InfoBar error_{nullptr};
+    controls::TextBlock copyProblem_{nullptr};
     controls::TextBlock title_{nullptr};
     controls::Button invite_{nullptr};
     controls::ListView messages_;
@@ -130,6 +132,10 @@ void ConversationView::build() {
     error_.Margin(xaml::ThicknessHelper::FromLengths(16, 0, 16, 8));
     controls::StackPanel bars;
     bars.Children().Append(error_);
+    copyProblem_ = note(L"");
+    copyProblem_.Margin(xaml::ThicknessHelper::FromLengths(16, 0, 16, 8));
+    copyProblem_.Visibility(visible(false));
+    bars.Children().Append(copyProblem_);
     bars.Children().Append(voiceHost_);
     bars.Children().Append(guestHost_);
     bars_.Content(bars);
@@ -151,6 +157,10 @@ void ConversationView::build() {
     composer.ColumnDefinitions().Append(column(1));
     composer.ColumnDefinitions().Append(autoColumn());
     draft_.PlaceholderText(L"Message");
+    // A text that was not sent comes back as lines of its own, which a field of one line may cut.
+    draft_.AcceptsReturn(true);
+    draft_.TextWrapping(xaml::TextWrapping::Wrap);
+    draft_.MaxHeight(120);
     draft_.TextChanged(weakly(*this, [](ConversationView& self) {
         self.model_->setDraft(self.typed_.take());
     }));
@@ -219,6 +229,10 @@ void ConversationView::buildList() {
             const auto& message = rows[index];
             if (const auto grid = args.ItemContainer().ContentTemplateRoot().try_as<controls::Grid>())
                 self->fillRow(grid, message);
+            // The same choices as its button has, for the keyboard's menu key on the row.
+            const bool isNotSent =
+                message.delivery == Delivery::failed || message.delivery == Delivery::lost;
+            args.ItemContainer().ContextFlyout(isNotSent ? self->notSentMenu(message) : nullptr);
             if (std::holds_alternative<SystemEvent>(message.content))
                 nameRow(args.ItemContainer(), {texts::content(message.content)});
             else
@@ -310,7 +324,7 @@ std::vector<std::string> ConversationView::rowsInSight() const {
     return ids;
 }
 
-void ConversationView::fillRow(const controls::Grid& grid, const ChatMessage& message) const {
+void ConversationView::fillRow(const controls::Grid& grid, const ChatMessage& message) {
     grid.Children().Clear();
     grid.ColumnDefinitions().Clear();
 
@@ -357,12 +371,57 @@ void ConversationView::fillRow(const controls::Grid& grid, const ChatMessage& me
     footer.Children().Append(caption(texts::time(message.sentAt)));
     if (message.delivery) {
         auto delivery = caption(texts::delivery(*message.delivery));
-        if (*message.delivery == Delivery::failed || *message.delivery == Delivery::lost)
+        if (*message.delivery == Delivery::failed || *message.delivery == Delivery::lost) {
             delivery.Style(style(L"KannuWarningCaptionStyle"));
-        footer.Children().Append(delivery);
+            controls::Button choices;
+            choices.Style(style(L"TextBlockButtonStyle"));
+            choices.Content(delivery);
+            choices.Padding(xaml::ThicknessHelper::FromUniformLength(0));
+            choices.Flyout(notSentMenu(message));
+            xaml::Automation::AutomationProperties::SetName(choices, delivery.Text());
+            footer.Children().Append(choices);
+        } else {
+            footer.Children().Append(delivery);
+        }
     }
     bubble.Children().Append(footer);
     grid.Children().Append(bubble);
+}
+
+controls::MenuFlyout ConversationView::notSentMenu(const ChatMessage& message) {
+    controls::MenuFlyout menu;
+    controls::MenuFlyoutItem again;
+    again.Text(L"Send again");
+    again.Icon(controls::SymbolIcon(controls::Symbol::Refresh));
+    again.Click(weakly(*this, [id = message.id](ConversationView& self) {
+        self.scrollToEnd();
+        self.model_->sendAgain(id);
+    }));
+    menu.Items().Append(again);
+    if (const auto* text = std::get_if<std::string>(&message.content)) {
+        controls::MenuFlyoutItem copy;
+        copy.Text(L"Copy");
+        copy.Icon(controls::SymbolIcon(controls::Symbol::Copy));
+        copy.Click(weakly(*this, [text = winrt::to_hstring(*text)](ConversationView& self) {
+            kannu::app::copy(text.c_str(), CopiedText::shared, self.copyProblem_);
+        }));
+        menu.Items().Append(copy);
+    }
+    controls::MenuFlyoutItem remove{nullptr};
+    if (message.delivery == Delivery::failed) {
+        remove = controls::MenuFlyoutItem();
+        remove.Text(L"Delete");
+        remove.Icon(controls::SymbolIcon(controls::Symbol::Delete));
+        remove.Click(weakly(*this, [id = message.id](ConversationView& self) {
+            self.model_->discard(id);
+        }));
+        menu.Items().Append(remove);
+    }
+    menu.Opening(weakly(*this, [again, remove, id = message.id](ConversationView& self) {
+        again.IsEnabled(self.model_->canSendAgain(id));
+        if (remove) remove.IsEnabled(self.model_->canDiscard(id));
+    }));
+    return menu;
 }
 
 void ConversationView::scrollToEnd() {

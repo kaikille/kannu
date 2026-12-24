@@ -499,7 +499,8 @@ and one ends a share at a new invitation. Four take a member out: while the send
 open and silent, while no new one is made, after a change of the sender's own waited for the relay,
 and while the relay's information document comes late. One uses a relay that Marmot refuses to ask
 anew. The last five need `KANNU_TEST_RELAYS` to start with a relay at `ws://127.0.0.1`, whose
-information document states a `max_limit`, and are skipped otherwise. They run only with
+information document states a `max_limit`, and are skipped otherwise. One more sends a message to a
+relay that refuses it and is skipped without `KANNU_TEST_REFUSING_RELAY`, below. They run only with
 `KANNU_RELAY_TESTS=1`, and `KANNU_TEST_RELAYS` names other relays, separated by commas:
 
 ```bash
@@ -523,6 +524,29 @@ Remove it afterwards, with the throwaway accounts it holds:
 
 ```bash
 docker rm -f kannu-test-relay
+```
+
+The test of a refused message needs that relay and a second one beside it, which refuses messages.
+Its `refusing.toml`:
+
+```toml
+[database]
+data_directory = "/usr/src/app/db"
+[network]
+port = 8080
+address = "0.0.0.0"
+[limits]
+event_kind_blacklist = [445]
+```
+
+```bash
+docker run -d --rm --init --name kannu-test-relay-refusing \
+  -p 127.0.0.1:7778:8080 \
+  -v "$PWD/refusing.toml:/usr/src/app/config.toml:ro" \
+  scsibug/nostr-rs-relay && sleep 4 && \
+  KANNU_RELAY_TESTS=1 KANNU_TEST_RELAYS=ws://127.0.0.1:7777 \
+  KANNU_TEST_REFUSING_RELAY=ws://127.0.0.1:7778 \
+  ctest --test-dir src/linux/build -R Refused -V
 ```
 
 A relay on another machine is reached that way through an SSH tunnel, such as one to the Pi's

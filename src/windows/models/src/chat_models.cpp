@@ -1,5 +1,7 @@
 #include "kannu/win/chat_models.h"
 
+#include <algorithm>
+
 namespace kannu::win {
 
 ChatListModel::ChatListModel(Dispatcher& dispatcher, Account account,
@@ -86,30 +88,50 @@ ConversationModel::ConversationModel(Dispatcher& dispatcher, Account account, st
       account_(std::move(account)),
       groupId_(std::move(groupId)),
       service_(std::move(service)),
-      retryInterval_(retryInterval) {}
+      retryInterval_(retryInterval),
+      writing_(service_->writings().open(service_, account_, groupId_, chatRunner(dispatcher))),
+      writingChanged_(writing_->listen([this] { showWriting(); })) {
+    showWriting();
+}
+
+ConversationModel::~ConversationModel() {
+    writingChanged_.reset();
+    writing_->leave();
+}
 
 ChatTitle ConversationModel::title() const {
     return conversation_ ? conversation_->title : ChatTitle{};
 }
 
 void ConversationModel::setDraft(const std::string& draft) {
-    if (draft_ == draft) return;
-    draft_ = draft;
+    writing_->setText(draft);
+}
+
+void ConversationModel::showWriting() {
+    const Error* next = writing_->error();
+    if (!next)
+        ViewModel::clearError();
+    else if (error() != next->code() ||
+             (next->code() == Error::Code::other && errorDetail() != next->what()))
+        fail(*next);
     changed();
 }
 
+void ConversationModel::clearError() { writing_->closeError(); }
+
 bool ConversationModel::canSend() const {
-    return conversation_ && conversation_->canSend && !trimmed(draft_).empty();
+    return conversation_ && conversation_->canSend && !trimmed(draft()).empty();
 }
 
 void ConversationModel::observe() {
     if (isObserving_) return;
     isObserving_ = true;
+    writing_->load();
     auto onUpdate = [this, post = poster()](Conversation update) {
         post([this, update = std::move(update)]() mutable { install(std::move(update)); });
     };
     auto onError = [this, post = poster()](const Error& error) {
-        post([this, error] { fail(error); });
+        post([this, error] { writing_->tell(error); });
     };
     inBackground(
         [service = service_, account = account_, id = groupId_, onUpdate, onError] {
@@ -121,7 +143,7 @@ void ConversationModel::observe() {
             if (error.code() == Error::Code::notReady)
                 after(retryInterval_, [this] { observe(); });
             else
-                fail(error);
+                writing_->tell(error);
         });
 }
 
@@ -132,18 +154,31 @@ void ConversationModel::install(Conversation conversation) {
 }
 
 void ConversationModel::send() {
-    if (!canSend()) return;
-    const std::string text = trimmed(draft_);
-    setDraft({});
-    inBackground(
-        [service = service_, account = account_, id = groupId_, text] {
-            service->sendText(text, id, account);
-        },
-        [] {},
-        [this, text](const Error& error) {
-            if (draft_.empty()) setDraft(text);
-            fail(error);
-        });
+    if (canSend()) writing_->send(trimmed(draft()));
+}
+
+const ChatMessage* ConversationModel::find(const std::string& messageId) const {
+    const auto& rows = messages_.rows();
+    const auto found = std::ranges::find(rows, messageId, &ChatMessage::id);
+    return found == rows.end() ? nullptr : &*found;
+}
+
+bool ConversationModel::canSendAgain(const std::string& messageId) const {
+    const ChatMessage* message = find(messageId);
+    return message && canJoinRoom() && writing_->canSendAgain(*message);
+}
+
+void ConversationModel::sendAgain(const std::string& messageId) {
+    if (canSendAgain(messageId)) writing_->sendAgain(*find(messageId));
+}
+
+bool ConversationModel::canDiscard(const std::string& messageId) const {
+    const ChatMessage* message = find(messageId);
+    return message && writing_->canDiscard(*message);
+}
+
+void ConversationModel::discard(const std::string& messageId) {
+    if (const ChatMessage* message = find(messageId)) writing_->discard(*message);
 }
 
 void ConversationModel::see(const ChatSight& sight) {

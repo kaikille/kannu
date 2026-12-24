@@ -119,6 +119,7 @@ find_package(OpenSSL 3 REQUIRED COMPONENTS Crypto)
 # Everything that is not a view, as KannuCore is on the Mac.
 add_library(kannu_core STATIC
   core/src/call_signal.cpp
+  core/src/chat_writing.cpp
   core/src/configuration.cpp
   core/src/guest_crypto_openssl.cpp
   core/src/guest_room.cpp
@@ -275,6 +276,7 @@ if(KANNU_BUILD_TESTS)
 
   add_executable(kannu_core_tests
     core/tests/audio_devices_tests.cpp
+    core/tests/chat_writing_tests.cpp
     core/tests/client_tests.cpp
     core/tests/configuration_tests.cpp
     core/tests/guest_room_call_tests.cpp
@@ -331,6 +333,7 @@ if(KANNU_BUILD_TESTS)
     add_executable(kannu_views_tests
       views/tests/main.cpp
       views/tests/audio_devices_button_tests.cpp
+      views/tests/conversation_view_tests.cpp
       views/tests/leaving_button_tests.cpp
       views/tests/narrow_layout_tests.cpp
       views/tests/share_settings_button_tests.cpp
@@ -341,14 +344,14 @@ if(KANNU_BUILD_TESTS)
       kannu_viewsplugin kannu_testing GTest::gtest Qt6::Quick Qt6::QuickControls2 Qt6::Test
       Qt6::Widgets)
     target_include_directories(kannu_views_tests PRIVATE models/tests)
-    gtest_discover_tests(kannu_views_tests TEST_FILTER "-*Button.*:VoiceRoomBar.*:SignOutView.*:NarrowLayout.*"
+    gtest_discover_tests(kannu_views_tests TEST_FILTER "-*Button.*:VoiceRoomBar.*:SignOutView.*:NarrowLayout.*:ConversationView.*"
       PROPERTIES ENVIRONMENT "${_no_keyring};QT_QPA_PLATFORM=offscreen" TIMEOUT 120)
     set(_styles Fusion)
     if(EXISTS "${QT6_INSTALL_PREFIX}/${QT6_INSTALL_QML}/org/kde/desktop/qmldir")
       list(APPEND _styles org.kde.desktop)
     endif()
     foreach(_style ${_styles})
-      gtest_discover_tests(kannu_views_tests TEST_FILTER "*Button.*:VoiceRoomBar.*:SignOutView.*:NarrowLayout.*"
+      gtest_discover_tests(kannu_views_tests TEST_FILTER "*Button.*:VoiceRoomBar.*:SignOutView.*:NarrowLayout.*:ConversationView.*"
         TEST_PREFIX "${_style}/" TEST_LIST "kannu_views_tests_${_style}"
         PROPERTIES ENVIRONMENT
           "${_no_keyring};QT_QPA_PLATFORM=offscreen;QT_QUICK_CONTROLS_STYLE=${_style}"

@@ -3,13 +3,16 @@
 #include <QCoreApplication>
 #include <QPointer>
 #include <QThreadPool>
+#include <QTimer>
 
+#include <chrono>
 #include <exception>
 #include <functional>
 #include <memory>
 #include <type_traits>
 #include <utility>
 
+#include "kannu/chat_writing.h"
 #include "kannu/models.h"
 
 namespace kannu::models {
@@ -50,6 +53,21 @@ void inBackground(QObject* receiver, Work work, Done done,
             }
             post(guard, std::move(deliver));
         });
+}
+
+// For what outlives the view models, on the same threads as theirs.
+inline ChatRunner chatRunner() {
+    return {[](std::function<void()> work, std::function<void()> done) {
+                QThreadPool::globalInstance()->start(
+                    [work = std::move(work), done = std::move(done)] {
+                        work();
+                        QMetaObject::invokeMethod(QCoreApplication::instance(), done,
+                                                  Qt::QueuedConnection);
+                    });
+            },
+            [](std::chrono::milliseconds delay, std::function<void()> work) {
+                QTimer::singleShot(delay, QCoreApplication::instance(), std::move(work));
+            }};
 }
 
 }  // namespace kannu::models

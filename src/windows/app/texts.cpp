@@ -140,6 +140,11 @@ hstring preview(const ChatPreview& preview) {
     return shown;
 }
 
+hstring lastLine(const Chat& chat) {
+    if (chat.draft) return L"Draft: " + text(*chat.draft);
+    return chat.preview ? preview(*chat.preview) : hstring();
+}
+
 hstring outcome(MemberOutcome::Status status) {
     switch (status) {
     case MemberOutcome::Status::added:

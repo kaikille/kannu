@@ -79,6 +79,7 @@
     <string name="title_unnamed">Unnamed group</string>
     <string name="title_unavailable">Chat unavailable</string>
     <string name="preview_own">You: %1$s</string>
+    <string name="preview_draft">Draft: %1$s</string>
     <string name="preview_from">%1$s: %2$s</string>
     <plurals name="unread">
         <item quantity="one">%1$d unread message</item>
@@ -92,6 +93,8 @@
     <string name="delivery_pending">Sending</string>
     <string name="delivery_sent">Sent</string>
     <string name="delivery_failed">Not sent</string>
+    <string name="send_again">Send again</string>
+    <string name="delete">Delete</string>
     <string name="event_added_by">%1$s added %2$s.</string>
     <string name="event_joined">%1$s joined.</string>
     <string name="event_removed_by">%1$s removed %2$s.</string>

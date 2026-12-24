@@ -202,8 +202,13 @@ TEST(Mapping, aChatRowPreviewsOnlyAMessageItDraws) {
     EXPECT_TRUE(chat.preview->isOwn);
     EXPECT_EQ(chat.preview->content, MessageContent{std::string("moi")});
     EXPECT_EQ(chat.preview->senderName, "Me");
+    EXPECT_FALSE(chat.draft);
 
     presented.preview.tag = MARMOT_SELECTED_CHAT_PREVIEW_DRAFT;
+    presented.preview.DRAFT.draft.text = c("hei");
+    EXPECT_EQ(mapping::chat(presented, "me").draft, "hei");
+    EXPECT_EQ(mapping::chat(presented, "me").preview, chat.preview);
+    presented.preview.tag = MARMOT_SELECTED_CHAT_PREVIEW_EMPTY;
     EXPECT_FALSE(mapping::chat(presented, "me").preview);
     presented.preview.tag = MARMOT_SELECTED_CHAT_PREVIEW_MESSAGE;
     last.kind = 4810;

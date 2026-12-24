@@ -26,7 +26,7 @@ public:
     KannuEnums::ErrorCode error() const { return error_; }
     QString errorDetail() const { return errorDetail_; }
 
-    Q_INVOKABLE void clearError();
+    Q_INVOKABLE virtual void clearError();
 
 signals:
     void errorChanged();

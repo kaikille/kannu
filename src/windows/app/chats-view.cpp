@@ -379,7 +379,7 @@ void ChatsView::showRow(const controls::Primitives::SelectorItem& item, const Ch
     if (const auto grid = item.ContentTemplateRoot().try_as<controls::Grid>()) fillRow(grid, chat);
     nameRow(item, {texts::title(chat.title),
                    chat.preview ? texts::day(chat.preview->sentAt) : winrt::hstring(),
-                   chat.preview ? texts::preview(*chat.preview) : winrt::hstring(),
+                   texts::lastLine(chat),
                    chat.unreadCount > 0 ? texts::unread(chat.unreadCount) : winrt::hstring()});
 }
 
@@ -406,8 +406,9 @@ void ChatsView::fillRow(const controls::Grid& grid, const Chat& chat) const {
         day.VerticalAlignment(xaml::VerticalAlignment::Center);
         controls::Grid::SetColumn(day, 1);
         grid.Children().Append(day);
-
-        auto preview = note(texts::preview(*chat.preview));
+    }
+    if (const auto line = texts::lastLine(chat); !line.empty()) {
+        auto preview = note(line);
         preview.TextWrapping(xaml::TextWrapping::NoWrap);
         preview.TextTrimming(xaml::TextTrimming::CharacterEllipsis);
         preview.MaxLines(1);

@@ -6,6 +6,7 @@ import androidx.compose.runtime.snapshots.Snapshot
 import app.kannu.core.calls.CallSignal
 import app.kannu.core.client.KannuError
 import app.kannu.core.models.AccountSetupState
+import app.kannu.core.models.ChatMessage
 import app.kannu.core.models.ChatTitle
 import app.kannu.core.models.GroupEvent
 import app.kannu.core.models.GroupMember
@@ -26,6 +27,7 @@ import java.time.Instant
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
@@ -582,7 +584,7 @@ class ChatListModelTests {
 
 class ConversationModelTests {
     private fun TestScope.observing(service: FakeChatService): ConversationModel {
-        val model = ConversationModel(testAccount("me"), "g1", service)
+        val model = ConversationModel(testAccount("me"), "g1", service, this)
         backgroundScope.launch { model.observe() }
         runCurrent()
         return model
@@ -651,7 +653,7 @@ class ConversationModelTests {
     @Test fun aMessageThatFailsAfterItsChatWasClosedIsNotLost() = runTest {
         val service = FakeChatService()
         service.conversationFeed.emit(testConversation())
-        val chats = ConversationModels(testAccount("me"), service)
+        val chats = ConversationModels(testAccount("me"), service, this)
         val opened = backgroundScope.launch { chats.of("g1").observe() }
         runCurrent()
         opened.cancel()
@@ -661,9 +663,7 @@ class ConversationModelTests {
         chats.of("g2").draft = ""
         assertEquals("g1", chats.failed?.groupId)
         assertEquals("moi", chats.of("g1").draft)
-        assertEquals(mapOf("g1" to "moi"), chats.drafts)
-        assertEquals("moi", ConversationModels(testAccount("me"), service, chats.drafts).of("g1").draft)
-        chats.failed?.error = null
+        chats.failed?.closeError()
         assertNull(chats.failed)
     }
 
@@ -673,10 +673,239 @@ class ConversationModelTests {
         val model = observing(service)
         assertEquals(KannuError.Other("no"), model.error)
         service.failure = null
-        model.error = null
+        model.closeError()
         Snapshot.sendApplyNotifications()
         advanceTimeBy(1.seconds + 1.milliseconds)
         assertEquals(1, service.conversationFeed.subscriptionCount.value)
+    }
+
+    private fun notSent(delivery: ChatMessage.Delivery = ChatMessage.Delivery.Failed, text: String = "moi") =
+        testMessage("m1", ChatMessage.Content.Text(text)).copy(isOwn = true, delivery = delivery)
+
+    /** A chat whose one message did not go out. */
+    private suspend fun TestScope.observing(service: FakeChatService, message: ChatMessage): ConversationModel {
+        service.conversationFeed.emit(testConversation(listOf(message)))
+        return observing(service)
+    }
+
+    @Test fun theStoredDraftIsThereInFrontOfWhatWasTypedMeanwhile() = runTest {
+        val service = FakeChatService()
+        service.drafts["g1"] = "moi"
+        val model = ConversationModel(testAccount("me"), "g1", service, this)
+        model.draft = "hei"
+        backgroundScope.launch { model.observe() }
+        runCurrent()
+        assertEquals("moi\nhei", model.draft)
+        assertEquals("moi\nhei", service.drafts["g1"])
+    }
+
+    @Test fun theDraftIsStoredOnceNothingWasTypedForAPause() = runTest {
+        val service = FakeChatService()
+        val model = observing(service)
+        model.draft = "m"
+        advanceTimeBy(400.milliseconds)
+        model.draft = "mo"
+        advanceTimeBy(499.milliseconds)
+        assertTrue(service.writes.isEmpty())
+        advanceTimeBy(2.milliseconds)
+        assertEquals(listOf("stored mo"), service.writes)
+    }
+
+    @Test fun theDraftIsStoredAsTheChatIsLeft() = runTest {
+        val service = FakeChatService()
+        val model = observing(service)
+        model.draft = "moi"
+        model.leave()
+        assertEquals("moi", service.drafts["g1"])
+    }
+
+    @Test fun aDraftThatCouldNotBeReadIsNotStoredOver() = runTest {
+        val service = FakeChatService()
+        service.drafts["g1"] = "moi"
+        service.draftFailure = KannuError.NotReady
+        val model = observing(service)
+        model.draft = "hei"
+        advanceTimeBy(1.seconds)
+        service.draftFailure = null
+        model.draft = "hei!"
+        advanceTimeBy(1.seconds)
+        assertEquals("moi", service.drafts["g1"])
+        model.leave()
+        assertEquals("moi\nhei!", service.drafts["g1"])
+    }
+
+    @Test fun aTextOnItsWayIsInTheStoredDraftUntilItIsSent() = runTest {
+        val service = FakeChatService()
+        service.conversationFeed.emit(testConversation())
+        val model = observing(service)
+        service.beforeAnswering = {
+            model.draft = "hei"
+            model.leave()
+            assertEquals("moi\nhei", service.drafts["g1"])
+        }
+        model.draft = "moi"
+        model.send()
+        assertEquals("hei", service.drafts["g1"])
+    }
+
+    @Test fun textsThatWereNotSentComeBackInTheOrderTheyWereWritten() = runTest {
+        val service = FakeChatService()
+        service.conversationFeed.emit(testConversation())
+        val model = observing(service)
+        service.failure = KannuError.Other("offline")
+        val slower = CompletableDeferred<Unit>()
+        service.beforeAnswering = { slower.await() }
+        model.draft = "yksi"
+        launch { model.send() }
+        runCurrent()
+        model.draft = "kaksi"
+        val faster = CompletableDeferred<Unit>()
+        service.beforeAnswering = { faster.await() }
+        launch { model.send() }
+        runCurrent()
+        model.draft = "kolme"
+        slower.complete(Unit)
+        runCurrent()
+        assertEquals("kolme", model.draft)
+        faster.complete(Unit)
+        runCurrent()
+        assertEquals("yksi\nkaksi\nkolme", model.draft)
+    }
+
+    @Test fun errorsAreShownOneAfterTheOtherAndTheSameOneOnce() = runTest {
+        val service = FakeChatService()
+        val model = observing(service, notSent())
+        service.failure = KannuError.Other("offline")
+        service.discardFailure = KannuError.NotReady
+        repeat(2) {
+            model.draft = "hei"
+            model.send()
+            model.discard(notSent())
+        }
+        assertEquals(KannuError.Other("offline"), model.error)
+        model.closeError()
+        assertEquals(KannuError.NotReady, model.error)
+        model.closeError()
+        assertNull(model.error)
+    }
+
+    @Test fun onlyATextThatDidNotGoOutCanBeSentAgain() = runTest {
+        val model = observing(FakeChatService(), notSent())
+        assertTrue(model.canSendAgain(notSent()))
+        assertTrue(model.canSendAgain(notSent(ChatMessage.Delivery.Lost)))
+        assertFalse(model.canSendAgain(notSent(ChatMessage.Delivery.Pending)))
+        assertFalse(model.canSendAgain(notSent(ChatMessage.Delivery.Sent)))
+        assertFalse(model.canSendAgain(testMessage("m2")))
+        assertTrue(model.canDiscard(notSent()))
+        assertFalse(model.canDiscard(notSent(ChatMessage.Delivery.Lost)))
+    }
+
+    @Test fun nothingIsSentAgainWhereTheAccountMayNotWrite() = runTest {
+        val service = FakeChatService()
+        service.conversationFeed.emit(testConversation(listOf(notSent()), canSend = false))
+        val model = observing(service)
+        assertFalse(model.canSendAgain(notSent()))
+        model.sendAgain(notSent())
+        assertTrue(service.writes.isEmpty())
+    }
+
+    @Test fun aFailedMessageIsStoredThenTakenAwayThenSent() = runTest {
+        val service = FakeChatService()
+        val model = observing(service, notSent())
+        model.draft = "hei"
+        service.beforeAnswering = {
+            assertFalse(model.canSendAgain(notSent()))
+            assertFalse(model.canDiscard(notSent()))
+        }
+        model.sendAgain(notSent())
+        assertEquals(listOf("stored moi\nhei", "discarded m1", "sent moi", "stored hei"), service.writes)
+        assertEquals("hei", model.draft)
+        assertTrue(model.canSendAgain(notSent()))
+    }
+
+    @Test fun aFailedMessageStaysWhereItsTextCannotBeStored() = runTest {
+        val service = FakeChatService()
+        val model = observing(service, notSent())
+        service.draftFailure = KannuError.Other("full")
+        model.sendAgain(notSent())
+        assertTrue(service.writes.isEmpty())
+        assertEquals("", model.draft)
+        assertEquals(KannuError.Other("full"), model.error)
+    }
+
+    @Test fun aFailedMessageStaysWhileMarmotMayStillPublishIt() = runTest {
+        val service = FakeChatService()
+        val model = observing(service, notSent())
+        service.discardFailure = KannuError.NotReady
+        model.sendAgain(notSent())
+        assertTrue(service.sentTexts.isEmpty())
+        assertEquals("", model.draft)
+        assertEquals("", service.drafts["g1"])
+        assertEquals(KannuError.NotReady, model.error)
+    }
+
+    @Test fun theTextIsInTheFieldWhereTakingTheMessageAwayMayHaveWorked() = runTest {
+        val service = FakeChatService()
+        val model = observing(service, notSent())
+        service.discardFailure = KannuError.Other("too late")
+        model.sendAgain(notSent())
+        assertTrue(service.sentTexts.isEmpty())
+        assertEquals("moi", model.draft)
+        assertEquals("moi", service.drafts["g1"])
+    }
+
+    @Test fun aMessageThatWentOutAfterAllIsNotSentTwice() = runTest {
+        val service = FakeChatService()
+        val model = observing(service, notSent())
+        service.isDiscarded = false
+        model.sendAgain(notSent())
+        assertTrue(service.sentTexts.isEmpty())
+        assertEquals("", model.draft)
+        assertNull(model.error)
+    }
+
+    @Test fun theTextIsInTheFieldWhereSendingItAgainFails() = runTest {
+        val service = FakeChatService()
+        val model = observing(service, notSent())
+        model.draft = "hei"
+        service.failure = KannuError.Other("offline")
+        model.sendAgain(notSent())
+        assertEquals("moi\nhei", model.draft)
+        assertEquals("moi\nhei", service.drafts["g1"])
+        assertEquals(KannuError.Other("offline"), model.error)
+    }
+
+    @Test fun aLostMessageStaysAndIsSentAgainOnceForEachTimeTheChatIsOpened() = runTest {
+        val service = FakeChatService()
+        val lost = notSent(ChatMessage.Delivery.Lost)
+        service.conversationFeed.emit(testConversation(listOf(lost)))
+        val chats = ConversationModels(testAccount("me"), service, this)
+        val opened = backgroundScope.launch { chats.of("g1").observe() }
+        runCurrent()
+        service.failure = KannuError.Other("offline")
+        chats.of("g1").sendAgain(lost)
+        assertEquals("", chats.of("g1").draft)
+        service.failure = null
+        assertTrue(chats.of("g1").canSendAgain(lost))
+        chats.of("g1").sendAgain(lost)
+        assertEquals(listOf("sent moi"), service.writes)
+        assertFalse(chats.of("g1").canSendAgain(lost))
+        opened.cancel()
+        backgroundScope.launch { chats.of("g1").observe() }
+        runCurrent()
+        assertTrue(chats.of("g1").canSendAgain(lost))
+    }
+
+    @Test fun aFailedMessageIsDeletedAndTheRefusalIsShown() = runTest {
+        val service = FakeChatService()
+        val model = observing(service, notSent())
+        model.discard(notSent(ChatMessage.Delivery.Lost))
+        assertTrue(service.writes.isEmpty())
+        model.discard(notSent())
+        assertEquals(listOf("discarded m1"), service.writes)
+        service.discardFailure = KannuError.NotReady
+        model.discard(notSent())
+        assertEquals(KannuError.NotReady, model.error)
     }
 
     @Test fun onlyTheNewestTextMessageMovesTheReadMarker() = runTest {

@@ -8,6 +8,7 @@
 #include <string>
 #include <vector>
 
+#include "kannu/chat_writing.h"
 #include "kannu/models.h"
 
 namespace kannu {
@@ -99,6 +100,17 @@ public:
         std::function<void(Conversation)> onUpdate, ErrorHandler onError) = 0;
     virtual void sendText(const std::string& text, const std::string& groupId,
                           const Account& account) = 0;
+    // Takes a message that no relay is known to have taken from this device's chat. False when it
+    // is no longer such a message. Throws notReady while Marmot may still publish it.
+    virtual bool discardFailedSend(const std::string& messageId, const std::string& groupId,
+                                   const Account& account) = 0;
+    // What was written in the chat and not sent, or an empty text.
+    virtual std::string draft(const std::string& groupId, const Account& account) = 0;
+    // One of white space alone counts as none.
+    virtual void saveDraft(const std::string& text, const std::string& groupId,
+                           const Account& account) = 0;
+    // Used on the app's thread alone, unlike the calls above.
+    ChatWritings& writings() { return writings_; }
     virtual void markRead(const std::string& messageId, const std::string& groupId,
                           const Account& account) = 0;
 
@@ -117,6 +129,9 @@ public:
     virtual std::vector<StoredGroupEvent> storedGroupEvents(
         const std::string& groupId, const std::vector<std::uint64_t>& kinds,
         const Account& account) = 0;
+
+private:
+    ChatWritings writings_;
 };
 
 }  // namespace kannu

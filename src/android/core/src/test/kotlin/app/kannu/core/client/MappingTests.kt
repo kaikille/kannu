@@ -5,6 +5,7 @@ import app.kannu.core.models.GroupEvent
 import app.kannu.core.models.MemberOutcome
 import app.kannu.core.models.SignInProgress
 import app.kannu.core.models.SignOutResult
+import dev.ipf.marmotkit.ChatListDraftPreviewFfi
 import dev.ipf.marmotkit.DeletionSourceFfi
 import dev.ipf.marmotkit.GroupEventKindFfi
 import dev.ipf.marmotkit.GroupLeaveFailureFfi
@@ -33,6 +34,7 @@ import dev.ipf.marmotkit.OnboardingStepStateFfi
 import dev.ipf.marmotkit.ReceivedMessageFfi
 import dev.ipf.marmotkit.RelayFailureFfi
 import dev.ipf.marmotkit.RuntimeMessageReceivedFfi
+import dev.ipf.marmotkit.SelectedChatPreviewFfi
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.marmotkit.TimelineReactionSummaryFfi
 import dev.ipf.marmotkit.WipeOutcomeFfi
@@ -180,6 +182,12 @@ class MappingTests {
             MemberOutcome.Status.NeedsAppUpdate, status(MemberResolutionStatusFfi.INCOMPATIBLE_KEY_PACKAGE))
         assertEquals(MemberOutcome.Status.NoInboxRelay, status(MemberResolutionStatusFfi.MISSING_INBOX_ROUTE))
         assertEquals(MemberOutcome.Status.LookupIncomplete, status(MemberResolutionStatusFfi.INCOMPLETE))
+    }
+
+    @Test fun theChatListShowsADraft() {
+        val written = ChatListDraftPreviewFfi("hei", textTruncated = false, attachmentCount = 0u, attachmentKind = null)
+        assertEquals("hei", Mapping.draft(SelectedChatPreviewFfi.Draft(written)))
+        assertNull(Mapping.draft(SelectedChatPreviewFfi.Message))
     }
 
     @Test fun incomingEventsOfAnyKindReachTheGroupEventStream() {

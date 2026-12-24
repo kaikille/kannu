@@ -73,6 +73,7 @@ private:
 };
 
 using OwnedString = Owned<char, marmot_string_free>;
+using OwnedDraft = Owned<MarmotSelectedMessageDraft, marmot_selected_message_draft_free>;
 
 // Borrowed C strings for the length of one call.
 class CStrings {
@@ -1074,6 +1075,40 @@ void KannuClient::sendText(const std::string& text, const std::string& groupId,
     check(marmot_send_text_with_client_token(runtime_->client, account.reference.c_str(),
                                              groupId.c_str(), text.c_str(), token.c_str(),
                                              accepted.out()));
+}
+
+bool KannuClient::discardFailedSend(const std::string& messageId, const std::string& groupId,
+                                    const Account& account) {
+    Owned<MarmotDiscardFailedSendResult, marmot_discard_failed_send_result_free> result;
+    check(marmot_discard_failed_send(runtime_->client, account.reference.c_str(), groupId.c_str(),
+                                     messageId.c_str(), result.out()));
+    if (result->outcome == MARMOT_DISCARD_FAILED_SEND_OUTCOME_STILL_SENDING)
+        throw Error(Error::Code::notReady, "Marmot may still publish the message");
+    return result->outcome == MARMOT_DISCARD_FAILED_SEND_OUTCOME_DISCARDED;
+}
+
+std::string KannuClient::draft(const std::string& groupId, const Account& account) {
+    OwnedDraft stored;
+    check(marmot_selected_message_draft(runtime_->client, account.reference.c_str(),
+                                        groupId.c_str(), stored.out()));
+    return stored->draft ? stored->draft->content : "";
+}
+
+void KannuClient::saveDraft(const std::string& text, const std::string& groupId,
+                            const Account& account) {
+    OwnedDraft stored;
+    check(marmot_selected_message_draft(runtime_->client, account.reference.c_str(),
+                                        groupId.c_str(), stored.out()));
+    OwnedDraft saved;
+    if (text.find_first_not_of(" \t\n\r\f\v") == std::string::npos) {
+        if (!stored->draft) return;
+        check(marmot_clear_message_draft_if_revision(runtime_->client, account.reference.c_str(),
+                                                     stored->revision, saved.out()));
+    } else if (!stored->draft || text != stored->draft->content) {
+        check(marmot_save_message_draft_if_revision(runtime_->client, account.reference.c_str(),
+                                                    stored->revision, text.c_str(), nullptr,
+                                                    nullptr, 0, saved.out()));
+    }
 }
 
 void KannuClient::markRead(const std::string& messageId, const std::string& groupId,

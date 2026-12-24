@@ -111,8 +111,12 @@ class TypedText {
 public:
     explicit TypedText(controls::TextBox field) : field_(std::move(field)) {}
 
-    // What the field holds now, for the model.
-    const std::string& take() { return taken_ = winrt::to_string(field_.Text()); }
+    // What the field holds now, for the model. The field ends its lines with \r.
+    const std::string& take() {
+        taken_ = winrt::to_string(field_.Text());
+        std::ranges::replace(taken_, '\r', '\n');
+        return taken_;
+    }
     void show(const std::string& text) {
         if (text == taken_) return;
         taken_ = text;

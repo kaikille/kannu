@@ -96,6 +96,8 @@ QVariant ChatRows::data(const QModelIndex& index, int role) const {
         return preview && preview->isOwn;
     case PreviewSentAt:
         return preview ? dateTime(preview->sentAt) : QDateTime();
+    case Draft:
+        return qs(chat.draft);
     case UnreadCount:
         return chat.unreadCount;
     case LastActivity:
@@ -121,6 +123,7 @@ QHash<int, QByteArray> ChatRows::roleNames() const {
         {PreviewSenderName, "previewSenderName"},
         {PreviewIsOwn, "previewIsOwn"},
         {PreviewSentAt, "previewSentAt"},
+        {Draft, "draft"},
         {UnreadCount, "unreadCount"},
         {LastActivity, "lastActivity"},
     };

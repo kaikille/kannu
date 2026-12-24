@@ -62,6 +62,7 @@ public:
     ConversationModel(Dispatcher& dispatcher, Account account, std::string groupId,
                       std::shared_ptr<ChatService> service,
                       std::chrono::milliseconds retryInterval = std::chrono::seconds(1));
+    ~ConversationModel() override;
 
     const std::string& groupId() const { return groupId_; }
     bool isLoaded() const { return conversation_.has_value(); }
@@ -71,7 +72,7 @@ public:
     bool canInvite() const { return conversation_ && conversation_->canInvite; }
     const MessageRows& messages() const { return messages_; }
     MessageRows& messages() { return messages_; }
-    const std::string& draft() const { return draft_; }
+    const std::string& draft() const { return writing_->text(); }
     void setDraft(const std::string& draft);
     // Whether the account can write in the chat, draft or not, as joining its voice room and making
     // a guest room there do.
@@ -81,12 +82,22 @@ public:
     // Follows the chat until the model goes away.
     void observe();
     void send();
+    // Whether the text of a message that did not go out can be sent as a new one.
+    bool canSendAgain(const std::string& messageId) const;
+    void sendAgain(const std::string& messageId);
+    bool canDiscard(const std::string& messageId) const;
+    // Takes a message that did not go out from the chat on this device.
+    void discard(const std::string& messageId);
+    // Closes the error that is shown, and shows the next one.
+    void clearError() override;
     // Call whenever what a person sees of the chat may have changed. Only the newest message, when
     // it is text and its end was seen, moves the read marker, so reading old history marks nothing.
     void see(const ChatSight& sight);
 
 private:
     void install(Conversation conversation);
+    const ChatMessage* find(const std::string& messageId) const;
+    void showWriting();
 
     Account account_;
     std::string groupId_;
@@ -96,7 +107,8 @@ private:
     bool isObserving_ = false;
     std::optional<Conversation> conversation_;
     MessageRows messages_;
-    std::string draft_;
+    std::shared_ptr<ChatWriting> writing_;
+    std::shared_ptr<void> writingChanged_;
     std::string lastMarkedRead_;
 };
 

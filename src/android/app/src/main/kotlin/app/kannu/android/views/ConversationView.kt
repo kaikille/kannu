@@ -2,6 +2,7 @@ package app.kannu.android.views
 
 import android.text.format.DateFormat
 import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -23,6 +24,8 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
@@ -33,6 +36,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -44,6 +48,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
@@ -61,11 +66,14 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import app.kannu.android.R
 import app.kannu.core.client.ChatService
 import app.kannu.core.models.ChatMessage
@@ -84,7 +92,10 @@ fun ConversationView(
     model: ConversationModel, service: ChatService, voiceRoom: VoiceRoomModel, onClose: () -> Unit,
 ) {
     var sheet: Sheet? by rememberSaveable { mutableStateOf(null) }
+    val command = rememberCommands()
     LaunchedEffect(model) { model.observe() }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { command { model.leave() } }
+    DisposableEffect(model) { onDispose { command { model.leave() } } }
     val isHere = voiceRoom.joinedGroupId == model.groupId
     val sharer = voiceRoom.shownSharer.takeIf { isHere }
     if (sharer != null && voiceRoom.isScreenFull) FullScreen(voiceRoom, sharer) { voiceRoom.isScreenFull = false }
@@ -223,12 +234,12 @@ private fun Messages(
         verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.Bottom),
         contentPadding = PaddingValues(16.dp),
     ) {
-        items(conversation.messages.asReversed(), key = { it.id }) { MessageRow(it) }
+        items(conversation.messages.asReversed(), key = { it.id }) { MessageRow(it, model) }
     }
 }
 
 @Composable
-private fun MessageRow(message: ChatMessage) {
+private fun MessageRow(message: ChatMessage, model: ConversationModel) {
     if (message.content is ChatMessage.Content.System) {
         Text(
             message.content.text, Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -253,13 +264,13 @@ private fun MessageRow(message: ChatMessage) {
         }
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
             Footnote(DateFormat.getTimeFormat(LocalContext.current).format(Date.from(message.sentAt)))
-            message.delivery?.let { DeliverySymbol(it) }
+            message.delivery?.let { delivery -> DeliverySymbol(delivery) { NotSent(message, model) } }
         }
     }
 }
 
 @Composable
-private fun DeliverySymbol(delivery: ChatMessage.Delivery) {
+private fun DeliverySymbol(delivery: ChatMessage.Delivery, notSent: @Composable () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val size = Modifier.size(16.dp)
     when (delivery) {
@@ -269,11 +280,37 @@ private fun DeliverySymbol(delivery: ChatMessage.Delivery) {
         ChatMessage.Delivery.Sent -> Icon(
             painterResource(R.drawable.ic_check), stringResource(R.string.delivery_sent), size,
             tint = colors.onSurfaceVariant)
-        ChatMessage.Delivery.Failed, ChatMessage.Delivery.Lost -> {
-            Icon(painterResource(R.drawable.ic_error), contentDescription = null, size, tint = colors.error)
-            Text(
-                stringResource(R.string.delivery_failed), color = colors.error,
-                style = MaterialTheme.typography.bodySmall)
+        ChatMessage.Delivery.Failed, ChatMessage.Delivery.Lost -> notSent()
+    }
+}
+
+/** What can be done with a message that did not go out. */
+@Composable
+private fun NotSent(message: ChatMessage, model: ConversationModel) = Box {
+    val colors = MaterialTheme.colorScheme
+    val context = LocalContext.current
+    val command = rememberCommands()
+    var isOpen by remember { mutableStateOf(false) }
+    Row(
+        Modifier.minimumInteractiveComponentSize().clip(RoundedCornerShape(8.dp))
+            .clickable(role = Role.Button) { isOpen = true }.padding(horizontal = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(painterResource(R.drawable.ic_error), contentDescription = null, Modifier.size(16.dp), tint = colors.error)
+        Text(
+            stringResource(R.string.delivery_failed), color = colors.error,
+            style = MaterialTheme.typography.bodySmall)
+    }
+    DropdownMenu(isOpen, { isOpen = false }) {
+        @Composable
+        fun choice(label: Int, isEnabled: Boolean = true, onChoice: () -> Unit) = DropdownMenuItem(
+            { Text(stringResource(label)) }, { isOpen = false; onChoice() }, enabled = isEnabled)
+        choice(R.string.send_again, model.canSendAgain(message)) { command { model.sendAgain(message) } }
+        (message.content as? ChatMessage.Content.Text)?.let { content ->
+            choice(R.string.copy) { context.copy(content.text) }
+        }
+        if (message.delivery == ChatMessage.Delivery.Failed) {
+            choice(R.string.delete, model.canDiscard(message)) { command { model.discard(message) } }
         }
     }
 }

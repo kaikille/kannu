@@ -100,7 +100,9 @@ internal object Mapping {
 
     fun chat(presented: PresentedChatRowFfi, ownId: String): Chat {
         val row = presented.row
-        val last = row.lastMessage.takeIf { presented.preview is SelectedChatPreviewFfi.Message }
+        val draft = draft(presented.preview)
+        // MarmotKit shows a draft in place of the last message, which it still hands over.
+        val last = row.lastMessage.takeIf { draft != null || presented.preview is SelectedChatPreviewFfi.Message }
         val preview = last?.let {
             val content = content(it.kind, it.plaintext, it.deleted, it.groupSystem) ?: return@let null
             Chat.Preview(it.senderDisplayName, it.sender == ownId, content, date(it.timelineAt))
@@ -109,8 +111,11 @@ internal object Mapping {
             id = row.groupIdHex, title = title(presented.presentation.title),
             isInvitation = row.pendingConfirmation, preview = preview,
             unreadCount = row.unreadCount.toInt(), lastActivity = date(row.activitySortAt),
+            draft = draft,
         )
     }
+
+    fun draft(preview: SelectedChatPreviewFfi): String? = (preview as? SelectedChatPreviewFfi.Draft)?.draft?.text
 
     fun conversation(snapshot: ConversationWindowSnapshotFfi): Conversation {
         val names = snapshot.identities.associate { it.accountIdHex to it.displayName }

@@ -217,9 +217,15 @@ private fun rememberRoom(
 }
 
 @Composable
+private fun rememberConversation(service: FakeChatService): ConversationModel {
+    val application = LocalContext.current.applicationContext as KannuApplication
+    return remember { ConversationModel(sam, "hiking", service, application.scope) }
+}
+
+@Composable
 private fun OpenChat(service: FakeChatService, script: suspend VoiceRoomModel.(RoomScript) -> Unit = {}) =
     ConversationView(
-        remember { ConversationModel(sam, "hiking", service) }, service, rememberRoom(service, script)) {}
+        rememberConversation(service), service, rememberRoom(service, script)) {}
 
 /** From nowhere, the message field is the last stop. */
 private fun FocusManager.focusTheField() = moveFocus(FocusDirection.Previous)

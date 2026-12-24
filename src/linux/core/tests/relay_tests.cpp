@@ -863,7 +863,7 @@ public:
     explicit Forwarder(const std::string& relay) {
         relay_.sin_family = AF_INET;
         relay_.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-        relay_.sin_port = htons(std::uint16_t(std::stoi(relay.substr(relay.rfind(':') + 1))));
+        port_ = portOf(relay);
         listener_ = ::socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0);
         sockaddr_in own = relay_;
         own.sin_port = 0;
@@ -880,12 +880,22 @@ public:
     const std::string& url() const { return url_; }
     // Keeps the connections from now on and passes nothing on.
     void silence() { isSilent_ = true; }
+    // Passes on to another relay from now on, and closes the connections there are.
+    void moveTo(const std::string& relay) {
+        port_ = portOf(relay);
+        isMoving_ = true;
+    }
+    int connections() const { return connections_; }
     void stop() {
         stopping_ = true;
         if (thread_.joinable()) thread_.join();
     }
 
 private:
+    static std::uint16_t portOf(const std::string& relay) {
+        return std::uint16_t(std::stoi(relay.substr(relay.rfind(':') + 1)));
+    }
+
     void run() {
         std::vector<pollfd> open{{listener_, POLLIN, 0}};
         // The socket each one passes on to, at the same place.
@@ -893,6 +903,12 @@ private:
         std::vector<char> bytes(1 << 16);
         while (!stopping_) {
             ::poll(open.data(), open.size(), 50);
+            if (isMoving_.exchange(false)) {
+                for (std::size_t i = 1; i < open.size(); ++i) ::close(open[i].fd);
+                open.resize(1);
+                others.resize(1);
+                connections_ = 0;
+            }
             for (std::size_t i = 1; i < open.size(); ++i) {
                 if (!open[i].revents) continue;
                 const ssize_t read = ::recv(open[i].fd, bytes.data(), bytes.size(), 0);
@@ -915,10 +931,12 @@ private:
             if (open.front().revents) {
                 const int client = ::accept(listener_, nullptr, nullptr);
                 const int relay = ::socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0);
+                relay_.sin_port = htons(port_);
                 ::connect(relay, reinterpret_cast<const sockaddr*>(&relay_), sizeof relay_);
                 open.push_back({client, POLLIN, 0});
                 open.push_back({relay, POLLIN, 0});
                 others.insert(others.end(), {relay, client});
+                ++connections_;
             }
         }
         for (const auto& each : open) ::close(each.fd);
@@ -929,6 +947,9 @@ private:
     std::string url_;
     std::atomic<bool> stopping_ = false;
     std::atomic<bool> isSilent_ = false;
+    std::atomic<bool> isMoving_ = false;
+    std::atomic<std::uint16_t> port_ = 0;
+    std::atomic<int> connections_ = 0;
     std::thread thread_;
 };
 
@@ -993,6 +1014,81 @@ TEST(RelayIntegration, aSignOutThatNoRelayHearsSaysThatTheGroupsAreUnsure) {
     expected.areGroupsUnsure = true;
     EXPECT_EQ(bob.client->signOut(bobAccount), expected);
     log.stage("Bob signed out with no relay");
+}
+
+TEST(RelayIntegration, aMessageTheRelayRefusedIsTakenFromTheChat) {
+    const char* enabled = std::getenv("KANNU_RELAY_TESTS");
+    if (!enabled || std::string(enabled) != "1") GTEST_SKIP() << "set KANNU_RELAY_TESTS=1";
+    const std::string relay = test::testRelays().front();
+    if (!relay.starts_with("ws://") || !Configuration::isOnThisDevice(relay))
+        GTEST_SKIP() << "needs a relay on this machine";
+    // One that takes no group messages, which are of kind 445.
+    const char* refusing = std::getenv("KANNU_TEST_REFUSING_RELAY");
+    if (!refusing || !Configuration::isOnThisDevice(refusing))
+        GTEST_SKIP() << "set KANNU_TEST_REFUSING_RELAY";
+
+    Forwarder forwarder(relay);
+    test::TemporaryFolder folder;
+    StageLog log;
+    Device alice(folder, "alice", forwarder.url());
+    Device bob(folder, "bob", forwarder.url());
+    const Account aliceAccount = alice.client->createAccount();
+    const Account bobAccount = bob.client->createAccount();
+    published(log, *alice.client, aliceAccount, "Alice");
+    published(log, *bob.client, bobAccount, "Bob");
+    const std::string groupId = groupOf(alice, aliceAccount, {{&bob, bobAccount}});
+
+    Latest<Conversation> view;
+    auto feed = alice.client->conversation(
+        groupId, aliceAccount, [&](Conversation next) { view.set(std::move(next)); }, {});
+    // The newest row that holds a text.
+    const auto newest = [&]() -> std::optional<ChatMessage> {
+        const auto shown = view.get();
+        if (!shown) return {};
+        for (auto each = shown->messages.rbegin(); each != shown->messages.rend(); ++each)
+            if (textOf(each->content)) return *each;
+        return {};
+    };
+    waitUntil("Alice may send", [&] { return view.get() && view.get()->canSend; });
+    Latest<std::vector<Chat>> chats;
+    auto list = alice.client->chats(
+        aliceAccount, [&](std::vector<Chat> next) { chats.set(std::move(next)); },
+        [&](const Error& error) { log.stage(std::string("the list ended: ") + error.what()); });
+
+    forwarder.moveTo(refusing);
+    // A text sent with no connection waits for one, and is not refused.
+    waitUntil("both devices are connected again", [&] { return forwarder.connections() >= 2; });
+    std::this_thread::sleep_for(std::chrono::seconds(5));
+    try {
+        alice.client->sendText("moi", groupId, aliceAccount);
+    } catch (const Error& error) {
+        log.stage(std::string("the send ended with: ") + error.what());
+    }
+    waitUntil("the message did not go out",
+              [&] { return newest() && newest()->delivery == Delivery::failed; },
+              std::chrono::seconds(20));
+    log.stage("the relay refused the message");
+    const std::string id = newest()->id;
+
+    EXPECT_EQ(alice.client->draft(groupId, aliceAccount), "");
+    alice.client->saveDraft("moi\nhei", groupId, aliceAccount);
+    EXPECT_EQ(alice.client->draft(groupId, aliceAccount), "moi\nhei");
+    const auto shows = [&](const std::optional<std::string>& draft) {
+        const auto shown = chats.get();
+        return shown && shown->size() == 1 && shown->front().draft == draft &&
+               shown->front().preview.has_value();
+    };
+    waitUntil("the list shows the draft", [&] { return shows("moi\nhei"); },
+              std::chrono::seconds(10));
+    alice.client->saveDraft("", groupId, aliceAccount);
+    waitUntil("the list shows the message again", [&] { return shows({}); },
+              std::chrono::seconds(10));
+    EXPECT_EQ(alice.client->draft(groupId, aliceAccount), "");
+
+    EXPECT_TRUE(alice.client->discardFailedSend(id, groupId, aliceAccount));
+    waitUntil("the message is gone", [&] { return !newest(); });
+    EXPECT_FALSE(alice.client->discardFailedSend(id, groupId, aliceAccount));
+    log.stage("Alice took the message from the chat");
 }
 
 #endif

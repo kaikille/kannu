@@ -28,7 +28,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -45,7 +44,6 @@ import androidx.compose.ui.unit.dp
 import app.kannu.android.R
 import app.kannu.core.models.Chat
 import app.kannu.core.viewmodels.ChatListModel
-import app.kannu.core.viewmodels.ConversationModels
 import app.kannu.core.viewmodels.SessionModel
 import app.kannu.core.viewmodels.VoiceRoomModel
 import java.time.Instant
@@ -59,10 +57,7 @@ fun ChatsView(session: SessionModel, ready: SessionModel.Phase.Ready) {
     val service = ready.service
     val voiceRoom = ready.voiceRoom
     val list = remember { ChatListModel(account, service) }
-    val conversations = rememberSaveable(
-        saver = Saver(
-            save = { HashMap(it.drafts) }, restore = { ConversationModels(account, service, it) }),
-    ) { ConversationModels(account, service) }
+    val conversations = ready.conversations
     var openChat: String? by rememberSaveable { mutableStateOf(null) }
     var screen: Screen? by rememberSaveable { mutableStateOf(null) }
     LaunchedEffect(list) { list.observe() }
@@ -88,7 +83,7 @@ fun ChatsView(session: SessionModel, ready: SessionModel.Phase.Ready) {
     ErrorDialog(list.error) { list.error = null }
     conversations.failed?.let { failed ->
         ErrorDialog(failed.error, failed.conversation?.title?.text ?: stringResource(R.string.app_name)) {
-            failed.error = null
+            failed.closeError()
         }
     }
     ErrorDialog(voiceRoom.error) { voiceRoom.error = null }
@@ -162,9 +157,10 @@ private fun ChatRow(chat: Chat, onOpen: () -> Unit) = Row(
         Text(
             chat.title.text, maxLines = 1, overflow = TextOverflow.Ellipsis,
             style = MaterialTheme.typography.titleMedium)
-        chat.preview?.let {
+        val line = chat.draft?.let { stringResource(R.string.preview_draft, it) } ?: chat.preview?.text
+        line?.let {
             Text(
-                it.text, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2,
+                it, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2,
                 overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
         }
     }

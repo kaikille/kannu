@@ -42,6 +42,11 @@ class FakeChatService : ChatService {
     /** Breaks the chat list off after its first rows. */
     var chatListFailure: KannuError? = null
     var sendFailure: KannuError? = null
+    var draftFailure: KannuError? = null
+    var discardFailure: KannuError? = null
+
+    /** What discarding a failed send answers. */
+    var isDiscarded = true
 
     /** Thrown by the first calls that open a chat list or a conversation. */
     var notReadyCount = 0
@@ -60,6 +65,12 @@ class FakeChatService : ChatService {
     val cancelledSignIns = mutableListOf<String>()
     val signedOut = mutableListOf<String>()
     val sentTexts = mutableListOf<String>()
+
+    /** The stored drafts by group. */
+    val drafts = mutableMapOf<String, String>()
+
+    /** What was sent, discarded and stored in the chats, in that order. */
+    val writes = mutableListOf<String>()
     val readMarks = mutableListOf<String>()
     val accepted = mutableListOf<String>()
     val declined = mutableListOf<String>()
@@ -230,6 +241,24 @@ class FakeChatService : ChatService {
     override suspend fun sendText(text: String, groupId: String, account: Account) {
         answer()
         sentTexts += text
+        writes += "sent $text"
+    }
+
+    override suspend fun discardFailedSend(messageId: String, groupId: String, account: Account): Boolean {
+        discardFailure?.let { throw it }
+        writes += "discarded $messageId"
+        return isDiscarded
+    }
+
+    override suspend fun draft(groupId: String, account: Account): String {
+        draftFailure?.let { throw it }
+        return drafts[groupId].orEmpty()
+    }
+
+    override suspend fun saveDraft(text: String, groupId: String, account: Account) {
+        draftFailure?.let { throw it }
+        drafts[groupId] = text
+        writes += "stored $text"
     }
 
     override suspend fun markRead(messageId: String, groupId: String, account: Account) {

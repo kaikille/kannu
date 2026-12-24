@@ -91,6 +91,11 @@ public:
                                                ErrorHandler onError) override;
     void sendText(const std::string& text, const std::string& groupId,
                   const Account& account) override;
+    bool discardFailedSend(const std::string& messageId, const std::string& groupId,
+                           const Account& account) override;
+    std::string draft(const std::string& groupId, const Account& account) override;
+    void saveDraft(const std::string& text, const std::string& groupId,
+                   const Account& account) override;
     void markRead(const std::string& messageId, const std::string& groupId,
                   const Account& account) override;
 

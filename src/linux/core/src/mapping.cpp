@@ -294,8 +294,11 @@ Chat chat(const MarmotPresentedChatRow& presented, const std::string& ownId) {
     chat.isInvitation = row.pending_confirmation;
     chat.unreadCount = static_cast<int>(row.unread_count);
     chat.lastActivity = row.activity_sort_at;
+    // Marmot shows a draft in place of the last message, which it still hands over.
+    const bool isDraft = presented.preview.tag == MARMOT_SELECTED_CHAT_PREVIEW_DRAFT;
+    if (isDraft) chat.draft = text(presented.preview.DRAFT.draft.text);
     const MarmotChatListMessagePreview* last = row.last_message;
-    if (presented.preview.tag == MARMOT_SELECTED_CHAT_PREVIEW_MESSAGE && last) {
+    if ((isDraft || presented.preview.tag == MARMOT_SELECTED_CHAT_PREVIEW_MESSAGE) && last) {
         if (auto shown = content(last->kind, last->plaintext, last->deleted, last->group_system)) {
             chat.preview = ChatPreview{optionalText(last->sender_display_name),
                                        text(last->sender) == ownId, *shown, last->timeline_at};

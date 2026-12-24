@@ -307,12 +307,57 @@ Page {
                         opacity: 0.6
                         font.pointSize: Application.font.pointSize * 0.8
                     }
-                    Label {
+                    Button {
+                        id: notSent
+
                         visible: message.delivery === Kannu.Delivery.Failed
                                  || message.delivery === Kannu.Delivery.Lost
+                        flat: true
+                        down: pressed || choices.visible
+                        padding: 4
                         text: Texts.delivery(message.delivery)
-                        color: "#da4453"
-                        font.pointSize: Application.font.pointSize * 0.8
+                        contentItem: Label {
+                            text: notSent.text
+                            color: "#da4453"
+                            font.pointSize: Application.font.pointSize * 0.8
+                        }
+                        onClicked: choices.popup(notSent, 0, notSent.height)
+                        onVisibleChanged: if (!visible) choices.close()
+
+                        Menu {
+                            id: choices
+
+                            onAboutToShow: {
+                                again.enabled = page.model.canSendAgain(message.messageId)
+                                remove.enabled = page.model.canDiscard(message.messageId)
+                            }
+
+                            MenuItem {
+                                id: again
+
+                                text: qsTr("Send again")
+                                icon.name: "view-refresh"
+                                onTriggered: {
+                                    messages.goToEnd()
+                                    page.model.sendAgain(message.messageId)
+                                }
+                            }
+                            MenuItem {
+                                text: qsTr("Copy")
+                                icon.name: "edit-copy"
+                                enabled: message.contentKind === Kannu.ContentKind.Text
+                                onTriggered: page.model.copy(message.messageId)
+                            }
+                            MenuItem {
+                                id: remove
+
+                                visible: message.delivery === Kannu.Delivery.Failed
+                                height: visible ? implicitHeight : 0
+                                text: qsTr("Delete")
+                                icon.name: "edit-delete"
+                                onTriggered: page.model.discard(message.messageId)
+                            }
+                        }
                     }
                 }
             }
