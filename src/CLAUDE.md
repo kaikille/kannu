@@ -739,16 +739,17 @@ src/windows/installer/collect.ps1 src/windows/build/installer-input.tar
 ```
 
 Then on Linux, with that file copied to the same place and `src/windows/build/marmot-c` as
-`build-marmot-c.sh` left it, make `Kannu-test-setup-<date>-<commit>.exe` in
+`build-marmot-c.sh` left it, make `Kannu-windows-test-installer-<date>-<commit>.exe` in
 `src/windows/build/installer`. It is made only of sources that a commit on the public main branch
-holds, and names that commit. Nobody signs it, and Akira is asked before it is given to anyone:
+holds, and names that commit. Nobody signs it, and Akira is asked before each one goes on the
+[releases page](https://github.com/kaikille/kannu/releases):
 
 ```bash
 src/windows/installer/build-installer.sh src/windows/build/installer-input.tar
 ```
 
-Of any other build, make `Kannu-trial-setup-<date>-<time>.exe`, for a test on one's own machine
-alone:
+Of any other build, make `Kannu-windows-trial-installer-<date>-<time>.exe`, for a test on one's own
+machine alone:
 
 ```bash
 src/windows/installer/build-installer.sh --trial \

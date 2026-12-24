@@ -2693,16 +2693,22 @@ cannot connect directly, store releases, and what [The voice room](#the-voice-ro
   - Before the Store, a test version. Akira, 2026-12-23: "also can we make a testable version like
     simple exe on windows before we launch it to windows store withduns from taitoakaikille", and
     of 2026-12-17 "why not just exe? installer would be good", above. Claude's
-    reading: one file, `Kannu-test-setup-<date>-<commit>.exe`, that a member of the group downloads
-    and double-clicks. It installs the app's folder for that Windows user alone, with no
-    administrator's question, puts Kannu in the Start menu and under Windows' installed apps,
-    where it is removed, and starts it. A removal leaves the account's data where it is and says
+    reading: one file that a member of the group downloads and double-clicks. It installs the
+    app's folder for that Windows user alone, with no administrator's question, puts Kannu in
+    the Start menu and under Windows' installed apps, where it is removed, and starts it. A
+    removal leaves the account's data where it is and says
     so. The file holds the licence texts of everything in it and is made from a build with no
     H.264, see [Video format and quality](#video-format-and-quality). Nobody signs it, so
     SmartScreen warns, as above, and the person picks "Run anyway"; a PC with Smart App Control
     on [blocks an unknown, unsigned program](https://learn.microsoft.com/en-us/windows/apps/develop/smart-app-control/overview).
     The Store's app is to take over the account the test version made: on 2026-12-17 the packaged
-    app used the one in `%LOCALAPPDATA%\kannu`. Akira is asked before the file is given out.
+    app used the one in `%LOCALAPPDATA%\kannu`.
+  - Where it is given out: on GitHub, as a pre-release on the
+    [releases page](https://github.com/kaikille/kannu/releases), since 2026-12-24. Akira that day, on
+    whether to put it in a folder to send to friends: "can you put that to github also the file name
+    should probably tell if its installer or just non installer". So the file is
+    `Kannu-windows-test-installer-<date>-<commit>.exe`, where it was `Kannu-test-setup-...`, and the
+    release's tag stands on the commit the name gives. Akira is asked before each new one.
   - The test version's installer, built on 2026-12-23 in `src/windows/installer/`, and Claude's
     choices in it. NSIS 3.11 makes it on Linux in a container. NSIS and the bzip2 compression used
     are under the zlib and bzip2 licences; its better LZMA module is under the Common Public License
@@ -2786,7 +2792,7 @@ cannot connect directly, store releases, and what [The voice room](#the-voice-ro
     it.
   - Open: the association's account in Partner Center, which waits for its entry in the
     register and its D-U-N-S number, the name reserved there, and the first submission. Until
-    then a Windows player builds the app as above, or gets the test version once Akira says so.
+    then a Windows player builds the app as above, or takes the test version from GitHub.
 - Which relay serves network pairs that cannot connect directly, such as a phone on mobile data
   [4], and how a group names it. Not checked: whether Akira's iPhone on mobile data reaches the
   Mac directly.

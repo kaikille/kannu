@@ -143,10 +143,12 @@ good once its key is deleted.
 
 ## On Windows
 
-One file, `Kannu-test-setup-<date>-<commit>.exe`, installs the test version for the Windows user who
-runs it, with no administrator's question. [src/CLAUDE.md](CLAUDE.md) says how it is made. It is on
-no web page yet: Akira is asked before anyone gets it. Nobody signs it, so Windows says "Windows
-protected your PC" when it was downloaded, and More info, then Run anyway, starts it.
+One file, `Kannu-windows-test-installer-<date>-<commit>.exe`, installs the test version for the
+Windows user who runs it, with no administrator's question. It is under Assets on the
+[releases page](https://github.com/kaikille/kannu/releases), and [src/CLAUDE.md](CLAUDE.md) says how
+it is made. `Kannu.exe` alone does not run, since it loads other files from its folder. Nobody signs
+the installer, so Windows says "Windows protected your PC" when it was downloaded, and More info,
+then Run anyway, starts it. Its window can take half a minute to show.
 
 | What | Where | From |
 | --- | --- | --- |

@@ -2,11 +2,11 @@
 # Makes the test version's installer from what collect.ps1 packed on Windows. Runs on Linux with
 # Docker, after build-marmot-c.sh, whose sources hold the licence texts of what is in marmot_c.dll.
 #   build-installer.sh <installer-input.tar>
-# makes src/windows/build/installer/Kannu-test-setup-<date>-<commit>.exe, and only of sources that
-# are on the public main branch.
+# makes src/windows/build/installer/Kannu-windows-test-installer-<date>-<commit>.exe, and only of
+# sources that are on the public main branch.
 #   build-installer.sh --trial <installer-input.tar>
-# makes Kannu-trial-setup-<date>-<time>.exe of any build, for a test on one's own machine. Its first
-# page says that it is a trial.
+# makes Kannu-windows-trial-installer-<date>-<time>.exe of any build, for a test on one's own
+# machine. Its first page says that it is a trial.
 set -euo pipefail
 
 trial=
@@ -135,9 +135,9 @@ version=$(sed -n 's/^project(kannu_windows VERSION \([0-9.]*\).*/\1/p' "$windows
 program="$stage/app/Kannu.exe"
 built=$(LC_ALL=C date -u -r "$program" '+%-d %b %Y %H:%M UTC')
 if [[ -n "$trial" ]]; then
-  output="Kannu-trial-setup-$(date -u -r "$program" +%F-%H%M).exe"
+  output="Kannu-windows-trial-installer-$(date -u -r "$program" +%F-%H%M).exe"
 else
-  output="Kannu-test-setup-$(date -u -r "$program" +%F)-$source_name.exe"
+  output="Kannu-windows-test-installer-$(date -u -r "$program" +%F)-$source_name.exe"
 fi
 
 # Windows' text box wants its own line ends and, for UTF-8, a byte order mark.
