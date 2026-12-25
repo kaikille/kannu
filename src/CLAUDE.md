@@ -70,6 +70,7 @@ docs are given from the root.
     `WebRTCCallEngine`, the classes that call `libkannu_webrtc.so` with `PortalScreenSource`
     behind `ScreenSource`, `AudioDevices` with the picked microphone and speaker and the rules
     for one that is gone, `CallChoices` with the volumes, push to talk and the sounds,
+    `message_text.h` with the links in a message's text and the rows that begin a day,
     `CallSignal` and `VoiceRoom` with the room's rules; a guest room's
     code, keys and events in `GuestRoom` and `GuestSignal`, its rules in `GuestRoomCall` over
     `GuestRoomTransport`, and what a group knows of its guest room in `GuestRooms`; the live
@@ -95,11 +96,12 @@ docs are given from the root.
     `guest_relay_tests.cpp`, the guest room's relay tests, and `view_shots.cpp`.
   - `views/`: `kannu_views`, the QML module `Kannu.Views`. `Texts.qml` holds the words for every
     typed value; `Main.qml` is the window, and `ChatsView.qml` puts the chat list and the chat side
-    by side or, in a narrow window, in turns; `src/screen_view.cpp` is `ScreenView`, the one item in
-    C++, which draws a shared screen. `tests/` drives the views by keyboard, mouse and touchpad in a
-    window of the offscreen platform, `app_window.h` with the whole app over the fake service among
-    them and `rooms_window.h` with its rooms over fakes, and ctest runs most in both Fusion and
-    `org.kde.desktop`.
+    by side or, in a narrow window, in turns. Two of its types are C++: `src/screen_view.cpp` is
+    `ScreenView`, which draws a shared screen, and `src/message_links.cpp` is `MessageLinks`, which
+    marks the web addresses in a message. `tests/` drives the views by keyboard, mouse and touchpad
+    in a window of the offscreen platform, `app_window.h` with the whole app over the fake service
+    among them and `rooms_window.h` with its rooms over fakes, and ctest runs most in both Fusion
+    and `org.kde.desktop`.
   - `app/`: `main.cpp` of the `kannu` executable, which wires in the real `KannuClient` and
     `WebRTCCallEngine`, and `app.kannu.desktop.in`, the desktop entry the install writes.
 - `src/guest-page/`: the guests' page of a guest room, HTML, CSS and JavaScript modules written
@@ -418,6 +420,10 @@ docker stop kannu-test-relay
   `src/docs/design.md` that Linux, Windows and Android implement too. Change it there first, then in
   `CallSignal`, `VoiceRoomModel` and `WebRTCCallEngine`, and on Linux in `CallSignal`, `VoiceRoom`
   and `webrtc/src/call_engine.cc`.
+- What is a link in a message, and above which messages a date stands, are rules of
+  `src/docs/design.md`, under The chat. Change them there first, then in `MessageLinks.swift`,
+  `Conversation.dayStarts` and `MessageTextTests`, and for Linux and Windows in `message_text.h` of
+  `kannu_core` and its tests.
 - A guest room's code, events and rules are a spec in `src/docs/guest-rooms.md` that the guests'
   page, Linux and Windows implement too. Change it there first, then in `GuestRooms/`,
   `GuestRoomModel` and `GuestRoomsModel`, and on Linux in `GuestSignal`, `GuestRoomCall` and
@@ -649,8 +655,9 @@ cmake --build src/linux/build-release && cmake --install src/linux/build-release
   answers, so that the link's making lasts.
 - The views hold no logic beyond bindings and calls into the view models, and every text a person
   reads goes through `qsTr`. Text other people wrote is shown with `textFormat: Text.PlainText`.
-  `ScreenView` is C++ only because QML has no item that draws pictures handed over in memory; it
-  draws and holds no rule.
+  `ScreenView` is C++ only because QML has no item that draws pictures handed over in memory, and
+  `MessageLinks` only because QML cannot give one stretch of a plain text a look of its own. Neither
+  holds a rule.
 - Marmot C is pinned in `src/linux/CMakeLists.txt` by version and checksum, both from its
   release. It moves together with MarmotKit, to the same MDK release.
 - `KannuClient::setLog` receives what Marmot answered each group event sent, each group's joins
