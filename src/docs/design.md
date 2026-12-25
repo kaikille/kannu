@@ -2867,6 +2867,13 @@ cannot connect directly, store releases, and what [The voice room](#the-voice-ro
     model appended, changed or, past the newest 200 messages, dropped. Every text a person reads is
     in the views and in `texts.cpp`, which turns the models' typed values into words, with the
     wording of the Linux app's `Texts.qml`.
+  - A text field that first shows later than its view, Claude, 2026-12-25: it is made when it is to
+    show. The guest room's link stood in the start theme's text colour, white on white or black on
+    black, when Windows' theme or a contrast theme changed between the start and the room's first
+    link. A field that had been shown once took later changes. Calling `ApplyTemplate` on the hidden
+    field did not help. `GuestRoomBar` makes the link's field at the first link, and pictures in a
+    Windows VM show it readable after a change either way, after a contrast theme and in a second
+    room.
   - When a message counts as read, Claude's choice of 2026-12-23: once the end of the chat was on
     screen. [The chat](#the-chat) has the rule for every app, which goes further than Windows does
     so far: it marks more rows than the newest, and asks that the app is in front. The view gives `ConversationModel::see` two facts, the chat's

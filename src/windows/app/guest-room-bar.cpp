@@ -96,6 +96,7 @@ private:
     };
 
     bool isHere() const { return guests_->joinedGroupId() == groupId_; }
+    void buildLink();
     void render();
     void renderTalking();
     void renderParticipants();
@@ -116,7 +117,7 @@ private:
     controls::TextBlock replaced_{nullptr};
     TalkingLine talking_;
     controls::Grid linkRow_;
-    controls::TextBox link_;
+    controls::TextBox link_{nullptr};
     controls::TextBlock notCopied_{nullptr};
     controls::TextBlock open_{nullptr};
     controls::TextBlock alone_{nullptr};
@@ -178,30 +179,6 @@ void GuestRoomBar::build() {
     panel.Children().Append(replaced_);
     panel.Children().Append(talking_.element());
 
-    linkRow_.ColumnSpacing(8);
-    linkRow_.ColumnDefinitions().Append(column(star));
-    linkRow_.ColumnDefinitions().Append(column(fit));
-    link_.IsReadOnly(true);
-    link_.FontFamily(xaml::Media::FontFamily(L"Cascadia Mono, Consolas"));
-    Automation::SetName(link_, L"Link to the guest room");
-    // The field's own copy would put the link into the clipboard's history.
-    link_.CopyingToClipboard([weak = weak_from_this()](controls::TextBox const& field,
-                                                       const auto& args) {
-        args.Handled(true);
-        const auto self = weak.lock();
-        if (self && !field.SelectedText().empty())
-            kannu::app::copy(field.SelectedText().c_str(), CopiedText::secret,
-                             self->notCopied_);
-    });
-    linkRow_.Children().Append(link_);
-    controls::Button copy;
-    showIcon(copy, L"\xE8C8", false, L"Copy link");
-    copy.VerticalAlignment(xaml::VerticalAlignment::Stretch);
-    copy.Click(weakly(*this, [](GuestRoomBar& self) {
-        kannu::app::copy(self.link_.Text().c_str(), CopiedText::secret, self.notCopied_);
-    }));
-    controls::Grid::SetColumn(copy, 1);
-    linkRow_.Children().Append(copy);
     panel.Children().Append(linkRow_);
     notCopied_ = warning(L"");
     notCopied_.Visibility(visible(false));
@@ -249,6 +226,37 @@ void GuestRoomBar::build() {
     render();
 }
 
+// Called once there is a link to show: the text of a field made earlier keeps the old colour when
+// Windows' theme changes before the field first shows.
+void GuestRoomBar::buildLink() {
+    linkRow_.ColumnSpacing(8);
+    linkRow_.ColumnDefinitions().Append(
+        column(xaml::GridLengthHelper::FromValueAndType(1, xaml::GridUnitType::Star)));
+    linkRow_.ColumnDefinitions().Append(column(xaml::GridLengthHelper::Auto()));
+    link_ = controls::TextBox();
+    link_.IsReadOnly(true);
+    link_.FontFamily(xaml::Media::FontFamily(L"Cascadia Mono, Consolas"));
+    Automation::SetName(link_, L"Link to the guest room");
+    // The field's own copy would put the link into the clipboard's history.
+    link_.CopyingToClipboard([weak = weak_from_this()](controls::TextBox const& field,
+                                                       const auto& args) {
+        args.Handled(true);
+        const auto self = weak.lock();
+        if (self && !field.SelectedText().empty())
+            kannu::app::copy(field.SelectedText().c_str(), CopiedText::secret,
+                             self->notCopied_);
+    });
+    linkRow_.Children().Append(link_);
+    controls::Button copy;
+    showIcon(copy, L"\xE8C8", false, L"Copy link");
+    copy.VerticalAlignment(xaml::VerticalAlignment::Stretch);
+    copy.Click(weakly(*this, [](GuestRoomBar& self) {
+        kannu::app::copy(self.link_.Text().c_str(), CopiedText::secret, self.notCopied_);
+    }));
+    controls::Grid::SetColumn(copy, 1);
+    linkRow_.Children().Append(copy);
+}
+
 void GuestRoomBar::render() {
     showError(error_, *guests_, guests_->errorGroupId() == groupId_);
     const bool here = isHere();
@@ -260,8 +268,9 @@ void GuestRoomBar::render() {
     join_.IsEnabled(!isOpening);
     make_.Visibility(visible(!here && link.empty()));
     make_.IsEnabled(canJoinRoom_ && !isOpening);
+    if (!link_ && !link.empty()) buildLink();
     linkRow_.Visibility(visible(!link.empty()));
-    if (link_.Text() != link) {
+    if (link_ && link_.Text() != link) {
         link_.Text(link);
         notCopied_.Visibility(visible(false));
     }
@@ -308,7 +317,7 @@ void GuestRoomBar::renderParticipants() {
     // The row and not its button, so that a second press removes nobody else.
     if (focused && !rows_.empty())
         rows_[std::min(*focused, rows_.size() - 1)].item.Focus(xaml::FocusState::Programmatic);
-    else if (focused && isHere())
+    else if (focused && isHere() && link_)
         link_.Focus(xaml::FocusState::Programmatic);
     // Last, since hiding the list takes the keyboard out of it.
     participants_.Visibility(visible(!present.empty()));
