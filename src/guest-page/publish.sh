@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Publishes the guests' page: the page's files at a commit already pushed to main go to the
 # root of the gh-pages branch, which GitHub Pages serves at https://kaikille.github.io/kannu/.
-# The tests and this script stay out. Usage: src/guest-page/publish.sh [commit], HEAD by default.
+# The tests and this script stay out, and specs/ there, which src/spec-pages/publish.sh writes,
+# stays as it is. Usage: src/guest-page/publish.sh [commit], HEAD by default.
 set -euo pipefail
 
 cd "$(git rev-parse --show-toplevel)"
@@ -22,10 +23,14 @@ if ! grep -q $'\tindex.html$' <<<"$files"; then
   exit 1
 fi
 empty=$(git hash-object -w --stdin </dev/null)
-tree=$(printf '%s\n100644 blob %s\t.nojekyll\n' "$files" "$empty" | git mktree)
+files+=$'\n'"100644 blob $empty"$'\t.nojekyll'
 
 parent=()
 if previous=$(git rev-parse -q --verify refs/remotes/origin/gh-pages); then
+  files+=$'\n'$(git ls-tree "$previous" specs)
+fi
+tree=$(sed '/^$/d' <<<"$files" | git mktree)
+if [ -n "$previous" ]; then
   if [ "$(git rev-parse "$previous^{tree}")" = "$tree" ]; then
     echo "publish: gh-pages already holds the page as of $(git rev-parse --short "$source")"
     exit 0

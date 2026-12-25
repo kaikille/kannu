@@ -1,0 +1,99 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Clicks</title>
+<style>
+  iframe { width: 390px; height: 760px; }
+</style>
+<h1>Clicking every link of every level</h1>
+<p>Keep this tab in front. <span id="count"></span></p>
+<ul id="problems"></ul>
+<iframe></iframe>
+<script>
+// Opens each level's page at a phone's width, or at ?width=1440, and clicks each link to another
+// level twice: it has to open right under its text and then close without a trace.
+const START = '/kannu/specs/';
+const BLOCKS = 'p, ul, ol, pre, table, figure, blockquote, div, tr';
+const frame = document.querySelector('iframe');
+frame.style.width = `${new URLSearchParams(location.search).get('width') ?? 390}px`;
+const result = { pages: 0, links: 0, problems: [], done: false };
+const shown = () => frame.contentWindow;
+
+async function until(test) {
+  for (let tries = 0; tries < 400; tries++) {
+    if (test()) return true;
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  }
+  return false;
+}
+
+function problem(what, where) {
+  result.problems.push(`${what}: ${where}`);
+  document.querySelector('#problems').append(Object.assign(document.createElement('li'), { textContent: result.problems.at(-1) }));
+}
+
+async function addresses() {
+  const found = new Set([START]);
+  for (const address of found) {
+    const page = new DOMParser().parseFromString(await (await fetch(address)).text(), 'text/html');
+    for (const link of page.querySelectorAll('a.spec')) {
+      found.add(new URL(link.getAttribute('href'), new URL(address, location.href)).pathname);
+    }
+  }
+  return found;
+}
+
+function markup(text) {
+  const copy = text.cloneNode(true);
+  for (const diagram of copy.querySelectorAll('.diagram')) diagram.remove();
+  for (const element of copy.querySelectorAll('[class=""]')) element.removeAttribute('class');
+  return copy.innerHTML;
+}
+
+function isUnder(level, link) {
+  if (!level.matches('.linked')) return level.contains(link);
+  let before = (level.closest('.under') ?? level).previousSibling;
+  while (before && before !== link && !before.contains(link) && !before.matches?.(BLOCKS)) before = before.previousSibling;
+  return Boolean(before?.contains(link));
+}
+
+async function clickThrough(address) {
+  const loaded = new Promise((resolve) => { frame.onload = resolve; });
+  shown().location.replace(address);
+  await loaded;
+  await until(() => shown().history.state?.open);
+  const page = shown().document;
+  const isWide = () => page.documentElement.scrollWidth > page.documentElement.clientWidth;
+  if (isWide()) problem('wider than the window', address);
+  const text = page.querySelector('main > .text');
+  const before = markup(text);
+  for (const link of text.querySelectorAll('a.spec:not(.above)')) {
+    const where = `${address} ${link.textContent}`;
+    const place = () => [link.getBoundingClientRect().left, link.getBoundingClientRect().top + shown().scrollY];
+    const placeBefore = place();
+    const isOpen = (open) => link.getAttribute('aria-expanded') === String(open)
+      && shown().history.state.open.length === Number(open);
+    link.click();
+    if (!await until(() => isOpen(true))) { problem('did not open', where); continue; }
+    if (!isUnder(page.querySelector('.level.open'), link)) problem('not under its text', where);
+    if (new URL(link.href).pathname !== shown().location.pathname) problem('another address', where);
+    if (place().some((now, side) => Math.abs(now - placeBefore[side]) > 1)) problem('the clicked text moved', where);
+    if (isWide()) problem('wider than the window once open', where);
+    link.click();
+    if (!await until(() => isOpen(false))) { problem('did not close', where); continue; }
+    if (shown().location.pathname !== address) problem('another address once closed', where);
+    if (page.activeElement !== link) problem('lost the focus', where);
+    result.links++;
+  }
+  if (markup(text) !== before) problem('left a trace', address);
+  result.pages++;
+}
+
+(async () => {
+  for (const address of await addresses()) {
+    await clickThrough(address);
+    document.querySelector('#count').textContent = `${result.pages} pages, ${result.links} links, ${result.problems.length} problems.`;
+  }
+  result.done = true;
+  document.querySelector('#count').append(' Done.');
+})();
+</script>

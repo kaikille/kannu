@@ -18,3 +18,4 @@ apple/.asc-key
 linux/build/
 linux/build-release/
 windows/build/
+spec-pages/target/
