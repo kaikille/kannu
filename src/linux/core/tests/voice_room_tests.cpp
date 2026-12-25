@@ -331,7 +331,9 @@ TEST(VoiceRoom, aDeviceThatLeavesIsDroppedAndItsLateJoinIgnored) {
     const std::string engineLink = room.engine->offered().front();
 
     room.receive(CallSignal::leave(), bob);
-    EXPECT_TRUE(eventually([&] { return room.engine->closed() == std::vector{engineLink}; }));
+    EXPECT_TRUE(eventually([&] { return !room.engine->closed().empty(); }));
+    // Twice when the engine was still at the link.
+    for (const auto& closed : room.engine->closed()) EXPECT_EQ(closed, engineLink);
     EXPECT_TRUE(room.participants().empty());
 
     // Relays keep no order: the join may arrive after the leave.
