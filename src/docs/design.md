@@ -500,6 +500,18 @@ a review of its chat found them missing. Claude's, 2026-12-23. What the other ap
   it, in the reader's own calendar, time zone and language. A message that failed on an earlier day
   stands below the newer ones with no line of its own, also when it is the only one of its day. The
   group's own events begin no day, since their time is when the device saw them.
+- Linux and Windows follow the same rules through one piece of code, `message_text.h` of
+  `kannu_core`, whose tests take their texts from the Mac's (Claude, 2026-12-25). It holds the
+  Unicode tables it needs, so it adds no library.
+- A link there is underlined. On Linux its colour lies half way between the desktop's link colour
+  and the text's: the link colour alone had a contrast of 3.1 to 4.3 to 1 against a message in
+  Breeze's light and dark colours, and the mixed one 5.7 to 7.4.
+- On Linux Tab goes from link to link in a chat and selects each, the chat scrolls to it, and Return
+  opens it. A screen reader finds each as a link by its address.
+- On Windows a link has the colours WinUI gives one in the theme, whose contrast against a message
+  measured 6.5 to 11.5 to 1. Tab goes from a message to its links, one after the other, Return opens
+  one, and a screen reader finds each as a link by its address. An address that Windows' own `Uri`
+  refuses stays text.
 - Closing the Mac's window ends the room the device is in, as before, and so does quitting: the app
   waits for the `leave`, the draft and the messages on their way for 5 seconds at most before it
   goes. A message that takes longer is still in the draft, also if it goes out later. When the close
@@ -640,12 +652,12 @@ bfb3cd4, after Linux and Windows had changed both, and brought up to 4e993e6 fro
 | Unread from the start | Built that evening, `KannuClient::countUnread`, and run over a local relay | Built |
 | The number read aloud | Windows says "3 unread messages", Linux the chat's name and "3 unread" | Built |
 | Opening again | Missing: a list or chat that Marmot closes stays as it is, and one that fails says so and stays | The list opens again after a failure, and a chat once the error is read. Neither does after a close |
-| Links and days | Missing | Missing |
+| Links and days | Built on 2026-12-25, `message_text.h` in the shared core. Seen in a Windows VM: a screen reader's click and Return each gave the browser the address, and the date stood above the first message after midnight | Missing |
 
 What was built on 2026-12-24 passed its tests on Linux and Android, and the Windows view models'
 tests on Linux. Over a local relay that refuses messages, on Linux, a text Marmot reported as failed
-was taken from the chat, and the chat list showed the draft stored beside it. Not run: the Windows
-app itself, whose changed files were only compiled, and the Android app on a device.
+was taken from the chat, and the chat list showed the draft stored beside it. Not run: the Android
+app on a device.
 
 A limit of Marmot, so likely one on every platform, found on 2026-12-23 by the relay test of the row
 "Unread from the start": someone who has just joined misses a message whose sender's device had not

@@ -1,5 +1,6 @@
 #include "pch.h"
 
+#include "kannu/message_text.h"
 #include "texts.h"
 #include "ui.h"
 #include "views.h"
@@ -48,6 +49,29 @@ T fromXaml(const wchar_t* markup) {
     return xaml::Markup::XamlReader::Load(markup).as<T>();
 }
 
+// A message's text with its addresses as links, which open in the browser.
+void showText(const controls::TextBlock& block, const std::string& text) {
+    namespace documents = xaml::Documents;
+    block.Inlines().Clear();
+    for (const auto& part : messageParts(text)) {
+        documents::Run run;
+        run.Text(winrt::to_hstring(part.text));
+        documents::Inline shown = run;
+        if (!part.address.empty()) {
+            // Windows takes some addresses for none, and those stay text.
+            try {
+                const winrt::Windows::Foundation::Uri address(winrt::to_hstring(part.address));
+                documents::Hyperlink link;
+                link.NavigateUri(address);
+                link.Inlines().Append(run);
+                shown = link;
+            } catch (const winrt::hresult_error&) {
+            }
+        }
+        block.Inlines().Append(shown);
+    }
+}
+
 // One chat's messages and the field to write in, as ConversationView.qml on Linux.
 class ConversationView final : public View,
                                public std::enable_shared_from_this<ConversationView> {
@@ -65,7 +89,7 @@ private:
     void render();
     void syncMessages(const RowChange& change);
     std::vector<std::string> rowsInSight() const;
-    void fillRow(const controls::Grid& grid, const ChatMessage& message);
+    void fillRow(const controls::Grid& grid, const MessageRow& message);
     controls::MenuFlyout notSentMenu(const ChatMessage& message);
     void scrollToEnd();
     void scrolled();
@@ -249,7 +273,8 @@ void ConversationView::buildList() {
                 nameRow(args.ItemContainer(), {texts::content(message.content)});
             else
                 nameRow(args.ItemContainer(),
-                        {message.isOwn ? winrt::hstring() : winrt::to_hstring(message.senderName),
+                        {message.startsDay ? texts::date(message.sentAt) : winrt::hstring(),
+                         message.isOwn ? winrt::hstring() : winrt::to_hstring(message.senderName),
                          texts::content(message.content), texts::time(message.sentAt),
                          message.delivery ? texts::delivery(*message.delivery) : winrt::hstring()});
             args.Handled(true);
@@ -349,9 +374,10 @@ std::vector<std::string> ConversationView::rowsInSight() const {
     return ids;
 }
 
-void ConversationView::fillRow(const controls::Grid& grid, const ChatMessage& message) {
+void ConversationView::fillRow(const controls::Grid& grid, const MessageRow& message) {
     grid.Children().Clear();
     grid.ColumnDefinitions().Clear();
+    grid.RowDefinitions().Clear();
 
     if (std::holds_alternative<SystemEvent>(message.content)) {
         auto line = caption(texts::content(message.content));
@@ -368,10 +394,26 @@ void ConversationView::fillRow(const controls::Grid& grid, const ChatMessage& me
     const auto alignment =
         message.isOwn ? xaml::HorizontalAlignment::Right : xaml::HorizontalAlignment::Left;
 
+    grid.RowDefinitions().Append(row(xaml::GridLengthHelper::Auto()));
+    grid.RowDefinitions().Append(row(xaml::GridLengthHelper::Auto()));
+    if (message.startsDay) {
+        auto date = caption(texts::date(message.sentAt));
+        date.FontWeight(winrt::Microsoft::UI::Text::FontWeights::SemiBold());
+        date.TextWrapping(xaml::TextWrapping::Wrap);
+        date.TextAlignment(xaml::TextAlignment::Center);
+        date.HorizontalAlignment(xaml::HorizontalAlignment::Center);
+        date.Margin(xaml::ThicknessHelper::FromLengths(0, 4, 0, 8));
+        xaml::Automation::AutomationProperties::SetHeadingLevel(
+            date, xaml::Automation::Peers::AutomationHeadingLevel::Level2);
+        controls::Grid::SetColumnSpan(date, 2);
+        grid.Children().Append(date);
+    }
+
     controls::StackPanel bubble;
     bubble.Spacing(2);
     bubble.HorizontalAlignment(alignment);
     controls::Grid::SetColumn(bubble, side);
+    controls::Grid::SetRow(bubble, 1);
     if (!message.isOwn) {
         auto sender = label(winrt::to_hstring(message.senderName), L"CaptionTextBlockStyle");
         sender.FontWeight(winrt::Microsoft::UI::Text::FontWeights::SemiBold());
@@ -384,6 +426,8 @@ void ConversationView::fillRow(const controls::Grid& grid, const ChatMessage& me
     auto text = label(texts::content(message.content));
     text.TextWrapping(xaml::TextWrapping::Wrap);
     text.IsTextSelectionEnabled(true);
+    if (const auto* written = std::get_if<std::string>(&message.content))
+        showText(text, *written);
     if (std::holds_alternative<DeletedMessage>(message.content))
         text.FontStyle(winrt::Windows::UI::Text::FontStyle::Italic);
     body.Child(text);

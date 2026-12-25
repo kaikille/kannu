@@ -297,6 +297,34 @@ TEST(ConversationModel, aConversationOpensWithMarmotsFirstSnapshot) {
               KannuEnums::Delivery::None);
 }
 
+TEST(ConversationModel, theDateStandsAboveTheFirstMessageOfADayAlsoAsOlderOnesAreRead) {
+    constexpr Timestamp day = 86400;
+    const auto sent = [](const char* id, Timestamp sentAt) {
+        ChatMessage message = test::testMessage(id);
+        message.sentAt = sentAt;
+        return message;
+    };
+    auto service = std::make_shared<FakeChatService>();
+    service->setConversation(
+        "g1", test::testConversation({sent("m2", 10 * day), sent("m3", 13 * day)}));
+    auto model = conversation(service);
+    model->observe();
+    ASSERT_TRUE(eventually([&] { return model->isLoaded(); }));
+    const auto starts = [&] {
+        std::vector<bool> starts;
+        for (int i = 0; i < model->messages()->count(); ++i)
+            starts.push_back(
+                model->messages()->index(i).data(MessageRows::StartsDay).toBool());
+        return starts;
+    };
+    EXPECT_EQ(starts(), (std::vector{true, true}));
+    EXPECT_EQ(model->messages()->roleNames().value(MessageRows::StartsDay), "startsDay");
+    service->pushConversation(test::testConversation(
+        {sent("m1", 10 * day), sent("m2", 10 * day), sent("m3", 13 * day)}));
+    ASSERT_TRUE(eventually([&] { return model->messages()->count() == 3; }));
+    EXPECT_EQ(starts(), (std::vector{true, false, true}));
+}
+
 // Older messages
 
 std::vector<ChatMessage> texts(int count, const std::string& name = "t") {

@@ -132,6 +132,7 @@ add_library(kannu_core STATIC
   core/src/location_signal.cpp
   core/src/mapping.cpp
   core/src/message_history.cpp
+  core/src/message_text.cpp
   core/src/portal_screen_source.cpp
   core/src/voice_room.cpp
   core/src/webrtc_call_engine.cpp
@@ -250,10 +251,11 @@ if(KANNU_BUILD_APP)
       views/GuestRoomControls.qml
       views/LeavingButton.qml
     SOURCES
+      views/src/message_links.h
+      views/src/message_links.cpp
       views/src/screen_view.h
       views/src/screen_view.cpp
     IMPORTS Kannu.Models)
-  # The one view in C++: QML has no item that draws pictures handed over in memory.
   target_include_directories(kannu_views PRIVATE views/src)
   target_link_libraries(kannu_views PRIVATE kannu_models Qt6::Quick Qt6::QuickControls2)
   target_compile_options(kannu_views PRIVATE -Wall -Wextra)
@@ -306,6 +308,7 @@ if(KANNU_BUILD_TESTS)
     core/tests/location_signal_tests.cpp
     core/tests/mapping_tests.cpp
     core/tests/message_history_tests.cpp
+    core/tests/message_text_tests.cpp
     core/tests/relay_proof_tests.cpp
     core/tests/voice_room_tests.cpp)
   target_include_directories(kannu_core_tests PRIVATE core/src core/tests)
@@ -374,14 +377,14 @@ if(KANNU_BUILD_TESTS)
       kannu_viewsplugin kannu_testing GTest::gtest Qt6::Quick Qt6::QuickControls2 Qt6::Test
       Qt6::Widgets)
     target_include_directories(kannu_views_tests PRIVATE models/tests)
-    gtest_discover_tests(kannu_views_tests TEST_FILTER "-*Button.*:VoiceRoomBar.*:VolumeControl.*:PushToTalk.*:SignOutView.*:NarrowLayout.*:ConversationView.*:ConnectionLine.*:Closing.*"
+    gtest_discover_tests(kannu_views_tests TEST_FILTER "-*Button.*:VoiceRoomBar.*:VolumeControl.*:PushToTalk.*:SignOutView.*:NarrowLayout.*:ConversationView.*:MessageLinksInView.*:ConnectionLine.*:Closing.*"
       PROPERTIES ENVIRONMENT "${_no_keyring};QT_QPA_PLATFORM=offscreen" TIMEOUT 120)
     set(_styles Fusion)
     if(EXISTS "${QT6_INSTALL_PREFIX}/${QT6_INSTALL_QML}/org/kde/desktop/qmldir")
       list(APPEND _styles org.kde.desktop)
     endif()
     foreach(_style ${_styles})
-      gtest_discover_tests(kannu_views_tests TEST_FILTER "*Button.*:VoiceRoomBar.*:VolumeControl.*:PushToTalk.*:SignOutView.*:NarrowLayout.*:ConversationView.*:ConnectionLine.*:Closing.*"
+      gtest_discover_tests(kannu_views_tests TEST_FILTER "*Button.*:VoiceRoomBar.*:VolumeControl.*:PushToTalk.*:SignOutView.*:NarrowLayout.*:ConversationView.*:MessageLinksInView.*:ConnectionLine.*:Closing.*"
         TEST_PREFIX "${_style}/" TEST_LIST "kannu_views_tests_${_style}"
         PROPERTIES ENVIRONMENT
           "${_no_keyring};QT_QPA_PLATFORM=offscreen;QT_QUICK_CONTROLS_STYLE=${_style}"

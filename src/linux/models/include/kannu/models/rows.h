@@ -11,6 +11,7 @@
 #include <unordered_set>
 #include <vector>
 
+#include "kannu/message_text.h"
 #include "kannu/models.h"
 
 namespace kannu::models {
@@ -168,7 +169,7 @@ private:
     std::string key(const Chat& chat) const override { return chat.id; }
 };
 
-class MessageRows final : public Rows<ChatMessage> {
+class MessageRows final : public Rows<MessageRow> {
 public:
     enum Role {
         MessageId = Qt::UserRole + 1,
@@ -182,6 +183,8 @@ public:
         SubjectName,
         GroupName,
         SentAt,
+        // Whether the date stands above the message.
+        StartsDay,
         Delivery,
     };
 
@@ -190,7 +193,7 @@ public:
     QHash<int, QByteArray> roleNames() const override;
 
 private:
-    std::string key(const ChatMessage& message) const override { return message.id; }
+    std::string key(const MessageRow& message) const override { return message.id; }
 };
 
 class MemberRows final : public Rows<Member> {

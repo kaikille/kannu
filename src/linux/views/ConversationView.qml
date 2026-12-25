@@ -193,7 +193,7 @@ Page {
                 positionViewAtIndex(last + 1, ListView.Beginning)
         }
         // What the list puts in front of a message that is at its top edge pushes that one down.
-        // Its reader stays with it.
+        // Its reader stays with it, also as the date above it comes or goes.
         property string topId: ""
         property int topIndex: -1
         property real topOffset: 0
@@ -202,7 +202,7 @@ Page {
             if (topIndex < 0) topIndex = Math.max(indexAt(0, contentY + spacing), 0)
             const item = itemAtIndex(topIndex)
             topId = item && !showsNewest ? page.model.messages.idAt(topIndex) : ""
-            if (item) topOffset = contentY - item.y
+            if (item) topOffset = contentY - placeOf(item)
         }
         function keepPlace() {
             if (topId === "") return
@@ -210,7 +210,16 @@ Page {
             if (index < 0 || index === topIndex) return
             forceLayout()
             if (!itemAtIndex(index)) positionViewAtIndex(index, ListView.Beginning)
-            const place = itemAtIndex(index).y + topOffset
+            const place = placeOf(itemAtIndex(index)) + topOffset
+            if (contentY !== place) contentY = place
+        }
+        function placeOf(item) {
+            return item.y + item.dayHeight
+        }
+        // Scrolls no further than it takes to show what got the keyboard.
+        function reveal(item) {
+            const top = item.mapToItem(contentItem, 0, 0).y
+            const place = Math.min(top, Math.max(contentY, top + item.height - height))
             if (contentY !== place) contentY = place
         }
         // Reaching the first message reads older ones, once each time it comes into view. A chat
@@ -270,19 +279,40 @@ Page {
             required property string subjectName
             required property string groupName
             required property var sentAt
+            required property bool startsDay
             required property int delivery
 
             readonly property bool isSystem: contentKind === Kannu.ContentKind.System
             readonly property string shown: Texts.content(contentKind, text, systemKind,
                                                           actorName, subjectName, groupName)
 
+            readonly property real dayHeight: startsDay ? dayLine.implicitHeight : 0
+
             width: ListView.view.width
-            implicitHeight: isSystem ? systemLine.implicitHeight : bubble.implicitHeight
+            implicitHeight: dayHeight
+                            + (isSystem ? systemLine.implicitHeight : bubble.implicitHeight)
+
+            Label {
+                id: dayLine
+
+                x: 16
+                width: parent.width - 32
+                bottomPadding: 8
+                visible: message.startsDay
+                text: Texts.date(message.sentAt)
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.Wrap
+                opacity: 0.6
+                font.pointSize: Application.font.pointSize * 0.9
+                font.bold: true
+                Accessible.role: Accessible.Heading
+            }
 
             Label {
                 id: systemLine
 
                 x: 16
+                y: message.dayHeight
                 width: parent.width - 32
                 visible: message.isSystem
                 text: message.shown
@@ -297,6 +327,7 @@ Page {
                 id: bubble
 
                 x: message.isOwn ? parent.width - width - 16 : 16
+                y: message.dayHeight
                 width: Math.min(implicitWidth, parent.width * 0.75)
                 visible: !message.isSystem
                 spacing: 2
@@ -347,6 +378,54 @@ Page {
                         readOnly: true
                         selectByMouse: true
                         font.italic: message.contentKind === Kannu.ContentKind.Deleted
+                        onLinkActivated: link => Qt.openUrlExternally(link)
+
+                        MessageLinks {
+                            id: found
+
+                            document: body.textDocument
+                            // Half the colour of the text, since a link's own is too pale on a
+                            // bubble.
+                            color: Qt.tint(body.palette.link, Qt.alpha(body.color, 0.5))
+                        }
+                        HoverHandler {
+                            cursorShape: body.linkAt(point.position.x, point.position.y) !== ""
+                                         ? Qt.PointingHandCursor : Qt.IBeamCursor
+                        }
+                        // The mouse has the text's own links, the keyboard and a screen reader
+                        // these.
+                        Repeater {
+                            model: found.links
+
+                            Item {
+                                id: link
+
+                                required property messageLink modelData
+                                required property int index
+                                readonly property rect area: found.areas[index]
+
+                                function open() { Qt.openUrlExternally(modelData.address) }
+
+                                x: area.x
+                                y: area.y
+                                width: area.width
+                                height: area.height
+                                activeFocusOnTab: true
+                                // The one with the keyboard is selected, letter for letter.
+                                onActiveFocusChanged: {
+                                    if (!activeFocus) return body.deselect()
+                                    body.select(modelData.start,
+                                                modelData.start + modelData.text.length)
+                                    messages.reveal(link)
+                                }
+                                Keys.onReturnPressed: open()
+                                Keys.onEnterPressed: open()
+                                Accessible.role: Accessible.Link
+                                Accessible.name: modelData.text
+                                Accessible.focusable: true
+                                Accessible.onPressAction: open()
+                            }
+                        }
                     }
                 }
                 RowLayout {

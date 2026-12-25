@@ -7,35 +7,11 @@
 #include <string_view>
 #include <system_error>
 
+#include "unicode.h"
+
 namespace kannu::json {
 
 namespace {
-
-// Whether the text is UTF-8 as RFC 3629 has it: no overlong form, no surrogate, nothing past
-// U+10FFFF.
-bool isUtf8(const std::string& text) {
-    std::size_t at = 0;
-    while (at < text.size()) {
-        const auto byte = [&](std::size_t index) {
-            return index < text.size() ? static_cast<unsigned char>(text[index]) : 0u;
-        };
-        const unsigned first = byte(at);
-        const unsigned second = byte(at + 1);
-        std::size_t length = 1;
-        if (first >= 0x80) {
-            if (first < 0xc2 || first > 0xf4) return false;
-            if (first == 0xe0 && second < 0xa0) return false;
-            if (first == 0xed && second > 0x9f) return false;
-            if (first == 0xf0 && second < 0x90) return false;
-            if (first == 0xf4 && second > 0x8f) return false;
-            length = first < 0xe0 ? 2 : first < 0xf0 ? 3 : 4;
-        }
-        for (std::size_t index = 1; index < length; ++index)
-            if ((byte(at + index) & 0xc0) != 0x80) return false;
-        at += length;
-    }
-    return true;
-}
 
 bool hasKeyTwice(const Object& object) {
     std::vector<std::string_view> keys;
@@ -261,7 +237,7 @@ const Value* Value::member(const std::string& key) const {
 }
 
 std::optional<Value> parse(const std::string& text) {
-    if (!isUtf8(text)) return std::nullopt;
+    if (!unicode::isUtf8(text)) return std::nullopt;
     return Reader(text).document();
 }
 

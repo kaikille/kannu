@@ -905,6 +905,10 @@ TEST(WebRTCCallEngine, aLinkIsPlayedAtItsVolumeAndHeardAsItWasSent) {
     alice.setVolume(200, "to-bob");
     alice.accept(bob.answer("to-alice", offer), "to-bob");
     link(carol, "to-bob", bob, "to-carol");
+    // Every device sends the same hum, and an engine that plays another's takes its own out as an
+    // echo, by an amount that changes. So nobody else sends while Bob's is measured.
+    alice.setMuted(true);
+    carol.setMuted(true);
     const auto played = [](WebRTCCallEngine& engine) {
         const auto counters = engine.audioCounters("to-bob");
         return counters ? counters->played : 0;

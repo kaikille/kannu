@@ -131,7 +131,7 @@ QHash<int, QByteArray> ChatRows::roleNames() const {
 
 QVariant MessageRows::data(const QModelIndex& index, int role) const {
     if (!index.isValid() || index.row() >= rowCount()) return {};
-    const ChatMessage& message = rows_[std::size_t(index.row())];
+    const MessageRow& message = rows_[std::size_t(index.row())];
     const SystemEvent* system = systemOf(message.content);
     switch (role) {
     case MessageId:
@@ -157,6 +157,8 @@ QVariant MessageRows::data(const QModelIndex& index, int role) const {
         return system ? qs(system->groupName) : QString();
     case SentAt:
         return dateTime(message.sentAt);
+    case StartsDay:
+        return message.startsDay;
     case Delivery:
         return QVariant::fromValue(delivery(message.delivery));
     }
@@ -176,6 +178,7 @@ QHash<int, QByteArray> MessageRows::roleNames() const {
         {SubjectName, "subjectName"},
         {GroupName, "groupName"},
         {SentAt, "sentAt"},
+        {StartsDay, "startsDay"},
         {Delivery, "delivery"},
     };
 }

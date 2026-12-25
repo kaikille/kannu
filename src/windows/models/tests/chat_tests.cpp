@@ -134,11 +134,11 @@ TEST(Rows, aChangedRowIsReplacedInPlaceAndARowGoneFromTheEndResetsTheList) {
 // A chat holds the newest 200 messages, so past them each one that comes takes the oldest out.
 TEST(Rows, theOldestRowsGoAndOlderOnesComeWithoutAReset) {
     const auto rows = [](std::initializer_list<const char*> ids) {
-        std::vector<ChatMessage> messages;
-        for (const auto* id : ids) messages.push_back(kannu::test::testMessage(id));
+        std::vector<MessageRow> messages;
+        for (const auto* id : ids) messages.push_back({kannu::test::testMessage(id)});
         return messages;
     };
-    const auto change = [&](std::vector<ChatMessage> from, std::vector<ChatMessage> to) {
+    const auto change = [&](std::vector<MessageRow> from, std::vector<MessageRow> to) {
         MessageRows list;
         list.replace(std::move(from));
         std::optional<RowChange> last;
@@ -254,6 +254,38 @@ TEST(ConversationModel, sendingTrimsTheDraftAndClearsIt) {
     EXPECT_TRUE(dispatcher.eventually(
         [&] { return service->sentTexts() == std::vector<std::string>{"moi"}; }));
     EXPECT_TRUE(model->draft().empty());
+}
+
+// The message that began the day until an older one of the same day came is drawn anew, without the
+// date.
+TEST(ConversationModel, theDateMovesToAnOlderMessageOfTheSameDay) {
+    constexpr Timestamp day = 86400;
+    const auto sent = [](const char* id, Timestamp sentAt) {
+        ChatMessage message = kannu::test::testMessage(id);
+        message.sentAt = sentAt;
+        return message;
+    };
+    TestDispatcher dispatcher;
+    auto service = std::make_shared<FakeChatService>();
+    auto model = conversation(dispatcher, service);
+    model->observe();
+    ASSERT_TRUE(dispatcher.eventually([&] { return service->openConversationFeeds() == 1; }));
+    service->pushConversation(
+        kannu::test::testConversation({sent("m2", 10 * day), sent("m3", 13 * day)}));
+    ASSERT_TRUE(dispatcher.eventually([&] { return model->isLoaded(); }));
+    const auto starts = [&] {
+        std::vector<bool> starts;
+        for (const auto& row : model->messages().rows()) starts.push_back(row.startsDay);
+        return starts;
+    };
+    EXPECT_EQ(starts(), (std::vector{true, true}));
+    std::optional<RowChange> last;
+    model->messages().changed.connect([&](const RowChange& change) { last = change; });
+    service->pushConversation(kannu::test::testConversation(
+        {sent("m1", 10 * day), sent("m2", 10 * day), sent("m3", 13 * day)}));
+    ASSERT_TRUE(dispatcher.eventually([&] { return last.has_value(); }));
+    EXPECT_EQ(starts(), (std::vector{true, false, true}));
+    EXPECT_EQ(last, (RowChange{false, {1}, 0, 0, 1}));
 }
 
 TEST(ConversationModel, nothingIsSentBeforeMarmotAllowsIt) {
@@ -603,8 +635,9 @@ TEST(ConversationModel, olderMessagesWaitUntilTheListRests) {
     sight.isMoving = false;
     model->see(sight);
     EXPECT_EQ(firstOf(*model), "a0");
+    // The date goes from t0 to a0.
     EXPECT_EQ(changes, (std::vector<RowChange>{RowChange{false, {}, 1},
-                                               RowChange{false, {}, 0, 0, 1}}));
+                                               RowChange{false, {1}, 0, 0, 1}}));
 }
 
 TEST(ConversationModel, messagesThatCannotBeReadAreSaidOnceUntilTheyCan) {

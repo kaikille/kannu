@@ -7,6 +7,7 @@
 #include <functional>
 #include <memory>
 
+#include <QAccessible>
 #include <QApplication>
 #include <QDateTime>
 #include <QDir>
@@ -90,14 +91,17 @@ Conversation hiking() {
     conversation.memberCount = 4;
     conversation.canSend = true;
     conversation.canInvite = true;
-    ChatMessage added = text("m1", "Mia", "", 300);
+    ChatMessage added = text("m1", "Mia", "", 27 * 60);
     added.content = SystemEvent{SystemEvent::Kind::memberAdded, "Mia", "Leo", std::nullopt};
     ChatMessage deleted = text("m5", "Leo", "", 40);
     deleted.content = DeletedMessage{};
     conversation.messages = {
         added,
-        text("m2", "Mia", "Is everyone in for Saturday?", 90),
-        own("m3", "Yes! Which trail?", 80, Delivery::sent),
+        text("m2", "Mia",
+             "Is everyone in for Saturday? https://example.com/nuuksio/trails?km=11&from=station",
+             26 * 60),
+        own("m3", "Yes! We could also try this one: https://example.com/haltia", 80,
+            Delivery::sent),
         text("m4", "Leo",
              "The Nuuksio loop, about 11 km. Bring something warm: it was below zero there last "
              "weekend and the lake shore path is icy in the mornings.",
@@ -354,6 +358,14 @@ void focus(QQuickItem* in, const QString& button) {
     for (auto* item : in->childItems()) focus(item, button);
 }
 
+void focusLink(QQuickItem* in, const QString& address) {
+    const auto* read = QAccessible::queryAccessibleInterface(in);
+    if (read && read->role() == QAccessible::Link &&
+        read->text(QAccessible::Name).startsWith(address))
+        in->forceActiveFocus(Qt::TabFocusReason);
+    for (auto* item : in->childItems()) focusLink(item, address);
+}
+
 const char* const longGroup = "The Saturday morning hiking club of northern Uusimaa and friends";
 // The fake service names a member by the capitalised id.
 const char* const longPerson = "alexandrina Wolfeschlegelsteinhausenbergerdorff of Hamburg";
@@ -471,6 +483,12 @@ int main(int argc, char* argv[]) {
         auto model = session(service, Phase::Ready);
         shots.window("chats", {{"session", QVariant::fromValue(model.get())}},
                      [](QQuickWindow& window) { pick(window, "hiking"); });
+        shots.window("chats-link", {{"session", QVariant::fromValue(model.get())}},
+                     [](QQuickWindow& window) {
+                         pick(window, "hiking");
+                         focusLink(window.contentItem(), "https://example.com/nuuksio");
+                         settle();
+                     });
     }
     {
         // Outside the room, with Mia seen in it.

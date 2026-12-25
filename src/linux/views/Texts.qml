@@ -366,6 +366,11 @@ QtObject {
         return date.toLocaleTimeString(Qt.locale(), Locale.ShortFormat)
     }
 
+    // The whole date, for the line above a day's first message.
+    function date(date) {
+        return date.toLocaleDateString(Qt.locale(), Locale.LongFormat)
+    }
+
     // A time today, Yesterday, or else the date, for the chat list.
     function day(date) {
         const today = new Date()

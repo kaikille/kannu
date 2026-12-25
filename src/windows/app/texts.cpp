@@ -448,6 +448,14 @@ std::vector<hstring> signOut(const SignOutResult& result) {
 
 hstring time(Timestamp at) { return shortTime(localTime(at)); }
 
+hstring date(Timestamp at) {
+    const SYSTEMTIME local = localTime(at);
+    wchar_t buffer[128]{};
+    GetDateFormatEx(LOCALE_NAME_USER_DEFAULT, DATE_LONGDATE, &local, nullptr, buffer, 128,
+                    nullptr);
+    return buffer;
+}
+
 hstring day(Timestamp at) {
     const SYSTEMTIME local = localTime(at);
     SYSTEMTIME now{};

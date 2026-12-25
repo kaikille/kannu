@@ -1,5 +1,9 @@
 #include <QClipboard>
+#include <QDesktopServices>
 #include <QGuiApplication>
+#include <QtTest/qtestmouse.h>
+
+#include <cmath>
 
 #include "gate.h"
 #include "rooms_window.h"
@@ -63,6 +67,201 @@ TEST_F(ConversationView, aLostMessageIsCopiedAndCannotBeDeleted) {
     EXPECT_TRUE(eventually([&] { return QGuiApplication::clipboard()->text() == "moi"; }));
 }
 
+// Stands in for the browser while it lives.
+class OpenedPages : public QObject {
+    Q_OBJECT
+
+public:
+    OpenedPages() {
+        for (const char* scheme : {"http", "https"})
+            QDesktopServices::setUrlHandler(scheme, this, "open");
+    }
+    ~OpenedPages() override {
+        for (const char* scheme : {"http", "https"}) QDesktopServices::unsetUrlHandler(scheme);
+    }
+
+    QStringList pages;
+
+public slots:
+    void open(const QUrl& url) { pages << QString::fromLatin1(url.toEncoded()); }
+};
+
+class MessageLinksInView : public ConversationView {
+protected:
+    // Opens a chat of one message.
+    void openChatOf(const std::string& text) {
+        ChatMessage only = message(text);
+        only.id = "m1";
+        conversations["family"].messages = {only};
+        service->setConversation("family", conversations["family"]);
+        open();
+        ASSERT_TRUE(eventually([&] { return showsList() && says("Family"); }));
+        ASSERT_TRUE(reach("Family"));
+        press(Qt::Key_Space);
+        ASSERT_TRUE(eventually([&] { return body() != nullptr; }));
+    }
+    QQuickItem* body() const {
+        const auto found = items([](QQuickItem* item) {
+            return item->inherits("QQuickTextArea") && item->property("readOnly").toBool();
+        });
+        return found.empty() ? nullptr : found.front();
+    }
+    std::vector<QQuickItem*> links() const {
+        return items([](QQuickItem* item) {
+            QAccessibleInterface* read = QAccessible::queryAccessibleInterface(item);
+            return read && read->role() == QAccessible::Link;
+        });
+    }
+    // Where a character of the message begins in its field.
+    QRectF placeOf(int position) const {
+        QRectF place;
+        QMetaObject::invokeMethod(body(), "positionToRectangle", Q_RETURN_ARG(QRectF, place),
+                                  Q_ARG(int, position));
+        return place;
+    }
+    // A point on it in the window.
+    QPoint at(int position) const {
+        return body()->mapToScene(placeOf(position).center() + QPointF(2, 0)).toPoint();
+    }
+
+    OpenedPages opened;
+};
+
+TEST_F(MessageLinksInView, anAddressOpensAtAClickAndTheTextAroundItDoesNot) {
+    openChatOf("see https://example.com/pää and (http://a.fi/x). thanks");
+    ASSERT_EQ(body()->property("text").toString(),
+              "see https://example.com/pää and (http://a.fi/x). thanks");
+    QTest::mouseClick(window, Qt::LeftButton, {}, at(1));
+    QTest::mouseClick(window, Qt::LeftButton, {}, at(29));
+    EXPECT_EQ(opened.pages, QStringList());
+    QTest::mouseClick(window, Qt::LeftButton, {}, at(8));
+    EXPECT_EQ(opened.pages, QStringList{"https://example.com/p%C3%A4%C3%A4"});
+    QTest::mouseClick(window, Qt::LeftButton, {}, at(38));
+    EXPECT_EQ(opened.pages.last(), "http://a.fi/x");
+    QTest::mousePress(window, Qt::LeftButton, {}, at(8));
+    QTest::mouseMove(window, at(20));
+    QTest::mouseRelease(window, Qt::LeftButton, {}, at(20));
+    EXPECT_FALSE(body()->property("selectedText").toString().isEmpty());
+    EXPECT_EQ(opened.pages.size(), 2);
+}
+
+TEST_F(MessageLinksInView, thePointerIsAHandOnAnAddressOnly) {
+    openChatOf("see https://example.com/a now");
+    for (const auto& [position, shape] : {std::pair(1, Qt::IBeamCursor),
+                                         std::pair(8, Qt::PointingHandCursor),
+                                         std::pair(27, Qt::IBeamCursor)}) {
+        QTest::mouseMove(window, at(position));
+        EXPECT_TRUE(eventually([&] { return window->cursor().shape() == shape; })) << position;
+    }
+}
+
+TEST_F(MessageLinksInView, theKeyboardGoesToEachAddressAndOpensIt) {
+    openChatOf("https://a.fi/x and https://b.fi/y");
+    const auto selected = [&] { return body()->property("selectedText").toString(); };
+    ASSERT_EQ(links().size(), 2u);
+    ASSERT_TRUE(reach("https://a.fi/x"));
+    EXPECT_EQ(selected(), "https://a.fi/x");
+    press(Qt::Key_Return);
+    press(Qt::Key_Tab);
+    ASSERT_EQ(focused(), "https://b.fi/y");
+    EXPECT_EQ(selected(), "https://b.fi/y");
+    press(Qt::Key_Enter);
+    EXPECT_EQ(opened.pages, (QStringList{"https://a.fi/x", "https://b.fi/y"}));
+    press(Qt::Key_Tab);
+    EXPECT_EQ(selected(), "");
+}
+
+TEST_F(MessageLinksInView, anAddressOutOfSightIsScrolledToAsItGetsTheKeyboard) {
+    openChatOf("https://a.fi/x" + std::string(80, '\n') + "https://b.fi/y");
+    ASSERT_EQ(links().size(), 2u);
+    const auto isInSight = [](const QQuickItem* link) {
+        const QQuickItem* view = link;
+        while (!view->inherits("QQuickListView")) view = view->parentItem();
+        const QRectF at = link->mapRectToItem(view, {0, 0, link->width(), link->height()});
+        return at.height() > 0 && at.top() >= 0 && at.bottom() <= view->height();
+    };
+    ASSERT_TRUE(eventually([&] { return isInSight(links()[1]); }));
+    ASSERT_FALSE(isInSight(links()[0]));
+    ASSERT_TRUE(reach("https://a.fi/x"));
+    EXPECT_TRUE(isInSight(links()[0]));
+    press(Qt::Key_Tab);
+    ASSERT_EQ(focused(), "https://b.fi/y");
+    EXPECT_TRUE(isInSight(links()[1]));
+}
+
+// What a screen reader is told of where it stands.
+TEST_F(MessageLinksInView, theItemOfAnAddressStandsOnItAlsoOnceTheLinesWrapAnew) {
+    const std::string address = "https://example.com/" + std::string(60, 'a');
+    openChatOf("see this one: " + address + " now");
+    // The lines of the address, one below another, or none while the item is elsewhere.
+    const auto lines = [&] {
+        if (links().size() != 1) return 0;
+        const QQuickItem* link = links().front();
+        const QRectF area = link->mapRectToItem(body(), {0, 0, link->width(), link->height()});
+        QRectF letters;
+        for (int i = 14; i < 14 + int(address.size()); ++i) letters |= placeOf(i);
+        const QPointF first = area.topLeft() - letters.topLeft();
+        const QPointF last = area.bottomRight() - letters.bottomRight();
+        // The letters' places are where each begins, so the last one's width is left out.
+        const bool isOnIt = std::abs(first.y()) < 1 && std::abs(last.y()) < 1 &&
+                            std::abs(first.x()) < 1 && last.x() > -2 && last.x() < 14;
+        return isOnIt ? int(std::round(letters.height() / placeOf(14).height())) : 0;
+    };
+    int before = 0;
+    ASSERT_TRUE(eventually([&] { return (before = lines()) > 0; }));
+    window->resize(360, 640);
+    EXPECT_TRUE(eventually([&] { return lines() > before; }));
+}
+
+// A new text of a field begins with the format of the one before it.
+TEST_F(MessageLinksInView, whatTakesTheAddressesPlaceIsNoLink) {
+    openChatOf("https://a.fi/x");
+    ASSERT_EQ(links().size(), 1u);
+    auto& family = conversations["family"];
+    family.messages.front().content = std::string("moi https://a.fi/y");
+    service->pushConversation(family);
+    ASSERT_TRUE(shows("moi https://a.fi/y"));
+    ASSERT_EQ(links().size(), 1u);
+    QTest::mouseClick(window, Qt::LeftButton, {}, at(1));
+    EXPECT_EQ(opened.pages, QStringList());
+    QTest::mouseClick(window, Qt::LeftButton, {}, at(8));
+    EXPECT_EQ(opened.pages, QStringList{"https://a.fi/y"});
+    family.messages.front().content = std::string("moi vaan");
+    service->pushConversation(family);
+    ASSERT_TRUE(shows("moi vaan"));
+    EXPECT_TRUE(links().empty());
+    QTest::mouseClick(window, Qt::LeftButton, {}, at(5));
+    EXPECT_EQ(opened.pages.size(), 1);
+}
+
+TEST_F(MessageLinksInView, theDateStandsAboveADaysFirstMessage) {
+    auto& family = conversations["family"];
+    family.messages = {message("one"), message("two"), message("three")};
+    const QDateTime noon(QDate(2026, 12, 23), QTime(12, 0));
+    family.messages[0].sentAt = Timestamp(noon.toSecsSinceEpoch());
+    family.messages[1].sentAt = Timestamp(noon.addSecs(60).toSecsSinceEpoch());
+    family.messages[2].sentAt = Timestamp(noon.addDays(1).toSecsSinceEpoch());
+    service->setConversation("family", family);
+    open();
+    ASSERT_TRUE(eventually([&] { return showsList() && says("Family"); }));
+    ASSERT_TRUE(reach("Family"));
+    press(Qt::Key_Space);
+    ASSERT_TRUE(shows("three"));
+    const auto topOf = [&](const QString& text) {
+        const auto found = items([&](QQuickItem* item) {
+            return item->property("text").toString() == text && item->property("font").isValid();
+        });
+        return found.size() == 1 ? found.front()->mapToScene({0, 0}).y() : -1;
+    };
+    const auto date = [&](int days) {
+        return QLocale().toString(noon.addDays(days).date(), QLocale::LongFormat);
+    };
+    EXPECT_GE(topOf(date(0)), 0);
+    EXPECT_LT(topOf(date(0)), topOf("one"));
+    EXPECT_LT(topOf("two"), topOf(date(1)));
+    EXPECT_LT(topOf(date(1)), topOf("three"));
+}
+
 TEST_F(ConversationView, theChatListShowsADraftInPlaceOfTheLastMessage) {
     Chat family = chat("family", "Family");
     family.preview = ChatPreview{"Mia", false, std::string("terve"), 1'800'000'000};
@@ -101,3 +300,5 @@ TEST_F(ConversationView, textsThatWereNotSentStayLinesOfTheirOwnInTheField) {
 
 }  // namespace
 }  // namespace kannu
+
+#include "conversation_view_tests.moc"

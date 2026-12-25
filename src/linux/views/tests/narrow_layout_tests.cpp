@@ -71,13 +71,14 @@ protected:
         for (int i = 0; i < count; ++i) page.push_back(message(name + " " + std::to_string(i)));
         return page;
     }
-    // Where the message begins, from the top of the view, or nothing when the list has not laid
-    // it out.
+    // Where the message begins under the date it may have above it, from the top of the view, or
+    // nothing when the list has not laid it out.
     std::optional<double> placeOf(const std::string& id) const {
         const auto found = items(
             [&](auto* i) { return i->property("messageId").toString().toStdString() == id; });
         if (found.empty()) return std::nullopt;
-        return found.front()->mapToItem(messages(), {0, 0}).y();
+        const double date = found.front()->property("dayHeight").toDouble();
+        return found.front()->mapToItem(messages(), {0, date}).y();
     }
     // Scrolls to that far below the beginning of the message.
     void goTo(const std::string& id, double into) {

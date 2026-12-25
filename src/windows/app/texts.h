@@ -61,6 +61,8 @@ std::vector<winrt::hstring> signingOut(bool closesAfter, bool canClose,
 std::vector<winrt::hstring> signOut(const SignOutResult& result);
 // The locale's short time.
 winrt::hstring time(Timestamp at);
+// The locale's long date, for the line above a day's first message.
+winrt::hstring date(Timestamp at);
 // A time today, Yesterday, or else the locale's short date, for the chat list.
 winrt::hstring day(Timestamp at);
 // What a chat's badge counts, for a screen reader.

@@ -7,6 +7,7 @@
 #include <utility>
 #include <vector>
 
+#include "kannu/message_text.h"
 #include "kannu/win/view_model.h"
 
 namespace kannu::win {
@@ -107,7 +108,7 @@ private:
 };
 
 using ChatRows = Rows<Chat, &Chat::id>;
-using MessageRows = Rows<ChatMessage, &ChatMessage::id>;
+using MessageRows = Rows<MessageRow, &MessageRow::id>;
 using MemberRows = Rows<Member, &Member::id>;
 
 }  // namespace kannu::win

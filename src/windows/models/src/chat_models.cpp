@@ -177,9 +177,7 @@ void ConversationModel::install(Conversation conversation) {
 }
 
 void ConversationModel::showMessages() {
-    const auto& messages = conversation_->messages;
-    const auto first = std::ranges::find(messages, firstShown_, &ChatMessage::id);
-    messages_.replace({first == messages.end() ? messages.begin() : first, messages.end()});
+    messages_.replace(messageRows(conversation_->messages, firstShown_));
 }
 
 void ConversationModel::setIsMoving(bool isMoving) {
