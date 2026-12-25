@@ -702,6 +702,18 @@ machine", then "a, rootless Docker" over the `docker` group and Podman. The Linu
 starts the container with `--rm` and removes it after, so its throwaway accounts go with it.
 `src/docs/development.md` has the setup.
 
+Since 2026-12-25 the tests of the Linux and Windows apps run on strfry 1.1.3 [69] there, the
+program of every relay Kannu uses by default. After 2 of 4 starts of the shared core on
+nostr-rs-relay, a group's new messages reached it only after 24 to 27 seconds, by Marmot's audit
+log because it counts what a relay hands it as complete only when that is less than the
+`max_limit` of the relay's information document. nostr-rs-relay names none, while
+relay.primal.net, nos.lol, nostr.mom and the Pi all name 500. On strfry a message sent up to 7
+seconds after the start came back in 0.15 to 0.24 seconds, 20 of 20, and on relay.primal.net in
+0.11 to 0.42 seconds, 15 of 15. The voice room was slow to join in the same way in the tests on
+Windows, which had not run on strfry yet. A relay that a person's own account names and that has
+no `max_limit` may still cause the wait, which was not tried. The Mac's tests still run on
+nostr-rs-relay.
+
 What MarmotKit takes as a relay, from MDK's source [24]:
 
 - Every relay needs TLS. `ws://` passes only for the device itself, 127.0.0.1 or localhost, and
@@ -3120,3 +3132,4 @@ cannot connect directly, store releases, and what [The voice room](#the-voice-ro
 66. https://github.com/hzrd149/blossom-server/blob/15077dd9ef87b22ed88cccfa2497346d73d8e33e/README.md
 67. https://github.com/PrimalHQ/primal-server/blob/24373e53dee48a6bcd96f3640951ceb88afe2dde/jobs/lib_media/blossom.ml
 68. https://github.com/marmot-protocol/mdk/blob/marmotkit-v0.21.0/crates/marmot-app/src/groups.rs
+69. https://github.com/hoytech/strfry/tree/1.1.3

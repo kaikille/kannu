@@ -511,13 +511,17 @@ KANNU_RELAY_TESTS=1 ctest --test-dir src/linux/build -R RelayIntegration -V
 
 A relay on this machine is taken as `ws://` at 127.0.0.1 or localhost, where the test turns on
 `Configuration::allowsLoopbackRelays`; `src/docs/design.md` has the rule. The test relay is
-nostr-rs-relay in a container of rootless Docker, which
-[src/docs/development.md](docs/development.md) sets up, reachable only from this machine. Start
-it and run the tests:
+strfry, the program of the relays Kannu uses, in a container of rootless Docker, which
+[src/docs/development.md](docs/development.md) sets up, reachable only from this machine. Time
+nothing on nostr-rs-relay: after some starts Marmot holds new messages back for about 30 seconds
+there, as [A test relay on the Mac](docs/design.md#a-test-relay-on-the-mac) says. Start the relay
+and run the tests:
 
 ```bash
 docker run -d --rm --init --name kannu-test-relay \
-  -p 127.0.0.1:7777:8080 scsibug/nostr-rs-relay && sleep 4 && \
+  -p 127.0.0.1:7777:7777 --tmpfs /app/strfry-db \
+  -v "$PWD/src/linux/core/tests/strfry.conf:/etc/strfry.conf:ro" \
+  dockurr/strfry:1.1.3 && sleep 4 && \
   KANNU_RELAY_TESTS=1 KANNU_TEST_RELAYS=ws://127.0.0.1:7777 \
   ctest --test-dir src/linux/build -R RelayIntegration -V
 ```
@@ -528,8 +532,8 @@ Remove it afterwards, with the throwaway accounts it holds:
 docker rm -f kannu-test-relay
 ```
 
-The test of a refused message needs that relay and a second one beside it, which refuses messages.
-Its `refusing.toml`:
+The test of a refused message needs that relay and a second one beside it, which refuses messages:
+nostr-rs-relay, whose settings can refuse a kind of event. Its `refusing.toml`:
 
 ```toml
 [database]
