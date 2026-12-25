@@ -272,6 +272,20 @@ void WebRTCCallEngine::setPlaying(bool playing, const std::string& link) {
     kannu_call_engine_set_playing(handle_->engine, link.c_str(), playing ? 1 : 0);
 }
 
+void WebRTCCallEngine::setVolume(int percent, const std::string& link) {
+    kannu_call_engine_set_volume(handle_->engine, link.c_str(), percent);
+}
+
+void WebRTCCallEngine::setTalking(bool isTalking) {
+    kannu_call_engine_set_talking(handle_->engine, isTalking ? 1 : 0);
+}
+
+void WebRTCCallEngine::play(CallChime chime) {
+    kannu_call_engine_play_chime(handle_->engine, chime == CallChime::came
+                                                      ? KANNU_CALL_CHIME_CAME
+                                                      : KANNU_CALL_CHIME_WENT);
+}
+
 std::optional<CallSound> WebRTCCallEngine::sound(const std::string& link) {
     KannuCallSound heard{};
     if (kannu_call_engine_sound(handle_->engine, link.c_str(), &heard) != KANNU_CALL_OK)

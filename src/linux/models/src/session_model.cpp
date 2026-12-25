@@ -45,6 +45,7 @@ void close(ChatService& service) {
 SessionModel::SessionModel(ServiceFactory makeService,
                            std::chrono::milliseconds setupPollInterval, EngineFactory makeEngine,
                            GuestRoomsFactory makeGuestRooms, AudioDevicesModel* audioDevices,
+                           CallChoicesModel* callChoices,
                            std::chrono::milliseconds connectionInterval,
                            std::chrono::milliseconds closingLimit, QObject* parent)
     : ViewModel(parent),
@@ -54,6 +55,7 @@ SessionModel::SessionModel(ServiceFactory makeService,
       connectionInterval_(connectionInterval),
       closingLimit_(closingLimit),
       audioDevices_(audioDevices),
+      callChoices_(callChoices),
       copiedSecret_(new CopiedSecret(this)) {
     connect(copiedSecret_, &CopiedSecret::accountIdChanged, this, &SessionModel::copiedKeyChanged);
     connect(copiedSecret_, &CopiedSecret::accountIdChanged, this, &SessionModel::signOutChanged);
@@ -231,6 +233,7 @@ void SessionModel::leaveAccount(const SignOutResult& result) {
     connection_ = nullptr;
     followCall();
     if (audioDevices_) audioDevices_->forget();
+    if (callChoices_) callChoices_->forget();
     account_.reset();
     emit phaseChanged();
     reopen();
@@ -385,12 +388,14 @@ void SessionModel::enter(const Account& account) {
     if (makeEngine_ && !voiceRoom_) {
         voiceRoom_ = new VoiceRoomModel(account, service_, makeEngine_(), roomCalls_, this);
         connect(voiceRoom_, &VoiceRoomModel::joinedGroupIdChanged, this, &SessionModel::followCall);
+        if (callChoices_) voiceRoom_->room()->setChoices(callChoices_->choices());
     }
     if (voiceRoom_ && makeGuestRooms_ && !guestRooms_) {
         guestRooms_ = new GuestRoomsModel(makeGuestRooms_(account, service_, voiceRoom_->room()),
                                           roomCalls_, this);
         connect(guestRooms_, &GuestRoomsModel::joinedGroupIdChanged, this,
                 &SessionModel::followCall);
+        if (callChoices_) guestRooms_->rooms()->room()->setChoices(callChoices_->choices());
     }
     if (!connection_) connection_ = new ConnectionModel(service_, connectionInterval_, this);
     setPhase(KannuEnums::Phase::Ready);
@@ -398,9 +403,10 @@ void SessionModel::enter(const Account& account) {
 }
 
 void SessionModel::followCall() {
-    if (!audioDevices_) return;
-    audioDevices_->setInCall((voiceRoom_ && !voiceRoom_->joinedGroupId().isEmpty()) ||
-                             (guestRooms_ && !guestRooms_->joinedGroupId().isEmpty()));
+    const bool isInCall = (voiceRoom_ && !voiceRoom_->joinedGroupId().isEmpty()) ||
+                          (guestRooms_ && !guestRooms_->joinedGroupId().isEmpty());
+    if (audioDevices_) audioDevices_->setInCall(isInCall);
+    if (callChoices_) callChoices_->setInCall(isInCall);
 }
 
 void SessionModel::watchSetup() {

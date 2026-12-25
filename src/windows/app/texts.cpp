@@ -7,8 +7,11 @@
 namespace kannu::app::texts {
 
 using kannu::win::AudioDevicesModel;
+using kannu::win::CallChoicesModel;
 using kannu::win::CopiedKey;
+using kannu::win::TalkKey;
 using winrt::hstring;
+using winrt::to_hstring;
 
 namespace {
 
@@ -340,6 +343,37 @@ hstring replacedDevices(const AudioDevicesModel& devices) {
             L"No speaker is connected, so you hear nobody in a call.",
             L"The system's default speaker");
     return hstring(lines);
+}
+
+hstring percent(int percent) { return to_hstring(percent) + L" %"; }
+
+hstring talkKey(const TalkKey& key) {
+    if (key.device == TalkKey::Device::mouse)
+        return key.code == 3 ? hstring(L"Middle mouse button")
+                             : L"Mouse button " + to_hstring(key.code);
+    constexpr int numLock = 0x45;
+    const int scanCode = key.code & 0xFF;
+    // Without the mark for a prefix, which Num Lock has not, Windows names it Pause.
+    const bool isExtended = key.code != scanCode || scanCode == numLock;
+    wchar_t name[64];
+    const int length =
+        GetKeyNameTextW(scanCode << 16 | int(isExtended) << 24, name, ARRAYSIZE(name));
+    return length > 0 ? hstring(name, static_cast<uint32_t>(length))
+                      : L"Key " + to_hstring(key.code);
+}
+
+hstring talkKeyChoice(const CallChoicesModel& choices) {
+    if (choices.isPickingKey()) return L"Press the key or mouse button to hold, or Escape";
+    return choices.key() ? L"Key: " + talkKey(*choices.key()) : hstring(L"Pick a key");
+}
+
+hstring pushToTalk(Talking talking, bool isMuted, const CallChoicesModel& choices) {
+    if (talking == Talking::held) return L"The others hear you";
+    if (!choices.key())
+        return isMuted ? L"Muted" : L"Nobody hears you until you pick a key. The microphone is on.";
+    const auto key = talkKey(*choices.key());
+    return isMuted ? L"Muted. " + key + L" does nothing until you unmute."
+                   : L"Nobody hears you until you hold " + key + L". The microphone is on.";
 }
 
 std::vector<hstring> keyOnClipboard(CopiedKey copied) {

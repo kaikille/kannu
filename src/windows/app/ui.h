@@ -1,5 +1,6 @@
 #pragma once
 
+#include "kannu/win/call_choices_model.h"
 #include "kannu/win/group_models.h"
 #include "kannu/win/view_model.h"
 
@@ -57,6 +58,8 @@ controls::TextBlock warning(const winrt::hstring& text);
 controls::TextBlock caption(const winrt::hstring& text);
 // A public key on one line, in full in its tooltip.
 controls::TextBlock key(const winrt::hstring& npub);
+// Whether the keyboard is on an element or on something in it.
+bool hasFocus(const xaml::UIElement& element);
 // Has a screen reader read a text aloud, now or once it shows, or what is said in its place.
 void announce(const controls::TextBlock& text, const winrt::hstring& said = {});
 // Keeps the window out of screenshots, recordings and shared screens while something secret is in
@@ -102,6 +105,38 @@ public:
 private:
     controls::Grid place_;
     controls::Grid mark_;
+};
+// How loud somebody is played on this device, with a button back to the normal volume.
+class VolumeSlider {
+public:
+    // Calls pick with each percent the person sets, all through a drag.
+    explicit VolumeSlider(std::function<void(int)> pick);
+
+    // Puts it at the end of a person's row, or under the rest where the row is narrow.
+    void addTo(const controls::Grid& row, int32_t column) const;
+    // Takes the percent that was picked last: an older one would move the slider back.
+    void show(int percent, const winrt::hstring& person) const;
+
+private:
+    controls::Grid place_;
+    controls::Slider slider_;
+    controls::Button percent_;
+};
+// Says whether the others hear the person at this device while push to talk is on. It stays as
+// high as its longest text, since it changes with each press of the key.
+class TalkingLine {
+public:
+    TalkingLine();
+
+    const controls::Grid& element() const { return place_; }
+    // Hidden outside the room and without choices.
+    void show(const kannu::win::CallChoicesModel* choices, bool isHere, Talking talking,
+              bool isMuted) const;
+
+private:
+    controls::Grid place_;
+    controls::TextBlock text_{nullptr};
+    controls::TextBlock longest_{nullptr};
 };
 controls::ProgressRing ring(double size = 32);
 controls::Border card(const xaml::UIElement& content);

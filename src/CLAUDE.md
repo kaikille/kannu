@@ -58,14 +58,17 @@ docs are given from the root.
     with what sends and receives a screen's pictures, `portal_screen_source.cc` with the
     desktop portal's picker and capture, `chosen_devices.h`, which finds the picked microphone
     and speaker each time WebRTC opens one, `pulse_devices.cc`, which asks PulseAudio for their
-    stable names, `own_loudness.h`, which measures the sound the device sends, and the silent audio
-    device the tests use; `tests/` the rules of `chosen_devices.h`, that measure, what reaches the
-    VP8 encoder and what a share gives each watcher's encoder, in programs without GoogleTest.
+    stable names, `own_loudness.h`, which measures the sound the device sends, `talk_gate.h` and
+    `pause_clock.h` for the push-to-talk key and the time a pause takes, `call_mixer.h`, which plays
+    each person at their volume with the sounds of `chimes.h`, and the silent audio device the tests
+    use; `tests/` the rules of `chosen_devices.h`, that measure, that sound, what reaches the VP8
+    encoder and what a share gives each watcher's encoder, in programs without GoogleTest.
   - `core/`: `kannu_core`, everything that is not a view. `include/kannu/` holds the models,
     `ChatService` and `KannuClient`, the one class that calls Marmot C, `CallEngine` and
     `WebRTCCallEngine`, the classes that call `libkannu_webrtc.so` with `PortalScreenSource`
     behind `ScreenSource`, `AudioDevices` with the picked microphone and speaker and the rules
-    for one that is gone, `CallSignal` and `VoiceRoom` with the room's rules; a guest room's
+    for one that is gone, `CallChoices` with the volumes, push to talk and the sounds,
+    `CallSignal` and `VoiceRoom` with the room's rules; a guest room's
     code, keys and events in `GuestRoom` and `GuestSignal`, its rules in `GuestRoomCall` over
     `GuestRoomTransport`, and what a group knows of its guest room in `GuestRooms`; the live
     map's events in `LocationShareNotice` and `PositionEvent`, and its rules in `LocationShares`
@@ -80,12 +83,14 @@ docs are given from the root.
     machine that keeps a connection open and lets nothing back.
   - `models/`: `kannu_models`, the QML module `Kannu.Models`, one QObject view model per screen
     over `ChatService`, giving typed values only, `VoiceRoomModel` with its `ScreenFeed` and
-    `GuestRoomsModel` among them, and `RelayGuestRoomTransport`, which talks to a guest room's
-    relays over Qt WebSockets. `sign_out_models.h` holds the question before signing out and what
+    `GuestRoomsModel` among them, `CallChoicesModel`, which keeps `CallChoices` in a file,
+    `PortalTalkKey`, which asks the desktop for the push-to-talk key, and
+    `RelayGuestRoomTransport`, which talks to a guest room's relays over Qt WebSockets.
+    `sign_out_models.h` holds the question before signing out and what
     could not be done, and `room_calls.h` the room calls under way, which signing out and
     closing the app wait for.
-    `tests/` holds the model tests, `guest_relay_tests.cpp`, the
-    guest room's relay tests, and `view_shots.cpp`.
+    `tests/` holds the model tests, those of the key over a D-Bus daemon of their own,
+    `guest_relay_tests.cpp`, the guest room's relay tests, and `view_shots.cpp`.
   - `views/`: `kannu_views`, the QML module `Kannu.Views`. `Texts.qml` holds the words for every
     typed value; `Main.qml` is the window, and `ChatsView.qml` puts the chat list and the chat side
     by side or, in a narrow window, in turns; `src/screen_view.cpp` is `ScreenView`, the one item in
@@ -110,9 +115,11 @@ docs are given from the root.
   hold none.
   - `models/`: `kannu_win_models`, one view model per screen over `ChatService` in plain C++ without
     Qt, giving typed values only, `VoiceRoomModel` over the library's `VoiceRoom` and
-    `GuestRoomsModel` among them, and `AudioDevicesModel` with the picked microphone and speaker,
-    kept in a file beside the storage; `include/kannu/win/view_model.h` holds the `Dispatcher` they
-    run their work through, `rows.h` the lists that report which rows changed and the steps from one
+    `GuestRoomsModel` among them, `AudioDevicesModel` with the picked microphone and speaker, kept in
+    a file beside the storage, `CallChoicesModel` with the volumes, push to talk and the sounds, kept
+    the same way, and `TalkKeys` with the push-to-talk key, whose events the app's
+    `RawTalkKeySource` gives it; `include/kannu/win/view_model.h` holds the `Dispatcher` they run
+    their work through, `rows.h` the lists that report which rows changed and the steps from one
     order of rows to another, and `room_calls.h` counts the calls to a room that are on their way,
     which a closing app waits for. `RelayGuestRoomTransport` talks to a guest room's relays through
     `RelaySocket`, which `win_http_relay_socket.cpp` implements with WinHTTP. `tests/` holds their
@@ -500,9 +507,9 @@ to a fake and to no relay. One shares in a group, one asks a quiet group's relay
 and one ends a share at a new invitation. Four take a member out: while the sender's connection is
 open and silent, while no new one is made, after a change of the sender's own waited for the relay,
 and while the relay's information document comes late. One uses a relay that Marmot refuses to ask
-anew. The last five need `KANNU_TEST_RELAYS` to start with a relay at `ws://127.0.0.1`, whose
-information document states a `max_limit`, and are skipped otherwise. One more sends a message to a
-relay that refuses it and is skipped without `KANNU_TEST_REFUSING_RELAY`, below. They run only with
+anew. The last five need `KANNU_TEST_RELAYS` to start with a relay at `ws://127.0.0.1` and are
+skipped without one. Its information document has to state a `max_limit`. One more sends a message to
+a relay that refuses it and is skipped without `KANNU_TEST_REFUSING_RELAY`, below. They run only with
 `KANNU_RELAY_TESTS=1`, and `KANNU_TEST_RELAYS` names other relays, separated by commas:
 
 ```bash

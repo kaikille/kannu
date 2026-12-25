@@ -12,6 +12,7 @@
 
 #include "api/make_ref_counted.h"
 #include "modules/audio_device/include/audio_device_default.h"
+#include "rtc_base/thread.h"
 
 using namespace kannu_webrtc;
 
@@ -177,9 +178,10 @@ struct Call {
     ListedModule::Side& microphone = module->microphone;
 
     // With Windows' ways, or those of PulseAudio.
-    explicit Call(std::vector<std::string> devices, bool needsSpeaker = false)
-        : chosen(webrtc::make_ref_counted<ChosenDevices>(module, picks, needsSpeaker,
-                                                         needsSpeaker)) {
+    explicit Call(std::vector<std::string> devices, bool needsSpeaker = false,
+                  std::shared_ptr<Chimes> chimes = nullptr)
+        : chosen(webrtc::make_ref_counted<ChosenDevices>(module, picks, needsSpeaker, needsSpeaker,
+                                                         std::move(chimes))) {
         microphone.devices = module->speaker.devices = std::move(devices);
         module->needsSpeaker = needsSpeaker;
     }
@@ -610,6 +612,54 @@ void aCallNeedsAServerWithAMicrophone() {
     starts(PulseAnswer::devices, KANNU_CALL_FAILED, "WebRTC started no audio device module");
 }
 
+// What the speaker does with a chime for as long as it runs. The time is real: the waits are the
+// module's own.
+void sound(webrtc::Thread& thread, const Call& call, Chimes& chimes, int milliseconds) {
+    for (int i = 0; i < milliseconds / 10; ++i) {
+        std::vector<float> piece(480);
+        if (call.module->speaker.isRunning) chimes.read(piece.data(), piece.size(), 48000, 1);
+        thread.ProcessMessages(10);
+    }
+}
+
+void theSpeakerStaysForAChime(webrtc::Thread& thread, bool needsSpeaker) {
+    const auto chimes = std::make_shared<Chimes>();
+    Call call({"one"}, needsSpeaker, chimes);
+    const ListedModule::Side& speaker = call.module->speaker;
+    call.link();
+    call.unlink();
+    EXPECT(!speaker.isRunning);
+
+    // The last other one goes: their link closes, and the chime says so.
+    call.link();
+    chimes->play(KANNU_CALL_CHIME_WENT);
+    call.unlink();
+    EXPECT(!call.microphone.isRunning);
+    EXPECT(speaker.isRunning && !call.chosen->Playing());
+    sound(thread, call, *chimes, 200);
+    EXPECT(speaker.isRunning && chimes->isSounding());
+    sound(thread, call, *chimes, 500);
+    EXPECT(!speaker.isRunning && !chimes->isSounding());
+
+    // A link that comes meanwhile keeps the speaker that runs.
+    call.link();
+    chimes->play(KANNU_CALL_CHIME_WENT);
+    call.unlink();
+    call.link();
+    EXPECT(speaker.isRunning && call.chosen->Playing());
+    sound(thread, call, *chimes, 700);
+    EXPECT(speaker.isRunning && call.chosen->Playing());
+
+    // The end of the call waits for none.
+    chimes->play(KANNU_CALL_CHIME_WENT);
+    call.unlink();
+    EXPECT(speaker.isRunning);
+    call.chosen->retire();
+    EXPECT(!speaker.isRunning);
+    sound(thread, call, *chimes, 100);
+    EXPECT(!speaker.isRunning);
+}
+
 void theSpeakerPlaysForAsLongAsTheMicrophoneNeedsIt() {
     Call call({"one", "two"}, true);
     const ListedModule::Side& speaker = call.module->speaker;
@@ -785,6 +835,7 @@ PulseAnswer kannu_webrtc::pulseDevices(PulseDevices& found) {
 }
 
 int main() {
+    webrtc::AutoThread thread;
     aDeviceIsFoundWhereItStandsWhenItOpens();
     anOpenDeviceKeepsItsStreamWhenTheListMoves();
     aRunningCallGoesOverToAnotherDevice();
@@ -801,6 +852,7 @@ int main() {
     aMicrophonePluggedInDuringTheCallIsUsed();
     theSpeakerPlaysForAsLongAsTheMicrophoneNeedsIt();
     theMicrophoneIsOpenedAgainWithAnotherSpeaker();
+    for (const bool needsSpeaker : {false, true}) theSpeakerStaysForAChime(thread, needsSpeaker);
     theDefaultIsFollowedWhereItIsTold();
     theDefaultIsOpenedByItsPlaceWhereItIsTold();
     aToldDefaultThatDoesNotStartIsTriedAtTheNextReading();

@@ -7,7 +7,7 @@ import QtQuick.Templates as T
 ToolButton {
     id: button
 
-    default property alias choices: column.data
+    default property alias entries: column.data
     property string hint: text
     readonly property bool isOpen: popup.visible
     readonly property real windowWidth: Window.width
@@ -60,13 +60,13 @@ ToolButton {
         focus: true
         // A press on the button is left to its click, which closes the popup.
         closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent
-        // The first chosen one, whose name tells a screen reader what has opened.
+        // The first chosen one, whose name tells a screen reader what has opened, else the first.
         onOpened: {
             const first = column.nextItemInFocusChain()
             let item = first
-            while (item && !(item as T.AbstractButton)?.checked) {
+            while (item && !(item as T.RadioButton)?.checked) {
                 item = item.nextItemInFocusChain()
-                if (item === first) return
+                if (item === first) break
             }
             item?.forceActiveFocus(reason)
         }

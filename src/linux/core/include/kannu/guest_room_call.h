@@ -12,6 +12,7 @@
 #include <string>
 #include <vector>
 
+#include "kannu/call_choices.h"
 #include "kannu/call_engine.h"
 #include "kannu/guest_room.h"
 #include "kannu/guest_room_transport.h"
@@ -19,6 +20,8 @@
 
 namespace kannu {
 
+template <typename Peer>
+class Chimes;
 template <typename Value>
 class Listeners;
 class OneRoom;
@@ -40,6 +43,8 @@ struct GuestRoomTiming {
     std::chrono::milliseconds pauseCheck{5000};
     // A host says again no sooner that a guest that goes on was put out.
     std::chrono::milliseconds answerPause{5000};
+    // Several who come, or go, within this time are one chime.
+    std::chrono::milliseconds chimesApart{1000};
 };
 
 // One device in a guest room: the room it is in and its links to the other devices there. A
@@ -76,6 +81,8 @@ public:
         CallLinkState link = CallLinkState::connecting;
         // Whether a host silenced the device.
         bool isSilenced = false;
+        // How loud this device plays them, in percent, see setVolume.
+        int volume = CallChoices::normalVolume;
 
         bool operator==(const Participant&) const = default;
     };
@@ -87,6 +94,8 @@ public:
         bool isMuted = false;
         // Whether a host silenced this device: the others do not play its sound.
         bool isSilenced = false;
+        // Whether the person at this device is heard, by isMuted and the push-to-talk key.
+        Talking talking = Talking::open;
         // The other devices in the room.
         std::vector<Participant> participants;
         // Set when the room was left for another reason than leave or end here, until the next
@@ -132,6 +141,9 @@ public:
     // Called with the room and the reason whenever ending is set, on a thread of the room's own
     // and without its lock, so it may call the room.
     void setOnEnding(std::function<void(const GuestRoom&, Ending)> onEnding);
+    // Push to talk and the chimes, followed from here on. Set before the first join, and shared
+    // with the voice room.
+    void setChoices(std::shared_ptr<CallChoices> choices);
 
     State state();
     // Every change of the state. The handler runs under the room's lock: it must not call the
@@ -161,6 +173,9 @@ public:
     // Never ends the room, whoever is left in it.
     void leaveOnly(const RoomTurn& turn);
     void setMuted(bool muted) { muting(muted)(); }
+    // How loud this device plays another one, from 0 to CallChoices::maxVolume percent. It holds
+    // for the stay, since the other one's key does. Does not wait for the engine.
+    void setVolume(const std::string& device, int percent);
     // Puts a guest out: every device closes its link to it. Only a host can, and never against
     // a host. Throws Error when no relay took the event.
     void remove(const std::string& device);
@@ -225,6 +240,10 @@ private:
     void stopEngine(RoomTurn& turn);
     // Tells the engine whether to play the link to peer, as the newest decision has it.
     void syncPlaying(const std::string& peer);
+    // The same for how loud.
+    void syncVolume(const std::string& peer);
+    // Takes over the newest choices.
+    void follow();
     std::optional<GuestSignal> nextToTell(std::uint64_t stay, std::string& last);
     void apply(const CallLinkUpdate& update);
 
@@ -262,6 +281,10 @@ private:
     void fail(const std::string& engineId);
     void lose(const std::string& peer, const Link& link);
     void closeLink(const std::string& peer);
+    // Closes the link to a device that is in the room no more.
+    void part(const std::string& peer);
+    void play(std::optional<CallChime> chime);
+    int volume(const std::string& device) const;
     void publish();
     void watchHosts();
     void note(const std::string& line);
@@ -283,8 +306,9 @@ private:
     // Held from reading a decision to the engine's answer, so the newest decision is the last
     // one the engine hears.
     std::mutex playingMutex_;
-    // The same for whether this device's microphone is muted.
+    // The same for whether this device's microphone is muted, and for the volumes.
     std::mutex mutingMutex_;
+    std::mutex volumeMutex_;
 
     std::mutex mutex_;
     State state_;
@@ -312,6 +336,10 @@ private:
     // How many links this device opened to each within the time a link has to connect.
     std::map<std::string, std::size_t> opened_;
     std::map<std::string, std::string> names_;
+    // Without those at the normal volume.
+    std::map<std::string, int> volumes_;
+    std::shared_ptr<CallChoices> choices_;
+    const std::unique_ptr<Chimes<std::string>> chimes_;
     std::set<std::string> hosts_;
     // The hosts among them that are in the room: heard from, and neither gone nor lost with a link
     // that had connected.
@@ -335,6 +363,7 @@ private:
 
     std::unique_ptr<Tasks> tasks_;
     std::unique_ptr<Subscription> engineUpdates_;
+    std::unique_ptr<Subscription> choiceChanges_;
 };
 
 }  // namespace kannu

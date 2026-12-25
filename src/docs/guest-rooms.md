@@ -281,6 +281,10 @@ taken, the 60 seconds of a timestamp and the 30 seconds of a link. Beside them:
   first build: it sends no `leave`, which every device would ignore.
 - At a `mute`, every device stops playing the named device's sound, or plays it again. The link
   stays, and the named device shows its user that it is silenced.
+- Since 2026-12-25, Claude's, on Linux and Windows: a volume for each device in the room, push to
+  talk and a sound when one comes or goes, by the rules under [The voice
+  room](design.md#the-voice-room). A volume goes by the device's key and ends with the stay. A
+  device that a `remove` put out counts as gone.
 - Since 2026-12-16: a device keeps, for each device, the `at` of the newest `mute` it took, and
   ignores a `mute` for that device with an older `at`. Of two with the same `at`, silenced
   stands. The 60 seconds count from an event's `created_at`, never from its `at`.
@@ -467,8 +471,8 @@ policy takes kind 24810 by its shape since 2026-12-16, limited for each room as 
 each group, see [The Pi relay](design.md#the-pi-relay).
 
 Not built, and not in this spec: screen sharing in a guest room, more than one open guest room
-in a group, a host that hands the room on when its app quits, and a guest's own volume for
-each device.
+in a group, a host that hands the room on when its app quits, and a volume for each device on
+the guests' page and in the Mac and iPhone app.
 
 Found in the first build: a device that joined after a `mute` never learned of it and played the
 silenced device, since no host said the `mute` again; and of two `mute` events for one device
@@ -749,7 +753,7 @@ it. The rules of 2026-12-23 are built since that day, those from the review of t
 | Names | Since 2026-12-16 every offer, and since 2026-12-23 every answer, carries the device's own `name`, and a device takes a name from either as from a join. One without, as an app built before that day sends an answer, still links and takes no known name away | The spec |
 | The group's side | `GuestRooms` in `kannu_core`, with `GuestRoomsModel` in `kannu_models` as its view model, one for the account, which `SessionModel` makes when it is given a factory for it and an engine. Since 2026-12-23 a 4820 dated more than 68 years off counts as 68 years off, and whether a room's 12 hours are over is looked at every minute and when Join is pressed | As on the Mac. A 4820 can carry any time, and the sums with one far off overflowed. One wait of 12 hours stood still while the computer slept, so a room of the evening before could still have its Join in the morning |
 | One room at a time | `GuestRooms` and the account's `VoiceRoom` share one `OneRoom` since 2026-12-23. The room the person asked for last is the one the device ends up in: one that is still opening is given up, the next one opens the microphone only once the other's engine has stopped, and a room left while it opens does not come up. While either kind opens, `VoiceRoomModel::isOpeningRoom` is true and the views disable Make and both Join buttons. A make or a join still on its way when its model goes, as at the app's end, is given up on the thread pool | The spec's rule. Until then a join left the other room only if that one was up, so one of each kind asked for within a slow relay's time left the device in both, with two open microphones and controls for one |
-| Views | `GuestRoomBar.qml` in a group's chat under the voice room's bar: make a guest room, its link with a copy button, join, and in the room the devices with their names, a mark on members, mute and remove on guests. `GuestRoomControls.qml` below the chat list while the device is in a guest room: the microphone, leave and end. A device whose name has not arrived shows as "A member" or "A guest" | As on the Mac, sound alone |
+| Views | `GuestRoomBar.qml` in a group's chat under the voice room's bar: make a guest room, its link with a copy button, join, and in the room the devices with their names, a mark on members, since 2026-12-25 a button for the volume of each, mute and remove on guests. `GuestRoomControls.qml` below the chat list while the device is in a guest room: the microphone, leave and end. A device whose name has not arrived shows as "A member" or "A guest" | As on the Mac, sound alone |
 | The question | Since 2026-12-23 `LeavingButton.qml`, a button that opens the dialog "End the guest room?" when `GuestRoomsModel::leavingEndsRoom` is true and does its work at once when it is not: the guest room's Leave, the Join of both kinds of room and "Make a guest room". The dialog's own button says what follows, "End the room", "End the room and join" or "End the room and make one". The keyboard starts on Cancel each time the dialog opens. It closes by itself when leaving would no longer end the room, or when the room behind the button can no longer be joined or made. End asks nothing, and neither do closing the window and signing out | As on the Mac. The one dialog stands where the button does, since what follows differs by button |
 | Test relay | `--test-relay` sends a guest room's events to that relay alone too | No test event reaches a public relay. Not run in the app |
 

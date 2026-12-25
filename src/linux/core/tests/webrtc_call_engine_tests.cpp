@@ -893,6 +893,117 @@ TEST(WebRTCCallEngine, aLinkThatPlaysNothingPlaysNoUnannouncedSoundEither) {
     }
 }
 
+TEST(WebRTCCallEngine, aLinkIsPlayedAtItsVolumeAndHeardAsItWasSent) {
+    WebRTCCallEngine alice(testOptions());
+    WebRTCCallEngine bob(testOptions());
+    WebRTCCallEngine carol(testOptions());
+    alice.start();
+    bob.start();
+    carol.start();
+    // Alice and Carol hear the same from Bob, Carol as it was sent.
+    const std::string offer = alice.offer("to-bob");
+    alice.setVolume(200, "to-bob");
+    alice.accept(bob.answer("to-alice", offer), "to-bob");
+    link(carol, "to-bob", bob, "to-carol");
+    const auto played = [](WebRTCCallEngine& engine) {
+        const auto counters = engine.audioCounters("to-bob");
+        return counters ? counters->played : 0;
+    };
+    // The energy against Carol's over a second. WebRTC's measure of the level takes half a second
+    // to follow.
+    const auto energy = [&] {
+        std::this_thread::sleep_for(700ms);
+        const double atAlice = played(alice), atCarol = played(carol);
+        std::this_thread::sleep_for(1s);
+        const double sent = played(carol) - atCarol;
+        EXPECT_GT(sent, 0);
+        return (played(alice) - atAlice) / sent;
+    };
+    // Set before the link was made, it holds once it is.
+    EXPECT_NEAR(energy(), 4, 0.6);
+    alice.setVolume(100, "to-bob");
+    EXPECT_NEAR(energy(), 1, 0.15);
+    alice.setVolume(50, "to-bob");
+    EXPECT_NEAR(energy(), 0.25, 0.05);
+    alice.setVolume(0, "to-bob");
+    EXPECT_EQ(energy(), 0);
+    EXPECT_NEAR(alice.sound("to-bob").value_or(CallSound{}).loudness.value_or(-1),
+                carol.sound("to-bob").value_or(CallSound{}).loudness.value_or(-100), 5);
+
+    // Stopped is silent whatever the volume, which holds once it is played again.
+    alice.setPlaying(false, "to-bob");
+    alice.setVolume(200, "to-bob");
+    EXPECT_EQ(energy(), 0);
+    alice.setPlaying(true, "to-bob");
+    EXPECT_NEAR(energy(), 4, 0.6);
+    alice.setVolume(200, "to-nobody");
+    alice.stop();
+    bob.stop();
+    carol.stop();
+}
+
+// The key of push to talk, let go and held: the microphone is open all the while.
+TEST(WebRTCCallEngine, aDeviceThatIsNotTalkingSendsNothingWithItsMicrophoneOpen) {
+    WebRTCCallEngine alice(testOptions());
+    WebRTCCallEngine bob(testOptions());
+    using Used = WebRTCCallEngine::UsedDevices;
+    alice.setTalking(false);
+    for (const bool startsAgain : {false, true}) {
+        SCOPED_TRACE(startsAgain);
+        alice.start();
+        bob.start();
+        alice.accept(bob.answer("to-alice", alice.offer("to-bob")), "to-bob");
+        const auto heard = [&] { return bob.sound("to-alice").value_or(CallSound{}); };
+        EXPECT_TRUE(until([&] { return received(alice, "to-bob") > 20 && heard().signs > 3; }));
+        EXPECT_EQ(heard().packets, 0u);
+        EXPECT_EQ(alice.usedDevices(), Used("", ""));
+
+        alice.setTalking(true);
+        EXPECT_TRUE(until([&] { return heard().packets > 20; }));
+        alice.setTalking(false);
+        std::this_thread::sleep_for(400ms);
+        const auto before = heard();
+        EXPECT_TRUE(until([&] { return heard().signs > before.signs + 3; }));
+        EXPECT_EQ(heard().packets, before.packets);
+
+        // Muted, the key opens nothing.
+        alice.setMuted(true);
+        alice.setTalking(true);
+        std::this_thread::sleep_for(300ms);
+        EXPECT_EQ(heard().packets, before.packets);
+        EXPECT_EQ(alice.usedDevices(), Used(std::nullopt, ""));
+        alice.setTalking(false);
+        alice.setMuted(false);
+        std::this_thread::sleep_for(300ms);
+        EXPECT_EQ(heard().packets, before.packets);
+        alice.stop();
+        bob.stop();
+    }
+}
+
+// The last other person goes, and their link with them.
+TEST(WebRTCCallEngine, theSpeakerPlaysAChimeToItsEnd) {
+    WebRTCCallEngine alice(testOptions());
+    WebRTCCallEngine bob(testOptions());
+    using Used = WebRTCCallEngine::UsedDevices;
+    alice.start();
+    bob.start();
+    link(alice, "to-bob", bob, "to-alice");
+    EXPECT_TRUE(until([&] { return alice.usedDevices() == Used{"", ""}; }));
+    const auto closed = std::chrono::steady_clock::now();
+    alice.play(CallChime::went);
+    alice.close("to-bob");
+    EXPECT_EQ(alice.usedDevices(), Used(std::nullopt, ""));
+    EXPECT_TRUE(until([&] { return alice.usedDevices() == Used(); }, 3s));
+    EXPECT_GE(millisecondsSince(closed), 300);
+    // Without a speaker there is none to play one, and none is opened for it.
+    alice.play(CallChime::went);
+    std::this_thread::sleep_for(100ms);
+    EXPECT_EQ(alice.usedDevices(), Used());
+    alice.stop();
+    bob.stop();
+}
+
 // Muted, a device sends nothing and its microphone stays closed, also as a link opens.
 TEST(WebRTCCallEngine, aMutedDeviceOpensNoMicrophone) {
     WebRTCCallEngine alice(testOptions());
@@ -988,6 +1099,14 @@ TEST(WebRTCCallEngine, aRoomShowsWhoIsMuted) {
     EXPECT_TRUE(until([&] { return isMuted() == true; }));
     rooms["alice"]->setMuted(false);
     EXPECT_TRUE(until([&] { return isMuted() == false; }));
+
+    // Nobody hears who holds no key, and the word for it is the same.
+    const auto choices = std::make_shared<CallChoices>();
+    rooms["alice"]->setChoices(choices);
+    choices->setPushToTalk(true);
+    EXPECT_TRUE(until([&] { return isMuted() == true; }));
+    choices->press();
+    EXPECT_TRUE(until([&] { return isMuted() == false; }));
 }
 
 TEST(WebRTCCallEngine, noDeviceStaysOpenAfterAnOfferNobodyAnswered) {
@@ -1070,6 +1189,13 @@ public:
                                   " " + std::to_string(ends_[1 - engine].port) + " ");
     }
 
+    // How much longer the longest stretch between two sound packets of an engine was than what their
+    // times tell, which is what the other end takes for a delay on the way.
+    std::chrono::milliseconds longestDelay(int engine) {
+        std::lock_guard lock(mutex_);
+        return delays_[engine];
+    }
+
     std::set<int> formats(int engine) {
         std::lock_guard lock(mutex_);
         return formats_[engine];
@@ -1107,11 +1233,22 @@ private:
             for (int engine : {0, 1}) {
                 const auto size = recv(ends_[engine].socket, packet.data(), packet.size(), 0);
                 if (size < 2) continue;
-                // RFC 5761: a report's second byte lies where no format of sound does.
+                // Those of the video section come too, once WebRTC tries how fast the link is.
                 const int format = packet[1] & 0x7f;
-                if (packet[0] >> 6 == 2 && (format < 64 || format >= 96)) {
+                if (packet[0] >> 6 == 2 && (format == 63 || format == 111)) {
                     std::lock_guard lock(mutex_);
                     formats_[engine].insert(format);
+                    const auto now = std::chrono::steady_clock::now();
+                    const std::uint32_t time = std::uint32_t(packet[4]) << 24 | packet[5] << 16 |
+                                               packet[6] << 8 | packet[7];
+                    if (auto& last = last_[engine]) {
+                        const auto told = std::chrono::milliseconds(int32_t(time - last->time) / 48);
+                        delays_[engine] = std::max(
+                            delays_[engine],
+                            std::chrono::duration_cast<std::chrono::milliseconds>(now - last->at) -
+                                told);
+                    }
+                    last_[engine] = {now, time};
                 }
                 const sockaddr_in to = local(ends_[1 - engine].engine);
                 sendto(ends_[1 - engine].socket, packet.data(), static_cast<std::size_t>(size), 0,
@@ -1123,6 +1260,12 @@ private:
     std::array<End, 2> ends_;
     std::mutex mutex_;
     std::array<std::set<int>, 2> formats_;
+    struct Packet {
+        std::chrono::steady_clock::time_point at;
+        std::uint32_t time;
+    };
+    std::array<std::optional<Packet>, 2> last_;
+    std::array<std::chrono::milliseconds, 2> delays_{};
     std::atomic<bool> going_ = true;
     std::thread thread_;
 };
@@ -1148,6 +1291,30 @@ TEST(WebRTCCallEngine, eachSoundPacketCarriesTheOneBefore) {
     EXPECT_TRUE(until([&] { return heard(bob, "to-alice") > 20 && heard(alice, "to-bob") > 20; }));
     EXPECT_EQ(between.formats(0), std::set<int>{63});
     EXPECT_EQ(between.formats(1), std::set<int>{63});
+    alice.stop();
+    bob.stop();
+}
+
+// The other end would put off all that comes after a pause by the length of it.
+TEST(WebRTCCallEngine, aPauseInTheSoundIsNoDelayForTheOtherEnd) {
+    WebRTCCallEngine alice(testOptions());
+    WebRTCCallEngine bob(testOptions());
+    alice.start();
+    bob.start();
+    Between between;
+    const std::string offer = between.from(0, alice.offer("to-bob"));
+    alice.accept(between.from(1, bob.answer("to-alice", offer)), "to-bob");
+    const auto packets = [&] { return bob.sound("to-alice").value_or(CallSound{}).packets; };
+    for (const bool byKey : {true, false}) {
+        SCOPED_TRACE(byKey);
+        EXPECT_TRUE(until([&] { return packets() > 20; }));
+        byKey ? alice.setTalking(false) : alice.setMuted(true);
+        std::this_thread::sleep_for(1200ms);
+        const auto before = packets();
+        byKey ? alice.setTalking(true) : alice.setMuted(false);
+        EXPECT_TRUE(until([&] { return packets() > before + 20; }));
+        EXPECT_LT(between.longestDelay(0), 400ms);
+    }
     alice.stop();
     bob.stop();
 }

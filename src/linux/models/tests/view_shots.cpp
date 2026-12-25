@@ -27,11 +27,13 @@
 #include "fake_call_engine.h"
 #include "fake_chat_service.h"
 #include "fake_guest_room_transport.h"
+#include "fake_talk_key.h"
 #include "generated_screen_source.h"
 #include "kannu/guest_room_call.h"
 #include "kannu/guest_rooms.h"
 #include "kannu/guest_signal.h"
 #include "kannu/models/audio_devices_model.h"
+#include "kannu/models/call_choices_model.h"
 #include "kannu/models/chat_list_model.h"
 #include "kannu/models/group_models.h"
 #include "kannu/models/screen_zoom.h"
@@ -202,7 +204,8 @@ std::unique_ptr<SessionModel> session(
     std::shared_ptr<test::FakeCallEngine> engine = nullptr,
     std::shared_ptr<test::FakeGuestRelay> relay = std::make_shared<test::FakeGuestRelay>(),
     std::shared_ptr<test::FakeCallEngine> guestEngine = std::make_shared<test::FakeCallEngine>(),
-    kannu::models::AudioDevicesModel* devices = nullptr) {
+    kannu::models::AudioDevicesModel* devices = nullptr,
+    kannu::models::CallChoicesModel* choices = nullptr) {
     if (!engine) engine = std::make_shared<test::FakeCallEngine>();
     auto model = std::make_unique<SessionModel>(
         [service] { return service; }, std::chrono::milliseconds(50), [engine] { return engine; },
@@ -214,7 +217,7 @@ std::unique_ptr<SessionModel> session(
             return std::make_shared<GuestRooms>(account, std::move(chats), std::move(call),
                                                 std::move(voice));
         },
-        devices);
+        devices, choices);
     model->load();
     if (!eventually([&] { return model->phase() == until; }))
         std::fprintf(stderr, "the session never reached phase %d\n", int(until));
@@ -370,7 +373,14 @@ struct VoiceSample {
         std::vector<std::string> members(std::begin(crowd), std::end(crowd));
         members.push_back("5a3e");
         for (const char* group : {"hiking", "family"}) service->setMembers(members, group);
-        model = session(service, Phase::Ready, engine, relay, guestEngine, &devices);
+        model = session(service, Phase::Ready, engine, relay, guestEngine, &devices, &choices);
+    }
+
+    // Turns push to talk on in the room this device is in.
+    void pushToTalk() {
+        choices.setPushToTalk(true);
+        eventually([&] { return choices.key() == KannuEnums::TalkKey::Ready; });
+        key->answer(kannu::models::TalkKey::Access::ready, "F8", true);
     }
 
     // Lets a member's device into the voice room this device is in, and gives the link to it.
@@ -395,6 +405,9 @@ struct VoiceSample {
     QTemporaryDir settings;
     kannu::models::AudioDevicesModel devices{sound, settings.filePath("settings.ini"),
                                              std::chrono::milliseconds(50)};
+    test::FakeTalkKey* const key = new test::FakeTalkKey();
+    kannu::models::CallChoicesModel choices{std::unique_ptr<kannu::models::TalkKey>(key),
+                                            settings.filePath("call-choices.ini")};
     std::unique_ptr<SessionModel> model;
 
 private:
@@ -527,6 +540,49 @@ int main(int argc, char* argv[]) {
                          pick(window, "hiking");
                          click(window, "AudioDevicesButton");
                      });
+    }
+    {
+        // Eve made louder and Leo silent, choosing how loud Eve is.
+        VoiceSample sample;
+        auto* voice = sample.model->voiceRoom();
+        const QVariantMap properties{{"session", QVariant::fromValue(sample.model.get())}};
+        const auto open = [](QQuickWindow& window) { pick(window, "hiking"); };
+        const auto openMenu = [](QQuickWindow& window) {
+            pick(window, "hiking");
+            click(window, "AudioDevicesButton");
+        };
+        voice->join("hiking");
+        eventually([&] { return voice->joinedGroupId() == "hiking"; });
+        for (const char* person : {"mia", "leo", "eve"}) sample.join(person);
+        sample.choices.setVolume("eve", 140);
+        sample.choices.setVolume("leo", 0);
+        eventually([&] {
+            const auto& rows = voice->participantRows().rows();
+            return rows.size() == 3 && rows.front().volume == 140;
+        });
+        shots.window("voice-room-volume", properties, [](QQuickWindow& window) {
+            pick(window, "hiking");
+            click(window, "PopupButton");
+        });
+
+        // Push to talk with the key up, the key held, muted, and with no key.
+        sample.pushToTalk();
+        eventually([&] { return voice->talking() == KannuEnums::Talking::Closed; });
+        shots.window("voice-room-push-to-talk", properties, open);
+        shots.window("voice-room-push-to-talk-menu", properties, openMenu);
+        emit sample.key->pressed();
+        eventually([&] { return voice->talking() == KannuEnums::Talking::Held; });
+        shots.window("voice-room-push-to-talk-held", properties, open);
+        emit sample.key->released();
+        voice->setMuted(true);
+        eventually([&] { return voice->isMuted(); });
+        shots.window("voice-room-push-to-talk-muted", properties, open);
+        voice->setMuted(false);
+        eventually([&] { return !voice->isMuted(); });
+        sample.key->answer(kannu::models::TalkKey::Access::none, {}, true);
+        shots.window("voice-room-push-to-talk-no-key", properties, open);
+        sample.key->answer(kannu::models::TalkKey::Access::unavailable);
+        shots.window("voice-room-push-to-talk-unavailable", properties, openMenu);
     }
     {
         // In the family's room alone, looking at it.
@@ -694,6 +750,9 @@ int main(int argc, char* argv[]) {
             pick(window, "hiking");
             click(window, "AudioDevicesButton");
         });
+        sample.pushToTalk();
+        shots.window("full-voice-room-push-to-talk", properties,
+                     [](QQuickWindow& window) { pick(window, "hiking"); });
     }
     {
         // A full guest room of a group with a long name.
@@ -720,6 +779,10 @@ int main(int argc, char* argv[]) {
                      [](QQuickWindow& window) { pick(window, "hiking"); });
         shots.window("full-guest-room-elsewhere", properties,
                      [](QQuickWindow& window) { pick(window, "family"); });
+        sample.pushToTalk();
+        eventually([&] { return guests->talking() == KannuEnums::Talking::Closed; });
+        shots.window("full-guest-room-push-to-talk", properties,
+                     [](QQuickWindow& window) { pick(window, "hiking"); });
     }
     {
         auto service = std::make_shared<FakeChatService>();

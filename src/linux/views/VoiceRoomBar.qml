@@ -14,6 +14,8 @@ ToolBar {
     // The guest rooms, whose room joining this one leaves. Null without them.
     property GuestRoomsModel guests: null
     property AudioDevicesModel devices: null
+    // The volumes and push to talk. Null without them.
+    property CallChoicesModel choices: null
     readonly property bool isHere: voice.joinedGroupId === groupId
     readonly property var seen: voice.seen[groupId] ?? []
 
@@ -50,6 +52,7 @@ ToolBar {
                     visible: bar.isHere
                     voice: bar.voice
                     devices: bar.devices
+                    choices: bar.choices
                 }
                 LeavingButton {
                     visible: !bar.isHere
@@ -71,6 +74,17 @@ ToolBar {
 
             sourceComponent: MissingDevices {
                 devices: bar.devices
+            }
+        }
+        Loader {
+            Layout.fillWidth: true
+            active: bar.isHere && bar.choices !== null && bar.choices.isPushToTalk
+            visible: active
+
+            sourceComponent: TalkingLine {
+                choices: bar.choices
+                talking: bar.voice.talking
+                isMuted: bar.voice.isMuted
             }
         }
         Label {
@@ -97,6 +111,7 @@ ToolBar {
                 required property bool isConnectingAgain
                 required property bool isSpeaking
                 required property bool isMuted
+                required property int volume
                 readonly property bool hasFailed: link === Kannu.LinkState.Failed
                                                   && !isConnectingAgain
 
@@ -138,6 +153,12 @@ ToolBar {
                     color: participant.hasFailed ? "#da4453" : name.color
                     opacity: participant.hasFailed ? 1 : 0.6
                     font.pointSize: Application.font.pointSize * 0.9
+                }
+                VolumeControl {
+                    visible: bar.choices !== null
+                    person: name.text
+                    volume: participant.volume
+                    onPicked: percent => bar.choices.setVolume(participant.accountId, percent)
                 }
             }
         }

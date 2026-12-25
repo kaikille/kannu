@@ -10,6 +10,7 @@
 #include "kannu/chat_service.h"
 #include "kannu/guest_rooms.h"
 #include "kannu/win/audio_devices_model.h"
+#include "kannu/win/call_choices_model.h"
 #include "kannu/win/chat_models.h"
 #include "kannu/win/group_models.h"
 #include "kannu/win/guest_rooms_model.h"
@@ -52,7 +53,8 @@ public:
     SessionModel(Dispatcher& dispatcher, ServiceFactory makeService,
                  SessionTiming timing = {}, EngineFactory makeEngine = {},
                  GuestRoomsFactory makeGuestRooms = {},
-                 std::shared_ptr<AudioDevicesModel> audioDevices = {});
+                 std::shared_ptr<AudioDevicesModel> audioDevices = {},
+                 std::shared_ptr<CallChoicesModel> callChoices = {});
     ~SessionModel() override;
 
     Phase phase() const { return phase_; }
@@ -114,6 +116,8 @@ public:
     const std::shared_ptr<GuestRoomsModel>& guestRooms() const { return guestRooms_; }
     // The microphone and the speaker of every room. Empty where they cannot be picked.
     const std::shared_ptr<AudioDevicesModel>& audioDevices() const { return audioDevices_; }
+    // The volumes, push to talk and the chimes of every room, empty in a test without them.
+    const std::shared_ptr<CallChoicesModel>& callChoices() const { return callChoices_; }
     // Leaves the voice or guest room this device is in, or is on its way into, and calls left once
     // the leave is sent or has failed. It waits for the calls before it, a leave among them, and
     // for a sign-out to its end. False when there is nothing to wait for. left runs off the app's
@@ -161,6 +165,7 @@ private:
     void showSignIn(const SignInProgress& progress);
     void enter(const Account& account);
     void followCall();
+    void forgetCallSettings();
     void watchSetup();
     void setPhase(Phase phase);
     void setWorking(bool working);
@@ -172,6 +177,7 @@ private:
     EngineFactory makeEngine_;
     GuestRoomsFactory makeGuestRooms_;
     const std::shared_ptr<AudioDevicesModel> audioDevices_;
+    const std::shared_ptr<CallChoicesModel> callChoices_;
     std::shared_ptr<ChatService> service_;
     bool isLoading_ = false;
     bool isWaitingForStorage_ = false;

@@ -63,10 +63,10 @@ std::string testRelay() {
 
 // Beside the storage, as the rest of what this PC keeps for the account. Empty without a place
 // for either, which opening the storage tells of.
-std::filesystem::path audioDevicesFile() {
+std::filesystem::path fileBesideStorage(const char* ending) {
     try {
         const auto storage = kannu::Configuration::standard(testRelay()).rootPath;
-        return std::wstring(winrt::to_hstring(storage + ".audio-devices"));
+        return std::wstring(winrt::to_hstring(storage + ending));
     } catch (const std::exception&) {
         return {};
     }
@@ -93,9 +93,11 @@ std::shared_ptr<kannu::GuestRooms> makeGuestRooms(const kannu::Account& account,
                                                std::move(voice));
 }
 
-std::shared_ptr<kannu::win::SessionModel> makeSession(kannu::win::Dispatcher& dispatcher) {
+std::shared_ptr<kannu::win::SessionModel> makeSession(
+    kannu::win::Dispatcher& dispatcher, std::shared_ptr<kannu::win::TalkKeySource> talkKeys) {
     auto model = std::make_shared<kannu::win::AudioDevicesModel>(
-        dispatcher, std::make_shared<kannu::WebRTCAudioDeviceSource>(), audioDevicesFile());
+        dispatcher, std::make_shared<kannu::WebRTCAudioDeviceSource>(),
+        fileBesideStorage(".audio-devices"));
     const auto devices = model->devices();
     return std::make_shared<kannu::win::SessionModel>(
         dispatcher,
@@ -108,14 +110,16 @@ std::shared_ptr<kannu::win::SessionModel> makeSession(kannu::win::Dispatcher& di
                   std::shared_ptr<kannu::VoiceRoom> voice) {
             return makeGuestRooms(account, std::move(service), std::move(voice), devices);
         },
-        std::move(model));
+        std::move(model),
+        std::make_shared<kannu::win::CallChoicesModel>(dispatcher, std::move(talkKeys),
+                                                       fileBesideStorage(".call-choices")));
 }
 
 }  // namespace
 
 MainWindow::MainWindow(kannu::win::Dispatcher& dispatcher)
     : dispatcher_(dispatcher),
-      session_(makeSession(dispatcher)) {
+      session_(makeSession(dispatcher, talkKeys_)) {
     window_.Title(L"Kannu");
     window_.SystemBackdrop(xaml::Media::MicaBackdrop());
 
@@ -128,6 +132,7 @@ MainWindow::MainWindow(kannu::win::Dispatcher& dispatcher)
     SendMessageW(hwnd, WM_SETICON, ICON_BIG, icon(GetSystemMetrics(SM_CXICON)));
     SendMessageW(hwnd, WM_SETICON, ICON_SMALL, icon(GetSystemMetrics(SM_CXSMICON)));
     SetPropW(hwnd, windowMark, reinterpret_cast<HANDLE>(1));
+    talkKeys_->setWindow(hwnd);
     SetWindowSubclass(hwnd, onMessage, 0, reinterpret_cast<DWORD_PTR>(this));
     AddClipboardFormatListener(hwnd);
     display_ = RegisterPowerSettingNotification(hwnd, &GUID_SESSION_DISPLAY_STATUS,
@@ -203,6 +208,7 @@ LRESULT CALLBACK MainWindow::onMessage(HWND hwnd, UINT message, WPARAM wParam, L
         reinterpret_cast<MainWindow*>(self)->leaveBeforeWindowsEnds(hwnd);
     if (message == WM_CLIPBOARDUPDATE && !isSecretKeyOnClipboard())
         reinterpret_cast<MainWindow*>(self)->session_->copiedKeyIsGone();
+    reinterpret_cast<MainWindow*>(self)->talkKeys_->onMessage(message, wParam, lParam);
     reinterpret_cast<MainWindow*>(self)->updateSight(hwnd, message, wParam, lParam);
     if (message == WM_NCDESTROY) {
         RemoveClipboardFormatListener(hwnd);

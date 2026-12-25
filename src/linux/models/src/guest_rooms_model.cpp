@@ -20,6 +20,8 @@ QVariant GuestParticipantRows::data(const QModelIndex& index, int role) const {
         return QVariant::fromValue(linkState(participant.link));
     case IsSilenced:
         return participant.isSilenced;
+    case Volume:
+        return participant.volume;
     }
     return {};
 }
@@ -29,7 +31,8 @@ QHash<int, QByteArray> GuestParticipantRows::roleNames() const {
             {Name, "name"},
             {IsHost, "isHost"},
             {Link, "link"},
-            {IsSilenced, "isSilenced"}};
+            {IsSilenced, "isSilenced"},
+            {Volume, "volume"}};
 }
 
 GuestRoomsModel::GuestRoomsModel(std::shared_ptr<GuestRooms> rooms,
@@ -89,6 +92,10 @@ void GuestRoomsModel::setSilenced(const QString& deviceKey, bool isSilenced) {
     run(rooms_->room()->silencing(isSilenced, deviceKey.toStdString()));
 }
 
+void GuestRoomsModel::setVolume(const QString& deviceKey, int percent) {
+    rooms_->room()->setVolume(deviceKey.toStdString(), percent);
+}
+
 void GuestRoomsModel::install(const GuestRooms::State& state) {
     QVariantMap links;
     for (const auto& [groupId, open] : state.open)
@@ -113,6 +120,10 @@ void GuestRoomsModel::install(const GuestRoomCall::State& state) {
     if (state.isMuted != isMuted_) {
         isMuted_ = state.isMuted;
         emit isMutedChanged();
+    }
+    if (const auto talking = KannuEnums::Talking(state.talking); talking != talking_) {
+        talking_ = talking;
+        emit talkingChanged();
     }
     if (state.leavingEndsRoom != roomEndsWithLeave_) {
         roomEndsWithLeave_ = state.leavingEndsRoom;

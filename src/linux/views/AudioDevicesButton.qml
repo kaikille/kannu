@@ -1,15 +1,19 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
 import Kannu.Models
 
-// Opens the choice of a microphone and a speaker, for every room of the app.
+// Opens the choice of a microphone and a speaker, of push to talk and of the sounds of people who
+// come and go, for every room of the app.
 PopupButton {
     id: button
 
     required property AudioDevicesModel devices
+    // Null where only the devices can be picked.
+    property CallChoicesModel choices: null
     readonly property string replaced: Texts.replacedDevices(devices)
 
-    text: qsTr("Microphone and speaker")
+    text: choices ? qsTr("Microphone, speaker and push to talk") : qsTr("Microphone and speaker")
     hint: replaced || text
     icon.name: "audio-headset-symbolic"
     icon.color: replaced !== "" ? "#f67400" : "transparent"
@@ -33,5 +37,14 @@ PopupButton {
     MissingDevices {
         Layout.fillWidth: true
         devices: button.devices
+    }
+    Loader {
+        Layout.fillWidth: true
+        active: button.choices !== null
+        visible: active
+
+        sourceComponent: CallChoiceSwitches {
+            choices: button.choices
+        }
     }
 }

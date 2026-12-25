@@ -16,6 +16,7 @@ ToolBar {
     readonly property string groupId: isInVoiceRoom ? voice.joinedGroupId
                                                     : guests ? guests.joinedGroupId : ""
     readonly property var chat: list.titles[groupId]
+    readonly property string kind: isInVoiceRoom ? qsTr("Voice room") : qsTr("Guest room")
 
     signal chatWanted(string chatId)
 
@@ -41,7 +42,7 @@ ToolBar {
             leftPadding: 8
             rightPadding: 8
             focusPolicy: Qt.StrongFocus
-            Accessible.name: name.visible ? qsTr("%1: %2").arg(kind.text).arg(name.text) : kind.text
+            Accessible.name: name.visible ? qsTr("%1: %2").arg(bar.kind).arg(name.text) : bar.kind
             onClicked: bar.chatWanted(bar.groupId)
 
             contentItem: ColumnLayout {
@@ -57,11 +58,29 @@ ToolBar {
                     textFormat: Text.PlainText
                     elide: Text.ElideRight
                 }
+                // In place of the kind of room, while push to talk is on.
+                Loader {
+                    Layout.fillWidth: true
+                    active: bar.groupId !== "" && bar.session.callChoices !== null
+                            && bar.session.callChoices.isPushToTalk
+                    visible: active
+
+                    sourceComponent: HeardLabel {
+                        talking: bar.isInVoiceRoom ? bar.voice.talking : bar.guests.talking
+                        closedText: Texts.closedMicrophoneInShort(
+                            bar.session.callChoices,
+                            bar.isInVoiceRoom ? bar.voice.isMuted : bar.guests.isMuted)
+                        heardText: qsTr("The others hear you")
+                        wrapMode: Text.NoWrap
+                        pointSize: kind.font.pointSize
+                    }
+                }
                 Label {
                     id: kind
 
                     Layout.fillWidth: true
-                    text: bar.isInVoiceRoom ? qsTr("Voice room") : qsTr("Guest room")
+                    visible: !bar.session.callChoices?.isPushToTalk
+                    text: bar.kind
                     elide: Text.ElideRight
                     opacity: 0.6
                     font.pointSize: Application.font.pointSize * 0.85
@@ -80,6 +99,7 @@ ToolBar {
                 sourceComponent: VoiceRoomControls {
                     voice: bar.voice
                     devices: bar.session.audioDevices
+                    choices: bar.session.callChoices
                 }
             }
             Loader {
@@ -89,6 +109,7 @@ ToolBar {
                 sourceComponent: GuestRoomControls {
                     guests: bar.guests
                     devices: bar.session.audioDevices
+                    choices: bar.session.callChoices
                 }
             }
         }

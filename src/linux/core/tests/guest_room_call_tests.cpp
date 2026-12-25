@@ -2074,6 +2074,83 @@ TEST(GuestRoomCall, aDeviceThatComesBackToAFullRoomKeepsItsRow) {
     EXPECT_EQ(device.participant(paused.id())->link, CallLinkState::connecting);
 }
 
+TEST(GuestRoomCall, aDevicesVolumeHoldsForTheStay) {
+    Device device;
+    const Other guest(3, device.relay);
+    device.call->setVolume(guest.id(), 40);
+    guest.say(GuestSignal::join("Guest"));
+    ASSERT_TRUE(eventually([&] { return device.participant(guest.id()).has_value(); }));
+    EXPECT_EQ(device.participant(guest.id())->volume, 100);
+    device.call->setVolume(guest.id(), 40);
+    ASSERT_TRUE(eventually([&] { return device.engine->offered().size() == 1; }));
+    const auto first = device.engine->offered().front();
+    EXPECT_TRUE(eventually([&] { return device.engine->volume(first) == 40; }));
+    device.engine->report(CallLinkState::connected, first);
+    device.call->setVolume(guest.id(), 250);
+    EXPECT_TRUE(eventually([&] { return device.engine->volume(first) == 200; }));
+    EXPECT_EQ(device.participant(guest.id())->volume, 200);
+    // Its next link in this stay as well.
+    device.engine->report(CallLinkState::failed, first);
+    guest.say(GuestSignal::join("Guest"));
+    ASSERT_TRUE(eventually([&] { return device.engine->offered().size() == 2; }));
+    EXPECT_TRUE(eventually(
+        [&] { return device.engine->volume(device.engine->offered().back()) == 200; }));
+    device.call->leave();
+    device.call->join(hostedRoom(), Role::host, "Device");
+    guest.say(GuestSignal::join("Guest"));
+    ASSERT_TRUE(eventually([&] { return device.participant(guest.id()).has_value(); }));
+    EXPECT_EQ(device.participant(guest.id())->volume, 100);
+}
+
+TEST(GuestRoomCall, pushToTalkHoldsInAGuestRoomToo) {
+    Device device;
+    auto choices = std::make_shared<CallChoices>(CallChoices::State{{}, true});
+    device.call->setChoices(choices);
+    EXPECT_EQ(device.state().talking, Talking::closed);
+    EXPECT_FALSE(device.engine->isTalking());
+    choices->press();
+    EXPECT_EQ(device.state().talking, Talking::held);
+    EXPECT_TRUE(device.engine->isTalking());
+    device.call->setMuted(true);
+    EXPECT_EQ(device.state().talking, Talking::closed);
+    device.call->leave();
+    EXPECT_TRUE(eventually([&] { return !choices->state().isKeyHeld; }));
+}
+
+TEST(GuestRoomCall, aChimeSaysWhoComesAndWhoGoesInAGuestRoom) {
+    using Chimed = std::vector<CallChime>;
+    Device device;
+    const Other early(1, device.relay);
+    const Other guest(3, device.relay);
+    const Other another(4, device.relay);
+    // One that was there before this device, whose join reached it late.
+    early.say(GuestSignal::join("Early"), guestNow - 5);
+    ASSERT_TRUE(eventually([&] { return device.engine->offered().size() == 1; }));
+    device.engine->report(CallLinkState::connected, device.engine->offered().front());
+    EXPECT_EQ(device.engine->chimes(), Chimed{});
+    guest.say(GuestSignal::join("Guest"));
+    another.say(GuestSignal::join("Another"));
+    ASSERT_TRUE(eventually([&] { return device.engine->offered().size() == 3; }));
+    for (const auto& link : device.engine->offered())
+        device.engine->report(CallLinkState::connected, link);
+    EXPECT_EQ(device.engine->chimes(), Chimed{CallChime::came});
+    // One that leaves and one that is put out.
+    guest.say(GuestSignal::leave());
+    EXPECT_TRUE(eventually(
+        [&] { return device.engine->chimes() == Chimed{CallChime::came, CallChime::went}; }));
+    device.uptime->passed += 1'000;
+    device.call->remove(another.id());
+    EXPECT_EQ(device.engine->chimes(),
+              (Chimed{CallChime::came, CallChime::went, CallChime::went}));
+    // None once they are switched off.
+    auto choices = std::make_shared<CallChoices>();
+    choices->setChimes(false);
+    device.call->setChoices(choices);
+    device.uptime->passed += 1'000;
+    device.call->remove(early.id());
+    EXPECT_EQ(device.engine->chimes().size(), 3u);
+}
+
 TEST(GuestRoomCall, noDecisionOfAHostGoesPastTheLastMoment) {
     Device device;
     Other guest(3, device.relay);

@@ -2,6 +2,8 @@
 
 #include "ui.h"
 
+#include <cmath>
+
 #include "texts.h"
 
 namespace kannu::app {
@@ -50,6 +52,16 @@ controls::TextBlock key(const hstring& npub) {
     block.TextTrimming(xaml::TextTrimming::CharacterEllipsis);
     controls::ToolTipService::SetToolTip(block, box_value(npub));
     return block;
+}
+
+bool hasFocus(const xaml::UIElement& element) {
+    const auto root = element.XamlRoot();
+    if (!root) return false;
+    auto focused =
+        xaml::Input::FocusManager::GetFocusedElement(root).try_as<xaml::DependencyObject>();
+    while (focused && focused != element)
+        focused = xaml::Media::VisualTreeHelper::GetParent(focused);
+    return focused != nullptr;
 }
 
 void announce(const controls::TextBlock& text, const hstring& said) {
@@ -196,6 +208,12 @@ SpeakingMark::SpeakingMark(const hstring& name) {
     place_.Width(13);
     place_.Height(14);
     place_.VerticalAlignment(xaml::VerticalAlignment::Center);
+    // Shapes and panels are nothing to a screen reader, a text with a name is. It lies under the
+    // bars, since a contrast theme draws a plate behind every text.
+    controls::TextBlock text;
+    text.Text(L"\xA0");
+    xaml::Automation::AutomationProperties::SetName(text, name);
+    mark_.Children().Append(text);
     double left = 0;
     for (const double height : {7, 14, 10}) {
         xaml::Shapes::Rectangle bar;
@@ -206,13 +224,90 @@ SpeakingMark::SpeakingMark(const hstring& name) {
         mark_.Children().Append(bar);
         left += 5;
     }
-    // Shapes and panels are nothing to a screen reader, a text with a name is.
-    controls::TextBlock text;
-    text.Text(L"\xA0");
-    xaml::Automation::AutomationProperties::SetName(text, name);
-    mark_.Children().Append(text);
     place_.Children().Append(mark_);
     show(false);
+}
+
+VolumeSlider::VolumeSlider(std::function<void(int)> pick) {
+    // Before the value, which is cut to it.
+    slider_.Maximum(CallChoices::maxVolume);
+    slider_.StepFrequency(5);
+    slider_.SmallChange(5);
+    slider_.LargeChange(25);
+    slider_.Value(CallChoices::normalVolume);
+    slider_.Width(110);
+    slider_.ValueChanged(
+        [pick = std::move(pick)](
+            auto&&, controls::Primitives::RangeBaseValueChangedEventArgs const& args) {
+            pick(static_cast<int>(std::lround(args.NewValue())));
+        });
+    percent_.MinWidth(56);
+    percent_.Padding(xaml::ThicknessHelper::FromUniformLength(4));
+    const hstring back = L"Back to " + texts::percent(CallChoices::normalVolume);
+    controls::ToolTipService::SetToolTip(percent_, box_value(back));
+    xaml::Automation::AutomationProperties::SetHelpText(percent_, back);
+    percent_.Click([slider = slider_](auto&&...) {
+        // At the normal volume the button is off, and cannot keep the keyboard.
+        slider.Focus(xaml::FocusState::Programmatic);
+        slider.Value(CallChoices::normalVolume);
+    });
+    place_.ColumnSpacing(8);
+    place_.HorizontalAlignment(xaml::HorizontalAlignment::Right);
+    place_.VerticalAlignment(xaml::VerticalAlignment::Center);
+    place_.Margin(xaml::ThicknessHelper::FromLengths(8, 0, 0, 0));
+    for (int i = 0; i < 2; ++i)
+        place_.ColumnDefinitions().Append(column(xaml::GridLengthHelper::Auto()));
+    place_.Children().Append(slider_);
+    controls::Grid::SetColumn(percent_, 1);
+    place_.Children().Append(percent_);
+}
+
+void VolumeSlider::addTo(const controls::Grid& row, int32_t column) const {
+    for (int i = 0; i < 2; ++i) {
+        controls::RowDefinition line;
+        line.Height(xaml::GridLengthHelper::Auto());
+        row.RowDefinitions().Append(line);
+    }
+    row.ColumnDefinitions().Append(app::column(xaml::GridLengthHelper::Auto()));
+    controls::Grid::SetColumn(place_, column);
+    row.Children().Append(place_);
+    row.SizeChanged([place = place_, column](auto&&, xaml::SizeChangedEventArgs const& args) {
+        const bool isNarrow = args.NewSize().Width < 440;
+        controls::Grid::SetRow(place, isNarrow ? 1 : 0);
+        controls::Grid::SetColumn(place, isNarrow ? 0 : column);
+        controls::Grid::SetColumnSpan(place, isNarrow ? column + 1 : 1);
+    });
+}
+
+void VolumeSlider::show(int percent, const hstring& person) const {
+    slider_.Value(percent);
+    const auto shown = texts::percent(percent);
+    percent_.Content(box_value(shown));
+    percent_.IsEnabled(percent != CallChoices::normalVolume);
+    const hstring volume = L"Volume of " + person;
+    xaml::Automation::AutomationProperties::SetName(slider_, volume);
+    xaml::Automation::AutomationProperties::SetName(percent_, volume + L", " + shown);
+}
+
+TalkingLine::TalkingLine() : text_(caption(L"")), longest_(caption(L"")) {
+    longest_.Opacity(0);
+    xaml::Automation::AutomationProperties::SetAccessibilityView(
+        longest_, xaml::Automation::Peers::AccessibilityView::Raw);
+    for (const auto& text : {longest_, text_}) {
+        text.TextWrapping(xaml::TextWrapping::Wrap);
+        place_.Children().Append(text);
+    }
+}
+
+void TalkingLine::show(const kannu::win::CallChoicesModel* choices, bool isHere, Talking talking,
+                       bool isMuted) const {
+    // The room hears of push to talk a moment later than choices.
+    const bool isShown =
+        isHere && choices && choices->isPushToTalk() && talking != Talking::open;
+    place_.Visibility(visible(isShown));
+    if (!isShown) return;
+    text_.Text(texts::pushToTalk(talking, isMuted, *choices));
+    longest_.Text(texts::pushToTalk(Talking::closed, false, *choices));
 }
 
 controls::ProgressRing ring(double size) {

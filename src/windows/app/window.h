@@ -1,6 +1,7 @@
 #pragma once
 
 #include "kannu/win/session_model.h"
+#include "talk-key-source.h"
 #include "ui.h"
 #include "views.h"
 
@@ -32,6 +33,7 @@ private:
     controls::Grid root_;
     controls::Border host_;
     controls::InfoBar error_{nullptr};
+    const std::shared_ptr<RawTalkKeySource> talkKeys_ = std::make_shared<RawTalkKeySource>();
     std::shared_ptr<kannu::win::SessionModel> session_;
     Connection changed_;
     // What is on screen: the phase, and which of its screens.

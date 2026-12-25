@@ -11,6 +11,7 @@
 #include <string>
 #include <vector>
 
+#include "kannu/call_choices.h"
 #include "kannu/call_engine.h"
 #include "kannu/call_signal.h"
 #include "kannu/chat_service.h"
@@ -22,6 +23,8 @@ class Listeners;
 class OneRoom;
 class PauseWatch;
 class RoomTurn;
+template <typename Peer>
+class Chimes;
 class SoundWatch;
 class SpeechWatch;
 class Tasks;
@@ -48,6 +51,8 @@ struct VoiceRoomTiming {
     std::chrono::milliseconds speechHolds{800};
     // A link that lives and brought no sound packet for this long is a muted person's.
     std::chrono::milliseconds mutedAfter{1000};
+    // Several who come, or go, within this time are one chime.
+    std::chrono::milliseconds chimesApart{1000};
 };
 
 // The voice rooms of one account on this device: the room it is in, its links to the other
@@ -75,6 +80,8 @@ public:
         // Whether the device sends no sound, as Linux and Windows do while muted. A muted Mac,
         // iPhone, Android phone or guest sends silence and is not told from a quiet person.
         bool isMuted = false;
+        // How loud this device plays them, in percent, by CallChoices.
+        int volume = CallChoices::normalVolume;
 
         bool operator==(const Participant&) const = default;
     };
@@ -100,6 +107,8 @@ public:
         std::map<std::string, std::vector<Participant>> seen;
         // Whether the person at this device speaks, as the others hear it.
         bool isSpeaking = false;
+        // Whether they are heard, by isMuted and the push-to-talk key.
+        Talking talking = Talking::open;
 
         bool operator==(const State&) const = default;
     };
@@ -129,6 +138,10 @@ public:
     // room at a time, so the guest rooms give way here. Setting another waits for a call that
     // runs.
     void setBeforeJoining(std::function<void(const RoomTurn&)> beforeJoining);
+    // The volumes, push to talk and the chimes, followed from here on. Set before the first join,
+    // and shared with the guest rooms. A room without has the normal volume, an open microphone
+    // and chimes.
+    void setChoices(std::shared_ptr<CallChoices> choices);
     // What the guest rooms share with this room, so that the device is in one of them.
     const std::shared_ptr<OneRoom>& oneRoom() const { return oneRoom_; }
     // Leaves what was joined, or was being joined, before that turn. Does not wait for it.
@@ -182,6 +195,8 @@ private:
         bool screenIsOn = false;
         // Null while it is not connected.
         std::shared_ptr<SoundWatch> sound = nullptr;
+        // The volume the engine was last asked for.
+        int volume = CallChoices::normalVolume;
 
         // Whether it carries sound or is being opened. One that lost its packets does not count.
         bool isAlive() const {
@@ -224,6 +239,10 @@ private:
     bool hasRelay();
     // One look at each connected link's sound and at the own.
     void lookAtSounds(const std::string& session);
+    // Takes over the newest choices.
+    void follow();
+    // Tells the engine how loud to play the link to peer, as the newest choice has it.
+    void syncVolume(const CallPeer& peer);
 
     // Called with the lock held.
     void receive(const CallSignal& signal, const CallPeer& peer, const std::string& groupId,
@@ -236,6 +255,9 @@ private:
     void negotiate(const Link& link, const CallPeer& peer, std::function<CallSignal()> describe);
     void fail(const std::string& engineId);
     void closeLink(const CallPeer& peer);
+    // Closes the link to a device that is in the room no more.
+    void part(const CallPeer& peer);
+    void play(std::optional<CallChime> chime);
     // Looks every pauseCheck whether to say the join again.
     void watchLinks(const std::string& session);
     // Looks every soundCheck who is speaking and who is muted.
@@ -274,8 +296,9 @@ private:
     // Held while the engine takes the share settings, so it ends with the newest. Taken before
     // mutex_, never after it.
     std::mutex shareSettingsMutex_;
-    // The same for whether this device's microphone is muted.
+    // The same for whether this device's microphone is muted, and for the volumes.
     std::mutex mutingMutex_;
+    std::mutex volumeMutex_;
     std::mutex mutex_;
     State state_;
     // The newest join and its group, and the turn of the room the device is in.
@@ -289,6 +312,8 @@ private:
     std::map<CallPeer, Reached> reached_;
     bool isJoiningAgain_ = false;
     std::unique_ptr<SpeechWatch> ownSpeech_;
+    std::shared_ptr<CallChoices> choices_;
+    const std::unique_ptr<Chimes<CallPeer>> chimes_;
     std::optional<CallPeer> pickedScreen_;
     std::map<std::string, std::set<CallPeer>> hints_;
     // Devices that said they left. A join of theirs that arrives late is not acted on.
@@ -305,6 +330,7 @@ private:
     std::unique_ptr<Subscription> events_;
     std::unique_ptr<Subscription> engineUpdates_;
     std::unique_ptr<Subscription> screenUpdates_;
+    std::unique_ptr<Subscription> choiceChanges_;
 };
 
 }  // namespace kannu

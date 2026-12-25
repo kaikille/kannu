@@ -151,7 +151,8 @@ target_link_libraries(kannu_testing PUBLIC kannu_core Threads::Threads)
 # needs no Qt.
 option(KANNU_BUILD_APP "Build the view models, the views and the kannu app" ON)
 if(KANNU_BUILD_APP)
-  find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Qml Quick QuickControls2 WebSockets Widgets)
+  find_package(Qt6 6.8 REQUIRED COMPONENTS Core DBus Gui Qml Quick QuickControls2 WebSockets
+    Widgets)
   qt_standard_project_setup(REQUIRES 6.8)
   set(QT_QML_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/qml")
 
@@ -159,11 +160,13 @@ if(KANNU_BUILD_APP)
   qt_add_library(kannu_models STATIC
     models/src/audio_devices_model.cpp
     models/src/background.h
+    models/src/call_choices_model.cpp
     models/src/chat_list_model.cpp
     models/src/connection_model.cpp
     models/src/conversation_model.cpp
     models/src/group_models.cpp
     models/src/guest_rooms_model.cpp
+    models/src/portal_talk_key.cpp
     models/src/relay_guest_room_transport.cpp
     models/src/rows.cpp
     models/src/screen_zoom.cpp
@@ -173,12 +176,14 @@ if(KANNU_BUILD_APP)
     models/src/view_model.cpp
     models/src/voice_room_model.cpp
     models/include/kannu/models/audio_devices_model.h
+    models/include/kannu/models/call_choices_model.h
     models/include/kannu/models/chat_list_model.h
     models/include/kannu/models/connection_model.h
     models/include/kannu/models/conversation_model.h
     models/include/kannu/models/enums.h
     models/include/kannu/models/group_models.h
     models/include/kannu/models/guest_rooms_model.h
+    models/include/kannu/models/portal_talk_key.h
     models/include/kannu/models/relay_guest_room_transport.h
     models/include/kannu/models/room_calls.h
     models/include/kannu/models/rows.h
@@ -186,13 +191,15 @@ if(KANNU_BUILD_APP)
     models/include/kannu/models/session_model.h
     models/include/kannu/models/sign_in_model.h
     models/include/kannu/models/sign_out_models.h
+    models/include/kannu/models/talk_key.h
     models/include/kannu/models/view_model.h
     models/include/kannu/models/voice_room_model.h)
   qt_add_qml_module(kannu_models URI Kannu.Models VERSION 1.0)
   # The generated type registration includes each header by its bare name.
   target_include_directories(kannu_models PUBLIC models/include
     PRIVATE models/src models/include/kannu/models)
-  target_link_libraries(kannu_models PUBLIC kannu_core Qt6::Core Qt6::Gui Qt6::Qml Qt6::WebSockets)
+  target_link_libraries(kannu_models PUBLIC kannu_core Qt6::Core Qt6::DBus Qt6::Gui Qt6::Qml
+    Qt6::WebSockets)
   target_compile_options(kannu_models PRIVATE -Wall -Wextra)
 
   # The QML views. No logic beyond bindings: every value comes from a view model.
@@ -225,12 +232,18 @@ if(KANNU_BUILD_APP)
       views/RoomBar.qml
       views/VoiceRoomBar.qml
       views/VoiceRoomControls.qml
+      views/MuteButton.qml
+      views/HeardLabel.qml
+      views/TalkingLine.qml
+      views/TalkKeyButton.qml
+      views/VolumeControl.qml
       views/SpeakingMark.qml
       views/PopupButton.qml
       views/ChoiceList.qml
       views/ShareSettingsButton.qml
       views/AudioDevicesButton.qml
       views/AudioDeviceChoice.qml
+      views/CallChoiceSwitches.qml
       views/MissingDevices.qml
       views/SharedScreen.qml
       views/GuestRoomBar.qml
@@ -307,6 +320,7 @@ if(KANNU_BUILD_TESTS)
   target_link_libraries(kannu_call_tests PRIVATE kannu_core kannu_testing GTest::gtest_main)
   gtest_discover_tests(kannu_call_tests PROPERTIES ENVIRONMENT "${_no_keyring}" TIMEOUT 120)
   add_test(NAME ChosenDevices COMMAND "${_webrtc_build}/chosen_devices_tests")
+  add_test(NAME CallSound COMMAND "${_webrtc_build}/call_sound_tests")
   add_test(NAME OwnLoudness COMMAND "${_webrtc_build}/own_loudness_tests")
   add_test(NAME Vp8Encoder COMMAND "${_webrtc_build}/vp8_encoder_tests")
   add_test(NAME Screen COMMAND "${_webrtc_build}/screen_tests")
@@ -323,6 +337,7 @@ if(KANNU_BUILD_TESTS)
     add_executable(kannu_models_tests
       models/tests/main.cpp
       models/tests/audio_devices_tests.cpp
+      models/tests/call_choices_tests.cpp
       models/tests/session_tests.cpp
       models/tests/sign_out_tests.cpp
       models/tests/chat_tests.cpp
@@ -330,6 +345,7 @@ if(KANNU_BUILD_TESTS)
       models/tests/group_tests.cpp
       models/tests/voice_room_tests.cpp
       models/tests/screen_zoom_tests.cpp
+      models/tests/portal_talk_key_tests.cpp
       models/tests/guest_rooms_tests.cpp)
     target_link_libraries(kannu_models_tests PRIVATE kannu_models kannu_testing GTest::gtest
       Qt6::WebSockets)
@@ -347,22 +363,24 @@ if(KANNU_BUILD_TESTS)
       views/tests/conversation_view_tests.cpp
       views/tests/leaving_button_tests.cpp
       views/tests/narrow_layout_tests.cpp
+      views/tests/push_to_talk_tests.cpp
       views/tests/share_settings_button_tests.cpp
       views/tests/shared_screen_tests.cpp
       views/tests/sign_out_view_tests.cpp
-      views/tests/voice_room_bar_tests.cpp)
+      views/tests/voice_room_bar_tests.cpp
+      views/tests/volume_control_tests.cpp)
     target_link_libraries(kannu_views_tests PRIVATE kannu_models kannu_modelsplugin kannu_views
       kannu_viewsplugin kannu_testing GTest::gtest Qt6::Quick Qt6::QuickControls2 Qt6::Test
       Qt6::Widgets)
     target_include_directories(kannu_views_tests PRIVATE models/tests)
-    gtest_discover_tests(kannu_views_tests TEST_FILTER "-*Button.*:VoiceRoomBar.*:SignOutView.*:NarrowLayout.*:ConversationView.*:ConnectionLine.*:Closing.*"
+    gtest_discover_tests(kannu_views_tests TEST_FILTER "-*Button.*:VoiceRoomBar.*:VolumeControl.*:PushToTalk.*:SignOutView.*:NarrowLayout.*:ConversationView.*:ConnectionLine.*:Closing.*"
       PROPERTIES ENVIRONMENT "${_no_keyring};QT_QPA_PLATFORM=offscreen" TIMEOUT 120)
     set(_styles Fusion)
     if(EXISTS "${QT6_INSTALL_PREFIX}/${QT6_INSTALL_QML}/org/kde/desktop/qmldir")
       list(APPEND _styles org.kde.desktop)
     endif()
     foreach(_style ${_styles})
-      gtest_discover_tests(kannu_views_tests TEST_FILTER "*Button.*:VoiceRoomBar.*:SignOutView.*:NarrowLayout.*:ConversationView.*:ConnectionLine.*:Closing.*"
+      gtest_discover_tests(kannu_views_tests TEST_FILTER "*Button.*:VoiceRoomBar.*:VolumeControl.*:PushToTalk.*:SignOutView.*:NarrowLayout.*:ConversationView.*:ConnectionLine.*:Closing.*"
         TEST_PREFIX "${_style}/" TEST_LIST "kannu_views_tests_${_style}"
         PROPERTIES ENVIRONMENT
           "${_no_keyring};QT_QPA_PLATFORM=offscreen;QT_QUICK_CONTROLS_STYLE=${_style}"

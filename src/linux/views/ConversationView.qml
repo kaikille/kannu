@@ -104,6 +104,7 @@ Page {
                         canJoinRoom: page.model.canJoinRoom
                         guests: page.session.guestRooms
                         devices: page.session.audioDevices
+                        choices: page.session.callChoices
                     }
                 }
                 Loader {
@@ -134,6 +135,7 @@ Page {
                         canJoinRoom: page.model.canJoinRoom
                         voice: page.session.voiceRoom
                         devices: page.session.audioDevices
+                        choices: page.session.callChoices
                     }
                 }
             }

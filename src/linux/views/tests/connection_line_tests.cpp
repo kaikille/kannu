@@ -15,7 +15,7 @@ protected:
         return std::make_unique<models::SessionModel>(
             [this] { return service; }, std::chrono::milliseconds(5),
             models::SessionModel::EngineFactory(), models::SessionModel::GuestRoomsFactory(),
-            nullptr, std::chrono::milliseconds(5));
+            nullptr, nullptr, std::chrono::milliseconds(5));
     }
     qsizetype lines() const { return texts().count(line); }
 };

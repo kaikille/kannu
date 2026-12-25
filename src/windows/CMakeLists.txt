@@ -140,6 +140,7 @@ target_link_libraries(kannu_testing PUBLIC kannu_core)
 # One model per screen over ChatService, in plain C++, which the WinUI views bind to.
 add_library(kannu_win_models STATIC
   models/src/audio_devices_model.cpp
+  models/src/call_choices_model.cpp
   models/src/chat_models.cpp
   models/src/group_models.cpp
   models/src/guest_rooms_model.cpp
@@ -147,6 +148,7 @@ add_library(kannu_win_models STATIC
   models/src/session_model.cpp
   models/src/sign_in_model.cpp
   models/src/sign_out_models.cpp
+  models/src/talk_keys.cpp
   models/src/view_model.cpp
   models/src/voice_room_model.cpp
   models/src/win_http_relay_socket.cpp)
@@ -296,12 +298,14 @@ if(KANNU_BUILD_TESTS)
 
   add_executable(kannu_win_model_tests
     models/tests/audio_devices_tests.cpp
+    models/tests/call_choices_tests.cpp
     models/tests/chat_tests.cpp
     models/tests/group_tests.cpp
     models/tests/guest_rooms_tests.cpp
     models/tests/relay_transport_tests.cpp
     models/tests/session_tests.cpp
     models/tests/sign_out_tests.cpp
+    models/tests/talk_keys_tests.cpp
     models/tests/voice_room_tests.cpp
     models/tests/win_http_relay_socket_tests.cpp)
   target_include_directories(kannu_win_model_tests PRIVATE models/tests ${_tests})

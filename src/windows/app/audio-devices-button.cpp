@@ -10,14 +10,17 @@ namespace kannu::app {
 namespace {
 
 using kannu::win::AudioDevicesModel;
+using kannu::win::CallChoicesModel;
 using Automation = xaml::Automation::AutomationProperties;
 
-// The microphones and the speakers behind a button, as AudioDevicesButton.qml on Linux.
+// The microphones and the speakers behind a button, as AudioDevicesButton.qml on Linux, with push
+// to talk under the first and the chimes under the second.
 class AudioDevicesButton final : public View,
                                  public std::enable_shared_from_this<AudioDevicesButton> {
 public:
-    explicit AudioDevicesButton(std::shared_ptr<AudioDevicesModel> devices)
-        : devices_(std::move(devices)) {}
+    AudioDevicesButton(std::shared_ptr<AudioDevicesModel> devices,
+                       std::shared_ptr<CallChoicesModel> choices)
+        : devices_(std::move(devices)), choices_(std::move(choices)) {}
 
     void build();
     xaml::UIElement element() const override { return button_; }
@@ -38,18 +41,27 @@ private:
 
     void render();
     void render(Choices& choices);
+    void addPushToTalk(const controls::StackPanel& panel);
+    void addChimes(const controls::StackPanel& panel);
+    void renderCallChoices();
     Choice makeChoice(AudioDevicesModel::Kind kind, const std::string& id);
     static void focusChosen(const Choices& choices);
 
     std::shared_ptr<AudioDevicesModel> devices_;
+    std::shared_ptr<CallChoicesModel> choices_;
     controls::Button button_;
     controls::Flyout flyout_;
     Choices microphones_{AudioDevicesModel::Kind::microphone, L"Microphone"};
     Choices speakers_{AudioDevicesModel::Kind::speaker, L"Speaker"};
+    controls::CheckBox pushToTalk_;
+    controls::Button key_;
+    controls::TextBlock keyText_{nullptr};
+    controls::CheckBox chimes_;
     controls::TextBlock replaced_{nullptr};
     // Has the model follow the devices while the lists are open.
     std::shared_ptr<void> shown_;
     Connection changed_;
+    Connection choicesChanged_;
 };
 
 void AudioDevicesButton::build() {
@@ -59,6 +71,11 @@ void AudioDevicesButton::build() {
     for (auto* choices : {&microphones_, &speakers_}) {
         panel.Children().Append(label(choices->title, L"BodyStrongTextBlockStyle"));
         panel.Children().Append(choices->panel);
+        if (!choices_) continue;
+        if (choices == &microphones_)
+            addPushToTalk(panel);
+        else
+            addChimes(panel);
     }
     replaced_ = caption(L"");
     replaced_.TextWrapping(xaml::TextWrapping::Wrap);
@@ -69,12 +86,73 @@ void AudioDevicesButton::build() {
         self.shown_ = self.devices_->show();
         focusChosen(self.microphones_);
     }));
-    flyout_.Closed(weakly(*this, [](AudioDevicesButton& self) { self.shown_.reset(); }));
+    flyout_.Closed(weakly(*this, [](AudioDevicesButton& self) {
+        self.shown_.reset();
+        if (self.choices_) self.choices_->stopPickingKey();
+    }));
     button_.Flyout(flyout_);
     button_.Unloaded(weakly(*this, [](AudioDevicesButton& self) { self.flyout_.Hide(); }));
     changed_ = Connection(devices_, devices_->changed,
                           weakly(*this, [](AudioDevicesButton& self) { self.render(); }));
+    if (choices_) {
+        choicesChanged_ = Connection(
+            choices_, choices_->changed,
+            weakly(*this, [](AudioDevicesButton& self) { self.renderCallChoices(); }));
+        renderCallChoices();
+    }
     render();
+}
+
+void AudioDevicesButton::addPushToTalk(const controls::StackPanel& panel) {
+    pushToTalk_.Content(winrt::box_value(L"Push to talk"));
+    // As with the devices, not Click.
+    pushToTalk_.Checked(weakly(
+        *this, [](AudioDevicesButton& self) { self.choices_->setPushToTalk(true); }));
+    pushToTalk_.Unchecked(weakly(
+        *this, [](AudioDevicesButton& self) { self.choices_->setPushToTalk(false); }));
+    panel.Children().Append(pushToTalk_);
+    keyText_ = label(L"");
+    // Read with the button's own name.
+    Automation::SetAccessibilityView(keyText_,
+                                     xaml::Automation::Peers::AccessibilityView::Raw);
+    key_.Content(keyText_);
+    key_.HorizontalAlignment(xaml::HorizontalAlignment::Stretch);
+    key_.Click(weakly(*this, [](AudioDevicesButton& self) {
+        if (self.choices_->isPickingKey())
+            self.choices_->stopPickingKey();
+        else
+            self.choices_->pickKey();
+    }));
+    panel.Children().Append(key_);
+    // The key that is being picked does nothing else here, such as close the menu.
+    const auto take = [weak = weak_from_this()](auto&&,
+                                                xaml::Input::KeyRoutedEventArgs const& args) {
+        const auto self = weak.lock();
+        if (self && self->choices_->isPickingKey()) args.Handled(true);
+    };
+    panel.PreviewKeyDown(take);
+    panel.PreviewKeyUp(take);
+}
+
+void AudioDevicesButton::addChimes(const controls::StackPanel& panel) {
+    chimes_.Content(winrt::box_value(L"Sounds when people come and go"));
+    chimes_.Checked(
+        weakly(*this, [](AudioDevicesButton& self) { self.choices_->setChimes(true); }));
+    chimes_.Unchecked(
+        weakly(*this, [](AudioDevicesButton& self) { self.choices_->setChimes(false); }));
+    panel.Children().Append(chimes_);
+}
+
+void AudioDevicesButton::renderCallChoices() {
+    pushToTalk_.IsChecked(choices_->isPushToTalk());
+    chimes_.IsChecked(choices_->hasChimes());
+    key_.Visibility(visible(choices_->isPushToTalk()));
+    const auto text = texts::talkKeyChoice(*choices_);
+    if (keyText_.Text() == text) return;
+    keyText_.Text(text);
+    Automation::SetName(key_, text);
+    // Said as a key is asked for and once it is picked.
+    if (flyout_.IsOpen() && choices_->isPushToTalk()) announce(keyText_);
 }
 
 void AudioDevicesButton::render() {
@@ -158,8 +236,9 @@ void AudioDevicesButton::focusChosen(const Choices& choices) {
 }  // namespace
 
 std::shared_ptr<View> audioDevicesButton(
-    std::shared_ptr<kannu::win::AudioDevicesModel> devices) {
-    auto view = std::make_shared<AudioDevicesButton>(std::move(devices));
+    std::shared_ptr<kannu::win::AudioDevicesModel> devices,
+    std::shared_ptr<kannu::win::CallChoicesModel> choices) {
+    auto view = std::make_shared<AudioDevicesButton>(std::move(devices), std::move(choices));
     view->build();
     return view;
 }

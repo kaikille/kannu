@@ -4,6 +4,7 @@
 #include <cmath>
 #include <tuple>
 
+#include "chimes.h"
 #include "kannu/call_signal.h"
 #include "kannu/listeners.h"
 #include "kannu/models.h"
@@ -77,12 +78,15 @@ GuestRoomCall::GuestRoomCall(std::shared_ptr<CallEngine> engine,
       makeKey_(makeKey ? std::move(makeKey) : MakeKey(GuestKey::make)),
       listeners_(std::make_shared<Listeners<State>>()),
       ownRoom_(std::make_shared<OneRoom>()),
+      choices_(std::make_shared<CallChoices>()),
+      chimes_(std::make_unique<Chimes<std::string>>(timing.chimesApart)),
       pauses_(std::make_unique<PauseWatch>(timing.maxEventAge, std::move(uptime))),
       tasks_(std::make_unique<Tasks>()) {
     engineUpdates_ = engine_->updates([this](const CallLinkUpdate& update) { apply(update); });
 }
 
 GuestRoomCall::~GuestRoomCall() {
+    choiceChanges_.reset();
     engineUpdates_.reset();
     try {
         leave();
@@ -99,6 +103,21 @@ void GuestRoomCall::setLog(std::function<void(const std::string&)> log) {
 void GuestRoomCall::setOnEnding(std::function<void(const GuestRoom&, Ending)> onEnding) {
     std::lock_guard lock(endingMutex_);
     onEnding_ = std::move(onEnding);
+}
+
+void GuestRoomCall::setChoices(std::shared_ptr<CallChoices> choices) {
+    choiceChanges_ = choices->changes([this](const CallChoices::State&) { follow(); });
+    {
+        std::lock_guard lock(mutex_);
+        choices_ = std::move(choices);
+    }
+    follow();
+}
+
+void GuestRoomCall::follow() {
+    std::lock_guard lock(mutex_);
+    engine_->setTalking(choices_->state().talking(false) != Talking::closed);
+    publish();
 }
 
 GuestRoomCall::State GuestRoomCall::state() {
@@ -171,6 +190,7 @@ void GuestRoomCall::join(const GuestRoom& room, Role role, const std::string& na
             state_.room = room;
             state_.role = role;
             state_.deviceKey = key.publicKey();
+            chimes_->start(now_() / 1000, {});
             publish();
             pauses_->start();
             watchForPauses();
@@ -264,6 +284,23 @@ std::function<void()> GuestRoomCall::muting(bool muted) {
     };
 }
 
+void GuestRoomCall::setVolume(const std::string& device, int percent) {
+    percent = std::clamp(percent, 0, CallChoices::maxVolume);
+    std::lock_guard lock(mutex_);
+    if (!links_.contains(device) || percent == volume(device)) return;
+    if (percent == CallChoices::normalVolume)
+        volumes_.erase(device);
+    else
+        volumes_[device] = percent;
+    tasks_->spawn([this, device] { syncVolume(device); });
+    publish();
+}
+
+int GuestRoomCall::volume(const std::string& device) const {
+    const auto found = volumes_.find(device);
+    return found == volumes_.end() ? CallChoices::normalVolume : found->second;
+}
+
 void GuestRoomCall::remove(const std::string& device) {
     std::uint64_t stay = 0;
     {
@@ -352,7 +389,7 @@ std::optional<GuestRoomCall::Departure> GuestRoomCall::take(const GuestSignal& s
         gone_.insert(sender);
         hostsHere_.erase(sender);
         names_.erase(sender);
-        closeLink(sender);
+        part(sender);
         publish();
         return std::nullopt;
     }
@@ -403,6 +440,7 @@ std::optional<GuestRoomCall::Departure> GuestRoomCall::take(const GuestSignal& s
     case GuestSignal::Type::join:
         if (gone_.contains(sender)) return std::nullopt;
         learn(signal.name, sender);
+        chimes_->joined(sender, createdAt);
         // A device says its join again when it was paused and lost a link. It may have missed
         // decisions meanwhile, also when the room is full and the dead link stays.
         if (auto held = links_.find(sender);
@@ -473,7 +511,7 @@ void GuestRoomCall::drop(const std::string& device) {
     removed_.insert(device);
     names_.erase(device);
     decisions_.erase(device);
-    closeLink(device);
+    part(device);
     publish();
 }
 
@@ -568,6 +606,20 @@ void GuestRoomCall::syncPlaying(const std::string& peer) {
     engine_->setPlaying(!silenced, engineId);
 }
 
+void GuestRoomCall::syncVolume(const std::string& peer) {
+    std::lock_guard syncing(volumeMutex_);
+    std::string engineId;
+    int percent = CallChoices::normalVolume;
+    {
+        std::lock_guard lock(mutex_);
+        const auto found = links_.find(peer);
+        if (found == links_.end()) return;
+        engineId = found->second.engineId;
+        percent = volume(peer);
+    }
+    engine_->setVolume(percent, engineId);
+}
+
 // Whether this device may open one more link to a device, whatever became of the latest ones.
 bool GuestRoomCall::mayOpen(const std::string& peer) {
     const auto opened = opened_.find(peer);
@@ -656,6 +708,7 @@ void GuestRoomCall::negotiate(const Link& link, const std::string& peer,
                 }
             }
             syncPlaying(peer);
+            syncVolume(peer);
             send(signal, stay);
             std::lock_guard lock(mutex_);
             if (isCurrent() && link.phase == Link::Phase::answering)
@@ -683,7 +736,10 @@ void GuestRoomCall::apply(const CallLinkUpdate& update) {
     // What the engine still says of a link that failed comes from before its close.
     if (found->second.state == CallLinkState::failed) return;
     found->second.state = update.state;
-    if (update.state == CallLinkState::connected) found->second.hasConnected = true;
+    if (update.state == CallLinkState::connected) {
+        found->second.hasConnected = true;
+        play(chimes_->connected(found->first, pauses_->now()));
+    }
     note("link to " + shortKey(found->first) + " is " + stateName(update.state));
     publish();
 }
@@ -720,6 +776,16 @@ void GuestRoomCall::closeLink(const std::string& peer) {
     if (found == links_.end()) return;
     tasks_->spawn([this, engineId = found->second.engineId] { engine_->close(engineId); });
     links_.erase(found);
+}
+
+void GuestRoomCall::part(const std::string& peer) {
+    // Before the close, as VoiceRoom has it.
+    play(chimes_->left(peer, pauses_->now()));
+    closeLink(peer);
+}
+
+void GuestRoomCall::play(std::optional<CallChime> chime) {
+    if (chime && choices_->state().hasChimes) engine_->play(*chime);
 }
 
 bool GuestRoomCall::look() {
@@ -796,6 +862,7 @@ std::optional<GuestRoomCall::Departure> GuestRoomCall::depart(std::optional<Gues
     links_.clear();
     opened_.clear();
     names_.clear();
+    volumes_.clear();
     hosts_.clear();
     hostsHere_.clear();
     gone_.clear();
@@ -824,6 +891,12 @@ void GuestRoomCall::stopEngine(RoomTurn& turn) {
         note(std::string("stopping the engine failed: ") + error.what());
     }
     turn.giveBackMicrophone();
+    std::shared_ptr<CallChoices> choices;
+    {
+        std::lock_guard lock(mutex_);
+        choices = choices_;
+    }
+    choices->release();
 }
 
 void GuestRoomCall::finish(Departure departure, const std::function<void()>& whenEnds) {
@@ -884,11 +957,12 @@ void GuestRoomCall::publish() {
         auto name = names_.find(peer);
         participants.push_back(
             {peer, name == names_.end() ? std::nullopt : std::optional<std::string>(name->second),
-             hosts_.contains(peer), link.state, isSilenced(peer)});
+             hosts_.contains(peer), link.state, isSilenced(peer), volume(peer)});
     }
     std::sort(participants.begin(), participants.end(), inOrder);
     state_.participants = std::move(participants);
     state_.leavingEndsRoom = endsByLeaving();
+    state_.talking = choices_->state().talking(state_.isMuted);
     listeners_->deliver(state_);
     watchHosts();
 }

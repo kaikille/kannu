@@ -11,6 +11,7 @@
 #include "kannu/call_engine.h"
 #include "kannu/chat_service.h"
 #include "kannu/models/audio_devices_model.h"
+#include "kannu/models/call_choices_model.h"
 #include "kannu/models/chat_list_model.h"
 #include "kannu/models/connection_model.h"
 #include "kannu/models/conversation_model.h"
@@ -60,6 +61,8 @@ class SessionModel final : public ViewModel {
     Q_PROPERTY(kannu::models::ConnectionModel* connection READ connection NOTIFY phaseChanged)
     // The microphone and the speaker of both kinds of room. Null where the app gave none.
     Q_PROPERTY(kannu::models::AudioDevicesModel* audioDevices READ audioDevices CONSTANT)
+    // The volumes, push to talk and the sounds of both kinds of room. Null where the app gave none.
+    Q_PROPERTY(kannu::models::CallChoicesModel* callChoices READ callChoices CONSTANT)
 
 public:
     using ServiceFactory = std::function<std::shared_ptr<ChatService>()>;
@@ -68,11 +71,12 @@ public:
         const Account&, std::shared_ptr<ChatService>, std::shared_ptr<VoiceRoom>)>;
 
     // Without makeEngine the session has no voice room, and without makeGuestRooms no guest
-    // rooms. audioDevices outlives the session.
+    // rooms. audioDevices and callChoices outlive the session.
     explicit SessionModel(ServiceFactory makeService,
                           std::chrono::milliseconds setupPollInterval = std::chrono::seconds(1),
                           EngineFactory makeEngine = {}, GuestRoomsFactory makeGuestRooms = {},
                           AudioDevicesModel* audioDevices = nullptr,
+                          CallChoicesModel* callChoices = nullptr,
                           std::chrono::milliseconds connectionInterval = ConnectionWatch::interval,
                           std::chrono::milliseconds closingLimit = std::chrono::seconds(5),
                           QObject* parent = nullptr);
@@ -99,6 +103,7 @@ public:
     GuestRoomsModel* guestRooms() const { return guestRooms_; }
     ConnectionModel* connection() const { return connection_; }
     AudioDevicesModel* audioDevices() const { return audioDevices_; }
+    CallChoicesModel* callChoices() const { return callChoices_; }
     const std::optional<Account>& account() const { return account_; }
     const std::shared_ptr<ChatService>& service() const { return service_; }
 
@@ -181,7 +186,8 @@ private:
     const std::chrono::milliseconds closingLimit_;
     // How much finish still waits for.
     int unfinished_ = 0;
-    AudioDevicesModel* audioDevices_ = nullptr;
+    AudioDevicesModel* const audioDevices_;
+    CallChoicesModel* const callChoices_;
     std::shared_ptr<ChatService> service_;
     bool isLoading_ = false;
     KannuEnums::Phase phase_ = KannuEnums::Phase::Loading;

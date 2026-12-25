@@ -131,6 +131,50 @@ TEST(GuestRoomsModel, aHostSilencesAndRemovesAGuestFromItsRow) {
     EXPECT_FALSE(alice.error().has_value());
 }
 
+TEST(GuestRoomsModel, aVolumeIsReadAsItWasSetLast) {
+    Group members;
+    auto& dispatcher = members.dispatcher;
+    auto& alice = *members.alice.model;
+    alice.make(group);
+    ASSERT_TRUE(dispatcher.eventually([&] { return !alice.link(group).empty(); }));
+    members.bob.model->join(group);
+    ASSERT_TRUE(dispatcher.eventually([&] { return members.alice.others().size() == 1; }));
+    const std::string bob = members.alice.others().front().id;
+    EXPECT_EQ(alice.volume(bob), 100);
+
+    // As a slider is dragged, whose person would be put back to where it was.
+    for (int percent = 105; percent <= 150; percent += 5) {
+        alice.setVolume(bob, percent);
+        EXPECT_EQ(alice.volume(bob), percent);
+    }
+    EXPECT_EQ(members.alice.others().front().volume, 100);
+    EXPECT_TRUE(
+        dispatcher.eventually([&] { return members.alice.others().front().volume == 150; }));
+    EXPECT_EQ(alice.volume("nobody"), 100);
+}
+
+TEST(GuestRoomsModel, whoIsHeardIsToldWithoutTheRestOfTheRoom) {
+    Group members;
+    auto& dispatcher = members.dispatcher;
+    auto& alice = *members.alice.model;
+    const auto choices = std::make_shared<CallChoices>();
+    alice.rooms()->room()->setChoices(choices);
+    alice.make(group);
+    ASSERT_TRUE(dispatcher.eventually(
+        [&] { return alice.joinedGroupId() == group && !alice.link(group).empty(); }));
+
+    int changes = 0;
+    alice.changed.connect([&] { ++changes; });
+    choices->setPushToTalk(true);
+    EXPECT_TRUE(dispatcher.eventually([&] { return alice.talking() == Talking::closed; }));
+    int talks = 0;
+    alice.talkingChanged.connect([&] { ++talks; });
+    choices->press();
+    EXPECT_TRUE(dispatcher.eventually([&] { return alice.talking() == Talking::held; }));
+    EXPECT_EQ(talks, 1);
+    EXPECT_EQ(changes, 0);
+}
+
 TEST(GuestRoomsModel, aMemberKnowsWhetherLeavingEndsTheRoom) {
     Group members;
     auto& dispatcher = members.dispatcher;

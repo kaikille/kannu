@@ -42,6 +42,7 @@ private:
     void selectOpen();
     std::string roomGroupId() const;
     void renderRoom();
+    void renderTalking();
 
     std::shared_ptr<SessionModel> session_;
     std::shared_ptr<WindowSight> window_;
@@ -69,6 +70,7 @@ private:
     controls::TextBlock roomTitle_{nullptr};
     std::shared_ptr<View> voiceControls_;
     std::shared_ptr<View> guestControls_;
+    TalkingLine talking_;
     Connection sessionChanged_;
     Connection connectionChanged_;
     Connection listChanged_;
@@ -76,6 +78,9 @@ private:
     Connection invitationsChanged_;
     Connection voiceChanged_;
     Connection guestsChanged_;
+    Connection voiceTalkingChanged_;
+    Connection guestsTalkingChanged_;
+    Connection choicesChanged_;
 };
 
 void ChatsView::build() {
@@ -121,6 +126,13 @@ void ChatsView::build() {
     if (const auto& guests = session_->guestRooms())
         guestsChanged_ = Connection(guests, guests->changed,
                                     weakly(*this, [](ChatsView& self) { self.renderRoom(); }));
+    const auto talking = weakly(*this, [](ChatsView& self) { self.renderTalking(); });
+    if (const auto& voice = session_->voiceRoom())
+        voiceTalkingChanged_ = Connection(voice, voice->talkingChanged, talking);
+    if (const auto& guests = session_->guestRooms())
+        guestsTalkingChanged_ = Connection(guests, guests->talkingChanged, talking);
+    if (const auto& choices = session_->callChoices())
+        choicesChanged_ = Connection(choices, choices->changed, talking);
     syncChats({true});
     renderInvitations();
     renderRoom();
@@ -234,7 +246,7 @@ xaml::UIElement ChatsView::buildList() {
     room.ColumnSpacing(8);
     room.ColumnDefinitions().Append(column(xaml::GridLengthHelper::FromValueAndType(1, xaml::GridUnitType::Star)));
     room.ColumnDefinitions().Append(column(xaml::GridLengthHelper::Auto()));
-    for (int i = 0; i < 2; ++i) {
+    for (int i = 0; i < 3; ++i) {
         controls::RowDefinition row;
         row.Height(xaml::GridLengthHelper::Auto());
         room.RowDefinitions().Append(row);
@@ -263,6 +275,11 @@ xaml::UIElement ChatsView::buildList() {
         controls::Grid::SetColumnSpan(inRoom, 2);
         room.Children().Append(inRoom);
     }
+    const auto talking = talking_.element();
+    talking.Margin(xaml::ThicknessHelper::FromLengths(0, 8, 0, 0));
+    controls::Grid::SetRow(talking, 2);
+    controls::Grid::SetColumnSpan(talking, 2);
+    room.Children().Append(talking);
     roomBar_.Child(room);
     controls::Grid::SetRow(roomBar_, 5);
     pane.Children().Append(roomBar_);
@@ -340,6 +357,19 @@ void ChatsView::renderRoom() {
     controls::ToolTipService::SetToolTip(openRoom_, winrt::box_value(roomTitle_.Text()));
     xaml::Automation::AutomationProperties::SetName(openRoom_,
                                                     title.empty() ? kind : title + L", " + kind);
+    renderTalking();
+}
+
+void ChatsView::renderTalking() {
+    const auto show = [this](const auto& rooms) {
+        const bool isHere = rooms && !rooms->joinedGroupId().empty();
+        if (isHere)
+            talking_.show(session_->callChoices().get(), isHere, rooms->talking(),
+                          rooms->isMuted());
+        return isHere;
+    };
+    // Outside both, the whole bar is hidden.
+    if (!show(session_->voiceRoom())) show(session_->guestRooms());
 }
 
 // Takes out and puts in only the chats that moved, came or went, and fills the others where they

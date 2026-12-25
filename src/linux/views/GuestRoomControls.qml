@@ -11,16 +11,12 @@ RowLayout {
     required property GuestRoomsModel guests
     // Null where the devices cannot be picked.
     property AudioDevicesModel devices: null
+    property CallChoicesModel choices: null
 
-    ToolButton {
-        text: controls.guests.isMuted ? qsTr("Unmute") : qsTr("Mute")
-        display: AbstractButton.IconOnly
-        icon.name: controls.guests.isMuted ? "microphone-sensitivity-muted"
-                                           : "audio-input-microphone"
-        icon.color: controls.guests.isMuted ? "#da4453" : "transparent"
-        ToolTip.visible: hovered
-        ToolTip.text: text
-        onClicked: controls.guests.setMuted(!controls.guests.isMuted)
+    MuteButton {
+        isMuted: controls.guests.isMuted
+        talking: controls.guests.talking
+        onPicked: muted => controls.guests.setMuted(muted)
     }
     Loader {
         active: controls.devices !== null
@@ -28,6 +24,7 @@ RowLayout {
 
         sourceComponent: AudioDevicesButton {
             devices: controls.devices
+            choices: controls.choices
         }
     }
     LeavingButton {

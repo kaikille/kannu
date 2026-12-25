@@ -118,6 +118,32 @@ TEST(VoiceRoomModel, whoSpeaksIsToldWithoutTheRestOfTheRoom) {
     EXPECT_TRUE(dispatcher.eventually([&] { return mia().isMuted; }));
 }
 
+TEST(VoiceRoomModel, whoIsHeardIsToldWithoutTheRestOfTheRoom) {
+    Room room;
+    auto& dispatcher = room.dispatcher;
+    auto& model = room.model;
+    const auto choices = std::make_shared<CallChoices>();
+    model.room()->setChoices(choices);
+    model.join(group);
+    ASSERT_TRUE(dispatcher.eventually([&] { return model.joinedGroupId() == group; }));
+    EXPECT_EQ(model.talking(), Talking::open);
+
+    int changes = 0;
+    int talks = 0;
+    model.changed.connect([&] { ++changes; });
+    model.talkingChanged.connect([&] { ++talks; });
+    choices->setPushToTalk(true);
+    EXPECT_TRUE(dispatcher.eventually([&] { return model.talking() == Talking::closed; }));
+    choices->press();
+    EXPECT_TRUE(dispatcher.eventually([&] { return model.talking() == Talking::held; }));
+    EXPECT_EQ(talks, 2);
+    EXPECT_EQ(changes, 0);
+    // Mute wins over the key.
+    model.setMuted(true);
+    EXPECT_TRUE(dispatcher.eventually([&] { return model.talking() == Talking::closed; }));
+    EXPECT_TRUE(model.isMuted());
+}
+
 TEST(VoiceRoomModel, eachClickCountsInItsOrder) {
     Room room;
     auto& dispatcher = room.dispatcher;

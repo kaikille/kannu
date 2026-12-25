@@ -36,6 +36,8 @@ QVariant ParticipantRows::data(const QModelIndex& index, int role) const {
         return participant.isSpeaking;
     case IsMuted:
         return participant.isMuted;
+    case Volume:
+        return participant.volume;
     }
     return {};
 }
@@ -50,7 +52,8 @@ QHash<int, QByteArray> ParticipantRows::roleNames() const {
             {IsShown, "isShown"},
             {IsConnectingAgain, "isConnectingAgain"},
             {IsSpeaking, "isSpeaking"},
-            {IsMuted, "isMuted"}};
+            {IsMuted, "isMuted"},
+            {Volume, "volume"}};
 }
 
 // Pictures arrive on the engine's threads, up to 30 a second. Only the newest waits for the
@@ -218,6 +221,10 @@ void VoiceRoomModel::install(const VoiceRoom::State& state) {
     if (state.isSpeaking != isSpeaking_) {
         isSpeaking_ = state.isSpeaking;
         emit isSpeakingChanged();
+    }
+    if (const auto talking = KannuEnums::Talking(state.talking); talking != talking_) {
+        talking_ = talking;
+        emit talkingChanged();
     }
     if (state.isSharingScreen != isSharingScreen_) {
         isSharingScreen_ = state.isSharingScreen;

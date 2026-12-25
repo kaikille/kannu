@@ -48,24 +48,30 @@ std::shared_ptr<View> conversationView(std::shared_ptr<kannu::win::SessionModel>
 std::shared_ptr<RoomBar> voiceRoomBar(std::shared_ptr<kannu::win::VoiceRoomModel> voice,
                                       std::shared_ptr<kannu::win::GuestRoomsModel> guests,
                                       std::shared_ptr<kannu::win::AudioDevicesModel> devices,
+                                      std::shared_ptr<kannu::win::CallChoicesModel> choices,
                                       std::string groupId);
 // Mute, the devices unless they are empty, and leave, wherever the room the device is in is
 // shown, as VoiceRoomControls.qml on Linux.
 std::shared_ptr<View> voiceRoomControls(
     std::shared_ptr<kannu::win::VoiceRoomModel> voice,
-    std::shared_ptr<kannu::win::AudioDevicesModel> devices = {});
+    std::shared_ptr<kannu::win::AudioDevicesModel> devices = {},
+    std::shared_ptr<kannu::win::CallChoicesModel> choices = {});
 // The group's guest room, under its voice room, as GuestRoomBar.qml on Linux.
 std::shared_ptr<RoomBar> guestRoomBar(std::shared_ptr<kannu::win::GuestRoomsModel> guests,
                                       std::shared_ptr<kannu::win::VoiceRoomModel> voice,
                                       std::shared_ptr<kannu::win::AudioDevicesModel> devices,
+                                      std::shared_ptr<kannu::win::CallChoicesModel> choices,
                                       std::string groupId);
 // Mute, the devices unless they are empty, leave and end, wherever the guest room the device is
 // in is shown, as GuestRoomControls.qml on Linux.
 std::shared_ptr<View> guestRoomControls(
     std::shared_ptr<kannu::win::GuestRoomsModel> guests,
-    std::shared_ptr<kannu::win::AudioDevicesModel> devices = {});
-// The microphones and the speakers to pick from, for the controls of a room.
-std::shared_ptr<View> audioDevicesButton(std::shared_ptr<kannu::win::AudioDevicesModel> devices);
+    std::shared_ptr<kannu::win::AudioDevicesModel> devices = {},
+    std::shared_ptr<kannu::win::CallChoicesModel> choices = {});
+// The microphones and the speakers to pick from, push to talk and the chimes, for the controls of
+// a room.
+std::shared_ptr<View> audioDevicesButton(std::shared_ptr<kannu::win::AudioDevicesModel> devices,
+                                         std::shared_ptr<kannu::win::CallChoicesModel> choices);
 // Says in the bar of a room which device the system's default stands in for, and has a screen
 // reader read it as that changes.
 void showReplacedDevices(const winrt::Microsoft::UI::Xaml::Controls::TextBlock& line,

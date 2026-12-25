@@ -39,7 +39,7 @@ TEST(SessionModel, aStorageRootAnotherProcessHoldsIsReported) {
         []() -> std::shared_ptr<ChatService> {
             throw Error(Error::Code::storageBusy, "busy");
         },
-        std::chrono::milliseconds(5), {}, {}, nullptr, ConnectionWatch::interval,
+        std::chrono::milliseconds(5), {}, {}, nullptr, nullptr, ConnectionWatch::interval,
         std::chrono::milliseconds(50));
     ASSERT_TRUE(loaded(model));
     EXPECT_EQ(model.phase(), Phase::Unavailable);
@@ -54,7 +54,7 @@ TEST(SessionModel, aStorageRootThatAClosingAppHoldsOpensOnceItIsFree) {
             if (++tries < 3) throw Error(Error::Code::storageBusy, "busy");
             return service;
         },
-        std::chrono::milliseconds(5), {}, {}, nullptr, ConnectionWatch::interval,
+        std::chrono::milliseconds(5), {}, {}, nullptr, nullptr, ConnectionWatch::interval,
         std::chrono::seconds(1));
     ASSERT_TRUE(loaded(model));
     EXPECT_EQ(model.phase(), Phase::Welcome);
@@ -195,7 +195,8 @@ protected:
         model = std::make_unique<SessionModel>(
             [this] { return service; }, std::chrono::milliseconds(5),
             [] { return std::make_shared<test::FakeCallEngine>(); },
-            SessionModel::GuestRoomsFactory(), nullptr, ConnectionWatch::interval, limit);
+            SessionModel::GuestRoomsFactory(), nullptr, nullptr, ConnectionWatch::interval,
+            limit);
         QObject::connect(model.get(), &SessionModel::finished, [this] { ++finished; });
         QObject::connect(model.get(), &SessionModel::endWanted, [this] { ++ended; });
         ASSERT_TRUE(loaded(*model));

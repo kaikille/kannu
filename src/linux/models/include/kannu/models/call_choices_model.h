@@ -1,0 +1,78 @@
+#pragma once
+
+#include <QSettings>
+#include <QTimer>
+
+#include <chrono>
+#include <memory>
+
+#include "kannu/call_choices.h"
+#include "kannu/models/talk_key.h"
+#include "kannu/models/view_model.h"
+
+namespace kannu::models {
+
+// How loud each person is, push to talk with its key and the sounds of people who come and go, for
+// every call of the app. All but the key is kept in a settings file. The rules are kannu_core's
+// CallChoices.
+class CallChoicesModel final : public ViewModel {
+    Q_OBJECT
+    QML_ELEMENT
+    QML_UNCREATABLE("The app makes it")
+    Q_PROPERTY(bool isPushToTalk READ isPushToTalk NOTIFY changed)
+    Q_PROPERTY(bool hasChimes READ hasChimes NOTIFY changed)
+    Q_PROPERTY(KannuEnums::TalkKey key READ key NOTIFY keyChanged)
+    // What the desktop calls the key, such as F8. Empty unless it is ready.
+    Q_PROPERTY(QString keyName READ keyName NOTIFY keyChanged)
+    // Whether chooseKey opens something.
+    Q_PROPERTY(bool canChooseKey READ canChooseKey NOTIFY keyChanged)
+
+public:
+    // The file is written keepDelay after the last change.
+    CallChoicesModel(std::unique_ptr<TalkKey> key, const QString& settingsFile,
+                     std::chrono::milliseconds keepDelay = std::chrono::milliseconds(500),
+                     QObject* parent = nullptr);
+    ~CallChoicesModel() override;
+
+    // For the rooms, which follow them.
+    const std::shared_ptr<CallChoices>& choices() const { return choices_; }
+
+    bool isPushToTalk() const { return state_.isPushToTalk; }
+    bool hasChimes() const { return state_.hasChimes; }
+    KannuEnums::TalkKey key() const { return KannuEnums::TalkKey(key_->access()); }
+    QString keyName() const { return key_->name(); }
+    bool canChooseKey() const { return key_->canChoose(); }
+
+    Q_INVOKABLE void setPushToTalk(bool isOn) { choices_->setPushToTalk(isOn); }
+    Q_INVOKABLE void setChimes(bool areOn) { choices_->setChimes(areOn); }
+    // Of an account, in percent.
+    Q_INVOKABLE void setVolume(const QString& accountId, int percent);
+    // Opens the desktop's own settings for the key.
+    Q_INVOKABLE void chooseKey() { key_->choose(); }
+    void setInCall(bool isInCall);
+    // Goes back to how it all was at first and deletes the settings file, which names the people
+    // this person talks with.
+    void forget();
+
+signals:
+    void changed();
+    void keyChanged();
+
+private:
+    void install(const CallChoices::State& state);
+    // The key is listened for only while a call can use it.
+    void follow();
+    void keep();
+
+    QSettings settings_;
+    // What the file holds.
+    CallChoices::State kept_;
+    const std::shared_ptr<CallChoices> choices_;
+    CallChoices::State state_;
+    std::unique_ptr<Subscription> changes_;
+    const std::unique_ptr<TalkKey> key_;
+    QTimer keeping_;
+    bool isInCall_ = false;
+};
+
+}  // namespace kannu::models

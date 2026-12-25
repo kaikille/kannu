@@ -112,6 +112,48 @@ QtObject {
         return lines.join("\n")
     }
 
+    // The push-to-talk key, in the menu that turns it on.
+    function talkKey(choices) {
+        switch (choices.key) {
+        case Kannu.TalkKey.Asking:
+            return qsTr("Your desktop asks which key you want to hold.")
+        case Kannu.TalkKey.Ready:
+            return qsTr("The others hear you while you hold %1.").arg(choices.keyName)
+        case Kannu.TalkKey.None:
+            return choices.canChooseKey ? qsTr("No key is set.")
+                : qsTr("No key is set. Set one for Kannu in your desktop's settings for shortcuts.")
+        case Kannu.TalkKey.Unavailable:
+            return qsTr("This desktop gives Kannu no key for it.")
+        }
+        return ""
+    }
+
+    // Why nobody in the room hears this person while push to talk is on.
+    function closedMicrophone(choices, isMuted) {
+        switch (choices.key) {
+        case Kannu.TalkKey.Asking:
+            return qsTr("Your desktop asks which key you want to hold. Nobody hears you before that.")
+        case Kannu.TalkKey.Ready:
+            return (isMuted ? qsTr("Muted. %1 does nothing until you unmute.")
+                            : qsTr("Nobody hears you until you hold %1. The microphone is on."))
+                   .arg(choices.keyName)
+        case Kannu.TalkKey.None:
+            return choices.canChooseKey
+                ? qsTr("No key is set for push to talk, so nobody hears you.")
+                : qsTr("No key is set for push to talk, so nobody hears you. Set one for Kannu in your desktop's settings for shortcuts.")
+        case Kannu.TalkKey.Unavailable:
+            return qsTr("This desktop gives Kannu no key for push to talk, so nobody hears you. Turn push to talk off to be heard.")
+        }
+        return ""
+    }
+
+    // The same in a few words.
+    function closedMicrophoneInShort(choices, isMuted) {
+        if (isMuted) return qsTr("Muted")
+        return choices.key === Kannu.TalkKey.Ready ? qsTr("Hold %1 to talk").arg(choices.keyName)
+                                                   : qsTr("Nobody hears you")
+    }
+
     function title(kind, name, memberCount) {
         switch (kind) {
         case Kannu.TitleKind.Named:

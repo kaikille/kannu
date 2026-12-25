@@ -13,6 +13,8 @@
 #include "kannu/guest_rooms.h"
 #include "kannu/kannu_client.h"
 #include "kannu/models/audio_devices_model.h"
+#include "kannu/models/call_choices_model.h"
+#include "kannu/models/portal_talk_key.h"
 #include "kannu/models/relay_guest_room_transport.h"
 #include "kannu/models/session_model.h"
 #include "kannu/webrtc_call_engine.h"
@@ -43,9 +45,15 @@ int main(int argc, char* argv[]) {
     QApplication::setWindowIcon(QIcon::fromTheme("app.kannu"));
 
     const std::string relay = testRelay(QApplication::arguments());
+    const QString settings = QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation);
     kannu::models::AudioDevicesModel audioDevices(
-        std::make_shared<kannu::WebRTCAudioDeviceSource>(),
-        QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation) + "/settings.ini");
+        std::make_shared<kannu::WebRTCAudioDeviceSource>(), settings + "/settings.ini");
+    kannu::models::CallChoicesModel callChoices(
+        std::make_unique<kannu::models::PortalTalkKey>(kannu::models::PortalTalkKey::Descriptions{
+            .alone = QCoreApplication::translate("main", "Push to talk"),
+            .withShift = QCoreApplication::translate("main", "Push to talk while Shift is held"),
+            .withCtrl = QCoreApplication::translate("main", "Push to talk while Ctrl is held")}),
+        settings + "/call-choices.ini");
     kannu::models::SessionModel session(
         [relay] {
             return std::make_shared<kannu::KannuClient>(kannu::Configuration::standard(relay));
@@ -71,7 +79,7 @@ int main(int argc, char* argv[]) {
             return std::make_shared<kannu::GuestRooms>(account, std::move(service),
                                                        std::move(room), std::move(voice));
         },
-        &audioDevices);
+        &audioDevices, &callChoices);
 
     QObject::connect(&session, &kannu::models::SessionModel::finished, &app,
                      [] { QCoreApplication::exit(0); });

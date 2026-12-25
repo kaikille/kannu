@@ -16,6 +16,8 @@ ToolBar {
     // The group's voice room, which making or joining a guest room leaves.
     required property VoiceRoomModel voice
     property AudioDevicesModel devices: null
+    // Push to talk. Null without it.
+    property CallChoicesModel choices: null
     readonly property bool isHere: guests.joinedGroupId === groupId
     readonly property string link: guests.links[groupId] ?? ""
 
@@ -52,6 +54,7 @@ ToolBar {
                     visible: bar.isHere
                     guests: bar.guests
                     devices: bar.devices
+                    choices: bar.choices
                 }
                 LeavingButton {
                     visible: !bar.isHere && bar.link !== ""
@@ -82,6 +85,17 @@ ToolBar {
 
             sourceComponent: MissingDevices {
                 devices: bar.devices
+            }
+        }
+        Loader {
+            Layout.fillWidth: true
+            active: bar.isHere && bar.choices !== null && bar.choices.isPushToTalk
+            visible: active
+
+            sourceComponent: TalkingLine {
+                choices: bar.choices
+                talking: bar.guests.talking
+                isMuted: bar.guests.isMuted
             }
         }
         RowLayout {
@@ -136,6 +150,7 @@ ToolBar {
                 required property bool isHost
                 required property int link
                 required property bool isSilenced
+                required property int volume
 
                 Layout.fillWidth: true
 
@@ -159,12 +174,18 @@ ToolBar {
                     opacity: participant.link === Kannu.LinkState.Failed ? 1 : 0.6
                     font.pointSize: Application.font.pointSize * 0.9
                 }
+                VolumeControl {
+                    person: name.text
+                    volume: participant.volume
+                    onPicked: percent => bar.guests.setVolume(participant.deviceKey, percent)
+                }
                 ToolButton {
                     visible: !participant.isHost
                     text: participant.isSilenced ? qsTr("Unmute guest") : qsTr("Mute guest")
                     Accessible.name: (participant.isSilenced ? qsTr("Unmute %1") : qsTr("Mute %1")).arg(name.text)
                     display: AbstractButton.IconOnly
-                    icon.name: participant.isSilenced ? "audio-volume-muted" : "audio-volume-high"
+                    icon.name: participant.isSilenced ? "microphone-sensitivity-muted"
+                                                      : "audio-input-microphone"
                     icon.color: participant.isSilenced ? "#da4453" : "transparent"
                     ToolTip.visible: hovered
                     ToolTip.text: text

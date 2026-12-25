@@ -10,6 +10,7 @@ namespace kannu::app {
 namespace {
 
 using kannu::win::AudioDevicesModel;
+using kannu::win::CallChoicesModel;
 using kannu::win::GuestRoomsModel;
 using kannu::win::VoiceRoomModel;
 
@@ -18,7 +19,8 @@ class VoiceRoomControls final : public View,
 public:
     explicit VoiceRoomControls(std::shared_ptr<VoiceRoomModel> voice) : voice_(std::move(voice)) {}
 
-    void build(std::shared_ptr<AudioDevicesModel> devices);
+    void build(std::shared_ptr<AudioDevicesModel> devices,
+               std::shared_ptr<CallChoicesModel> choices);
     xaml::UIElement element() const override { return root_; }
 
 private:
@@ -33,7 +35,8 @@ private:
     Connection speakingChanged_;
 };
 
-void VoiceRoomControls::build(std::shared_ptr<AudioDevicesModel> devices) {
+void VoiceRoomControls::build(std::shared_ptr<AudioDevicesModel> devices,
+                              std::shared_ptr<CallChoicesModel> choices) {
     root_.Orientation(controls::Orientation::Horizontal);
     root_.Spacing(8);
     root_.VerticalAlignment(xaml::VerticalAlignment::Center);
@@ -43,7 +46,7 @@ void VoiceRoomControls::build(std::shared_ptr<AudioDevicesModel> devices) {
     }));
     root_.Children().Append(mute_);
     if (devices) {
-        devices_ = audioDevicesButton(std::move(devices));
+        devices_ = audioDevicesButton(std::move(devices), std::move(choices));
         root_.Children().Append(devices_->element());
     }
     auto leave = button(L"Leave");
@@ -66,10 +69,12 @@ void VoiceRoomControls::render() { showMicrophone(mute_, voice_->isMuted()); }
 class VoiceRoomBar final : public RoomBar, public std::enable_shared_from_this<VoiceRoomBar> {
 public:
     VoiceRoomBar(std::shared_ptr<VoiceRoomModel> voice, std::shared_ptr<GuestRoomsModel> guests,
-                 std::shared_ptr<AudioDevicesModel> devices, std::string groupId)
+                 std::shared_ptr<AudioDevicesModel> devices,
+                 std::shared_ptr<CallChoicesModel> choices, std::string groupId)
         : voice_(std::move(voice)),
           guests_(std::move(guests)),
           devices_(std::move(devices)),
+          choices_(std::move(choices)),
           groupId_(std::move(groupId)) {}
 
     void build();
@@ -87,17 +92,20 @@ private:
         SpeakingMark speaking{L"Speaking"};
         controls::TextBlock sharing{nullptr};
         controls::TextBlock link{nullptr};
+        std::optional<VolumeSlider> volume;
     };
 
     bool isHere() const { return voice_->joinedGroupId() == groupId_; }
     void render();
+    void renderTalking();
     void renderParticipants();
-    static Row makeRow(const std::string& id);
-    static void fillRow(Row& row, const VoiceRoom::Participant& participant);
+    Row makeRow(const std::string& id);
+    void fillRow(Row& row, const VoiceRoom::Participant& participant);
 
     std::shared_ptr<VoiceRoomModel> voice_;
     std::shared_ptr<GuestRoomsModel> guests_;
     std::shared_ptr<AudioDevicesModel> devices_;
+    std::shared_ptr<CallChoicesModel> choices_;
     std::string groupId_;
     bool canJoinRoom_ = false;
     controls::Border root_;
@@ -105,6 +113,7 @@ private:
     std::shared_ptr<View> controls_;
     controls::Button join_{nullptr};
     controls::TextBlock replaced_{nullptr};
+    TalkingLine talking_;
     controls::TextBlock alone_{nullptr};
     controls::StackPanel participants_;
     std::vector<Row> rows_;
@@ -114,6 +123,8 @@ private:
     Connection participantsChanged_;
     Connection guestsChanged_;
     Connection devicesChanged_;
+    Connection talkingChanged_;
+    Connection choicesChanged_;
 };
 
 void VoiceRoomBar::build() {
@@ -133,7 +144,7 @@ void VoiceRoomBar::build() {
     title.TextTrimming(xaml::TextTrimming::CharacterEllipsis);
     title.VerticalAlignment(xaml::VerticalAlignment::Center);
     top.Children().Append(title);
-    controls_ = voiceRoomControls(voice_, devices_);
+    controls_ = voiceRoomControls(voice_, devices_, choices_);
     const auto inRoom = controls_->element().as<xaml::FrameworkElement>();
     controls::Grid::SetColumn(inRoom, 1);
     top.Children().Append(inRoom);
@@ -152,6 +163,7 @@ void VoiceRoomBar::build() {
     replaced_ = caption(L"");
     replaced_.TextWrapping(xaml::TextWrapping::Wrap);
     panel.Children().Append(replaced_);
+    panel.Children().Append(talking_.element());
     alone_ = caption(L"Nobody else is here yet.");
     panel.Children().Append(alone_);
     participants_.Spacing(2);
@@ -175,6 +187,13 @@ void VoiceRoomBar::build() {
     if (devices_)
         devicesChanged_ = Connection(devices_, devices_->changed,
                                      weakly(*this, [](VoiceRoomBar& self) { self.render(); }));
+    talkingChanged_ =
+        Connection(voice_, voice_->talkingChanged,
+                   weakly(*this, [](VoiceRoomBar& self) { self.renderTalking(); }));
+    if (choices_)
+        choicesChanged_ =
+            Connection(choices_, choices_->changed,
+                       weakly(*this, [](VoiceRoomBar& self) { self.renderTalking(); }));
     render();
 }
 
@@ -193,7 +212,12 @@ void VoiceRoomBar::render() {
     elsewhere_.Visibility(visible(!here && (inVoice || inGuests)));
     elsewhere_.Text(inVoice ? L"Joining here leaves the voice room you are in."
                             : L"Joining here leaves the guest room you are in.");
+    renderTalking();
     renderParticipants();
+}
+
+void VoiceRoomBar::renderTalking() {
+    talking_.show(choices_.get(), isHere(), voice_->talking(), voice_->isMuted());
 }
 
 void VoiceRoomBar::renderParticipants() {
@@ -202,11 +226,16 @@ void VoiceRoomBar::renderParticipants() {
     alone_.Visibility(visible(isHere() && present.empty()));
     participants_.Visibility(visible(!present.empty()));
     std::vector<std::string> shown;
-    for (const auto& row : rows_) shown.push_back(row.id);
+    // The order goes by the names, which come and change.
+    std::string focused;
+    for (const auto& row : rows_) {
+        shown.push_back(row.id);
+        if (hasFocus(row.line)) focused = row.id;
+    }
     std::vector<std::string> ids;
     for (const auto& participant : present)
         ids.push_back(participant.id.accountId + ' ' + participant.id.sessionId);
-    for (const auto& step : kannu::win::rowSteps(shown, ids, {})) {
+    for (const auto& step : kannu::win::rowSteps(shown, ids, focused)) {
         const auto at = rows_.begin() + static_cast<std::ptrdiff_t>(step.index);
         const auto index = static_cast<uint32_t>(step.index);
         if (step.id) {
@@ -252,13 +281,22 @@ VoiceRoomBar::Row VoiceRoomBar::makeRow(const std::string& id) {
         controls::Grid::SetColumn(each, place++);
         row.line.Children().Append(each);
     }
+    if (choices_) {
+        const auto accountId = id.substr(0, id.find(' '));
+        row.volume.emplace([choices = choices_, accountId](int percent) {
+            choices->setVolume(accountId, percent);
+        });
+        row.volume->addTo(row.line, place);
+    }
     return row;
 }
 
 void VoiceRoomBar::fillRow(Row& row, const VoiceRoom::Participant& participant) {
     if (row.shown == participant) return;
     row.shown = participant;
-    row.name.Text(texts::participant(participant));
+    const auto name = texts::participant(participant);
+    row.name.Text(name);
+    if (row.volume) row.volume->show(choices_->volume(participant.id.accountId), name);
     row.speaking.show(participant.isSpeaking);
     row.sharing.Visibility(visible(participant.isSharingScreen));
     row.link.Visibility(visible(participant.link.has_value()));
@@ -272,18 +310,21 @@ void VoiceRoomBar::fillRow(Row& row, const VoiceRoom::Participant& participant) 
 
 std::shared_ptr<View> voiceRoomControls(
     std::shared_ptr<kannu::win::VoiceRoomModel> voice,
-    std::shared_ptr<kannu::win::AudioDevicesModel> devices) {
+    std::shared_ptr<kannu::win::AudioDevicesModel> devices,
+    std::shared_ptr<kannu::win::CallChoicesModel> choices) {
     auto view = std::make_shared<VoiceRoomControls>(std::move(voice));
-    view->build(std::move(devices));
+    view->build(std::move(devices), std::move(choices));
     return view;
 }
 
 std::shared_ptr<RoomBar> voiceRoomBar(std::shared_ptr<kannu::win::VoiceRoomModel> voice,
                                       std::shared_ptr<kannu::win::GuestRoomsModel> guests,
                                       std::shared_ptr<kannu::win::AudioDevicesModel> devices,
+                                      std::shared_ptr<kannu::win::CallChoicesModel> choices,
                                       std::string groupId) {
     auto view = std::make_shared<VoiceRoomBar>(std::move(voice), std::move(guests),
-                                               std::move(devices), std::move(groupId));
+                                               std::move(devices), std::move(choices),
+                                               std::move(groupId));
     view->build();
     return view;
 }

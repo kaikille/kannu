@@ -11,20 +11,16 @@ RowLayout {
     required property VoiceRoomModel voice
     // Null where the devices cannot be picked.
     property AudioDevicesModel devices: null
+    property CallChoicesModel choices: null
 
     SpeakingMark {
         isSpeaking: controls.voice.isSpeaking
         Accessible.name: qsTr("You are speaking")
     }
-    ToolButton {
-        text: controls.voice.isMuted ? qsTr("Unmute") : qsTr("Mute")
-        display: AbstractButton.IconOnly
-        icon.name: controls.voice.isMuted ? "microphone-sensitivity-muted"
-                                          : "audio-input-microphone"
-        icon.color: controls.voice.isMuted ? "#da4453" : "transparent"
-        ToolTip.visible: hovered
-        ToolTip.text: text
-        onClicked: controls.voice.setMuted(!controls.voice.isMuted)
+    MuteButton {
+        isMuted: controls.voice.isMuted
+        talking: controls.voice.talking
+        onPicked: muted => controls.voice.setMuted(muted)
     }
     Loader {
         active: controls.devices !== null
@@ -32,6 +28,7 @@ RowLayout {
 
         sourceComponent: AudioDevicesButton {
             devices: controls.devices
+            choices: controls.choices
         }
     }
     ToolButton {

@@ -106,6 +106,14 @@ public:
         auto found = playing_.find(link);
         return found == playing_.end() || found->second;
     }
+    // The percent a link was last told to play at, 100 until setVolume says otherwise.
+    int volume(const std::string& link) {
+        std::lock_guard lock(mutex_);
+        const auto found = volumes_.find(link);
+        return found == volumes_.end() ? 100 : found->second;
+    }
+    bool isTalking() { return locked(isTalking_); }
+    std::vector<CallChime> chimes() { return locked(chimes_); }
     std::vector<std::string> offered() { return locked(offered_); }
     std::vector<std::pair<std::string, std::string>> answered() { return locked(answered_); }
     std::vector<std::pair<std::string, std::string>> accepted() { return locked(accepted_); }
@@ -130,6 +138,18 @@ public:
     void setPlaying(bool playing, const std::string& link) override {
         std::lock_guard lock(mutex_);
         playing_[link] = playing;
+    }
+    void setVolume(int percent, const std::string& link) override {
+        std::lock_guard lock(mutex_);
+        volumes_[link] = percent;
+    }
+    void setTalking(bool isTalking) override {
+        std::lock_guard lock(mutex_);
+        isTalking_ = isTalking;
+    }
+    void play(CallChime chime) override {
+        std::lock_guard lock(mutex_);
+        chimes_.push_back(chime);
     }
     std::optional<CallSound> sound(const std::string& link) override {
         std::lock_guard lock(mutex_);
@@ -224,6 +244,9 @@ private:
     int stopCount_ = 0;
     bool isMuted_ = false;
     std::map<std::string, bool> playing_;
+    std::map<std::string, int> volumes_;
+    bool isTalking_ = true;
+    std::vector<CallChime> chimes_;
     std::map<std::string, CallSound> sounds_;
     std::map<std::string, std::pair<bool, bool>> arrives_;
     std::optional<int> ownLoudness_;

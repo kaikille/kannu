@@ -5,6 +5,7 @@
 #include "kannu_webrtc.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cctype>
 #include <chrono>
 #include <condition_variable>
@@ -40,15 +41,19 @@
 #include "api/video_codecs/video_decoder_factory_template.h"
 #include "api/video_codecs/video_decoder_factory_template_libvpx_vp8_adapter.h"
 #include "api/video_codecs/video_encoder_factory_template.h"
+#include "call_mixer.h"
+#include "chimes.h"
 #include "chosen_devices.h"
 #include "devices.h"
 #include "own_loudness.h"
+#include "pause_clock.h"
 #include "pc/session_description.h"
 #include "rtc_base/network_constants.h"
 #include "rtc_base/ssl_adapter.h"
 #include "rtc_base/thread.h"
 #include "screen.h"
 #include "silent_audio_device.h"
+#include "talk_gate.h"
 #include "vp8_encoder.h"
 
 #if defined(WEBRTC_WIN)
@@ -208,7 +213,10 @@ public:
         for (const auto* stream : report->GetStatsOfType<webrtc::RTCInboundRtpStreamStats>()) {
             if (stream->kind != "audio") continue;
             counters.received += stream->packets_received.value_or(0);
-            counters.played += stream->total_audio_energy.value_or(0);
+            // Counted once the sound is at its volume, which leaves the mixer room.
+            counters.played += stream->total_audio_energy.value_or(0) *
+                               (kannu_webrtc::CallMixer::headroom *
+                                kannu_webrtc::CallMixer::headroom);
         }
         for (const auto* pair : report->GetStatsOfType<webrtc::RTCIceCandidatePairStats>())
             counters.signs +=
@@ -450,11 +458,16 @@ struct KannuCallEngine {
         std::make_shared<kannu_webrtc::DevicePicks>();
     const std::shared_ptr<kannu_webrtc::OwnLoudness> ownLoudness =
         std::make_shared<kannu_webrtc::OwnLoudness>();
+    const std::shared_ptr<std::atomic<bool>> isTalking = std::make_shared<std::atomic<bool>>(true);
+    const std::shared_ptr<kannu_webrtc::PauseClock::Pauses> pauses =
+        std::make_shared<kannu_webrtc::PauseClock::Pauses>(0);
+    const std::shared_ptr<kannu_webrtc::Chimes> chimes = std::make_shared<kannu_webrtc::Chimes>();
 
     KannuCallStatus start(char** error);
     void stop();
     void setMuted(bool muted);
     KannuCallStatus setPlaying(const std::string& id, bool playing);
+    KannuCallStatus setVolume(const std::string& id, int percent);
     KannuCallStatus isPlaying(const std::string& id, int* playing);
     KannuCallStatus offer(const std::string& id, char** sdp, char** error);
     KannuCallStatus answer(const std::string& id, const std::string& offer, char** sdp,
@@ -514,7 +527,9 @@ KannuCallStatus KannuCallEngine::start(char** error) {
                 environment, webrtc::AudioDeviceModule::kPlatformDefaultAudio);
         // The factory below ends the program when its device does not start.
         if (!system || system->Init() != 0) return nullptr;
-        return webrtc::make_ref_counted<kannu_webrtc::ChosenDevices>(std::move(system), picks);
+        return webrtc::make_ref_counted<kannu_webrtc::ChosenDevices>(
+            std::move(system), picks, kannu_webrtc::ChosenDevices::needsSpeakerHere,
+            kannu_webrtc::ChosenDevices::tellsDefaultHere, chimes);
     });
     if (!device) return failed(error, "WebRTC started no audio device module");
 
@@ -534,7 +549,9 @@ KannuCallStatus KannuCallEngine::start(char** error) {
             webrtc::VideoEncoderFactoryTemplate<kannu_webrtc::Vp8EncoderAdapter>>(),
         std::make_unique<
             webrtc::VideoDecoderFactoryTemplate<webrtc::LibvpxVp8DecoderTemplateAdapter>>(),
-        nullptr, processing, nullptr, std::make_unique<WebRTCSettings>());
+        webrtc::make_ref_counted<kannu_webrtc::CallMixer>(chimes), processing,
+        std::make_unique<kannu_webrtc::TalkGate>(isTalking, pauses),
+        std::make_unique<WebRTCSettings>());
     if (!made) return failed(error, "WebRTC made no peer connection factory");
 
     if (audio == KANNU_CALL_AUDIO_DEVICES &&
@@ -622,6 +639,7 @@ void KannuCallEngine::setMuted(bool muted) {
         device->setMuted(muted);
         device = nullptr;
     });
+    if (muted) ++*pauses;
     if (!muted) track->set_enabled(true);
 }
 
@@ -672,7 +690,27 @@ webrtc::scoped_refptr<webrtc::MediaStreamTrackInterface> incomingAudio(const Lin
     return receiver ? receiver->track() : nullptr;
 }
 
+bool playAt(const Link& link, int percent) {
+    const auto track = incomingAudio(link);
+    if (!track || track->kind() != webrtc::MediaStreamTrackInterface::kAudioKind) return false;
+    static_cast<webrtc::AudioTrackInterface*>(track.get())
+        ->GetSource()
+        ->SetVolume(std::clamp(percent, 0, 100 * kannu_webrtc::CallMixer::headroom) /
+                    (100.0 * kannu_webrtc::CallMixer::headroom));
+    return true;
+}
+
 }  // namespace
+
+KannuCallStatus KannuCallEngine::setVolume(const std::string& id, int percent) {
+    std::shared_ptr<Link> link;
+    {
+        std::lock_guard lock(mutex);
+        if (auto found = links.find(id); found != links.end()) link = found->second;
+    }
+    if (!link) return KANNU_CALL_NO_SUCH_LINK;
+    return playAt(*link, percent) ? KANNU_CALL_OK : KANNU_CALL_FAILED;
+}
 
 KannuCallStatus KannuCallEngine::setPlaying(const std::string& id, bool playing) {
     std::shared_ptr<Link> link;
@@ -744,10 +782,13 @@ std::shared_ptr<Link> KannuCallEngine::open(const std::string& id, bool offering
     link->connection->SetBitrate(bitrate);
     // One transceiver that sends this device's audio and receives the other's. On an answering
     // link the offer's audio section takes it over.
-    if (auto added = link->connection->AddTrack(track, {"kannu"}); !added.ok()) {
+    auto added = link->connection->AddTrack(track, {"kannu"});
+    if (!added.ok()) {
         error = std::string("WebRTC took no audio track: ") + added.error().message();
         return nullptr;
     }
+    added.value()->SetFrameTransformer(webrtc::make_ref_counted<kannu_webrtc::PauseClock>(pauses));
+    playAt(*link, 100);
     if (offering) {
         // The video section of src/docs/design.md's Screen sharing, open both ways from the
         // start.
@@ -1198,6 +1239,19 @@ KANNU_EXPORT void kannu_call_engine_set_muted(KannuCallEngine* engine, int muted
 KANNU_EXPORT KannuCallStatus kannu_call_engine_set_playing(KannuCallEngine* engine,
                                                            const char* link, int playing) {
     return engine->setPlaying(link, playing != 0);
+}
+
+KANNU_EXPORT KannuCallStatus kannu_call_engine_set_volume(KannuCallEngine* engine,
+                                                          const char* link, int percent) {
+    return engine->setVolume(link, percent);
+}
+
+KANNU_EXPORT void kannu_call_engine_set_talking(KannuCallEngine* engine, int talking) {
+    *engine->isTalking = talking != 0;
+}
+
+KANNU_EXPORT void kannu_call_engine_play_chime(KannuCallEngine* engine, KannuCallChime chime) {
+    engine->chimes->play(chime);
 }
 
 KANNU_EXPORT KannuCallStatus kannu_call_engine_is_playing(KannuCallEngine* engine,

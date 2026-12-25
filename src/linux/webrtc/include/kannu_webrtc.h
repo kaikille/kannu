@@ -49,6 +49,12 @@ typedef enum {
     KANNU_CALL_LINK_FAILED = 2,
 } KannuCallLinkState;
 
+/* The short sounds of a call. */
+typedef enum {
+    KANNU_CALL_CHIME_CAME = 0,
+    KANNU_CALL_CHIME_WENT = 1,
+} KannuCallChime;
+
 typedef struct {
     KannuCallAudio audio;
     /* Nonzero: offers only this machine's loopback addresses, so a test stays off the network. */
@@ -116,6 +122,23 @@ KannuCallStatus kannu_call_engine_set_playing(KannuCallEngine* engine, const cha
 KANNU_CALL_API
 KannuCallStatus kannu_call_engine_is_playing(KannuCallEngine* engine, const char* link,
                                             int* playing);
+/* How loud the sound that arrives on a link is played, in percent, from 0 to 200. A link starts
+ * out at 100, and one that is stopped stays silent. The loudness kannu_call_engine_sound tells is
+ * the sender's, whatever the volume. */
+KANNU_CALL_API
+KannuCallStatus kannu_call_engine_set_volume(KannuCallEngine* engine, const char* link,
+                                            int percent);
+/* Whether what the microphone records goes out, as it does at first. While not, the microphone
+ * stays open and no sound packet is sent, from 200 ms after the call on. Muted, it is closed
+ * whatever this says. Holds from one start to the next, before the first too, and waits for
+ * nothing. */
+KANNU_CALL_API
+void kannu_call_engine_set_talking(KannuCallEngine* engine, int talking);
+/* Plays a chime through the speaker, to this person alone: the echo canceller knows of it, and it
+ * goes out on no link. It plays to its end when the last link closes meanwhile, and not at all
+ * where no speaker is open. Two of a kind at once are one. Waits for nothing. */
+KANNU_CALL_API
+void kannu_call_engine_play_chime(KannuCallEngine* engine, KannuCallChime chime);
 
 /* Each returns the description complete with this device's candidates, or with those found when
  * the gathering timeout ran out. A link of the same name is replaced. */

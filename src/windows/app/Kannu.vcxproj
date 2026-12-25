@@ -124,6 +124,7 @@
       <DependentUpon>App.xaml</DependentUpon>
     </ClInclude>
     <ClInclude Include="dispatcher.h" />
+    <ClInclude Include="talk-key-source.h" />
     <ClInclude Include="texts.h" />
     <ClInclude Include="ui.h" />
     <ClInclude Include="views.h" />
@@ -144,6 +145,7 @@
     <ClCompile Include="guest-room-bar.cpp" />
     <ClCompile Include="sign-in-view.cpp" />
     <ClCompile Include="sign-out-views.cpp" />
+    <ClCompile Include="talk-key-source.cpp" />
     <ClCompile Include="texts.cpp" />
     <ClCompile Include="ui.cpp" />
     <ClCompile Include="voice-room-bar.cpp" />

@@ -8,12 +8,15 @@
 #include <QQmlEngine>
 #include <QQuickItem>
 #include <QQuickWindow>
+#include <QTemporaryDir>
 #include <QtTest/qtestkeyboard.h>
 
 #include <algorithm>
 
 #include "eventually.h"
 #include "fake_chat_service.h"
+#include "fake_talk_key.h"
+#include "kannu/models/call_choices_model.h"
 #include "kannu/models/session_model.h"
 
 namespace kannu::test {
@@ -64,7 +67,7 @@ protected:
                                    bool withHidden = false) const {
         std::vector<QQuickItem*> found;
         const std::function<void(QQuickItem*)> read = [&](QQuickItem* item) {
-            if (!withHidden && !item->isVisible()) return;
+            if (!withHidden && (!item->isVisible() || item->opacity() == 0)) return;
             if (fits(item)) found.push_back(item);
             for (QQuickItem* child : item->childItems()) read(child);
         };
@@ -133,6 +136,10 @@ protected:
     }
 
     std::shared_ptr<FakeChatService> service = std::make_shared<FakeChatService>();
+    QTemporaryDir folder;
+    FakeTalkKey* const talkKey = new FakeTalkKey();
+    models::CallChoicesModel choices{std::unique_ptr<models::TalkKey>(talkKey),
+                                     folder.filePath("call-choices.ini")};
     std::unique_ptr<models::SessionModel> session;
     QQmlEngine qml;
     std::unique_ptr<QObject> object;

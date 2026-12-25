@@ -9,6 +9,11 @@
 #include <utility>
 #include <vector>
 
+#include "absl/functional/any_invocable.h"
+#include "api/task_queue/pending_task_safety_flag.h"
+#include "api/task_queue/task_queue_base.h"
+#include "api/units/time_delta.h"
+#include "chimes.h"
 #include "devices.h"
 #include "forwarding_audio_device.h"
 
@@ -54,9 +59,10 @@ public:
 
     ChosenDevices(webrtc::scoped_refptr<webrtc::AudioDeviceModule> module,
                   std::shared_ptr<DevicePicks> picks, bool needsSpeaker = needsSpeakerHere,
-                  bool tellsDefault = tellsDefaultHere)
+                  bool tellsDefault = tellsDefaultHere, std::shared_ptr<Chimes> chimes = nullptr)
         : ForwardingAudioDevice(std::move(module)),
           picks_(std::move(picks)),
+          chimes_(std::move(chimes)),
           needsSpeaker_(needsSpeaker),
           tellsDefault_(tellsDefault) {}
 
@@ -71,12 +77,17 @@ public:
     int32_t StopRecording() override { return end(microphone_); }
     int32_t InitPlayout() override { return openWanted(speaker_); }
     int32_t StartPlayout() override { return begin(speaker_); }
-    int32_t StopPlayout() override { return end(speaker_); }
+    // A speaker that is no longer wanted plays a chime to its end first.
+    int32_t StopPlayout() override {
+        if (chimes_ && chimes_->isSounding() && isRunning(speaker_)) linger();
+        return end(speaker_);
+    }
     // WebRTC asks for the speaker only where none plays.
     bool Playing() const override {
-        return module().Playing() && (speaker_.isWanted || !needsSpeaker_);
+        return module().Playing() && (speaker_.isWanted || !(needsSpeaker_ || isLingering_));
     }
     int32_t Terminate() override {
+        isLingering_ = false;
         end(microphone_);
         end(speaker_);
         return module().Terminate();
@@ -85,6 +96,7 @@ public:
     // Closes both for good, as the call ends. A link that is still being made lives on for a
     // while: it opens none after this, and its own end says nothing about the next call's.
     void retire() {
+        isLingering_ = false;
         end(microphone_);
         end(speaker_);
         isRetired_ = true;
@@ -206,7 +218,27 @@ private:
     // Whether the side is to run now.
     bool isNeeded(const Side& side) const {
         if (records(side)) return side.isWanted && !isMuted_;
-        return side.isWanted || (needsSpeaker_ && isNeeded(microphone_));
+        return side.isWanted || isLingering_ || (needsSpeaker_ && isNeeded(microphone_));
+    }
+
+    // Keeps the speaker until the chime was heard, what it was handed last included.
+    void linger() {
+        isLingering_ = true;
+        after(50, [this] {
+            if (chimes_->isSounding()) return linger();
+            after(200, [this] {
+                if (chimes_->isSounding()) return linger();
+                isLingering_ = false;
+                if (!isNeeded(speaker_)) close(speaker_);
+            });
+        });
+    }
+
+    // On the worker thread, which every call here comes on.
+    void after(int milliseconds, absl::AnyInvocable<void() &&> work) {
+        webrtc::TaskQueueBase::Current()->PostDelayedTask(
+            webrtc::SafeTask(alive_.flag(), std::move(work)),
+            webrtc::TimeDelta::Millis(milliseconds));
     }
 
     void playForMicrophone() {
@@ -358,12 +390,16 @@ private:
     }
 
     const std::shared_ptr<DevicePicks> picks_;
+    const std::shared_ptr<Chimes> chimes_;
     const bool needsSpeaker_;
     const bool tellsDefault_;
     bool isMuted_ = false;
     bool isRetired_ = false;
+    // Whether the speaker plays a chime to its end, for nobody else.
+    bool isLingering_ = false;
     Side microphone_{.kind = KANNU_CALL_MICROPHONE};
     Side speaker_{.kind = KANNU_CALL_SPEAKER};
+    webrtc::ScopedTaskSafetyDetached alive_;
 };
 
 }  // namespace kannu_webrtc

@@ -50,6 +50,9 @@ struct CallSound {
     bool operator==(const CallSound&) const = default;
 };
 
+// The short sounds a call plays to the person at this device alone.
+enum class CallChime { came, went };
+
 // What this device sends of its screen. The person picks both, before or during a share.
 struct ShareSettings {
     enum class Quality { lighter, normal, higher };
@@ -85,6 +88,19 @@ public:
     virtual void setMuted(bool muted) = 0;
     // Stopped, the sound that arrives on the link is not played. The link stays as it is.
     virtual void setPlaying(bool playing, const std::string& link) = 0;
+    // How loud a link's sound is played, in percent, from 0 to 200. A link starts out at 100, and
+    // one that is not to be played stays silent. CallSound tells the loudness before this.
+    virtual void setVolume(int percent, const std::string& link) {
+        (void)percent;
+        (void)link;
+    }
+    // Whether the others hear what the microphone records, as at first. While they do not, it
+    // stays open and nothing goes out; muted, it is closed all the same. Holds from one start to
+    // the next, before the first too. Does not block.
+    virtual void setTalking(bool isTalking) { (void)isTalking; }
+    // Plays a chime through the speaker of the call, or nothing where none is open. It ends also
+    // when the last link closes meanwhile. Does not block.
+    virtual void play(CallChime chime) { (void)chime; }
 
     // What tells who is speaking and who is muted, empty for a link the engine does not have. Read
     // several times a second.

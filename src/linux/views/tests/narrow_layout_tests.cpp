@@ -821,5 +821,25 @@ TEST_F(NarrowLayout, everythingFitsAndTheMessagesStayInView) {
     expectAllToFit("a chat of another group");
 }
 
+TEST_F(NarrowLayout, thePersonsVolumeAndTheMissingKeyFit) {
+    open({360, 640});
+    letGuestsCome({"Ann", "Alexandrina Wolfeschlegelsteinha"});
+    choices.setPushToTalk(true);
+    ASSERT_TRUE(eventually([&] { return choices.key() == KannuEnums::TalkKey::Ready; }));
+    talkKey->answer(models::TalkKey::Access::none, {}, true);
+    for (const auto& row : session->guestRooms()->participantRows().rows())
+        session->guestRooms()->setVolume(QString::fromStdString(row.id), 200);
+    openChat(longName, "hiking");
+    ASSERT_TRUE(shows("200 %"));
+    ASSERT_TRUE(shows("Choose a key"));
+    for (QQuickItem* item : items([](QQuickItem* item) {
+             return item->inherits("QQuickAbstractButton") || item->inherits("QQuickText");
+         })) {
+        const QRectF at = item->mapRectToScene({0, 0, item->width(), item->height()});
+        EXPECT_GE(at.left(), 0) << textOf(item).toStdString();
+        EXPECT_LE(at.right(), window->width()) << textOf(item).toStdString();
+    }
+}
+
 }  // namespace
 }  // namespace kannu

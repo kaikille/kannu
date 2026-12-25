@@ -1447,6 +1447,213 @@ TEST(VoiceRoom, aLookThatFindsNothingNewIsNotTold) {
     EXPECT_TRUE(eventually([&] { return told == 1; }));
 }
 
+TEST(CallChoices, holdsWhatIsChosenAndTellsOfChangesAlone) {
+    CallChoices choices({{{"bob", 250}, {"carol", 100}}, true, false, true});
+    // A key is held by nobody as the app starts.
+    EXPECT_EQ(choices.state(), (CallChoices::State{{{"bob", 200}}, true, false, false}));
+    int told = 0;
+    const auto changes = choices.changes([&](const CallChoices::State&) { ++told; });
+    choices.setVolume("bob", 200);
+    choices.setPushToTalk(true);
+    choices.release();
+    EXPECT_EQ(told, 0);
+    choices.setVolume("bob", 100);
+    choices.setVolume("carol", -5);
+    EXPECT_EQ(choices.state().volumes, (std::map<std::string, int>{{"carol", 0}}));
+    choices.press();
+    choices.press();
+    EXPECT_EQ(told, 3);
+    EXPECT_EQ(choices.state().talking(false), Talking::held);
+    EXPECT_EQ(choices.state().talking(true), Talking::closed);
+    choices.setPushToTalk(false);
+    EXPECT_EQ(choices.state().talking(false), Talking::open);
+    choices.press();
+    EXPECT_FALSE(choices.state().isKeyHeld);
+    choices.setPushToTalk(true);
+    EXPECT_EQ(choices.state().talking(false), Talking::closed);
+    choices.forget();
+    EXPECT_EQ(choices.state(), CallChoices::State{});
+}
+
+// Whether each participant's volume is this.
+std::vector<int> volumes(const Room& room) {
+    std::vector<int> out;
+    for (const auto& participant : room.model->state().participants)
+        out.push_back(participant.volume);
+    return out;
+}
+
+TEST(VoiceRoom, aPersonsVolumeReachesEveryLinkToThem) {
+    Room room;
+    auto choices = std::make_shared<CallChoices>();
+    choices->setVolume("bob", 40);
+    room.model->setChoices(choices);
+    const CallPeer bobsOther{"bob", "00000000000000b1"};
+    const auto toBob = room.connect(bob);
+    const auto toCarol = room.connect(carol);
+    EXPECT_TRUE(eventually([&] { return room.engine->volume(toBob) == 40; }));
+    EXPECT_EQ(volumes(room), (std::vector{40, 100}));
+    choices->setVolume("bob", 180);
+    EXPECT_TRUE(eventually([&] { return room.engine->volume(toBob) == 180; }));
+    EXPECT_EQ(volumes(room), (std::vector{180, 100}));
+    const auto toOther = room.connect(bobsOther);
+    EXPECT_TRUE(eventually([&] { return room.engine->volume(toOther) == 180; }));
+    // The next link to the same device as well.
+    room.engine->report(CallLinkState::failed, toBob);
+    room.receive(CallSignal::offer(room.me, "00000000000000f1", "bob's offer"), bob);
+    EXPECT_TRUE(eventually([&] {
+        return !room.engine->answered().empty() &&
+               room.engine->volume(room.engine->answered().back().first) == 180;
+    }));
+    EXPECT_EQ(room.engine->volume(toCarol), 100);
+    // Nobody is told.
+    for (const auto& event : room.service->sentEvents())
+        EXPECT_EQ(event.content.find("180"), std::string::npos);
+}
+
+TEST(VoiceRoom, pushToTalkIsClosedUntilTheKeyIsHeld) {
+    Room room;
+    auto choices = std::make_shared<CallChoices>();
+    room.model->setChoices(choices);
+    room.connect(bob);
+    room.engine->setOwnLoudness(20);
+    EXPECT_EQ(room.model->state().talking, Talking::open);
+    EXPECT_TRUE(eventually([&] { return room.model->state().isSpeaking; }));
+    choices->setPushToTalk(true);
+    EXPECT_FALSE(room.engine->isTalking());
+    EXPECT_EQ(room.model->state().talking, Talking::closed);
+    EXPECT_FALSE(room.model->state().isSpeaking);
+    room.look();
+    EXPECT_FALSE(room.model->state().isSpeaking);
+    // The microphone is open all the while.
+    EXPECT_FALSE(room.engine->isMuted());
+    choices->press();
+    EXPECT_TRUE(room.engine->isTalking());
+    EXPECT_EQ(room.model->state().talking, Talking::held);
+    EXPECT_TRUE(eventually([&] { return room.model->state().isSpeaking; }));
+    choices->release();
+    EXPECT_FALSE(room.engine->isTalking());
+    EXPECT_EQ(room.model->state().talking, Talking::closed);
+}
+
+TEST(VoiceRoom, aMuteWinsOverThePushToTalkKey) {
+    Room room;
+    auto choices = std::make_shared<CallChoices>(CallChoices::State{{}, true});
+    room.model->setChoices(choices);
+    room.connect(bob);
+    room.engine->setOwnLoudness(20);
+    room.model->setMuted(true);
+    choices->press();
+    EXPECT_EQ(room.model->state().talking, Talking::closed);
+    EXPECT_TRUE(room.engine->isMuted());
+    room.look();
+    EXPECT_FALSE(room.model->state().isSpeaking);
+    room.model->setMuted(false);
+    EXPECT_EQ(room.model->state().talking, Talking::held);
+}
+
+TEST(VoiceRoom, theEndOfTheRoomLetsGoOfTheKey) {
+    Room room;
+    auto choices = std::make_shared<CallChoices>(CallChoices::State{{}, true});
+    room.model->setChoices(choices);
+    choices->press();
+    room.model->leave();
+    EXPECT_TRUE(eventually([&] { return !choices->state().isKeyHeld; }));
+    EXPECT_FALSE(room.engine->isTalking());
+    EXPECT_TRUE(choices->state().isPushToTalk);
+}
+
+using Chimed = std::vector<CallChime>;
+
+TEST(VoiceRoom, aChimeSaysWhoComesAndWhoGoes) {
+    Room room;
+    room.receive(CallSignal::join(), bob);
+    const auto toBob = room.engineLink(bob).value_or("");
+    Room::settle();
+    // Not before they can be heard.
+    EXPECT_EQ(room.engine->chimes(), Chimed{});
+    room.engine->report(CallLinkState::connected, toBob);
+    EXPECT_EQ(room.engine->chimes(), Chimed{CallChime::came});
+    room.receive(CallSignal::leave(), bob);
+    EXPECT_TRUE(eventually(
+        [&] { return room.engine->chimes() == Chimed{CallChime::came, CallChime::went}; }));
+    // One who never was heard goes without.
+    room.uptime->passed += 1'000;
+    room.receive(CallSignal::join(), carol);
+    room.engineLink(carol);
+    room.receive(CallSignal::leave(), carol);
+    EXPECT_TRUE(eventually([&] { return room.participants().empty(); }));
+    EXPECT_EQ(room.engine->chimes().size(), 2u);
+}
+
+TEST(VoiceRoom, whoIsThereAlreadyComesWithoutAChime) {
+    Room room("alice", false);
+    room.receive(CallSignal::join(), bob);
+    EXPECT_TRUE(eventually([&] { return room.seen() == std::vector{bob}; }));
+    room.model->join(group);
+    // Carol's join was sent before this device's own, and reached it late.
+    room.receive(CallSignal::join(), carol, room.now - 5);
+    room.receive(CallSignal::join(), bob);
+    room.engine->report(CallLinkState::connected, room.engineLink(bob).value_or(""));
+    room.engine->report(CallLinkState::connected, room.engineLink(carol).value_or(""));
+    // One that offers, as a device does that was in the room first.
+    const CallPeer third{"carol", "00000000000000c1"};
+    room.receive(CallSignal::offer(room.me, "00000000000000f1", "an offer"), third);
+    EXPECT_TRUE(eventually([&] { return room.engine->answered().size() == 1; }));
+    room.engine->report(CallLinkState::connected, room.engine->answered().front().first);
+    EXPECT_EQ(room.links().size(), 3u);
+    EXPECT_EQ(room.engine->chimes(), Chimed{});
+    room.receive(CallSignal::leave(), bob);
+    EXPECT_TRUE(eventually([&] { return room.engine->chimes() == Chimed{CallChime::went}; }));
+}
+
+TEST(VoiceRoom, aConnectionThatComesBackMakesNoChime) {
+    Room room;
+    const auto toBob = room.connect(bob);
+    ASSERT_EQ(room.engine->chimes(), Chimed{CallChime::came});
+    room.uptime->passed += 5'000;
+    room.engine->report(CallLinkState::failed, toBob);
+    room.receive(CallSignal::join(), bob);
+    EXPECT_TRUE(eventually([&] { return room.engine->offered().size() == 2; }));
+    room.engine->report(CallLinkState::connected, room.engine->offered().back());
+    EXPECT_TRUE(eventually([&] { return room.links() == States{CallLinkState::connected}; }));
+    EXPECT_EQ(room.engine->chimes(), Chimed{CallChime::came});
+}
+
+TEST(VoiceRoom, severalAtOnceMakeOneChime) {
+    Room room;
+    room.connect(bob);
+    room.connect(carol);
+    EXPECT_EQ(room.engine->chimes(), Chimed{CallChime::came});
+    // Those who are out of the group go as well.
+    room.service->setMembers({"alice"}, group);
+    room.service->pushEvent(GroupEvent{"alice", group, GroupStateChanged{}});
+    EXPECT_TRUE(eventually([&] { return room.participants().empty(); }));
+    EXPECT_EQ(room.engine->chimes(), (Chimed{CallChime::came, CallChime::went}));
+    room.service->setMembers({"alice", "bob", "carol"}, group);
+    room.service->pushEvent(GroupEvent{"alice", group, GroupStateChanged{}});
+    room.uptime->passed += 1'000;
+    const CallPeer another{"bob", "00000000000000b1"};
+    room.connect(another);
+    EXPECT_EQ(room.engine->chimes(),
+              (Chimed{CallChime::came, CallChime::went, CallChime::came}));
+}
+
+TEST(VoiceRoom, ownComingAndGoingAndSwitchedOffChimesMakeNone) {
+    Room room;
+    auto choices = std::make_shared<CallChoices>();
+    choices->setChimes(false);
+    room.model->setChoices(choices);
+    room.connect(bob);
+    room.receive(CallSignal::leave(), bob);
+    EXPECT_TRUE(eventually([&] { return room.participants().empty(); }));
+    choices->setChimes(true);
+    room.model->leave();
+    room.model->join(group);
+    Room::settle();
+    EXPECT_EQ(room.engine->chimes(), Chimed{});
+}
+
 TEST(VoiceRoom, theRoomLeavesWhenItGoesAway) {
     Room room;
     room.model.reset();

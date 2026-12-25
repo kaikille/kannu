@@ -43,7 +43,8 @@ protected:
                 });
                 return std::make_shared<GuestRooms>(account, std::move(chats), std::move(call),
                                                     std::move(voice));
-            });
+            },
+            devices, &choices);
     }
 
     static ChatMessage message(const std::string& text) {
@@ -120,6 +121,8 @@ protected:
             return guests->participants()->count() == static_cast<int>(names.size());
         }));
     }
+    // Of a test that has some, which ends the session before them.
+    models::AudioDevicesModel* devices = nullptr;
     std::map<std::string, Conversation> conversations;
     std::map<std::string, std::unique_ptr<GuestRoomCall>> visitors;
     std::shared_ptr<FakeCallEngine> engine = std::make_shared<FakeCallEngine>();

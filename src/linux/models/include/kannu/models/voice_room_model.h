@@ -33,6 +33,8 @@ public:
         IsSpeaking,
         // Whether the device sends no sound. A muted Mac, phone or guest is not told.
         IsMuted,
+        // How loud the account is heard here, in percent.
+        Volume,
     };
 
     using Rows::Rows;
@@ -101,6 +103,8 @@ class VoiceRoomModel final : public ViewModel {
     Q_PROPERTY(bool isMuted READ isMuted NOTIFY isMutedChanged)
     // Whether the others hear this person speak.
     Q_PROPERTY(bool isSpeaking READ isSpeaking NOTIFY isSpeakingChanged)
+    // Whether the microphone's sound goes out. Closed while muted, whatever the key does.
+    Q_PROPERTY(KannuEnums::Talking talking READ talking NOTIFY talkingChanged)
     // The other devices in the joined room.
     Q_PROPERTY(kannu::models::RowList* participants READ participants CONSTANT)
     // By group id, the devices seen in a room this device is not in: a list of {name,
@@ -132,6 +136,7 @@ public:
     bool isOpeningRoom() const { return isOpeningRoom_; }
     bool isMuted() const { return isMuted_; }
     bool isSpeaking() const { return isSpeaking_; }
+    KannuEnums::Talking talking() const { return talking_; }
     RowList* participants() { return &participants_; }
     const ParticipantRows& participantRows() const { return participants_; }
     QVariantMap seen() const { return seen_; }
@@ -166,6 +171,7 @@ signals:
     void isOpeningRoomChanged();
     void isMutedChanged();
     void isSpeakingChanged();
+    void talkingChanged();
     void seenChanged();
     void isSharingScreenChanged();
     void shareSettingsChanged();
@@ -186,6 +192,7 @@ private:
     bool isOpeningRoom_ = false;
     bool isMuted_ = false;
     bool isSpeaking_ = false;
+    KannuEnums::Talking talking_ = KannuEnums::Talking::Open;
     ParticipantRows participants_;
     QVariantMap seen_;
     const bool canShareScreen_;

@@ -1050,6 +1050,55 @@ Windows by its shared code. A single lost packet then costs nothing: its sound c
 - Everything else stays as WebRTC has it: Opus in mono at 32 kbit/s with its own repair of lost
   packets, 20 ms in a packet, and echo cancellation, noise suppression and gain control on.
 
+A volume for each person, push to talk and a sound when people come and go, since 2026-12-25, on
+Linux and on Windows by its shared code. Akira, 2026-12-24: "yes", the answer to "Shall I also add
+volume per person, push to talk and join and leave sounds to the voice room?" Every rule of the
+three is Claude's. None of them sends anything of its own or needs an event. The choices are one
+person's on one device, hold in every call of the app, a guest room's too, and are kept until the
+account signs out, which deletes them.
+
+The volume of a person:
+
+- Each person in the room has one, from 0 to 200 percent, 100 at first, for this device's ears
+  alone. Nobody is told.
+- It goes by account: it holds in every group and in later calls, and for each device of that
+  account. In a guest room nobody shows an account, so there it goes by the device's key and holds
+  for the stay.
+- A guest that a host silenced stays silent at any volume.
+- Who is speaking is told by what the sender wrote into the packet, see above, so a person at 0
+  still shows as speaking.
+
+Push to talk:
+
+- A choice beside mute, off at first. Off, the microphone is open, as before. On, the others hear
+  the person only while they hold a key they picked.
+- With the key up the device sends no sound packet, so Linux and Windows show the person as muted
+  to the others, which is true.
+- The microphone stays open while the key is up, and what it records goes nowhere. The system shows
+  it as in use, so the app says it in words. Closing it as a mute does would cut the start of what a
+  person says, by what the opening took on 2026-12-23, see below.
+- What is said in the 0.2 seconds after the key is let go still goes out, so that no last syllable
+  is cut.
+- Mute wins over the key: a muted person is not heard, held or not, and the microphone is closed.
+- The app shows which of three it is. Open: heard all the time. Held: heard as long as the key is
+  down. Closed: not heard, muted or with the key up.
+- An app listens for the key only while the device is in a room, for that key alone, and keeps
+  nothing of what is pressed. When it can no longer tell whether the key is down, as when the screen
+  locks or the system ends its watch, it takes the key as let go. So does the end of a room.
+
+The sound when people come and go:
+
+- Two short sounds, rising for one who comes and falling for one who goes, that the app makes
+  itself. A switch in the room's controls, on at first.
+- They play through the speaker of the call, before the echo canceller reads what is played, so the
+  others do not hear them.
+- One comes when their link connects for the first time and their join was sent after the device's
+  own. So no sound greets who is in the room already, or a link that comes back.
+- One goes when their leave arrives or the group removed them, after a link to them had connected.
+  A lost link alone makes no sound, since the person may be back in a moment.
+- Never for the person's own coming or going.
+- Several of a kind within a second make one sound.
+
 A device outside the room keeps the same record of who joined and left, for the events that
 arrive while the app runs. It is a hint: a device that dropped out without a leave stays on it.
 
@@ -1061,7 +1110,7 @@ see [Screen sharing](#screen-sharing). Mute stops the sound, not the link. On Li
 muted device sends nothing and its microphone is closed until the person unmutes. On the other
 devices it sends silence and keeps the microphone open. On 2026-12-23, on the CachyOS desktop at a
 load of 32 to 40, the first packet went out 47 to 119 milliseconds after the unmute, 30 times over a
-private PipeWire with made-up devices. Not run on Windows, which shares the code.
+private PipeWire with made-up devices. The time was not measured on Windows, which shares the code.
 
 A device takes one audio section of a link and no announced streams, so that silencing the link
 silences all it sends. Since 2026-12-23 it refuses a description with more than one audio section,
@@ -1304,6 +1353,8 @@ which network each device was on in the test of 2026-12-07, and which addresses 
 - Who is speaking, and a choice of microphone and speaker, on the Mac, the iPhone and Android.
 - Who is muted: on the Mac, the iPhone and Android nothing shows it, and on Linux and Windows a
   muted Mac, iPhone, Android phone or guest is not shown.
+- A volume for each person, push to talk and a sound when people come and go, on the Mac, the iPhone
+  and Android.
 - The relay for pairs of networks that cannot connect directly.
 
 ## Screen sharing
@@ -1808,13 +1859,15 @@ All rows: Claude, 2026-12-08, apart from those that name another day. What a row
 | Pictures of the views | 2026-12-09: `kannu_view_shots`, which loads each screen over the fake service with sample data under the offscreen platform and Qt's software renderer and saves a PNG of it. It sets `org.kde.desktop` itself unless `QT_QUICK_CONTROLS_STYLE` names another, and the Breeze icons | The offscreen platform loads no platform theme, so nothing else would pick the style the app gets on Plasma |
 | WebRTC | Behind one shared library of Kannu's own that exports C functions only. It is built with clang against WebRTC's libc++, with every symbol of `libwebrtc.a` hidden (`-Wl,--exclude-libs,ALL`). Qt, `kannu_core` and the app use the system's libstdc++ | Two standard libraries meet in one program. Linked straight into a Qt program, WebRTC's `operator new` and `operator delete` became the program's, for Qt too (`nm -D` showed `_Znwm` and `_ZdlPv` exported). Sealed, the library exported one symbol. LiveKit's build script calls the libc++ an ABI contract: libstdc++ lays out `std::span` differently [20] |
 | The sealed library | 2026-12-10: `libkannu_webrtc.so` from `src/linux/webrtc/`, a CMake project of its own that the main build runs through `ExternalProject` with clang, so `kannu_core` and the app stay on GCC. CMake downloads the archive into `src/linux/build/deps` and checks its SHA-256. The library links with `-nostdlib++`, a version script that exports `kannu_call_*` alone, `-z defs` and `--gc-sections`. Its C API in `kannu_webrtc.h`: an engine with options, start, stop, mute, offer, answer, accept, close and audio counters per link, link states through a callback, and strings the caller frees with `kannu_call_string_free`. Since 2026-12-13 also a share's start, pictures and stop, the watching of a link's screen, callbacks for a screen on or off and for its pictures, and the desktop's portal as `kannu_call_portal_*`, see [Screen sharing on Linux](#screen-sharing-on-linux) | One CMake project has one C++ compiler. Only C types cross the boundary, so no `std::string` of one library reaches the other. `-z defs` makes a symbol the library lacks a link error instead of a fault at run time |
-| Call engine | 2026-12-10: `CallEngine` in `kannu_core`, the interface the room uses, and `WebRTCCallEngine` over the C API, as `CallEngine` and `WebRTCCallEngine` are on the Mac. Options: STUN servers, sound from the devices or silent, loopback addresses only, and how long a description waits for candidates. Since 2026-12-13 also the screen source, `PortalScreenSource` by default and none or a generated one in the tests, how often a still share is sent again and when a link's screen counts as off. Since 2026-12-24 `sound` gives a link's count of sound packets, a count of all that arrived on it, from WebRTC's statistics, and the loudness of the newest sound packet, from `RtpReceiver::GetSources`, and `ownLoudness` that of the sound this device sends, which `LoudnessMeter` reads behind WebRTC's processing of the microphone and before the encoder. `VoiceRoom` asks for both while it is in a room with a link that is connected | The room's rules are tested against a fake engine, as on the Mac. WebRTC's statistics give the loudest sample in place of the loudness, which took the clicks of a keyboard for speech, see [What the Linux tests showed](#what-the-linux-tests-showed) |
+| Call engine | 2026-12-10: `CallEngine` in `kannu_core`, the interface the room uses, and `WebRTCCallEngine` over the C API, as `CallEngine` and `WebRTCCallEngine` are on the Mac. Options: STUN servers, sound from the devices or silent, loopback addresses only, and how long a description waits for candidates. Since 2026-12-13 also the screen source, `PortalScreenSource` by default and none or a generated one in the tests, how often a still share is sent again and when a link's screen counts as off. Since 2026-12-24 `sound` gives a link's count of sound packets, a count of all that arrived on it, from WebRTC's statistics, and the loudness of the newest sound packet, from `RtpReceiver::GetSources`, and `ownLoudness` that of the sound this device sends, which `LoudnessMeter` reads behind WebRTC's processing of the microphone and before the encoder. `VoiceRoom` asks for both while it is in a room with a link that is connected. Since 2026-12-25 `setVolume` for a link, `setTalking` for the push-to-talk key and `play` for the two sounds, which the engine mixes into what is played, before the echo canceller reads it. What the volumes make louder than the sound can hold is limited, not cut | The room's rules are tested against a fake engine, as on the Mac. WebRTC's statistics give the loudest sample in place of the loudness, which took the clicks of a keyboard for speech, see [What the Linux tests showed](#what-the-linux-tests-showed) |
 | Silent sound | 2026-12-10: with silent sound the engine uses an audio device of Kannu's own that opens nothing and drops what it is given to play. Every 10 ms it hands WebRTC 10 ms at 48 kHz, a low hum of 200 Hz since 2026-12-23. The tests read the energy of the sound a link has played, which silence leaves at zero whether the link plays or not. WebRTC's audio processing runs only with the real devices | WebRTC's `AudioDeviceModuleDefault`, the base of its dummy device, does nothing in each of its methods (its header), so no audio packet would leave a test's link and the tests could not count them as the Mac's do. Echo cancellation and noise suppression act on a microphone, which a test never opens |
 | Microphone | 2026-12-10: starting the engine with the devices fails with `microphoneUnavailable` when WebRTC finds no device to record from, and the room is not joined. The view says so. Since 2026-12-23 the microphone is closed while the person is muted, see [The voice room](#the-voice-room), and a call whose last microphone goes says that nobody hears the person | As on the Mac, nobody sits in a room unheard without knowing. Linux asks no permission, so the one case is a missing device. Not checked on a machine without a microphone |
 | Choosing devices | Claude, 2026-12-23: the controls of the voice room and of a guest room list the system's microphones and speakers, each list led by the system's default, which holds until the person picks another. A choice holds for a call that runs and for every later one, the voice room's and the guest room's alike. It is kept by the sound system's own name for the device, such as PulseAudio's `alsa_input.usb-...`, with the words people know it by beside it | A place in the list changes when a device comes or goes, the name does not. One choice, since a person has one headset on, whichever room they talk in |
 | A chosen device that is gone | Claude, 2026-12-23: the call goes on with the system's default, the controls name the device that is missing, and the choice stays. Once the device is back the call returns to it by itself. A device that is listed and does not open is treated the same, and tried again only once the list or the choice changes. The same holds when the default does not open either, as when the only microphone is unplugged: the call goes on without one, and once the list or the choice changes it is tried again. A device that was away between two readings is opened again, told by the serial the sound server gave it. With no microphone in the list none is opened, since PulseAudio's default is then a monitor, which records what the computer plays, and the controls say that nobody hears the person. On Windows, whose build shares this code, the speaker plays for as long as the microphone is open, also with nobody to hear, and a microphone waits for a speaker that opens. The Windows app follows the list the same way since 2026-12-24, see [Order of work](#order-of-work) | A headset that runs out of battery in a game must not end the call or need a second choice after charging. Each try stops the sound of the call for a moment. WebRTC asks for its microphone again only as a link opens or the person unmutes. Its echo canceller on Windows records only while a speaker plays, read in its source and not run there |
 | Listing devices | Claude, 2026-12-23: the PulseAudio server, or PipeWire in its place, is asked for its sources and sinks through libpulse, loaded when first needed as WebRTC loads it, every 2 seconds while a call runs or the menu is open and never otherwise. No reading opens a device. With no such server nothing is listed and nobody can join a call: WebRTC's audio device opens PulseAudio alone, and ALSA by itself is not supported. A server that is there and does not answer within 2 seconds is an error, for the list and for the start of a call. When the server starts again during a call, the engine connects to the new one and opens the devices anew | WebRTC's PulseAudio list gives a device's description and no stable name. Its order is the server's, and it opens the device that stands at a place, so the place of the chosen name is looked for each time WebRTC opens a device, with the description checked beside it. A reading took 1.3 ms, 0.2 ms of it processor time, on a private PipeWire with made-up devices on 2026-12-23 |
 | Where the choice is kept | Claude, 2026-12-23: `~/.config/Kannu/settings.ini`, or under `$XDG_CONFIG_HOME`, Qt's `QSettings` in its INI format, the app's first settings | The place the XDG Base Directory spec gives a person's settings. It is no secret, so it needs no keyring |
+| The push-to-talk key | Claude, 2026-12-25: the desktop portal's GlobalShortcuts, which shows the desktop's own dialog for the key and tells when it goes down and up, whichever window is in front. Kannu suggests F8 and asks for three shortcuts at once: the key alone, with Shift and with Ctrl. It asks when push to talk is on and the device comes into a room, on a bus connection of its own that ends when the person leaves the room or turns push to talk off, so no program loses the key outside a call. It takes the key as let go when any of the three goes up, when the screen locks, when the portal or the part of it that belongs to the desktop ends, and after 5 minutes at most. A working key that is lost is asked for once more by itself, a second later. Where the person picked no key, or the desktop has no such portal, push to talk stays on, nobody hears the person and the room's bar says why. A button there opens the desktop's own settings for the key, which version 2 of the portal has. Kannu reads neither `/dev/input` nor X11's keyboard | On Wayland no program sees a key meant for another window. Reading `/dev/input` needs the group `input`, and shows every key to whatever reads it. KDE compares the key with its modifiers: with F8 alone, a Shift or Ctrl held for the game meant that nothing arrived, see [What the Linux tests showed](#what-the-linux-tests-showed). An Alt or a Super held still breaks it. The 5 minutes are for another program that takes all shortcuts while the key is down, which nothing tells |
+| Volume, push to talk and sounds in the app | Claude, 2026-12-25: `CallChoicesModel` in `kannu_models`, one for the app, over the library's `CallChoices`, which `SessionModel` gives both kinds of room. Each person's row has a button with their volume, which opens a slider in steps of 5 and a way back to 100. Push to talk and the sounds are two switches in the menu beside mute that has the microphone and the speaker. While push to talk is on, a line in the room's bar says whether the others hear the person, and the mute button's icon has a shape for each of the three states. They are kept in `~/.config/Kannu/call-choices.ini`, readable by the user alone, half a second after the last change. Signing out deletes the file. The key itself stays in the desktop's settings | A slider in each row would leave no room for the name in a narrow window, and a turn of the wheel over the list would change a volume. The file names accounts by their public keys, which says who the person talks with |
 | Candidates | 2026-12-10: as on the Mac: UDP only, gathered once, and a description goes out when gathering is done or after 2 seconds. Leaving meanwhile closes the microphone and the speaker at once, and the link that was being made opens none any more, since 2026-12-23. The STUN server is `Configuration::defaultStunServers()`, Cloudflare's, as the Mac's. With loopback only, the engine gathers on the loopback interface and keeps only candidates on 127.0.0.1 or ::1 in its descriptions; the tests also pass no STUN server, but for one that leaves while a link is made, whose server on 127.0.0.1 never answers | Two platforms that gather alike link alike. The tests stay off the network. A link lives until its description is made, up to those 2 seconds, and until 2026-12-23 it kept the microphone open for as long |
 | Video section | 2026-12-10: every offer has a video section open both ways, since 2026-12-23 with VP8 alone and its rtx, red and ulpfec entries; the answer keeps it. It stays the one section when a card's format joins its list. Since 2026-12-13 a share goes out on it and a shared screen is drawn from it, see [Screen sharing on Linux](#screen-sharing-on-linux) | The rules of [Screen sharing](#screen-sharing) |
 | Events and rules | 2026-12-10: `CallSignal` writes and reads the four events of [Events](#events) as the Swift `CallSignal` does, with sorted keys. `VoiceRoom` holds the rules of [Rules](#rules), as `VoiceRoomModel` does on the Mac, and since 2026-12-13 those of the screen. A small JSON reader and writer of its own, `core/src/json.cpp`, strict to RFC 8259 and at most 32 levels deep, reads the events | `kannu_core` had no JSON library, and the events are small. A reader that refuses what Swift's `JSONDecoder` refuses keeps the two platforms' rules alike |
@@ -2160,19 +2213,65 @@ are the share of the sound that the other end had to make up:
   between, which held the sound back and let 30 % of it through, it was 12 dB and 3 dB. Why so much
   less was not looked into. A real speaker and microphone in a room were not tried.
 
+Push to talk, the volumes and the two sounds, 2026-12-25, on made-up devices of a private PipeWire
+and over loopback:
+
+- From the key to the first sound packet: 6 to 21 ms, 15 in the middle, over 40 presses. From an
+  unmute of the same microphone: 22 to 25 ms. A made-up microphone opens at once, a real one took 47
+  to 119 ms on 2026-12-23. After the key the last packet left within 183 to 203 ms.
+- A pause of half a second to two made the listener wait longer for the sound after it, with a mute
+  too, and so since 2026-12-23: the packets counted the sound that was sent and not the time that
+  went by, which WebRTC takes for a slow network. They count the pause since 2026-12-25. What waited
+  in the listener's buffer after rounds of 3 seconds of a voice, 1.5 in the first row:
+
+  | Not heard for | Before | Now |
+  | --- | --- | --- |
+  | 0.5 seconds, the key | up to 319 ms | 30 to 40 ms |
+  | 1 second, the key | 414 to 434 ms | 30 to 40 ms |
+  | 1.8 seconds, the key | 817 to 838 ms | 30 to 40 ms |
+  | 1 second, a mute | 517 to 536 ms | 30 to 40 ms |
+
+- A tone at -3 dB played at 200 %: 13.5 % of it was distortion with WebRTC's own mixer, 0.01 % with
+  Kannu's limit. What stays below -3 dB after the volume is not changed.
+- With a speaker that the microphone heard 10 dB quieter, the two sounds came back to the others at
+  -90 dB, and the same sound from another program at -14.
+- The mixer took 0.03 % of a processor core more than WebRTC's with four people.
+
+The push-to-talk key, 2026-12-25, on a virtual KWin 6.8.4 with xdg-desktop-portal 1.22.2, its KDE
+part 6.8.4 and a session bus of its own, all in a sandbox, with made-up key presses. First with a
+program written for the test, then with the app's own `PortalTalkKey`:
+
+- F8 alone, with Shift or Ctrl held before it: nothing arrived, and the game got the key. KDE
+  compares a key together with its modifiers.
+- F8, Shift and F8, Ctrl and F8 asked for at once: one dialog with all three filled in, one OK, and
+  each told of its press and its end. A modifier pressed or let go in between ended nothing.
+- The program in front did not get the key while Kannu listened, and got it again afterwards. It got
+  every other key and button.
+- The portal's dialog takes no mouse button. A side button that KDE's own settings turn into a key
+  worked.
+- The next run got the keys without a dialog. KDE keeps them, after a sign-out from Kannu too.
+- A dialog closed with Escape counts as a no for good: later runs got no key and no dialog.
+  "Choose a key" then opened KDE's settings, and a key set there worked at once. A dialog that ends
+  with Kannu counts as a no as well.
+- No end of a press arrived when the screen locked, when another program took all shortcuts, or when
+  the portal or its KDE part ended. The app took the key as let go at once in all but the second,
+  where its 5 minutes hold, and had the key back 1.1 seconds after the portal's end.
+- A program that asked for every shortcut through Wayland's inhibitor, and an X11 program that
+  grabbed the keyboard, got the key in Kannu's place. An ordinary X11 window did not.
+
 Not built: translations, a package for other people, the map, the voice room's log in the app, the
 test in which an account of the Linux library chats with the Mac app, and the one in which a Linux
-device and the Mac link in a voice room. Not checked: the app's microphone
-and speakers, a choice among real ones, and its main account outside the
-test relay; how a call sounds to a person, and how the sound and a dropped connection fare on a real
-network; that the link to the Mac works with its DTLS key exchange, see the WebRTC row above;
-in KDE's picker, a picker closed with nothing chosen, the pointer in the pictures, a screen or
-another app's window shared, a share stopped from the desktop and whether a still screen sends
-pictures; a share between Linux and the Mac either way; the window on a real desktop, since the
-tests that open the dialogs in it and use it with the keyboard alone draw it offscreen; the dialogs
-in the pictures, which show their views alone; what a clipboard's history on a real desktop does
-with a copied key, and whether the key stays there once Kannu has closed; that nothing is marked as
-read while the window is minimised, on another virtual desktop or on a screen that is off; screen
+device and the Mac link in a voice room. Not checked: the app's microphone and speakers, a choice
+among real ones, and its main account outside the test relay; how a call sounds to a person, and how
+the sound and a dropped connection fare on a real network; that the link to the Mac works with its
+DTLS key exchange, see the WebRTC row above; in KDE's picker, a picker closed with nothing chosen,
+the pointer in the pictures, a screen or another app's window shared, a share stopped from the
+desktop and whether a still screen sends pictures; a share between Linux and the Mac either way; the
+window on a real desktop, since the tests that open the dialogs in it and use it with the keyboard
+alone draw it offscreen; the dialogs in the pictures, which show their views alone; push to talk
+with a real keyboard, on GNOME or in a game; what a clipboard's history on a real desktop does with
+a copied key, and whether the key stays there once Kannu has closed; that nothing is marked as read
+while the window is minimised, on another virtual desktop or on a screen that is off; screen
 readers.
 
 Known and not put right yet, 2026-12-23, read in the code beside what the relay tests on the Mac
@@ -2993,7 +3092,9 @@ cannot connect directly, store releases, and what [The voice room](#the-voice-ro
     for a picked device that is gone, and that nobody hears the person with no microphone, stands
     in the bar too, in the Linux app's words, and a screen reader reads it as it changes. The
     devices are read every 2 seconds while the lists are open or the device is in a room, and
-    never otherwise. The controls below the chat list have no such button, as on Linux.
+    never otherwise. The controls below the chat list have no such button. Run in a
+    Windows VM with one microphone and one speaker on 2026-12-25: the lists held what Windows lists,
+    the default first, and sound went both ways with each of the two picked by its name.
   - Where the choice is kept on Windows, Claude, 2026-12-24: `marmot.audio-devices` beside the
     storage's directory in `%LOCALAPPDATA%\kannu`, four lines of text with the id and the name of
     each picked device, and no file while both are the system's default. The app is unpackaged, so
@@ -3022,9 +3123,12 @@ cannot connect directly, store releases, and what [The voice room](#the-voice-ro
     Communications. WebRTC asks for the default in that role and sets no category. So on Windows
     "System default" is still the default communications device, but the engine asks only for its
     id and opens it by its place in the list, as a picked device is. The cost is that Windows' own
-    setting for other sound during a call does nothing for Kannu. The microphone is opened by
-    Windows' echo canceller, and whether that lowers other programs by itself is not known. Nobody
-    has run this on Windows yet.
+    setting for other sound during a call does nothing for Kannu. Run in a Windows VM on 2026-12-25
+    beside a program that played a steady tone: during a call the tone fell to a fifth with the
+    engine as it was before, and stayed as it was with this one, muted or not and with picked
+    devices too. So the echo canceller that opens the microphone lowers nothing by itself. A stream
+    that a test program opened on the same speaker by its id, and not by its place in the list, did
+    lower the tone, and why the two differ is not known.
   - Who is speaking, who is muted and a lost connection, Claude, 2026-12-24: the voice room's bar
     shows them by the rules of [Rules](#rules), which Windows shares. A person who speaks has three
     upright bars right after the name, as on Linux, in WinUI's colour for success, which is the
@@ -3035,6 +3139,58 @@ cannot connect directly, store releases, and what [The voice room](#the-voice-ro
     stay as they are while people speak: only what changed in one is set anew. Speech changes
     several times a second in a full room, so `VoiceRoomModel` tells the person's own in a signal
     apart from the rest. A guest room has none of the three, since its rules tell none of them.
+    Run in a Windows VM on 2026-12-25: the bars came and went with the partner's sound, "Muted" came
+    as the partner muted, and "Connecting again" and "Connected" as the partner's program was stopped
+    and went on. A join connected within a second, also right after a start. The bars for the
+    person's own voice were not seen, since the VM's microphone is silent.
+  - The volume of a person, Claude, 2026-12-25: each person's row in the bars of the voice room and
+    a guest room has a slider from 0 to 200 percent in steps of 5 and, beside it, a button with the
+    percent that brings it back to 100. Not a double click: a click on a slider's track moves it on
+    Windows, so two clicks would first set another volume. Where a row is narrower than 440 points
+    the slider goes under the name. A row keeps its place under the mouse and the keyboard while
+    names arrive and people come and go. A screen reader reads the slider as "Volume of" and the
+    name.
+  - Push to talk on Windows, Claude, 2026-12-25: a check box under the microphones in the menu of
+    the button with a headset, and under it a button with the key. Turned on without a key it asks
+    for one at once: the next key or mouse button that is pressed and let go. Escape leaves things
+    as they were, and push to talk is never on without a key. A line in the room's bar and in the
+    box under the chat list says which of the three states it is, and is hidden while push to talk
+    is off. It keeps the height of its longest text, so that nothing moves as the key is pressed,
+    and a screen reader is not told of each press. The key has the name Windows gives it on that
+    keyboard.
+  - Which keys, Claude, 2026-12-25: any key but Escape, Enter and Pause, and the middle and the two
+    side buttons of a mouse. Escape and Enter work the menu, Pause sends no release, and the left
+    and the right button work everything else. A key is kept by its place on the keyboard, its scan
+    code, so it stays the same key when the layout changes. The left and the right of a pair, such
+    as Ctrl, are two keys. Keys held beside it change nothing.
+  - How the key is read on Windows, Claude, 2026-12-25: raw input at Kannu's window with
+    `RIDEV_INPUTSINK`, which tells of keys while another program is in front, and no keyboard hook.
+    The program in front gets the key as before. Windows gives raw input by the kind of device and
+    not by the key, so while the device is in a room with push to talk on, Windows hands Kannu each
+    key that is pressed, or each move of the mouse when the key is a mouse button. `TalkKeys` drops
+    all but the chosen one at once, and nothing of the others is kept or logged. Only the kind of
+    device that the key is on is asked for, and the asking ends with the room, with push to talk or
+    with the app. `TalkKeys` in `kannu_win_models` holds the rules and is tested on Linux over a
+    made-up source of keys, `RawTalkKeySource` in the app is the part that Windows calls.
+  - A release that never comes on Windows, Claude, 2026-12-25: the key counts as let go when the
+    screen locks or another session takes the screen, which Windows tells the window. Nothing tells
+    of Ctrl+Alt+Del and the administrator question, so while the key is held Kannu also asks Windows
+    every 200 milliseconds whether that one key is down. By Microsoft's page on
+    [GetAsyncKeyState](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getasynckeystate)
+    Windows says no while either is on screen, which has not been run here.
+  - Not handled: push to talk while a program that runs as administrator is in front, Claude,
+    2026-12-25. Windows keeps that program's keys from Kannu, so nobody hears the person until they
+    go to another window. [Microsoft](https://learn.microsoft.com/en-us/previous-versions/dotnet/articles/bb625963(v=msdn.10))
+    lets only a signed program with the UIAccess right read them.
+    [Discord](https://support.discord.com/hc/en-us/articles/205082178) says the same of its own
+    push to talk, and has its users run Discord as administrator too. Not run here.
+  - Where these choices are kept on Windows, Claude, 2026-12-25: `marmot.call-choices` beside
+    `marmot.audio-devices`, in lines of text: push to talk, the key, the sounds when they are off,
+    and each account whose volume is not 100 with its percent. A change is written within half a
+    second. Signing out deletes it, since the volumes name people, and so does a start that finds no
+    account.
+  - The switch for the sounds when people come and go on Windows, Claude, 2026-12-25: a check box
+    under the speakers in the same menu.
   - Open: the association's account in Partner Center, which waits for its entry in the
     register and its D-U-N-S number, the name reserved there, and the first submission. Until
     then a Windows player builds the app as above, or takes the test version from GitHub.

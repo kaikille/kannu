@@ -4,6 +4,7 @@
 #include <tuple>
 #include <utility>
 
+#include "chimes.h"
 #include "kannu/listeners.h"
 #include "one_room.h"
 #include "pause_watch.h"
@@ -62,6 +63,8 @@ VoiceRoom::VoiceRoom(Account account, std::shared_ptr<ChatService> service,
       makeId_(makeId ? std::move(makeId) : MakeId(CallSignal::randomId)),
       listeners_(std::make_shared<Listeners<State>>()),
       oneRoom_(std::make_shared<OneRoom>()),
+      choices_(std::make_shared<CallChoices>()),
+      chimes_(std::make_unique<Chimes<CallPeer>>(timing.chimesApart)),
       pauses_(std::make_unique<PauseWatch>(timing.maxEventAge, std::move(uptime))),
       tasks_(std::make_unique<Tasks>()) {
     events_ = service_->groupEvents([this](const GroupEvent& event) { handle(event); });
@@ -71,6 +74,7 @@ VoiceRoom::VoiceRoom(Account account, std::shared_ptr<ChatService> service,
 }
 
 VoiceRoom::~VoiceRoom() {
+    choiceChanges_.reset();
     events_.reset();
     engineUpdates_.reset();
     screenUpdates_.reset();
@@ -89,6 +93,46 @@ void VoiceRoom::setLog(std::function<void(const std::string&)> log) {
 void VoiceRoom::setBeforeJoining(std::function<void(const RoomTurn&)> beforeJoining) {
     std::lock_guard lock(beforeJoiningMutex_);
     beforeJoining_ = std::move(beforeJoining);
+}
+
+void VoiceRoom::setChoices(std::shared_ptr<CallChoices> choices) {
+    choiceChanges_ = choices->changes([this](const CallChoices::State&) { follow(); });
+    {
+        std::lock_guard lock(mutex_);
+        choices_ = std::move(choices);
+    }
+    follow();
+}
+
+void VoiceRoom::follow() {
+    std::lock_guard lock(mutex_);
+    const auto chosen = choices_->state();
+    const bool isTalking = chosen.talking(false) != Talking::closed;
+    engine_->setTalking(isTalking);
+    if (!isTalking) {
+        state_.isSpeaking = false;
+        ownSpeech_.reset();
+    }
+    for (auto& [peer, link] : links_) {
+        const int volume = chosen.volume(peer.accountId);
+        if (std::exchange(link.volume, volume) != volume)
+            tasks_->spawn([this, peer = peer] { syncVolume(peer); });
+    }
+    publish();
+}
+
+void VoiceRoom::syncVolume(const CallPeer& peer) {
+    std::lock_guard syncing(volumeMutex_);
+    std::string engineId;
+    int volume = CallChoices::normalVolume;
+    {
+        std::lock_guard lock(mutex_);
+        const auto found = links_.find(peer);
+        if (found == links_.end()) return;
+        engineId = found->second.engineId;
+        volume = found->second.volume;
+    }
+    engine_->setVolume(volume, engineId);
 }
 
 VoiceRoom::State VoiceRoom::state() {
@@ -151,6 +195,7 @@ void VoiceRoom::enter(const std::string& groupId, const std::shared_ptr<RoomTurn
             session_ = sessionId;
             turn_ = turn;
             state_.joinedGroupId = groupId;
+            chimes_->start(static_cast<std::int64_t>(now_()), std::move(hints_[groupId]));
             hints_.erase(groupId);
             publish();
             pauses_->start();
@@ -221,6 +266,12 @@ void VoiceRoom::stopEngine(RoomTurn& turn) {
         note(std::string("stopping the engine failed: ") + error.what());
     }
     turn.giveBackMicrophone();
+    std::shared_ptr<CallChoices> choices;
+    {
+        std::lock_guard lock(mutex_);
+        choices = choices_;
+    }
+    choices->release();
 }
 
 std::function<void()> VoiceRoom::muting(bool muted) {
@@ -387,7 +438,7 @@ void VoiceRoom::receive(const CallSignal& signal, const CallPeer& peer,
     if (signal.type == CallSignal::Type::leave) {
         gone_.insert(peer);
         if (auto found = hints_.find(groupId); found != hints_.end()) found->second.erase(peer);
-        if (state_.joinedGroupId == groupId) closeLink(peer);
+        if (state_.joinedGroupId == groupId) part(peer);
         publish();
         return;
     }
@@ -406,10 +457,12 @@ void VoiceRoom::receive(const CallSignal& signal, const CallPeer& peer,
         receiveOffer(signal.sdp, signal.link, peer, me);
     else if (signal.type == CallSignal::Type::answer && signal.to == me)
         receiveAnswer(signal.sdp, signal.link, peer);
-    // A device says its join again when it lost a link.
-    if (signal.type == CallSignal::Type::join)
+    if (signal.type == CallSignal::Type::join) {
+        chimes_->joined(peer, static_cast<std::int64_t>(sentAt));
+        // A device says its join again when it lost a link.
         if (auto held = links_.find(peer); held != links_.end() && !held->second.isAlive())
             closeLink(peer);
+    }
     // Any fresh event shows its sender is in the room, also when its join never arrived.
     if (!links_.contains(peer)) startOffer(peer);
 }
@@ -459,6 +512,7 @@ void VoiceRoom::receiveAnswer(const std::string& sdp, const std::string& linkId,
 
 void VoiceRoom::open(const Link& link, const CallPeer& peer) {
     links_[peer] = link;
+    links_[peer].volume = choices_->state().volume(peer.accountId);
     publish();
     tasks_->after(timing_.connectTimeout, [this, peer, engineId = link.engineId] {
         std::lock_guard lock(mutex_);
@@ -490,6 +544,7 @@ void VoiceRoom::negotiate(const Link& link, const CallPeer& peer,
                     return;
                 }
             }
+            syncVolume(peer);
             send(signal, session, groupId);
             std::lock_guard lock(mutex_);
             if (isCurrent() && link.phase == Link::Phase::answering)
@@ -523,8 +578,10 @@ void VoiceRoom::apply(const CallLinkUpdate& update) {
         found->second.sound = std::make_shared<SoundWatch>(looksIn(timing_.speechHolds),
                                                            looksIn(timing_.mutedAfter));
     if (update.state == CallLinkState::connected &&
-        !std::exchange(found->second.hasConnected, true))
+        !std::exchange(found->second.hasConnected, true)) {
         reached_[found->first].connectedAt = pauses_->now();
+        play(chimes_->connected(found->first, pauses_->now()));
+    }
     note("link to " + shortId(found->first.accountId) + " is " + stateName(update.state));
     publish();
 }
@@ -577,6 +634,17 @@ void VoiceRoom::closeLink(const CallPeer& peer) {
     if (found == links_.end()) return;
     tasks_->spawn([this, engineId = found->second.engineId] { engine_->close(engineId); });
     links_.erase(found);
+}
+
+void VoiceRoom::part(const CallPeer& peer) {
+    // Before the close: a chime plays to its end when the last link closes, and does not begin
+    // once the speaker is closed.
+    play(chimes_->left(peer, pauses_->now()));
+    closeLink(peer);
+}
+
+void VoiceRoom::play(std::optional<CallChime> chime) {
+    if (chime && choices_->state().hasChimes) engine_->play(*chime);
 }
 
 void VoiceRoom::watchLinks(const std::string& session) {
@@ -709,7 +777,7 @@ void VoiceRoom::lookAtSounds(const std::string& session) {
         link.sound->look(*found->second);
         hasChanged = hasChanged || shown() != before;
     }
-    if (!state_.isMuted) {
+    if (state_.talking != Talking::closed) {
         if (!ownSpeech_) ownSpeech_ = std::make_unique<SpeechWatch>(looksIn(timing_.speechHolds));
         ownSpeech_->look(own);
         const bool isSpeaking = ownSpeech_->isSpeaking();
@@ -790,7 +858,7 @@ std::shared_ptr<RoomTurn> VoiceRoom::dropNonMembers(const std::string& groupId) 
             std::vector<CallPeer> leaving;
             for (const auto& [peer, link] : links_)
                 if (!current.contains(peer.accountId)) leaving.push_back(peer);
-            for (const auto& peer : leaving) closeLink(peer);
+            for (const auto& peer : leaving) part(peer);
         }
     }
     publish();
@@ -813,12 +881,14 @@ void VoiceRoom::send(const CallSignal& signal, const std::string& session,
 }
 
 void VoiceRoom::publish() {
+    const auto chosen = choices_->state();
     std::vector<Participant> participants;
     for (const auto& [peer, link] : links_) {
         participants.push_back(participant(peer, state_.joinedGroupId, link.state));
         participants.back().isSharingScreen = link.screenIsOn;
         participants.back().isSpeaking = link.sound && link.sound->isSpeaking();
         participants.back().isMuted = link.sound && link.sound->isMuted();
+        participants.back().volume = chosen.volume(peer.accountId);
         const auto reached = reached_.find(peer);
         participants.back().isConnectingAgain =
             reached != reached_.end() &&
@@ -846,6 +916,7 @@ void VoiceRoom::publish() {
     state_.participants = std::move(participants);
     state_.seen = std::move(seen);
     state_.isOpeningRoom = state_.isJoining || isOpeningGuestRoom_;
+    state_.talking = chosen.talking(state_.isMuted);
     listeners_->deliver(state_);
 }
 

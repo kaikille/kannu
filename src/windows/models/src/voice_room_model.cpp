@@ -69,8 +69,10 @@ void VoiceRoomModel::install(const VoiceRoom::State& state) {
     seen_ = state.seen;
     participants_.replace(state.participants);
     const bool speaks = std::exchange(isSpeaking_, state.isSpeaking) != state.isSpeaking;
+    const bool talks = std::exchange(talking_, state.talking) != state.talking;
     if (differs) changed();
     if (speaks) speakingChanged();
+    if (talks) talkingChanged();
 }
 
 }  // namespace kannu::win

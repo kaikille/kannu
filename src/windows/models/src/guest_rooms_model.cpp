@@ -1,5 +1,7 @@
 #include "kannu/win/guest_rooms_model.h"
 
+#include <algorithm>
+
 namespace kannu::win {
 
 GuestRoomsModel::GuestRoomsModel(Dispatcher& dispatcher, std::shared_ptr<GuestRooms> rooms,
@@ -77,6 +79,16 @@ void GuestRoomsModel::setSilenced(const std::string& deviceKey, bool isSilenced)
     run(joinedGroupId_, rooms_->room()->silencing(isSilenced, deviceKey));
 }
 
+int GuestRoomsModel::volume(const std::string& deviceKey) const {
+    const auto present = rooms_->room()->state().participants;
+    const auto found = std::ranges::find(present, deviceKey, &GuestRoomCall::Participant::id);
+    return found == present.end() ? CallChoices::normalVolume : found->volume;
+}
+
+void GuestRoomsModel::setVolume(const std::string& deviceKey, int percent) {
+    rooms_->room()->setVolume(deviceKey, percent);
+}
+
 void GuestRoomsModel::install(const GuestRooms::State& state) {
     std::map<std::string, std::string> links;
     for (const auto& [groupId, open] : state.open) links.emplace(groupId, open.link());
@@ -93,7 +105,9 @@ void GuestRoomsModel::install(const GuestRoomCall::State& state) {
     isMuted_ = state.isMuted;
     roomEndsWithLeave_ = state.leavingEndsRoom;
     participants_.replace(state.participants);
+    const bool talks = std::exchange(talking_, state.talking) != state.talking;
     if (differs) changed();
+    if (talks) talkingChanged();
 }
 
 }  // namespace kannu::win

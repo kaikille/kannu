@@ -31,12 +31,17 @@ public:
     // The group whose room error() is about.
     const std::string& errorGroupId() const { return errorGroupId_; }
     bool isMuted() const { return isMuted_; }
+    // Whether the others hear the person at this device, by isMuted and the push-to-talk key.
+    Talking talking() const { return talking_; }
     // Whether leaving the joined room ends it for everyone in it, which the person is asked about
     // first.
     bool leavingEndsRoom() const { return roomEndsWithLeave_ && !joinedGroupId_.empty(); }
     // The other devices in the joined room.
     const GuestParticipantRows& participants() const { return participants_; }
     GuestParticipantRows& participants() { return participants_; }
+    // How loud a device is played, in percent, as it was set last, which its row learns of only
+    // later.
+    int volume(const std::string& deviceKey) const;
 
     void make(const std::string& groupId);
     void join(const std::string& groupId);
@@ -47,6 +52,11 @@ public:
     void remove(const std::string& deviceKey);
     // Stops every device playing a guest's sound, or lets it be heard again.
     void setSilenced(const std::string& deviceKey, bool isSilenced);
+    // For this device alone and for the stay.
+    void setVolume(const std::string& deviceKey, int percent);
+
+    // Apart from changed, since it comes all through a call.
+    Signal<> talkingChanged;
 
     const std::shared_ptr<GuestRooms>& rooms() const { return rooms_; }
 
@@ -63,6 +73,7 @@ private:
     std::string joinedGroupId_;
     std::string errorGroupId_;
     bool isMuted_ = false;
+    Talking talking_ = Talking::open;
     bool roomEndsWithLeave_ = false;
     GuestParticipantRows participants_;
 };

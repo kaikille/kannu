@@ -2,6 +2,7 @@
 
 #include "kannu/models.h"
 #include "kannu/win/audio_devices_model.h"
+#include "kannu/win/call_choices_model.h"
 #include "kannu/win/group_models.h"
 #include "kannu/win/guest_rooms_model.h"
 #include "kannu/win/session_model.h"
@@ -42,6 +43,15 @@ winrt::hstring audioDevice(const kannu::win::AudioDevicesModel::Option& device);
 // Which device the system's default stands in for and which kind there is none of, a line each.
 // Empty while the picks are in use.
 winrt::hstring replacedDevices(const kannu::win::AudioDevicesModel& devices);
+// How loud somebody is played.
+winrt::hstring percent(int percent);
+// The key that is held to talk, as Windows names it on this keyboard.
+winrt::hstring talkKey(const kannu::win::TalkKey& key);
+// The same on the button that picks another one, which asks for it while it is being picked.
+winrt::hstring talkKeyChoice(const kannu::win::CallChoicesModel& choices);
+// Whether the others hear the person at this device while push to talk is on.
+winrt::hstring pushToTalk(Talking talking, bool isMuted,
+                          const kannu::win::CallChoicesModel& choices);
 // Before Kannu closes with a secret key it copied on the clipboard. Empty without one.
 std::vector<winrt::hstring> keyOnClipboard(kannu::win::CopiedKey copied);
 // While signing out runs: whether Kannu closes after it, and whether it can be closed already.

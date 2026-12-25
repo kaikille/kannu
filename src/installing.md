@@ -117,13 +117,17 @@ What the app keeps:
   second Kannu out, and after a sign-out, until the app has shown how it went, `marmot.sign-out`.
 - `~/.config/Kannu/settings.ini`, or `$XDG_CONFIG_HOME/Kannu/settings.ini`: the microphone and the
   speaker picked in the app, by the sound system's names for them. There from the first pick on.
+- `~/.config/Kannu/call-choices.ini` beside it, readable by the user alone: whether push to talk and
+  the sounds of people who come and go are on, and the volume of each person whose volume was
+  changed, by their public key. There from the first change on. The push-to-talk key itself is kept
+  by the desktop, after a sign-out too.
 - Each account's key in the desktop's keyring through the Secret Service, under the service
   `app.kannu`, or `app.kannu.test` for the test relay. On KDE Plasma, KWallet holds them.
 - Once the app has the map: `~/.cache/kannu/map`, or `$XDG_CACHE_HOME/kannu/map`, mode 700, the
   map's pictures of the areas looked at, at most 50 MB, and `places` beside it, the file of shops
   and other places, 12.5 MB.
 
-Signing out in the app deletes the account's key and the databases, and the settings file. Once the
+Signing out in the app deletes the account's key, the databases and both of these files. Once the
 app has the map, the map's pictures and the file of places go too.
 
 Linux asks no permission for the microphone. Each screen share goes through the desktop's own
@@ -163,6 +167,9 @@ What the app keeps:
   in `marmot-test` there instead.
 - `%LOCALAPPDATA%\kannu\marmot.audio-devices`: the microphone and the speaker the person picked, by
   their names, once they picked one. Signing out deletes it.
+- `%LOCALAPPDATA%\kannu\marmot.call-choices`: push to talk and its key, whether a sound tells that
+  people come and go, and the volume of each person whose volume was changed, by their public key.
+  Signing out deletes it.
 - Once the app has the map: `map` and `places` beside `marmot`, the map's pictures of the areas
   looked at, at most 50 MB, and the file of shops and other places, 12.5 MB.
 - Each account's key in Windows' Credential Manager, under the service `app.kannu`, or

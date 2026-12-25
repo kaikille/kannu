@@ -74,6 +74,16 @@ Q_ENUM_NS(ShareQuality)
 enum class SharePriority { Movement, Sharpness };
 Q_ENUM_NS(SharePriority)
 
+// Whether the others in a room hear this device: whatever the microphone records, as long as the
+// push-to-talk key is held, or not at all.
+enum class Talking { Open, Held, Closed };
+Q_ENUM_NS(Talking)
+
+// The push-to-talk key: nobody listens for it, the desktop is asked for it, it works, the person
+// picked none, or the desktop has none to give.
+enum class TalkKey { Off, Asking, Ready, None, Unavailable };
+Q_ENUM_NS(TalkKey)
+
 // Whose secret key the clipboard holds: of the account that is signed in or was signed out last,
 // or of one signed out of earlier.
 enum class CopiedKey { None, ThisAccount, EarlierAccount };

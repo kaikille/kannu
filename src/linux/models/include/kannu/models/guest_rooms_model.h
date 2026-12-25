@@ -23,6 +23,8 @@ public:
         IsHost,
         Link,
         IsSilenced,
+        // How loud the device is heard here, in percent.
+        Volume,
     };
 
     using Rows::Rows;
@@ -49,6 +51,8 @@ class GuestRoomsModel final : public ViewModel {
     // While a room is being made, joined, left or ended.
     Q_PROPERTY(bool isWorking READ isWorking NOTIFY isWorkingChanged)
     Q_PROPERTY(bool isMuted READ isMuted NOTIFY isMutedChanged)
+    // Whether the microphone's sound goes out. Closed while muted, whatever the key does.
+    Q_PROPERTY(KannuEnums::Talking talking READ talking NOTIFY talkingChanged)
     // Whether leaving the joined room ends it for everyone in it, which the person is asked about
     // first.
     Q_PROPERTY(bool leavingEndsRoom READ leavingEndsRoom NOTIFY leavingEndsRoomChanged)
@@ -65,6 +69,7 @@ public:
     QString joinedGroupId() const { return joinedGroupId_; }
     bool isWorking() const { return isWorking_; }
     bool isMuted() const { return isMuted_; }
+    KannuEnums::Talking talking() const { return talking_; }
     bool leavingEndsRoom() const { return roomEndsWithLeave_ && !joinedGroupId_.isEmpty(); }
     RowList* participants() { return &participants_; }
     const GuestParticipantRows& participantRows() const { return participants_; }
@@ -79,12 +84,15 @@ public:
     Q_INVOKABLE void remove(const QString& deviceKey);
     // Stops every device playing a guest's sound, or lets it be heard again.
     Q_INVOKABLE void setSilenced(const QString& deviceKey, bool isSilenced);
+    // How loud this person hears a device, in percent, for as long as it stays.
+    Q_INVOKABLE void setVolume(const QString& deviceKey, int percent);
 
 signals:
     void linksChanged();
     void joinedGroupIdChanged();
     void isWorkingChanged();
     void isMutedChanged();
+    void talkingChanged();
     void leavingEndsRoomChanged();
 
 private:
@@ -101,6 +109,7 @@ private:
     QString joinedGroupId_;
     bool isWorking_ = false;
     bool isMuted_ = false;
+    KannuEnums::Talking talking_ = KannuEnums::Talking::Open;
     bool roomEndsWithLeave_ = false;
     GuestParticipantRows participants_;
 };
