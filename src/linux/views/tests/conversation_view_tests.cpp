@@ -16,8 +16,8 @@ using Texts = std::vector<std::string>;
 
 class ConversationView : public test::RoomsWindow {
 protected:
-    // Opens a chat whose one message of the person's own did not go out, on its choices.
-    void openChoices(Delivery delivery) {
+    // Opens a chat whose one message of the person's own did not go out.
+    void openUnsent(Delivery delivery) {
         ChatMessage mine = message("moi");
         mine.id = "m1";
         mine.isOwn = true;
@@ -27,9 +27,21 @@ protected:
         open();
         openChat("Family", "family");
         ASSERT_TRUE(shows("Not sent"));
+    }
+    // The same on the message's choices.
+    void openChoices(Delivery delivery) {
+        openUnsent(delivery);
         ASSERT_TRUE(reach("Not sent"));
         press(Qt::Key_Space);
         ASSERT_TRUE(shows("Send again"));
+    }
+    // The buttons a screen reader calls that.
+    std::vector<QQuickItem*> buttons(const QString& name) const {
+        return items([&](QQuickItem* item) {
+            QAccessibleInterface* read = QAccessible::queryAccessibleInterface(item);
+            return read && read->role() == QAccessible::Button &&
+                   read->text(QAccessible::Name) == name;
+        });
     }
     // Goes down the menu to the choice of that text and takes it.
     void choose(const QString& text) {
@@ -43,6 +55,33 @@ protected:
         press(Qt::Key_Return);
     }
 };
+
+// Read from the picture, since a style may draw a button's own text under the label put on it.
+TEST_F(ConversationView, aMessageThatDidNotGoOutSaysSoInRedAlone) {
+    QAccessible::setActive(true);
+    openUnsent(Delivery::failed);
+    const QImage drawn = window->grabWindow();
+    const auto found = buttons("Not sent");
+    QAccessible::setActive(false);
+    ASSERT_EQ(found.size(), 1u);
+    const QSizeF size(found.front()->width(), found.front()->height());
+    const double ratio = drawn.devicePixelRatio();
+    const QRectF place = found.front()->mapRectToScene({{0, 0}, size});
+    const QRect area = QRectF(place.topLeft() * ratio, place.size() * ratio).toAlignedRect();
+    ASSERT_TRUE(drawn.rect().contains(area));
+    const QColor red("#da4453");
+    ASSERT_GT(drawn.pixelColor(area.topLeft()).red(), red.red());
+    // Darker letters under the red ones would take the red channel below the red's own.
+    int leastRed = 255, leastGreen = 255;
+    for (int y = area.top(); y <= area.bottom(); ++y)
+        for (int x = area.left(); x <= area.right(); ++x) {
+            const QColor pixel = drawn.pixelColor(x, y);
+            leastRed = std::min(leastRed, pixel.red());
+            leastGreen = std::min(leastGreen, pixel.green());
+        }
+    EXPECT_GE(leastRed, red.red() - 5);
+    EXPECT_LE(leastGreen, red.green() + 60);
+}
 
 TEST_F(ConversationView, aFailedMessageIsSentAgainFromTheKeyboard) {
     openChoices(Delivery::failed);

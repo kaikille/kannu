@@ -451,11 +451,15 @@ Page {
                         flat: true
                         down: pressed || choices.visible
                         padding: 4
-                        text: Texts.delivery(message.delivery)
+                        // Not the button's text, which Plasma's style draws under the label.
+                        Accessible.name: words.text
                         contentItem: Label {
-                            text: notSent.text
+                            id: words
+
+                            text: Texts.delivery(message.delivery)
                             color: "#da4453"
                             font.pointSize: Application.font.pointSize * 0.8
+                            verticalAlignment: Text.AlignVCenter
                         }
                         onClicked: choices.popup(notSent, 0, notSent.height)
                         onVisibleChanged: if (!visible) choices.close()
