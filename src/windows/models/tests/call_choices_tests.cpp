@@ -375,7 +375,7 @@ TEST(CallChoicesModel, aStartWithNoAccountForgetsTheChoices) {
     const auto choices = desk.model();
     SessionModel model(desk.dispatcher, [service] { return service; }, {}, {}, {}, {}, choices);
     model.load();
-    ASSERT_TRUE(desk.dispatcher.eventually([&] { return model.phase() == Phase::welcome; }));
+    ASSERT_TRUE(desk.dispatcher.eventually([&] { return model.phase() == Phase::ready; }));
     EXPECT_FALSE(std::filesystem::exists(desk.file));
     EXPECT_EQ(choices->volume("mia"), 100);
 }

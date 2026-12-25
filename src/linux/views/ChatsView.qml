@@ -172,15 +172,19 @@ Page {
         // closes, to nowhere if that was a closing dialog.
         onClosed: if (isSigningOut) signOutDialog.open()
 
+        function leadToSignOut(isForOtherKey) {
+            signOutDialog.isForOtherKey = isForOtherKey
+            isSigningOut = true
+            close()
+        }
+
         contentItem: Loader {
             active: profileDialog.visible
             sourceComponent: ProfileView {
                 session: page.session
                 onDone: profileDialog.close()
-                onSignOutWanted: {
-                    profileDialog.isSigningOut = true
-                    profileDialog.close()
-                }
+                onSignOutWanted: profileDialog.leadToSignOut(false)
+                onOtherKeyWanted: profileDialog.leadToSignOut(true)
             }
         }
     }
@@ -188,7 +192,10 @@ Page {
     Dialog {
         id: signOutDialog
 
+        property bool isForOtherKey: false
         property bool isConfirmed: false
+        // A key can be accepted after the person has cancelled.
+        property bool isClosing: false
 
         parent: Overlay.overlay
         anchors.centerIn: parent
@@ -197,8 +204,13 @@ Page {
         modal: true
         focus: true
         padding: 0
-        onAboutToShow: isConfirmed = false
-        onClosed: if (isConfirmed) page.session.signOut()
+        onAboutToShow: isConfirmed = isClosing = false
+        onAboutToHide: isClosing = true
+        onClosed: {
+            if (!isConfirmed) return
+            if (isForOtherKey) page.session.useOtherKey()
+            else page.session.signOut()
+        }
 
         contentItem: Loader {
             active: signOutDialog.visible
@@ -207,8 +219,10 @@ Page {
                 focus: true
                 model: page.session.signOutQuestion()
                 secretKey: page.session.secretKey()
+                isForOtherKey: signOutDialog.isForOtherKey
                 onCancelled: signOutDialog.close()
                 onConfirmed: {
+                    if (signOutDialog.isClosing) return
                     signOutDialog.isConfirmed = true
                     signOutDialog.close()
                 }

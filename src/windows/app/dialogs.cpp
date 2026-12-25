@@ -158,6 +158,9 @@ struct InviteDialog : std::enable_shared_from_this<InviteDialog> {
     }
 };
 
+// Whether the account goes from this device to make room for another key.
+enum class SigningOut { forGood, forAnotherKey };
+
 // The one place that shows the account's secret key.
 struct ProfileDialog : std::enable_shared_from_this<ProfileDialog> {
     std::shared_ptr<SessionModel> session;
@@ -175,7 +178,7 @@ struct ProfileDialog : std::enable_shared_from_this<ProfileDialog> {
     Connection changed;
     Connection secretChanged;
     bool hasSecretText = false;
-    bool isSigningOut = false;
+    std::optional<SigningOut> signingOut;
 
     void build() {
         content.Spacing(8);
@@ -209,13 +212,18 @@ struct ProfileDialog : std::enable_shared_from_this<ProfileDialog> {
         content.Children().Append(setup);
         buildSecretKey();
 
-        auto signOut = button(L"Sign out");
-        signOut.Margin(xaml::ThicknessHelper::FromLengths(0, 16, 0, 0));
-        signOut.Click(weakly(*this, [](ProfileDialog& self) {
-            self.isSigningOut = true;
-            if (const auto shown = self.dialog.get()) shown.Hide();
-        }));
-        content.Children().Append(signOut);
+        const auto leading = [this](const wchar_t* text, SigningOut to) {
+            auto leads = button(text);
+            leads.Click(weakly(*this, [to](ProfileDialog& self) {
+                self.signingOut = to;
+                if (const auto shown = self.dialog.get()) shown.Hide();
+            }));
+            content.Children().Append(leads);
+            return leads;
+        };
+        leading(L"Use another key", SigningOut::forAnotherKey)
+            .Margin(xaml::ThicknessHelper::FromLengths(0, 16, 0, 0));
+        leading(L"Sign out", SigningOut::forGood);
         changed = Connection(session, session->changed,
                              weakly(*this, [](ProfileDialog& self) { self.render(); }));
         secretChanged = Connection(secret, secret->changed, weakly(*this, [](ProfileDialog& self) {
@@ -310,20 +318,44 @@ struct EndRoomDialog : std::enable_shared_from_this<EndRoomDialog> {
 
 struct SignOutDialog : std::enable_shared_from_this<SignOutDialog> {
     std::shared_ptr<SignOutModel> model;
+    bool isForOtherKey = false;
     winrt::weak_ref<controls::ContentDialog> dialog;
     controls::StackPanel content;
+    controls::PasswordBox otherKey;
+    controls::InfoBar error{nullptr};
     controls::StackPanel checked;
     Connection changed;
+    Connection keyAccepted;
+    std::optional<bool> saysChats;
     bool isAskingForKey = false;
+    // A key can be accepted after the person has cancelled.
+    bool isClosing = false;
+    std::shared_ptr<const std::string> acceptedKey;
 
     void build() {
         content.Spacing(12);
         content.MinWidth(400);
-        content.Children().Append(
-            wrapped(L"This device leaves your chats and loses your messages and your secret key, "
-                    L"which may be the only copy. To come back you need a saved copy of the key and "
-                    L"a new invitation to each chat. The others may still see you in a chat "
-                    L"afterwards."));
+        content.Children().Append(wrapped(
+            isForOtherKey
+                ? L"Kannu has one key at a time. This device leaves your chats and loses your "
+                  L"messages and the key it has now, which may be the only copy. Then it signs in "
+                  L"with the other key. To come back to these chats you need a saved copy of the "
+                  L"key it has now and a new invitation to each chat. The others may still see you "
+                  L"in a chat afterwards."
+                : L"This device leaves your chats and loses your messages and your secret key, "
+                  L"which may be the only copy. To come back you need a saved copy of the key and "
+                  L"a new invitation to each chat. The others may still see you in a chat "
+                  L"afterwards."));
+        if (isForOtherKey) {
+            otherKey.PlaceholderText(L"The other secret key (nsec1...)");
+            otherKey.PasswordChanged(weakly(*this, [](SignOutDialog& self) {
+                self.model->clearError();
+                self.render();
+            }));
+            content.Children().Append(otherKey);
+        }
+        error = errorBar(std::weak_ptr<kannu::win::ViewModel>(model));
+        content.Children().Append(error);
         auto key = button(L"Show secret key");
         key.Click(weakly(*this, [](SignOutDialog& self) {
             self.isAskingForKey = true;
@@ -336,6 +368,13 @@ struct SignOutDialog : std::enable_shared_from_this<SignOutDialog> {
             wrapped(L"This can take a few minutes. Keep Kannu open until it is done."));
         changed = Connection(model, model->changed,
                              weakly(*this, [](SignOutDialog& self) { self.render(); }));
+        keyAccepted = Connection(model, model->otherKeyAccepted,
+                                 weakly(*this, [](SignOutDialog& self) {
+                                     const auto shown = self.dialog.get();
+                                     if (self.isClosing || !shown) return;
+                                     self.acceptedKey = self.model->takeOtherKey();
+                                     shown.Hide();
+                                 }));
     }
 
     static controls::TextBlock wrapped(const winrt::hstring& text) {
@@ -347,8 +386,14 @@ struct SignOutDialog : std::enable_shared_from_this<SignOutDialog> {
     void render() {
         const auto shown = dialog.get();
         if (!shown) return;
+        showError(error, *model);
         const auto& chats = model->onlyAdminChats();
-        shown.IsPrimaryButtonEnabled(chats.has_value());
+        shown.IsPrimaryButtonEnabled(
+            chats.has_value() &&
+            (!isForOtherKey || (!otherKey.Password().empty() && !model->isCheckingKey())));
+        // Typing a key renders again, and what was said is not said twice.
+        if (saysChats == chats.has_value()) return;
+        saysChats = chats.has_value();
         checked.Children().Clear();
         if (!chats) {
             const auto ring = working();
@@ -375,20 +420,35 @@ struct SignOutDialog : std::enable_shared_from_this<SignOutDialog> {
     }
 };
 
-bool showSignOut(const xaml::XamlRoot& root, std::shared_ptr<SessionModel> session) {
+bool showSignOut(const xaml::XamlRoot& root, std::shared_ptr<SessionModel> session,
+                 SigningOut signingOut) {
     auto model = session->signOutQuestion();
     if (dialogShown || !model) return false;
     auto state = std::make_shared<SignOutDialog>();
     state->model = std::move(model);
+    state->isForOtherKey = signingOut == SigningOut::forAnotherKey;
     state->build();
-    auto dialog = makeDialog(root, L"Sign out of this device?", state->content);
-    dialog.PrimaryButtonText(L"Sign out");
+    auto dialog = makeDialog(
+        root, state->isForOtherKey ? L"Use another key" : L"Sign out of this device?",
+        state->content);
+    dialog.PrimaryButtonText(state->isForOtherKey ? L"Use this key" : L"Sign out");
     dialog.CloseButtonText(L"Cancel");
-    dialog.DefaultButton(controls::ContentDialogButton::Close);
+    dialog.DefaultButton(state->isForOtherKey ? controls::ContentDialogButton::Primary
+                                              : controls::ContentDialogButton::Close);
     state->dialog = winrt::make_weak(dialog);
+    dialog.PrimaryButtonClick(
+        [state](auto&&, controls::ContentDialogButtonClickEventArgs const& args) {
+            if (!state->isForOtherKey) return;
+            args.Cancel(true);
+            state->model->checkOtherKey(winrt::to_string(state->otherKey.Password()));
+        });
+    dialog.Closing([state](auto&&, auto&&) { state->isClosing = true; });
     dialog.Closed([state, root, session](auto&&, const auto& args) {
+        state->otherKey.Password(L"");
         if (state->isAskingForKey)
             showNext(root, [root, session] { showProfile(root, session, true); });
+        else if (state->acceptedKey)
+            showNext(root, [session, key = state->acceptedKey] { session->useOtherKey(key); });
         else if (args.Result() == controls::ContentDialogResult::Primary)
             showNext(root, [session] { session->signOut(); });
     });
@@ -480,8 +540,10 @@ bool showProfile(const xaml::XamlRoot& root, std::shared_ptr<SessionModel> sessi
     state->dialog = winrt::make_weak(dialog);
     dialog.Closed([state, root, session](auto&&, auto&&) {
         state->secret->hide();
-        if (state->isSigningOut)
-            showNext(root, [root, session] { showSignOut(root, session); });
+        if (state->signingOut)
+            showNext(root, [root, session, signingOut = *state->signingOut] {
+                showSignOut(root, session, signingOut);
+            });
     });
     if (showsSecretKey) state->secret->show();
     return show(dialog);

@@ -671,18 +671,212 @@ TEST(SignOut, whatWasStillBeingPublishedGoesWithTheAccount) {
 
 TEST(SignOut, aCancelledSignInOpensTheStorageAgain) {
     Device device;
-    device.service->setSignInResults({kannu::test::testSignIn(1)});
+    device.service->setAccounts({testAccount("imported")});
+    device.service->setPending(kannu::test::testSignIn());
     const auto session = device.session();
     session->load();
-    ASSERT_TRUE(device.reaches(*session, Phase::welcome));
-    session->signInWithKey("nsec1abc");
     ASSERT_TRUE(device.reaches(*session, Phase::signingIn));
-    device.service->setAccounts({});
+    ASSERT_TRUE(device.dispatcher.eventually([&] { return !session->signIn()->isWorking(); }));
     session->signIn()->cancel();
     ASSERT_TRUE(device.reaches(*session, Phase::welcome));
     EXPECT_EQ(session->signIn(), nullptr);
     EXPECT_EQ(device.service->closeCount(), 1);
     EXPECT_EQ(device.starts, 2);
+    EXPECT_EQ(device.service->creations(), 0);
+}
+
+void useOtherKey(Device& device, SessionModel& session, const std::string& key = "nsec1another") {
+    const auto question = session.signOutQuestion();
+    std::shared_ptr<const std::string> accepted;
+    question->otherKeyAccepted.connect([&] { accepted = question->takeOtherKey(); });
+    question->checkOtherKey(key);
+    ASSERT_TRUE(device.dispatcher.eventually([&] { return accepted != nullptr; }));
+    EXPECT_EQ(question->takeOtherKey(), nullptr);
+    session.useOtherKey(std::move(accepted));
+    EXPECT_EQ(session.phase(), Phase::signingOut);
+}
+
+TEST(OtherKey, oneThatCannotBeUsedDeletesNothing) {
+    Device device;
+    device.service->setSecretKey("nsec1alices");
+    const auto session = device.ready();
+    const auto question = session->signOutQuestion();
+    question->otherKeyAccepted.connect([] { ADD_FAILURE(); });
+    using Code = Error::Code;
+    for (const auto& [key, code] : {std::pair("npub1mia", Code::invalidSecretKey),
+                                    std::pair(" nsec1alices ", Code::accountAlreadyOnDevice)}) {
+        SCOPED_TRACE(key);
+        question->checkOtherKey(key);
+        EXPECT_FALSE(question->error().has_value());
+        EXPECT_TRUE(question->isCheckingKey());
+        ASSERT_TRUE(device.dispatcher.eventually([&] { return !question->isCheckingKey(); }));
+        EXPECT_EQ(question->error(), code);
+        session->useOtherKey(question->takeOtherKey());
+        EXPECT_EQ(session->phase(), Phase::ready);
+    }
+    EXPECT_TRUE(device.service->signedOut().empty());
+}
+
+TEST(OtherKey, itSignsInOnceTheAccountIsGone) {
+    Device device;
+    const auto session = device.ready();
+    Gate signingIn;
+    signingIn.shut();
+    device.service->onSignIn([&] { signingIn.pass(); });
+    useOtherKey(device, *session);
+    ASSERT_TRUE(device.dispatcher.eventually([&] { return signingIn.holdsOne(); }));
+    EXPECT_EQ(device.service->signedOut(), std::vector<std::string>{"alice"});
+    EXPECT_EQ(device.starts, 2);
+    EXPECT_TRUE(device.service->unreadSignOut().has_value()) << "a start now would make a new key";
+    EXPECT_EQ(session->phase(), Phase::signingOut) << "the welcome screen shows meanwhile";
+    signingIn.open();
+    ASSERT_TRUE(device.reaches(*session, Phase::signingIn));
+    EXPECT_NE(session->signIn(), nullptr);
+    EXPECT_EQ(device.service->signIns(), 1);
+    EXPECT_EQ(device.service->creations(), 0);
+    EXPECT_FALSE(device.service->unreadSignOut().has_value());
+}
+
+TEST(OtherKey, whatWasNotDoneIsReadBeforeTheSignIn) {
+    Device device;
+    const auto session = device.ready();
+    SignOutResult result;
+    result.groupsNotLeft = 1;
+    device.service->setSignOutResult(result);
+    std::atomic<bool> isMarked = false;
+    device.service->onSignIn([&] { isMarked = device.service->unreadSignOut().has_value(); });
+    useOtherKey(device, *session);
+    ASSERT_TRUE(device.reaches(*session, Phase::welcome));
+    EXPECT_EQ(session->signOutNotice(), result);
+    EXPECT_FALSE(session->isWorking());
+    EXPECT_EQ(device.service->signIns(), 0);
+    session->signOutWasRead();
+    EXPECT_FALSE(session->signOutNotice().has_value());
+    EXPECT_EQ(session->phase(), Phase::loading);
+    ASSERT_TRUE(device.reaches(*session, Phase::signingIn));
+    EXPECT_TRUE(isMarked) << "a start before the sign-in would make a new key";
+    EXPECT_EQ(device.service->creations(), 0);
+}
+
+TEST(OtherKey, theCopiedKeyIsTakenCareOfBeforeTheSignIn) {
+    for (const bool isCopiedOver : {false, true}) {
+        SCOPED_TRACE(isCopiedOver);
+        Device device;
+        const auto session = device.ready();
+        session->secretKey()->wasCopied();
+        useOtherKey(device, *session);
+        ASSERT_TRUE(device.reaches(*session, Phase::welcome));
+        EXPECT_TRUE(session->isKeyOnlyCopied());
+        EXPECT_EQ(device.service->signIns(), 0);
+        if (isCopiedOver) session->copiedKeyIsGone();
+        else session->signOutWasRead();
+        ASSERT_TRUE(device.reaches(*session, Phase::signingIn));
+        EXPECT_EQ(device.service->signIns(), 1);
+    }
+}
+
+TEST(OtherKey, aFailedSignOutForgetsIt) {
+    Device device;
+    const auto session = device.ready();
+    device.service->setSignOutFailure(Error(Error::Code::other, "no"));
+    useOtherKey(device, *session);
+    ASSERT_TRUE(device.reaches(*session, Phase::ready));
+    EXPECT_EQ(session->account()->id, "alice");
+    // Nor does a clipboard that changes later bring it back.
+    session->secretKey()->wasCopied();
+    session->copiedKeyIsGone();
+    EXPECT_EQ(session->phase(), Phase::ready);
+    device.service->setSignOutFailure({});
+    session->signOut();
+    ASSERT_TRUE(device.reaches(*session, Phase::welcome));
+    EXPECT_EQ(device.service->signIns(), 0);
+}
+
+TEST(OtherKey, aFailedSignInMakesNoNewKey) {
+    Device device;
+    auto session = device.ready();
+    device.service->setSignInFailure(Error(Error::Code::other, "no"));
+    useOtherKey(device, *session);
+    ASSERT_TRUE(device.reaches(*session, Phase::welcome));
+    EXPECT_EQ(session->errorDetail(), "no");
+    EXPECT_FALSE(session->isWorking());
+
+    session = device.session();
+    session->load();
+    ASSERT_TRUE(device.reaches(*session, Phase::welcome));
+    EXPECT_EQ(device.service->creations(), 0);
+}
+
+TEST(OtherKey, itWaitsForTheStorageToOpen) {
+    for (const bool isAccountStillThere : {false, true}) {
+        SCOPED_TRACE(isAccountStillThere);
+        Device device;
+        const auto session = device.ready();
+        device.openingFails = true;
+        useOtherKey(device, *session);
+        ASSERT_TRUE(device.reaches(*session, Phase::unavailable));
+        if (isAccountStillThere) {
+            device.service->setAccounts({testAccount("alice")});
+            device.service->setUnreadSignOut(SignOutResult::interrupted());
+        }
+        device.openingFails = false;
+        session->load();
+        ASSERT_TRUE(device.reaches(*session,
+                                   isAccountStillThere ? Phase::ready : Phase::signingIn));
+        EXPECT_EQ(session->isSignOutUnfinished(), isAccountStillThere);
+        if (!isAccountStillThere) continue;
+        session->signOut();
+        ASSERT_TRUE(device.reaches(*session, Phase::welcome));
+        EXPECT_EQ(device.service->signIns(), 0);
+    }
+}
+
+TEST(OtherKey, aClosedWindowGoesOnceTheSignInHasBegun) {
+    for (const bool fails : {false, true}) {
+        SCOPED_TRACE(fails);
+        Device device;
+        const auto session = device.ready();
+        if (fails) device.service->setSignInFailure(Error(Error::Code::other, "no"));
+        device.service->onSignIn([&] { device.leaving.pass(); });
+        device.leaving.shut();
+        useOtherKey(device, *session);
+        EXPECT_TRUE(session->closeOnceSignedOut());
+        ASSERT_TRUE(device.dispatcher.eventually([&] { return device.leaving.holdsOne(); }));
+        EXPECT_FALSE(session->isReadyToClose()) << "the other key is not on the device yet";
+        device.leaving.open();
+        ASSERT_TRUE(device.reaches(*session, fails ? Phase::welcome : Phase::signingIn));
+        EXPECT_EQ(session->isReadyToClose(), !fails);
+    }
+}
+
+TEST(OtherKey, itIsWipedFromTheMemoryItWasKeptIn) {
+    const std::string key = "nsec1anotherkeythatnomemorymayholdasitisgivenback";
+    enum class End { signedIn, refused, forgotten };
+    for (const auto end : {End::signedIn, End::refused, End::forgotten}) {
+        SCOPED_TRACE(int(end));
+        Device device;
+        auto session = device.ready();
+        // What the test hands over is moved on, never copied.
+        std::string typed = key;
+        const auto question = session->signOutQuestion();
+        if (end == End::refused) device.service->setFailure(Error(Error::Code::other, "no"));
+        if (end == End::forgotten)
+            device.service->setSignOutFailure(Error(Error::Code::other, "no"));
+        soughtInFreedMemory = key;
+        foundInFreedMemory = 0;
+        question->checkOtherKey(std::move(typed));
+        ASSERT_TRUE(device.dispatcher.eventually([&] { return !question->isCheckingKey(); }));
+        EXPECT_EQ(question->error().has_value(), end == End::refused);
+        session->useOtherKey(question->takeOtherKey());
+        const auto last = end == End::signedIn ? Phase::signingIn : Phase::ready;
+        ASSERT_TRUE(device.dispatcher.eventually(
+            [&] { return session->phase() == last && !session->isWorking(); }));
+        session.reset();
+        device.dispatcher.finish();
+        device.dispatcher.runDue();
+        soughtInFreedMemory = {};
+        EXPECT_EQ(foundInFreedMemory.exchange(0), 0);
+    }
 }
 
 TEST(SignOutModel, namesTheChatsWithNoOtherAdmin) {

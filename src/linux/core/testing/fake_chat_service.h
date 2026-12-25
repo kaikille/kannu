@@ -55,6 +55,18 @@ public:
     void setSignInResults(std::vector<SignInProgress> results);
     void setMemberOutcomes(std::vector<MemberOutcome::Status> outcomes);
     void setFailure(std::optional<Error> failure);
+    // Fails accounts alone, as a storage whose accounts cannot be read does.
+    void setAccountsFailure(std::optional<Error> failure);
+    // Fails createAccount alone.
+    void setCreationFailure(std::optional<Error> failure);
+    // How often createAccount was asked for an account, also when it failed.
+    int creations();
+    // Fails beginSignIn alone.
+    void setSignInFailure(std::optional<Error> failure);
+    // Runs inside beginSignIn on the calling thread, before it answers.
+    void onSignIn(std::function<void()> during);
+    // How many sign-ins with a key began.
+    int signIns();
     void setSecretKey(std::string secretKey);
     void setOnlyAdminChats(OnlyAdminChats chats);
     // What signOut answers, with the account gone, and what unreadSignOut says after it.
@@ -174,6 +186,7 @@ public:
     std::optional<SignOutResult> unreadSignOut() override;
     void signOutWasRead() override;
 
+    void checkOtherKey(const std::string& key, const Account& account) override;
     SignInProgress beginSignIn(const std::string& secretKey) override;
     std::optional<SignInProgress> pendingSignIn(const std::string& accountId) override;
     std::unique_ptr<Subscription> signInUpdates(const std::string& accountId,
@@ -239,6 +252,12 @@ private:
     OnlyAdminChats onlyAdminChats_;
     SignOutResult signOutResult_;
     std::optional<SignOutResult> unreadSignOut_;
+    std::optional<Error> accountsFailure_;
+    std::optional<Error> creationFailure_;
+    int creations_ = 0;
+    std::optional<Error> signInFailure_;
+    std::function<void()> duringSignIn_;
+    int signIns_ = 0;
     std::optional<Error> signOutFailure_;
     bool failsBeforeLeaving_ = false;
     std::function<void()> duringSending_;

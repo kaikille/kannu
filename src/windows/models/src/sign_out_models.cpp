@@ -17,9 +17,9 @@ std::shared_ptr<const std::string> wipedAtTheEnd(std::string secret) {
 
 SignOutModel::SignOutModel(Dispatcher& dispatcher, const Account& account,
                            std::shared_ptr<ChatService> service)
-    : ViewModel(dispatcher) {
+    : ViewModel(dispatcher), account_(account), service_(std::move(service)) {
     inBackground(
-        [service = std::move(service), account] { return service->onlyAdminChats(account); },
+        [service = service_, account] { return service->onlyAdminChats(account); },
         [this](OnlyAdminChats chats) { install(std::move(chats)); },
         [this](const Error&) { install({.titles = {}, .isComplete = false}); });
 }
@@ -27,6 +27,26 @@ SignOutModel::SignOutModel(Dispatcher& dispatcher, const Account& account,
 void SignOutModel::install(OnlyAdminChats chats) {
     onlyAdminChats_ = std::move(chats);
     changed();
+}
+
+void SignOutModel::checkOtherKey(std::string secretKey) {
+    if (isCheckingKey_) return;
+    clearError();
+    isCheckingKey_ = true;
+    changed();
+    const auto key = wipedAtTheEnd(std::move(secretKey));
+    inBackground(
+        [service = service_, account = account_, key] { service->checkOtherKey(*key, account); },
+        [this, key] {
+            otherKey_ = key;
+            isCheckingKey_ = false;
+            changed();
+            otherKeyAccepted();
+        },
+        [this](const Error& error) {
+            isCheckingKey_ = false;
+            fail(error);
+        });
 }
 
 void CopiedSecret::setAccountId(std::optional<std::string> accountId) {

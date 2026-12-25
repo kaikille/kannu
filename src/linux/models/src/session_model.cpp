@@ -59,6 +59,8 @@ SessionModel::SessionModel(ServiceFactory makeService,
       copiedSecret_(new CopiedSecret(this)) {
     connect(copiedSecret_, &CopiedSecret::accountIdChanged, this, &SessionModel::copiedKeyChanged);
     connect(copiedSecret_, &CopiedSecret::accountIdChanged, this, &SessionModel::signOutChanged);
+    connect(copiedSecret_, &CopiedSecret::accountIdChanged, this,
+            &SessionModel::signInWithOtherKey);
     setupWatch_.setSingleShot(true);
     setupWatch_.setInterval(setupPollInterval);
     connect(&setupWatch_, &QTimer::timeout, this, &SessionModel::watchSetup);
@@ -105,6 +107,7 @@ void SessionModel::open(std::chrono::steady_clock::time_point deadline) {
         [this](Loaded loaded) {
             isLoading_ = false;
             service_ = std::move(loaded.service);
+            if (loaded.unreadSignOut) makesKey_ = false;
             show(loaded.first);
             // Marmot may have left more than the notice said, such as a file it could not delete.
             const bool wasRead = readSignOut_ && readSignOut_ == loaded.unreadSignOut;
@@ -113,6 +116,7 @@ void SessionModel::open(std::chrono::steady_clock::time_point deadline) {
                 forgetSignOut();
             else if (loaded.unreadSignOut)
                 showUnreadSignOut(*loaded.unreadSignOut);
+            signInWithOtherKey();
         },
         [this, deadline](const Error& error) {
             if (error.code() == Error::Code::storageBusy &&
@@ -131,7 +135,8 @@ void SessionModel::open(std::chrono::steady_clock::time_point deadline) {
 
 void SessionModel::createAccount() {
     work([service = service_] { return service->createAccount(); },
-         [this](Account account) { enter(account); });
+         [this](Account account) { enter(account); },
+         [this] { setPhase(KannuEnums::Phase::Welcome); });
 }
 
 void SessionModel::signInWithKey(const QString& secretKey) {
@@ -139,8 +144,16 @@ void SessionModel::signInWithKey(const QString& secretKey) {
          [this](SignInProgress progress) { showSignIn(progress); });
 }
 
-void SessionModel::signOut() {
+void SessionModel::signOut() { signOutFor(nullptr); }
+
+void SessionModel::useOtherKey() {
+    if (auto key = signOutQuestion_ ? signOutQuestion_->takeOtherKey() : nullptr)
+        signOutFor(std::move(key));
+}
+
+void SessionModel::signOutFor(std::shared_ptr<const std::string> otherKey) {
     if (phase_ != KannuEnums::Phase::Ready || isWorking_) return;
+    otherKey_ = std::move(otherKey);
     // The screens go before their models, since a group made meanwhile would be neither left nor
     // named.
     setPhase(KannuEnums::Phase::SigningOut);
@@ -165,7 +178,23 @@ void SessionModel::signOut() {
             });
         },
         [this](SignOutResult result) { leaveAccount(result); },
-        [this] { setPhase(KannuEnums::Phase::Ready); });
+        [this] {
+            otherKey_.reset();
+            setPhase(KannuEnums::Phase::Ready);
+        });
+}
+
+void SessionModel::signInWithOtherKey() {
+    if (!otherKey_ || !service_ || isWorking_) return;
+    if (signOutNotice_ || isKeyOnlyCopied()) {
+        if (phase_ != KannuEnums::Phase::Welcome) setPhase(KannuEnums::Phase::Welcome);
+        return;
+    }
+    if (phase_ == KannuEnums::Phase::Welcome) setPhase(KannuEnums::Phase::Loading);
+    work([service = service_,
+          key = std::exchange(otherKey_, nullptr)] { return service->beginSignIn(*key); },
+         [this](SignInProgress progress) { showSignIn(progress); },
+         [this] { setPhase(KannuEnums::Phase::Welcome); });
 }
 
 std::function<void()> SessionModel::leavingRooms() const {
@@ -241,6 +270,7 @@ void SessionModel::leaveAccount(const SignOutResult& result) {
 
 // Opening the storage erases what is left in it when it holds no account.
 void SessionModel::reopen() {
+    makesKey_ = false;
     inBackground(
         this, [service = std::exchange(service_, nullptr)] { close(*service); },
         [this] { load(); }, [this](const Error&) { load(); });
@@ -249,7 +279,8 @@ void SessionModel::reopen() {
 // Says what an earlier sign-out left behind, also one that ended with the app.
 void SessionModel::showUnreadSignOut(const SignOutResult& unread) {
     const bool isUnfinished = phase_ == KannuEnums::Phase::Ready && !unread.isRemoved;
-    setSignOut(isUnfinished, phase_ == KannuEnums::Phase::Welcome ? unread : SignOutResult());
+    const bool isGone = phase_ == KannuEnums::Phase::Welcome || otherKey_;
+    setSignOut(isUnfinished, isGone ? unread : SignOutResult());
     if (!isUnfinished && !signOutNotice_) forgetSignOut();
 }
 
@@ -275,13 +306,15 @@ void SessionModel::signOutWasRead() {
     signedOutId_.reset();
     emit copiedKeyChanged();
     forgetSignOut();
+    signInWithOtherKey();
 }
 
 void SessionModel::forgetSignOut() {
     // With the storage closed the mark goes once it is open.
     if (!service_) readSignOut_ = signOutNotice_;
     setSignOut(false, {});
-    if (!service_) return;
+    // The mark goes as the sign-in with another key begins: a start before that would make a key.
+    if (!service_ || otherKey_) return;
     inBackground(
         this, [service = service_] { service->signOutWasRead(); }, [] {}, [](const Error&) {});
 }
@@ -361,8 +394,12 @@ void SessionModel::endSignIn() {
 }
 
 void SessionModel::show(const FirstAccount& first) {
+    if (first.account) otherKey_.reset();
     if (!first.account) {
-        setPhase(KannuEnums::Phase::Welcome);
+        if (makesKey_)
+            createAccount();
+        else if (!otherKey_)
+            setPhase(KannuEnums::Phase::Welcome);
     } else if (first.pending) {
         showSignIn(*first.pending);
     } else {

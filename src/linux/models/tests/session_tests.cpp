@@ -28,10 +28,111 @@ bool loaded(SessionModel& model) {
     return eventually([&] { return model.phase() != Phase::Loading; });
 }
 
-TEST(SessionModel, aDeviceWithNoAccountShowsTheWelcomeScreen) {
-    auto model = session(std::make_shared<FakeChatService>());
+// A device whose first start could not make a key, on the screen that asks.
+std::unique_ptr<SessionModel> askingSession(std::shared_ptr<FakeChatService> service) {
+    service->setCreationFailure(Error(Error::Code::other, "no keyring"));
+    auto model = session(service);
+    EXPECT_TRUE(loaded(*model));
+    EXPECT_EQ(model->phase(), Phase::Welcome);
+    service->setCreationFailure({});
+    model->clearError();
+    return model;
+}
+
+TEST(SessionModel, aDeviceWithNoAccountGetsANewKeyWithoutAsking) {
+    auto service = std::make_shared<FakeChatService>();
+    service->setSetupStates({AccountSetupState::localReady, AccountSetupState::publishing,
+                             AccountSetupState::networkReady});
+    auto model = session(service);
+    std::vector<Phase> phases;
+    QObject::connect(model.get(), &SessionModel::phaseChanged,
+                     [&] { phases.push_back(model->phase()); });
+    ASSERT_TRUE(loaded(*model));
+    EXPECT_EQ(phases, std::vector<Phase>{Phase::Ready});
+    EXPECT_EQ(model->accountId(), "created");
+    EXPECT_EQ(service->creations(), 1);
+    EXPECT_TRUE(eventually(
+        [&] { return model->pendingSetup() == KannuEnums::SetupState::Publishing; }));
+    EXPECT_TRUE(
+        eventually([&] { return model->pendingSetup() == KannuEnums::SetupState::None; }));
+}
+
+TEST(SessionModel, aKeyThatCannotBeMadeIsReportedOnTheWelcomeScreen) {
+    auto service = std::make_shared<FakeChatService>();
+    service->setCreationFailure(Error(Error::Code::other, "no keyring"));
+    auto model = session(service);
     ASSERT_TRUE(loaded(*model));
     EXPECT_EQ(model->phase(), Phase::Welcome);
+    EXPECT_EQ(model->error(), KannuEnums::ErrorCode::Other);
+    EXPECT_FALSE(model->isWorking());
+    service->setCreationFailure({});
+    model->createAccount();
+    ASSERT_TRUE(eventually([&] { return model->phase() == Phase::Ready; }));
+    EXPECT_EQ(model->accountId(), "created");
+}
+
+// Each a start that finds an account, or may have one it cannot see.
+TEST(SessionModel, noKeyIsMadeWhereAnAccountMayStillBe) {
+    const Error failure(Error::Code::other, "no");
+    struct Case {
+        const char* name;
+        std::function<void(FakeChatService&)> prepare;
+        Phase phase;
+    };
+    const std::vector<Case> cases{
+        {"the accounts cannot be read",
+         [&](FakeChatService& service) { service.setAccountsFailure(failure); },
+         Phase::Unavailable},
+        {"the keyring cannot be read, which fails the start",
+         [&](FakeChatService& service) {
+             service.setAccounts({test::testAccount("alice")});
+             service.setFailure(failure);
+         },
+         Phase::Unavailable},
+        {"another Kannu holds the storage",
+         [](FakeChatService& service) {
+             service.setFailure(Error(Error::Code::storageBusy, "busy"));
+         },
+         Phase::Unavailable},
+        {"a sign-in is under way",
+         [](FakeChatService& service) {
+             service.setAccounts({test::testAccount("imported")});
+             service.setPending(test::testSignIn());
+         },
+         Phase::SigningIn},
+        {"a sign-out stopped with the account still there",
+         [](FakeChatService& service) {
+             service.setAccounts({test::testAccount("alice")});
+             service.setUnreadSignOut(SignOutResult::interrupted());
+         },
+         Phase::Ready},
+        {"a sign-out left something and nobody was told",
+         [](FakeChatService& service) {
+             service.setUnreadSignOut(SignOutResult::interrupted());
+         },
+         Phase::Welcome},
+    };
+    for (const auto& each : cases) {
+        SCOPED_TRACE(each.name);
+        auto service = std::make_shared<FakeChatService>();
+        each.prepare(*service);
+        SessionModel model([service] { return service; }, std::chrono::milliseconds(5), {}, {},
+                           nullptr, nullptr, ConnectionWatch::interval,
+                           std::chrono::milliseconds(50));
+        ASSERT_TRUE(loaded(model));
+        EXPECT_EQ(model.phase(), each.phase);
+        EXPECT_EQ(service->creations(), 0);
+    }
+}
+
+TEST(SessionModel, aSignOutIsNotFollowedByANewKey) {
+    auto service = std::make_shared<FakeChatService>();
+    auto model = session(service);
+    ASSERT_TRUE(loaded(*model));
+    ASSERT_EQ(service->creations(), 1);
+    model->signOut();
+    ASSERT_TRUE(eventually([&] { return model->phase() == Phase::Welcome; }));
+    EXPECT_EQ(service->creations(), 1);
 }
 
 TEST(SessionModel, aStorageRootAnotherProcessHoldsIsReported) {
@@ -57,23 +158,8 @@ TEST(SessionModel, aStorageRootThatAClosingAppHoldsOpensOnceItIsFree) {
         std::chrono::milliseconds(5), {}, {}, nullptr, nullptr, ConnectionWatch::interval,
         std::chrono::seconds(1));
     ASSERT_TRUE(loaded(model));
-    EXPECT_EQ(model.phase(), Phase::Welcome);
+    EXPECT_EQ(model.phase(), Phase::Ready);
     EXPECT_EQ(tries, 3);
-}
-
-TEST(SessionModel, creatingAnAccountEntersTheChatsAndWatchesPublication) {
-    auto service = std::make_shared<FakeChatService>();
-    service->setSetupStates({AccountSetupState::localReady, AccountSetupState::publishing,
-                             AccountSetupState::networkReady});
-    auto model = session(service);
-    ASSERT_TRUE(loaded(*model));
-    model->createAccount();
-    ASSERT_TRUE(eventually([&] { return model->phase() == Phase::Ready; }));
-    EXPECT_EQ(model->accountId(), "created");
-    EXPECT_TRUE(eventually(
-        [&] { return model->pendingSetup() == KannuEnums::SetupState::Publishing; }));
-    EXPECT_TRUE(
-        eventually([&] { return model->pendingSetup() == KannuEnums::SetupState::None; }));
 }
 
 TEST(SessionModel, anExistingAccountOpensWithoutTheWelcomeScreen) {
@@ -116,6 +202,7 @@ TEST(SessionModel, aCancelledSignInOpensTheStorageAgainSoThatItIsErased) {
     EXPECT_EQ(model.signIn(), nullptr);
     EXPECT_EQ(service->closeCount(), 1);
     EXPECT_EQ(starts, 2);
+    EXPECT_EQ(service->creations(), 0);
 
     service->setSignInResults({test::testSignIn(), test::testSignIn()});
     model.signInWithKey("nsec1imported");
@@ -127,8 +214,7 @@ TEST(SessionModel, aCancelledSignInOpensTheStorageAgainSoThatItIsErased) {
 }
 
 TEST(SessionModel, aBadSecretKeyStaysOnTheWelcomeScreenWithAnError) {
-    auto model = session(std::make_shared<FakeChatService>());
-    ASSERT_TRUE(loaded(*model));
+    auto model = askingSession(std::make_shared<FakeChatService>());
     model->signInWithKey("npub1abc");
     ASSERT_TRUE(eventually([&] { return model->error() != KannuEnums::ErrorCode::None; }));
     EXPECT_EQ(model->error(), KannuEnums::ErrorCode::InvalidSecretKey);
@@ -140,8 +226,7 @@ TEST(SessionModel, aBadSecretKeyStaysOnTheWelcomeScreenWithAnError) {
 TEST(SessionModel, aFinishedSignInEntersTheChats) {
     auto service = std::make_shared<FakeChatService>();
     service->setSignInResults({test::testSignIn(1), test::testSignIn(2, true)});
-    auto model = session(service);
-    ASSERT_TRUE(loaded(*model));
+    auto model = askingSession(service);
     model->signInWithKey("nsec1abc");
     ASSERT_TRUE(eventually([&] { return model->phase() == Phase::SigningIn; }));
     service->setAccounts({test::testAccount("imported")});

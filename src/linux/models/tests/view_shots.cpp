@@ -457,7 +457,9 @@ int main(int argc, char* argv[]) {
 
     {
         auto service = std::make_shared<FakeChatService>();
+        service->setCreationFailure(Error(Error::Code::other, "no keyring"));
         auto model = session(service, Phase::Welcome);
+        model->clearError();
         shots.window("welcome", {{"session", QVariant::fromValue(model.get())}});
         shots.window("welcome-key", {{"session", QVariant::fromValue(model.get())}},
                      [](QQuickWindow& window) {
@@ -468,9 +470,11 @@ int main(int argc, char* argv[]) {
     for (const auto& [name, progress] :
          {std::pair{"sign-in", deviceNotice()}, std::pair{"sign-in-relays", relayProposal()}}) {
         auto service = std::make_shared<FakeChatService>();
+        service->setCreationFailure(Error(Error::Code::other, "no keyring"));
         service->setPending(progress);
         service->setSignInResults({progress, progress});
         auto model = session(service, Phase::Welcome);
+        model->clearError();
         model->signInWithKey("nsec1sample");
         eventually([&] { return model->phase() == Phase::SigningIn; });
         shots.window(name, {{"session", QVariant::fromValue(model.get())}});
@@ -878,6 +882,19 @@ int main(int argc, char* argv[]) {
                    {{"model", QVariant::fromValue(question)},
                     {"secretKey", QVariant::fromValue(key)}},
                    {480, 560});
+        shots.view("SignOutView", "use-another-key",
+                   {{"model", QVariant::fromValue(question)},
+                    {"secretKey", QVariant::fromValue(key)},
+                    {"isForOtherKey", true}},
+                   {480, 560});
+        question->checkOtherKey("npub1");
+        eventually([&] { return question->error() != KannuEnums::ErrorCode::None; });
+        shots.view("SignOutView", "use-another-key-refused",
+                   {{"model", QVariant::fromValue(question)},
+                    {"secretKey", QVariant::fromValue(key)},
+                    {"isForOtherKey", true}},
+                   {480, 560});
+        question->clearError();
         // The view hid it as it went.
         key->show();
         eventually([&] { return !key->secretKey().isEmpty(); });

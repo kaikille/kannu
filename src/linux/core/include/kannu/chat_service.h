@@ -65,6 +65,9 @@ public:
     virtual std::optional<SignOutResult> unreadSignOut() = 0;
     virtual void signOutWasRead() = 0;
 
+    // Throws what beginSignIn would for anything but an nsec, and accountAlreadyOnDevice for the
+    // account's own. Asked before the account makes room for another key.
+    virtual void checkOtherKey(const std::string& key, const Account& account) = 0;
     // Takes an nsec only: Marmot would open a read-only account for an npub.
     virtual SignInProgress beginSignIn(const std::string& secretKey) = 0;
     // The unfinished sign-in of an account, or empty when it has none.

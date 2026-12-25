@@ -63,6 +63,7 @@ public:
     std::optional<SignOutResult> unreadSignOut() override;
     void signOutWasRead() override;
 
+    void checkOtherKey(const std::string& key, const Account& account) override;
     SignInProgress beginSignIn(const std::string& secretKey) override;
     std::optional<SignInProgress> pendingSignIn(const std::string& accountId) override;
     std::unique_ptr<Subscription> signInUpdates(const std::string& accountId,

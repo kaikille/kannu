@@ -19,11 +19,28 @@ SignOutNotice::SignOutNotice(const SignOutResult& result)
       isInterrupted(result.isInterrupted),
       areGroupsUnsure(result.areGroupsUnsure) {}
 
+namespace {
+
+void wipe(const void* data, qsizetype size) {
+    // Through volatile, so the compiler keeps the writes.
+    auto* at = static_cast<volatile char*>(const_cast<void*>(data));
+    while (size-- > 0) *at++ = 0;
+}
+
+std::shared_ptr<const std::string> wipedAtTheEnd(std::string text) {
+    return {new std::string(std::move(text)), [](const std::string* held) {
+                wipe(held->data(), qsizetype(held->size()));
+                delete held;
+            }};
+}
+
+}  // namespace
+
 SignOutModel::SignOutModel(const Account& account, std::shared_ptr<ChatService> service,
                            QObject* parent)
-    : ViewModel(parent) {
+    : ViewModel(parent), account_(account), service_(std::move(service)) {
     inBackground(
-        this, [service = std::move(service), account] { return service->onlyAdminChats(account); },
+        this, [service = service_, account] { return service->onlyAdminChats(account); },
         [this](OnlyAdminChats chats) { install(chats); },
         [this](const Error&) { install({.titles = {}, .isComplete = false}); });
 }
@@ -39,13 +56,31 @@ void SignOutModel::install(const OnlyAdminChats& chats) {
     emit checked();
 }
 
-namespace {
-
-void wipe(const void* data, qsizetype size) {
-    // Through volatile, so the compiler keeps the writes.
-    auto* at = static_cast<volatile char*>(const_cast<void*>(data));
-    while (size-- > 0) *at++ = 0;
+void SignOutModel::checkOtherKey(const QString& secretKey) {
+    if (isCheckingKey_) return;
+    clearError();
+    setCheckingKey(true);
+    const auto key = wipedAtTheEnd(secretKey.toStdString());
+    inBackground(
+        this,
+        [service = service_, account = account_, key] { service->checkOtherKey(*key, account); },
+        [this, key] {
+            otherKey_ = key;
+            setCheckingKey(false);
+            emit otherKeyAccepted();
+        },
+        [this](const Error& error) {
+            setCheckingKey(false);
+            fail(error);
+        });
 }
+
+void SignOutModel::setCheckingKey(bool isChecking) {
+    isCheckingKey_ = isChecking;
+    emit isCheckingKeyChanged();
+}
+
+namespace {
 
 // Wiped wherever it ends, also where nobody is left to take it.
 class ReadSecret {

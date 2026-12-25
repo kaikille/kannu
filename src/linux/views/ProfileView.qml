@@ -11,6 +11,7 @@ Page {
 
     signal done()
     signal signOutWanted()
+    signal otherKeyWanted()
 
     Keys.forwardTo: [scroll]
 
@@ -95,6 +96,10 @@ Page {
         }
         Button {
             Layout.topMargin: 12
+            text: qsTr("Use another key")
+            onClicked: page.otherKeyWanted()
+        }
+        Button {
             text: qsTr("Sign out")
             onClicked: page.signOutWanted()
         }

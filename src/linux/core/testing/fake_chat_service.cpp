@@ -19,11 +19,12 @@ private:
     std::function<void()> end_;
 };
 
-std::string trimmed(const std::string& text) {
+// Without a copy, since a test looks for keys in the memory that is given back.
+std::string_view trimmed(std::string_view text) {
     auto isSpace = [](unsigned char c) { return std::isspace(c) != 0; };
     auto begin = std::find_if_not(text.begin(), text.end(), isSpace);
     auto end = std::find_if_not(text.rbegin(), text.rend(), isSpace).base();
-    return begin < end ? std::string(begin, end) : std::string();
+    return begin < end ? std::string_view(begin, end) : std::string_view();
 }
 
 }  // namespace
@@ -76,6 +77,36 @@ void FakeChatService::setSignOutResult(SignOutResult result) {
 void FakeChatService::setUnreadSignOut(std::optional<SignOutResult> result) {
     std::lock_guard lock(mutex_);
     unreadSignOut_ = result;
+}
+
+void FakeChatService::setAccountsFailure(std::optional<Error> failure) {
+    std::lock_guard lock(mutex_);
+    accountsFailure_ = std::move(failure);
+}
+
+void FakeChatService::setCreationFailure(std::optional<Error> failure) {
+    std::lock_guard lock(mutex_);
+    creationFailure_ = std::move(failure);
+}
+
+int FakeChatService::creations() {
+    std::lock_guard lock(mutex_);
+    return creations_;
+}
+
+void FakeChatService::setSignInFailure(std::optional<Error> failure) {
+    std::lock_guard lock(mutex_);
+    signInFailure_ = std::move(failure);
+}
+
+void FakeChatService::onSignIn(std::function<void()> during) {
+    std::lock_guard lock(mutex_);
+    duringSignIn_ = std::move(during);
+}
+
+int FakeChatService::signIns() {
+    std::lock_guard lock(mutex_);
+    return signIns_;
 }
 
 void FakeChatService::setSignOutFailure(std::optional<Error> failure, bool isBeforeLeaving) {
@@ -354,12 +385,15 @@ std::set<std::string> FakeChatService::catchUp(const std::vector<std::string>& g
 
 std::vector<Account> FakeChatService::accounts() {
     std::lock_guard lock(mutex_);
+    if (accountsFailure_) throw *accountsFailure_;
     return accounts_;
 }
 
 Account FakeChatService::createAccount() {
     std::lock_guard lock(mutex_);
+    ++creations_;
     failIfAsked();
+    if (creationFailure_) throw *creationFailure_;
     Account account = testAccount("created");
     accounts_.push_back(account);
     return account;
@@ -382,11 +416,28 @@ SignInProgress FakeChatService::nextSignIn(const SignInProgress& fallback) {
     return next;
 }
 
-SignInProgress FakeChatService::beginSignIn(const std::string& secretKey) {
+void FakeChatService::checkOtherKey(const std::string& key, const Account&) {
     std::lock_guard lock(mutex_);
     failIfAsked();
+    const std::string_view other = trimmed(key);
+    if (!other.starts_with("nsec1")) throw Error(Error::Code::invalidSecretKey, "not an nsec");
+    if (other == secretKey_) throw Error(Error::Code::accountAlreadyOnDevice, "its own");
+}
+
+SignInProgress FakeChatService::beginSignIn(const std::string& secretKey) {
+    std::function<void()> during;
+    {
+        std::lock_guard lock(mutex_);
+        during = duringSignIn_;
+    }
+    if (during) during();
+    std::lock_guard lock(mutex_);
+    failIfAsked();
+    if (signInFailure_) throw *signInFailure_;
     if (!trimmed(secretKey).starts_with("nsec1"))
         throw Error(Error::Code::invalidSecretKey, "not an nsec");
+    ++signIns_;
+    unreadSignOut_.reset();
     return nextSignIn(testSignIn());
 }
 
@@ -437,7 +488,7 @@ void FakeChatService::cancelSignIn(const std::string& accountId) {
 
 // An npub1 followed by any name: the name is the account's id.
 Member FakeChatService::resolveMember(const std::string& reference) {
-    const std::string text = trimmed(reference);
+    const std::string text(trimmed(reference));
     if (!text.starts_with("npub1")) throw Error(Error::Code::invalidMemberReference, "no npub");
     return {text.substr(5), text};
 }

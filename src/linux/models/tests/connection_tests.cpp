@@ -42,9 +42,6 @@ TEST(ConnectionModel, isThereWhileAnAccountIsSignedIn) {
     SessionModel session([service] { return service; }, 5ms);
     EXPECT_EQ(session.connection(), nullptr);
     session.load();
-    ASSERT_TRUE(eventually([&] { return session.phase() == KannuEnums::Phase::Welcome; }));
-    EXPECT_EQ(session.connection(), nullptr);
-    session.createAccount();
     ASSERT_TRUE(eventually([&] { return session.phase() == KannuEnums::Phase::Ready; }));
     EXPECT_NE(session.connection(), nullptr);
     session.signOut();

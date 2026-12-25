@@ -34,11 +34,113 @@ bool loaded(TestDispatcher& dispatcher, SessionModel& model) {
     return dispatcher.eventually([&] { return model.phase() != Phase::loading; });
 }
 
-TEST(SessionModel, aDeviceWithNoAccountShowsTheWelcomeScreen) {
+// A device whose first start could not make a key, on the screen that asks.
+std::unique_ptr<SessionModel> askingSession(TestDispatcher& dispatcher,
+                                            std::shared_ptr<FakeChatService> service) {
+    service->setCreationFailure(Error(Error::Code::other, "no keyring"));
+    auto model = session(dispatcher, service);
+    EXPECT_TRUE(loaded(dispatcher, *model));
+    EXPECT_EQ(model->phase(), Phase::welcome);
+    service->setCreationFailure({});
+    model->clearError();
+    return model;
+}
+
+TEST(SessionModel, aDeviceWithNoAccountGetsANewKeyWithoutAsking) {
     TestDispatcher dispatcher;
-    auto model = session(dispatcher, std::make_shared<FakeChatService>());
+    auto service = std::make_shared<FakeChatService>();
+    service->setSetupStates({AccountSetupState::localReady, AccountSetupState::publishing,
+                             AccountSetupState::networkReady});
+    auto model = session(dispatcher, service);
+    bool wasAsked = false;
+    model->changed.connect([&] { wasAsked = wasAsked || model->phase() == Phase::welcome; });
+    ASSERT_TRUE(loaded(dispatcher, *model));
+    EXPECT_FALSE(wasAsked);
+    ASSERT_EQ(model->phase(), Phase::ready);
+    EXPECT_EQ(model->account()->id, "created");
+    EXPECT_EQ(service->creations(), 1);
+    EXPECT_TRUE(dispatcher.eventually(
+        [&] { return model->pendingSetup() == AccountSetupState::publishing; }));
+    EXPECT_TRUE(dispatcher.eventually([&] { return !model->pendingSetup().has_value(); }));
+}
+
+TEST(SessionModel, aKeyThatCannotBeMadeIsReportedOnTheWelcomeScreen) {
+    TestDispatcher dispatcher;
+    auto service = std::make_shared<FakeChatService>();
+    service->setCreationFailure(Error(Error::Code::other, "no keyring"));
+    auto model = session(dispatcher, service);
     ASSERT_TRUE(loaded(dispatcher, *model));
     EXPECT_EQ(model->phase(), Phase::welcome);
+    EXPECT_EQ(model->error(), Error::Code::other);
+    EXPECT_FALSE(model->isWorking());
+    service->setCreationFailure({});
+    model->createAccount();
+    ASSERT_TRUE(dispatcher.eventually([&] { return model->phase() == Phase::ready; }));
+    EXPECT_EQ(model->account()->id, "created");
+}
+
+// Each a start that finds an account, or may have one it cannot see.
+TEST(SessionModel, noKeyIsMadeWhereAnAccountMayStillBe) {
+    const Error failure(Error::Code::other, "no");
+    struct Case {
+        const char* name;
+        std::function<void(FakeChatService&)> prepare;
+        Phase phase;
+    };
+    const std::vector<Case> cases{
+        {"the accounts cannot be read",
+         [&](FakeChatService& service) { service.setAccountsFailure(failure); },
+         Phase::unavailable},
+        {"the keyring cannot be read, which fails the start",
+         [&](FakeChatService& service) {
+             service.setAccounts({kannu::test::testAccount("alice")});
+             service.setFailure(failure);
+         },
+         Phase::unavailable},
+        {"another Kannu holds the storage",
+         [](FakeChatService& service) {
+             service.setFailure(Error(Error::Code::storageBusy, "busy"));
+         },
+         Phase::unavailable},
+        {"a sign-in is under way",
+         [](FakeChatService& service) {
+             service.setAccounts({kannu::test::testAccount("imported")});
+             service.setPending(kannu::test::testSignIn());
+         },
+         Phase::signingIn},
+        {"a sign-out stopped with the account still there",
+         [](FakeChatService& service) {
+             service.setAccounts({kannu::test::testAccount("alice")});
+             service.setUnreadSignOut(SignOutResult::interrupted());
+         },
+         Phase::ready},
+        {"a sign-out left something and nobody was told",
+         [](FakeChatService& service) {
+             service.setUnreadSignOut(SignOutResult::interrupted());
+         },
+         Phase::welcome},
+    };
+    for (const auto& each : cases) {
+        SCOPED_TRACE(each.name);
+        TestDispatcher dispatcher;
+        auto service = std::make_shared<FakeChatService>();
+        each.prepare(*service);
+        auto model = session(dispatcher, service);
+        ASSERT_TRUE(loaded(dispatcher, *model));
+        EXPECT_EQ(model->phase(), each.phase);
+        EXPECT_EQ(service->creations(), 0);
+    }
+}
+
+TEST(SessionModel, aSignOutIsNotFollowedByANewKey) {
+    TestDispatcher dispatcher;
+    auto service = std::make_shared<FakeChatService>();
+    auto model = session(dispatcher, service);
+    ASSERT_TRUE(loaded(dispatcher, *model));
+    ASSERT_EQ(service->creations(), 1);
+    model->signOut();
+    ASSERT_TRUE(dispatcher.eventually([&] { return model->phase() == Phase::welcome; }));
+    EXPECT_EQ(service->creations(), 1);
 }
 
 TEST(SessionModel, aStorageRootAnotherProcessKeepsIsReportedAndCanBeTriedAgain) {
@@ -67,7 +169,7 @@ TEST(SessionModel, aStorageRootAnotherProcessKeepsIsReportedAndCanBeTriedAgain) 
     isBusy = false;
     model.load();
     EXPECT_EQ(model.phase(), Phase::loading);
-    EXPECT_TRUE(dispatcher.eventually([&] { return model.phase() == Phase::welcome; }));
+    EXPECT_TRUE(dispatcher.eventually([&] { return model.phase() == Phase::ready; }));
 }
 
 TEST(SessionModel, aStorageRootAClosingKannuStillHoldsIsWaitedFor) {
@@ -84,7 +186,7 @@ TEST(SessionModel, aStorageRootAClosingKannuStillHoldsIsWaitedFor) {
         },
         timing);
     ASSERT_TRUE(loaded(dispatcher, model));
-    EXPECT_EQ(model.phase(), Phase::welcome);
+    EXPECT_EQ(model.phase(), Phase::ready);
     EXPECT_EQ(tries, 4);
     EXPECT_FALSE(model.isWaitingForStorage());
 }
@@ -98,21 +200,6 @@ TEST(SessionModel, aStorageThatFailsToOpenIsClosedAndNotTriedAgainByItself) {
     EXPECT_EQ(model->phase(), Phase::unavailable);
     EXPECT_EQ(model->unavailableDetail(), "no");
     EXPECT_EQ(service->closeCount(), 1);
-}
-
-TEST(SessionModel, creatingAnAccountEntersTheChatsAndWatchesPublication) {
-    TestDispatcher dispatcher;
-    auto service = std::make_shared<FakeChatService>();
-    service->setSetupStates({AccountSetupState::localReady, AccountSetupState::publishing,
-                             AccountSetupState::networkReady});
-    auto model = session(dispatcher, service);
-    ASSERT_TRUE(loaded(dispatcher, *model));
-    model->createAccount();
-    ASSERT_TRUE(dispatcher.eventually([&] { return model->phase() == Phase::ready; }));
-    EXPECT_EQ(model->account()->id, "created");
-    EXPECT_TRUE(dispatcher.eventually(
-        [&] { return model->pendingSetup() == AccountSetupState::publishing; }));
-    EXPECT_TRUE(dispatcher.eventually([&] { return !model->pendingSetup().has_value(); }));
 }
 
 TEST(SessionModel, anExistingAccountOpensWithoutTheWelcomeScreen) {
@@ -138,8 +225,7 @@ TEST(SessionModel, anUnfinishedSignInResumesAfterARestart) {
 
 TEST(SessionModel, aBadSecretKeyStaysOnTheWelcomeScreenWithAnError) {
     TestDispatcher dispatcher;
-    auto model = session(dispatcher, std::make_shared<FakeChatService>());
-    ASSERT_TRUE(loaded(dispatcher, *model));
+    auto model = askingSession(dispatcher, std::make_shared<FakeChatService>());
     model->signInWithKey("npub1abc");
     ASSERT_TRUE(dispatcher.eventually([&] { return model->error().has_value(); }));
     EXPECT_EQ(model->error(), Error::Code::invalidSecretKey);
@@ -150,8 +236,7 @@ TEST(SessionModel, aBadSecretKeyStaysOnTheWelcomeScreenWithAnError) {
 
 TEST(SessionModel, aNewTryTakesTheLastErrorAway) {
     TestDispatcher dispatcher;
-    auto model = session(dispatcher, std::make_shared<FakeChatService>());
-    ASSERT_TRUE(loaded(dispatcher, *model));
+    auto model = askingSession(dispatcher, std::make_shared<FakeChatService>());
     model->signInWithKey("npub1abc");
     ASSERT_TRUE(dispatcher.eventually([&] { return model->error().has_value(); }));
     model->signInWithKey("nsec1abc");
@@ -164,8 +249,7 @@ TEST(SessionModel, aFinishedSignInEntersTheChats) {
     TestDispatcher dispatcher;
     auto service = std::make_shared<FakeChatService>();
     service->setSignInResults({kannu::test::testSignIn(1), kannu::test::testSignIn(2, true)});
-    auto model = session(dispatcher, service);
-    ASSERT_TRUE(loaded(dispatcher, *model));
+    auto model = askingSession(dispatcher, service);
     model->signInWithKey("nsec1abc");
     ASSERT_TRUE(dispatcher.eventually([&] { return model->phase() == Phase::signingIn; }));
     service->setAccounts({kannu::test::testAccount("imported")});
@@ -193,10 +277,8 @@ TEST(SessionModel, makesTheOtherScreensOnlyOnceSignedIn) {
 TEST(SessionModel, looksForARelayWhileAnAccountIsSignedIn) {
     TestDispatcher dispatcher;
     auto model = session(dispatcher, std::make_shared<FakeChatService>());
-    ASSERT_TRUE(loaded(dispatcher, *model));
     EXPECT_FALSE(model->connection());
-    model->createAccount();
-    ASSERT_TRUE(dispatcher.eventually([&] { return model->phase() == Phase::ready; }));
+    ASSERT_TRUE(loaded(dispatcher, *model));
     EXPECT_TRUE(model->connection());
     model->signOut();
     ASSERT_TRUE(dispatcher.eventually([&] { return model->phase() == Phase::welcome; }));
@@ -310,18 +392,14 @@ TEST(SessionModel, anAccountGetsAVoiceRoomOnlyWithAnEngine) {
     TestDispatcher dispatcher;
     auto without = session(dispatcher, std::make_shared<FakeChatService>());
     ASSERT_TRUE(loaded(dispatcher, *without));
-    without->createAccount();
-    ASSERT_TRUE(dispatcher.eventually([&] { return without->phase() == Phase::ready; }));
     EXPECT_EQ(without->voiceRoom(), nullptr);
 
     auto service = std::make_shared<FakeChatService>();
     SessionModel with(
         dispatcher, [service] { return service; }, quick(),
         [] { return std::make_shared<kannu::test::FakeCallEngine>(); });
-    ASSERT_TRUE(loaded(dispatcher, with));
     EXPECT_EQ(with.voiceRoom(), nullptr);
-    with.createAccount();
-    ASSERT_TRUE(dispatcher.eventually([&] { return with.phase() == Phase::ready; }));
+    ASSERT_TRUE(loaded(dispatcher, with));
     EXPECT_NE(with.voiceRoom(), nullptr);
 }
 

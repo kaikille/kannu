@@ -24,8 +24,9 @@
 
 namespace kannu::models {
 
-// What the app shows first: nothing yet, the welcome screen, the checks on an existing key, or
-// the chats of the account on this device. It makes the model of every other screen.
+// What the app shows first: nothing yet, the chats of the account on this device, the checks on an
+// existing key, or the welcome screen. A device with no account gets a new key as the app starts.
+// It makes the model of every other screen.
 class SessionModel final : public ViewModel {
     Q_OBJECT
     QML_ELEMENT
@@ -112,6 +113,8 @@ public:
     Q_INVOKABLE void signInWithKey(const QString& secretKey);
     // Leaves the account's chats and removes it from this device. It can take minutes.
     Q_INVOKABLE void signOut();
+    // Signs out, then goes on to the sign-in with the key signOutQuestion accepted.
+    Q_INVOKABLE void useOtherKey();
     Q_INVOKABLE void signOutWasRead();
     // Call as the window closes. Leaves the room this device is in, stores the drafts and waits for
     // the messages on their way. False when there is nothing to wait for; else finished comes, or
@@ -162,6 +165,8 @@ private:
     void show(const FirstAccount& first);
     void showSignIn(const SignInProgress& progress);
     void enter(const Account& account);
+    void signOutFor(std::shared_ptr<const std::string> otherKey);
+    void signInWithOtherKey();
     void leaveAccount(const SignOutResult& result);
     void showUnreadSignOut(const SignOutResult& unread);
     void forgetSignOut();
@@ -190,6 +195,9 @@ private:
     CallChoicesModel* const callChoices_;
     std::shared_ptr<ChatService> service_;
     bool isLoading_ = false;
+    // Whether a storage with no account gets a new key by itself: only the one the app starts
+    // with, and not where a sign-out is still to be told of.
+    bool makesKey_ = true;
     KannuEnums::Phase phase_ = KannuEnums::Phase::Loading;
     KannuEnums::ErrorCode unavailableError_ = KannuEnums::ErrorCode::None;
     QString unavailableDetail_;
@@ -202,6 +210,8 @@ private:
     // The account that was signed out of, until that was read.
     std::optional<std::string> signedOutId_;
     CopiedSecret* copiedSecret_;
+    // What to sign in with once the account is gone. It waits for what the sign-out has to tell.
+    std::shared_ptr<const std::string> otherKey_;
     // What was read while the storage was closed.
     std::optional<SignOutResult> readSignOut_;
     QTimer setupWatch_;

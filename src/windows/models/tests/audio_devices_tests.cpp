@@ -341,7 +341,7 @@ TEST(AudioDevicesModel, aStartWithNoAccountForgetsThePicks) {
     const auto devices = desk.model();
     SessionModel model(desk.dispatcher, [service] { return service; }, {}, {}, {}, devices);
     model.load();
-    ASSERT_TRUE(desk.dispatcher.eventually([&] { return model.phase() == Phase::welcome; }));
+    ASSERT_TRUE(desk.dispatcher.eventually([&] { return model.phase() == Phase::ready; }));
     EXPECT_FALSE(std::filesystem::exists(desk.file));
     EXPECT_EQ(devices->chosen(Kind::speaker), "");
 }

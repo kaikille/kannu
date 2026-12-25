@@ -152,6 +152,54 @@ struct WatchedSecretStore final : test::MemorySecretStore {
     }
 };
 
+// A keyring that is locked and fails every call, or that says it holds no key.
+struct ShutSecretStore final : test::MemorySecretStore {
+    enum class State { open, locked, empty };
+    std::atomic<State> state = State::open;
+
+    bool hasSecretForLabel(const std::string& label) override {
+        return isRead() && MemorySecretStore::hasSecretForLabel(label);
+    }
+    bool hasSecretForAccountId(const std::string& accountIdHex) override {
+        return isRead() && MemorySecretStore::hasSecretForAccountId(accountIdHex);
+    }
+    std::optional<std::string> loadSecret(const std::string& label,
+                                          const std::string& accountIdHex) override {
+        if (!isRead()) return std::nullopt;
+        return MemorySecretStore::loadSecret(label, accountIdHex);
+    }
+    void writeSecret(const std::string& label, const std::string& accountIdHex,
+                     const std::string& secretKeyHex) override {
+        isRead();
+        MemorySecretStore::writeSecret(label, accountIdHex, secretKeyHex);
+    }
+
+private:
+    bool isRead() const {
+        if (state == State::locked) throw std::runtime_error("the keyring is locked");
+        return state == State::open;
+    }
+};
+
+TEST(KannuClient, anotherKeyIsCheckedAgainstTheAccountsOwn) {
+    test::TemporaryFolder folder;
+    auto store = std::make_shared<test::MemorySecretStore>();
+    KannuClient client(unreachable(folder), store);
+    client.start();
+    const Account account = client.createAccount();
+    const auto check = [&](const std::string& key) { client.checkOtherKey(key, account); };
+    for (const std::string& key : {std::string(), std::string(exampleNpub),
+                                   std::string(exampleHex), std::string("nsec1notakey")})
+        expectError(Error::Code::invalidSecretKey, [&] { check(key); });
+    const std::string own = client.secretKey(account);
+    expectError(Error::Code::accountAlreadyOnDevice, [&] { check(own); });
+    expectError(Error::Code::accountAlreadyOnDevice, [&] { check(" " + own + "\n"); });
+    EXPECT_NO_THROW(check(" " + test::nsec(test::randomSecretKeyHex()) + "\n"));
+    EXPECT_EQ(client.accounts().size(), 1u);
+    EXPECT_EQ(store->count(), 1u);
+    client.close();
+}
+
 TEST(KannuClient, signingOutAndOpeningAgainLeavesNothingOfTheAccount) {
     test::TemporaryFolder folder;
     const Configuration configuration = unreachable(folder);
@@ -571,6 +619,57 @@ struct HalfMade {
     std::shared_ptr<WatchedSecretStore> store = std::make_shared<WatchedSecretStore>();
     std::string id;
 };
+
+// An app that makes a key where there is no account asks accounts() first.
+TEST(KannuClient, anAccountWhoseKeyCannotBeReadIsNoReasonForAnother) {
+    for (const auto state : {ShutSecretStore::State::locked, ShutSecretStore::State::empty}) {
+        SCOPED_TRACE(state == ShutSecretStore::State::locked ? "locked" : "empty");
+        test::TemporaryFolder folder;
+        const Configuration configuration = unreachable(folder);
+        auto store = std::make_shared<ShutSecretStore>();
+        Account account;
+        {
+            KannuClient client(configuration, store);
+            client.start();
+            account = client.createAccount();
+        }
+        store->state = state;
+        {
+            KannuClient client(configuration, store);
+            expectError(Error::Code::other, [&] { client.start(); });
+            const auto listed = client.accounts();
+            ASSERT_EQ(listed.size(), 1u);
+            EXPECT_EQ(listed.front().id, account.id);
+            expectError(Error::Code::other, [&] { client.createAccount(); });
+            EXPECT_EQ(client.accounts().size(), 1u);
+        }
+        EXPECT_EQ(store->count(), 1u);
+        store->state = ShutSecretStore::State::open;
+        KannuClient client(configuration, store);
+        client.start();
+        EXPECT_EQ(client.accounts(), std::vector<Account>{account});
+    }
+}
+
+TEST(KannuClient, aKeyThatTheKeyringRefusesLeavesNoAccount) {
+    test::TemporaryFolder folder;
+    const Configuration configuration = unreachable(folder);
+    auto store = std::make_shared<ShutSecretStore>();
+    store->state = ShutSecretStore::State::locked;
+    for (int start = 0; start < 2; ++start) {
+        KannuClient client(configuration, store);
+        client.start();
+        EXPECT_TRUE(client.accounts().empty());
+        expectError(Error::Code::other, [&] { client.createAccount(); });
+        EXPECT_TRUE(client.accounts().empty());
+    }
+    store->state = ShutSecretStore::State::open;
+    KannuClient client(configuration, store);
+    client.start();
+    const Account account = client.createAccount();
+    EXPECT_EQ(client.accounts(), std::vector<Account>{account});
+    EXPECT_EQ(store->count(), 1u);
+}
 
 TEST(KannuClient, anAccountThatWasNeverWholeIsDeletedWithItsKey) {
     for (const bool isImported : {true, false}) {

@@ -4,13 +4,15 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 
 #include "kannu/chat_service.h"
 #include "kannu/win/view_model.h"
 
 namespace kannu::win {
 
-// The question before signing out: which chats would stay without an admin.
+// The question before signing out: which chats would stay without an admin, and for a person who
+// signs out to use another key, whether that key can be used.
 class SignOutModel final : public ViewModel {
 public:
     SignOutModel(Dispatcher& dispatcher, const Account& account,
@@ -18,11 +20,24 @@ public:
 
     // Empty until the chats are checked, and until then there is nothing to say yes to.
     const std::optional<OnlyAdminChats>& onlyAdminChats() const { return onlyAdminChats_; }
+    bool isCheckingKey() const { return isCheckingKey_; }
+
+    // otherKeyAccepted comes when it is a secret key and not the account's own, else an error.
+    void checkOtherKey(std::string secretKey);
+    // The accepted key, once.
+    std::shared_ptr<const std::string> takeOtherKey() { return std::exchange(otherKey_, nullptr); }
+
+    Signal<> otherKeyAccepted;
 
 private:
     void install(OnlyAdminChats chats);
 
+    const Account account_;
+    const std::shared_ptr<ChatService> service_;
     std::optional<OnlyAdminChats> onlyAdminChats_;
+    bool isCheckingKey_ = false;
+    // Wiped as it goes.
+    std::shared_ptr<const std::string> otherKey_;
 };
 
 // Whose secret key the clipboard holds, for as long as it is one that Kannu copied. The app

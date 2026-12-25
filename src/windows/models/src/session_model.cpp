@@ -28,7 +28,10 @@ SessionModel::SessionModel(Dispatcher& dispatcher, ServiceFactory makeService,
       makeGuestRooms_(std::move(makeGuestRooms)),
       audioDevices_(std::move(audioDevices)),
       callChoices_(std::move(callChoices)),
-      copiedChanged_(copiedSecret_->changed.connect([this] { changed(); })) {}
+      copiedChanged_(copiedSecret_->changed.connect([this] {
+          signInWithOtherKey();
+          changed();
+      })) {}
 
 SessionModel::~SessionModel() { copiedSecret_->changed.disconnect(copiedChanged_); }
 
@@ -99,7 +102,9 @@ void SessionModel::install(Loaded loaded) {
     isLoading_ = isWaitingForStorage_ = false;
     service_ = std::move(loaded.service);
     const auto& first = loaded.first;
+    if (first.account) otherKey_.reset();
     if (const auto& unread = loaded.unreadSignOut) {
+        makesKey_ = false;
         // Marmot may have left more than the notice said, such as a file it could not delete.
         const bool wasRead = readSignOut_ == unread;
         isSignOutUnfinished_ = first.account && !first.pending && !unread->isRemoved;
@@ -109,17 +114,19 @@ void SessionModel::install(Loaded loaded) {
     }
     readSignOut_.reset();
     show(first);
+    signInWithOtherKey();
 }
 
 // Opening the storage erases what is left in it when it holds no account.
 void SessionModel::reopen() {
+    makesKey_ = false;
     inBackground([service = std::exchange(service_, nullptr)] { close(*service); },
                  [this] { load(); }, [](const Error&) {});
 }
 
 void SessionModel::createAccount() {
     work([service = service_] { return service->createAccount(); },
-         [this](Account account) { enter(account); });
+         [this](Account account) { enter(account); }, [this] { setPhase(Phase::welcome); });
 }
 
 void SessionModel::signInWithKey(const std::string& secretKey) {
@@ -127,8 +134,15 @@ void SessionModel::signInWithKey(const std::string& secretKey) {
          [this](SignInProgress progress) { showSignIn(progress); });
 }
 
-void SessionModel::signOut() {
+void SessionModel::signOut() { signOutFor(nullptr); }
+
+void SessionModel::useOtherKey(std::shared_ptr<const std::string> key) {
+    if (key) signOutFor(std::move(key));
+}
+
+void SessionModel::signOutFor(std::shared_ptr<const std::string> otherKey) {
     if (phase_ != Phase::ready || isWorking_) return;
+    otherKey_ = std::move(otherKey);
     isSignOutUnfinished_ = false;
     isSignOutSlow_ = false;
     // The screens and their models go first, since a group made meanwhile would be neither left
@@ -154,10 +168,27 @@ void SessionModel::signOut() {
             return SignedOut{result, tryOpenStorage(make)};
         },
         [this](SignedOut signedOut) { leaveAccount(std::move(signedOut)); },
-        [this] { setPhase(Phase::ready); });
+        [this] {
+            otherKey_.reset();
+            setPhase(Phase::ready);
+        });
+}
+
+void SessionModel::signInWithOtherKey() {
+    if (!otherKey_ || !service_ || isWorking_) return;
+    if (signOutNotice_ || isKeyOnlyCopied()) {
+        if (phase_ != Phase::welcome) setPhase(Phase::welcome);
+        return;
+    }
+    if (phase_ == Phase::welcome) setPhase(Phase::loading);
+    work([service = service_,
+          key = std::exchange(otherKey_, nullptr)] { return service->beginSignIn(*key); },
+         [this](SignInProgress progress) { showSignIn(progress); },
+         [this] { setPhase(Phase::welcome); });
 }
 
 void SessionModel::leaveAccount(SignedOut signedOut) {
+    makesKey_ = false;
     signedOutId_ = account_->id;
     signOutNotice_.reset();
     if (!signedOut.result.isComplete()) signOutNotice_ = signedOut.result;
@@ -192,6 +223,7 @@ CopiedKey SessionModel::copiedKey() const {
 void SessionModel::signOutWasRead() {
     signedOutId_.reset();
     forgetSignOut();
+    signInWithOtherKey();
 }
 
 void SessionModel::forgetSignOut() {
@@ -200,7 +232,8 @@ void SessionModel::forgetSignOut() {
     isSignOutUnfinished_ = false;
     signOutNotice_.reset();
     changed();
-    if (service_)
+    // The mark goes as the sign-in with another key begins: a start before that would make a key.
+    if (service_ && !otherKey_)
         inBackground([service = service_] { service->signOutWasRead(); }, [] {},
                      [](const Error&) {});
 }
@@ -307,12 +340,14 @@ void SessionModel::endSignIn() {
 void SessionModel::show(const FirstAccount& first) {
     // A sign-out that ended with the app may have left them.
     if (!first.account) forgetCallSettings();
-    if (!first.account)
-        setPhase(Phase::welcome);
-    else if (first.pending)
+    if (first.pending)
         showSignIn(*first.pending);
-    else
+    else if (first.account)
         enter(*first.account);
+    else if (makesKey_)
+        createAccount();
+    else if (!otherKey_)
+        setPhase(Phase::welcome);
 }
 
 void SessionModel::showSignIn(const SignInProgress& progress) {
@@ -385,8 +420,9 @@ void SessionModel::watchSetup() {
 void SessionModel::setPhase(Phase phase) {
     phase_ = phase;
     const bool isGone =
-        phase == Phase::welcome && (!signOutNotice_ || signOutNotice_->isRemoved) &&
-        !isKeyOnlyCopied();
+        phase == Phase::signingIn ||
+        (phase == Phase::welcome && !error() && (!signOutNotice_ || signOutNotice_->isRemoved) &&
+         !isKeyOnlyCopied());
     isClosing_ = isClosing_ && (phase == Phase::signingOut || isGone);
     changed();
 }

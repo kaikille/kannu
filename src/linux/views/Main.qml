@@ -24,11 +24,14 @@ ApplicationWindow {
     }
     onIsSigningOutChanged: if (!isSigningOut) Qt.callLater(endSignOut)
 
-    // Stays open where the account, or data of it, is still here, and while the clipboard may
-    // lose a secret key.
+    // Stays open where the account, or data of it, is still here, while the clipboard may lose a
+    // secret key, and where the sign-in with another key failed. One that began goes on at the
+    // next start.
     function endSignOut() {
-        const isGone = session.phase === Kannu.Phase.Welcome
-                     && (!session.hasSignOutNotice || session.signOutNotice.isRemoved)
+        const isGone = session.phase === Kannu.Phase.SigningIn
+                     || (session.phase === Kannu.Phase.Welcome
+                         && session.error === Kannu.ErrorCode.None
+                         && (!session.hasSignOutNotice || session.signOutNotice.isRemoved))
         if (closesAfterSignOut && isGone && !session.isKeyOnlyCopied) close()
         closesAfterSignOut = false
     }

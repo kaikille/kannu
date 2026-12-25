@@ -613,6 +613,186 @@ TEST(SignOut, theSettingsFileGoesWithTheAccount) {
     EXPECT_FALSE(QFile::exists(device.settingsFile));
 }
 
+const QString otherKey = "nsec1other";
+
+// Through the question, as a person does.
+void useOtherKey(SessionModel& session, const QString& key = otherKey) {
+    auto* question = session.signOutQuestion();
+    auto isAccepted = std::make_shared<bool>(false);
+    QObject::connect(question, &SignOutModel::otherKeyAccepted, [=] { *isAccepted = true; });
+    question->checkOtherKey(key);
+    ASSERT_TRUE(eventually([&] { return *isAccepted; }));
+    session.useOtherKey();
+    EXPECT_EQ(session.phase(), Phase::SigningOut);
+}
+
+TEST(OtherKey, oneThatCannotBeUsedDeletesNothing) {
+    Device device;
+    device.service->setSecretKey("nsec1alices");
+    auto session = device.ready();
+    auto* question = session->signOutQuestion();
+    QObject::connect(question, &SignOutModel::otherKeyAccepted, [] { ADD_FAILURE(); });
+    using Code = KannuEnums::ErrorCode;
+    for (const auto& [key, code] : {std::pair("npub1mia", Code::InvalidSecretKey),
+                                    std::pair(" nsec1alices ", Code::AccountAlreadyOnDevice)}) {
+        SCOPED_TRACE(key);
+        question->checkOtherKey(key);
+        EXPECT_EQ(question->error(), Code::None);
+        EXPECT_TRUE(question->isCheckingKey());
+        ASSERT_TRUE(eventually([&] { return !question->isCheckingKey(); }));
+        EXPECT_EQ(question->error(), code);
+        session->useOtherKey();
+        EXPECT_EQ(session->phase(), Phase::Ready);
+    }
+    EXPECT_TRUE(device.service->signedOut().empty());
+}
+
+TEST(OtherKey, itSignsInOnceTheAccountIsGone) {
+    Device device;
+    auto session = device.ready();
+    test::Gate signingIn;
+    signingIn.shut();
+    device.service->onSignIn([&] { signingIn.pass(); });
+    useOtherKey(*session);
+    ASSERT_TRUE(eventually([&] { return signingIn.holdsOne(); }));
+    EXPECT_EQ(device.service->signedOut(), std::vector<std::string>{"alice"});
+    EXPECT_EQ(device.starts, 2);
+    EXPECT_TRUE(device.service->unreadSignOut()) << "a start now would make a new key";
+    QCoreApplication::processEvents();
+    EXPECT_EQ(session->phase(), Phase::SigningOut) << "the welcome screen shows meanwhile";
+    signingIn.open();
+    ASSERT_TRUE(eventually([&] { return session->phase() == Phase::SigningIn; }));
+    EXPECT_NE(session->signIn(), nullptr);
+    EXPECT_EQ(device.service->signIns(), 1);
+    EXPECT_EQ(device.service->creations(), 0);
+    EXPECT_FALSE(device.service->unreadSignOut());
+}
+
+TEST(OtherKey, whatWasNotDoneIsReadBeforeTheSignIn) {
+    Device device;
+    auto session = device.ready();
+    SignOutResult result;
+    result.groupsNotLeft = 1;
+    device.service->setSignOutResult(result);
+    std::atomic<bool> isMarked = false;
+    device.service->onSignIn([&] { isMarked = device.service->unreadSignOut().has_value(); });
+    useOtherKey(*session);
+    ASSERT_TRUE(eventually([&] { return session->phase() == Phase::Welcome; }));
+    ASSERT_TRUE(session->hasSignOutNotice());
+    EXPECT_EQ(session->signOutNotice().groupsNotLeft, 1);
+    EXPECT_FALSE(session->isWorking());
+    EXPECT_EQ(device.service->signIns(), 0);
+    session->signOutWasRead();
+    EXPECT_FALSE(session->hasSignOutNotice());
+    EXPECT_EQ(session->phase(), Phase::Loading);
+    ASSERT_TRUE(eventually([&] { return session->phase() == Phase::SigningIn; }));
+    EXPECT_TRUE(isMarked) << "a start before the sign-in would make a new key";
+    EXPECT_EQ(device.service->creations(), 0);
+}
+
+TEST(OtherKey, theCopiedKeyIsTakenCareOfBeforeTheSignIn) {
+    for (const bool isCopiedOver : {false, true}) {
+        SCOPED_TRACE(isCopiedOver);
+        Device device;
+        auto session = device.ready();
+        auto* key = session->secretKey();
+        key->show();
+        ASSERT_TRUE(eventually([&] { return !key->secretKey().isEmpty(); }));
+        key->copy();
+        useOtherKey(*session);
+        ASSERT_TRUE(eventually([&] { return session->phase() == Phase::Welcome; }));
+        EXPECT_TRUE(session->isKeyOnlyCopied());
+        EXPECT_EQ(device.service->signIns(), 0);
+        if (isCopiedOver) QGuiApplication::clipboard()->setText("something else");
+        else session->signOutWasRead();
+        ASSERT_TRUE(eventually([&] { return session->phase() == Phase::SigningIn; }));
+        EXPECT_EQ(device.service->signIns(), 1);
+    }
+}
+
+TEST(OtherKey, aFailedSignOutForgetsIt) {
+    Device device;
+    auto session = device.ready();
+    device.service->setSignOutFailure(Error(Error::Code::other, "no"));
+    useOtherKey(*session);
+    ASSERT_TRUE(eventually([&] { return session->phase() == Phase::Ready; }));
+    EXPECT_EQ(session->accountId(), "alice");
+    device.service->setSignOutFailure(std::nullopt);
+    session->signOut();
+    ASSERT_TRUE(eventually([&] { return session->phase() == Phase::Welcome; }));
+    EXPECT_EQ(device.service->signIns(), 0);
+}
+
+TEST(OtherKey, aFailedSignInMakesNoNewKey) {
+    Device device;
+    auto session = device.ready();
+    device.service->setSignInFailure(Error(Error::Code::other, "no"));
+    useOtherKey(*session);
+    ASSERT_TRUE(eventually([&] { return session->phase() == Phase::Welcome; }));
+    EXPECT_EQ(session->error(), KannuEnums::ErrorCode::Other);
+    EXPECT_FALSE(session->isWorking());
+
+    session = device.session();
+    session->load();
+    ASSERT_TRUE(eventually([&] { return session->phase() == Phase::Welcome; }));
+    EXPECT_EQ(device.service->creations(), 0);
+}
+
+TEST(OtherKey, itWaitsForTheStorageToOpen) {
+    for (const bool isAccountStillThere : {false, true}) {
+        SCOPED_TRACE(isAccountStillThere);
+        Device device;
+        auto session = device.ready();
+        device.openingFails = true;
+        useOtherKey(*session);
+        ASSERT_TRUE(eventually([&] { return session->phase() == Phase::Unavailable; }));
+        if (isAccountStillThere) {
+            device.service->setAccounts({test::testAccount("alice")});
+            device.service->setUnreadSignOut(SignOutResult::interrupted());
+        }
+        device.openingFails = false;
+        session->load();
+        const Phase next = isAccountStillThere ? Phase::Ready : Phase::SigningIn;
+        ASSERT_TRUE(eventually([&] { return session->phase() == next; }));
+        EXPECT_EQ(session->isSignOutUnfinished(), isAccountStillThere);
+        if (!isAccountStillThere) continue;
+        session->signOut();
+        ASSERT_TRUE(eventually([&] { return session->phase() == Phase::Welcome; }));
+        EXPECT_EQ(device.service->signIns(), 0);
+    }
+}
+
+TEST(OtherKey, itIsWipedFromTheMemoryItWasKeptIn) {
+    const std::string key = "nsec1anotherkeythatnomemorymayholdasitisgivenback";
+    enum class End { signedIn, refused, forgotten };
+    for (const End end : {End::signedIn, End::refused, End::forgotten}) {
+        SCOPED_TRACE(int(end));
+        Device device;
+        auto session = device.ready();
+        soughtInFreedMemory = key;
+        foundInFreedMemory = 0;
+        if (end == End::refused) {
+            device.service->setFailure(Error(Error::Code::other, "no"));
+            auto* question = session->signOutQuestion();
+            question->checkOtherKey(QString::fromStdString(key));
+            ASSERT_TRUE(eventually([&] { return !question->isCheckingKey(); }));
+            EXPECT_NE(question->error(), KannuEnums::ErrorCode::None);
+        } else {
+            if (end == End::forgotten)
+                device.service->setSignOutFailure(Error(Error::Code::other, "no"));
+            useOtherKey(*session, QString::fromStdString(key));
+            const Phase last = end == End::forgotten ? Phase::Ready : Phase::SigningIn;
+            ASSERT_TRUE(eventually([&] { return session->phase() == last; }));
+        }
+        session.reset();
+        QThreadPool::globalInstance()->waitForDone();
+        QCoreApplication::processEvents();
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        soughtInFreedMemory = {};
+        EXPECT_EQ(foundInFreedMemory.exchange(0), 0);
+    }
+}
+
 TEST(SignOutModel, theQuestionNamesTheChatsWithoutAnotherAdmin) {
     auto service = std::make_shared<FakeChatService>();
     service->setOnlyAdminChats({.titles = {{ChatTitle::Kind::named, "Book club", {}}},

@@ -89,9 +89,9 @@ docs are given from the root.
     `GuestRoomsModel` among them, `CallChoicesModel`, which keeps `CallChoices` in a file,
     `PortalTalkKey`, which asks the desktop for the push-to-talk key, and
     `RelayGuestRoomTransport`, which talks to a guest room's relays over Qt WebSockets.
-    `sign_out_models.h` holds the question before signing out and what
-    could not be done, and `room_calls.h` the room calls under way, which signing out and
-    closing the app wait for.
+    `sign_out_models.h` holds the question before signing out, which also checks the key to use in
+    its place, and what could not be done, and `room_calls.h` the room calls under way, which
+    signing out and closing the app wait for.
     `tests/` holds the model tests, those of the key over a D-Bus daemon of their own,
     `guest_relay_tests.cpp`, the guest room's relay tests, and `view_shots.cpp`.
   - `views/`: `kannu_views`, the QML module `Kannu.Views`. `Texts.qml` holds the words for every

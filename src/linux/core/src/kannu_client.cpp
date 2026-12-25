@@ -892,6 +892,18 @@ SignInProgress signedIn(const OwnedSnapshot& snapshot) {
 
 }  // namespace
 
+void KannuClient::checkOtherKey(const std::string& key, const Account& account) {
+    struct Wiped {
+        std::string text;
+        ~Wiped() { wipe(text.data(), text.size()); }
+    };
+    const Wiped other{trimmed(key)};
+    if (!isSecretKey(other.text)) throw Error(Error::Code::invalidSecretKey, "not an nsec");
+    const Wiped own{secretKey(account)};
+    if (own.text == other.text)
+        throw Error(Error::Code::accountAlreadyOnDevice, "the account's own key");
+}
+
 SignInProgress KannuClient::beginSignIn(const std::string& secretKey) {
     std::string key = trimmed(secretKey);
     // Marmot would take an npub too and open a read-only account.

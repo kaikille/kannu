@@ -7,6 +7,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
 
 #include "kannu/chat_service.h"
 #include "kannu/models/view_model.h"
@@ -38,7 +39,8 @@ public:
     bool areGroupsUnsure = false;
 };
 
-// The question before signing out: which chats would stay without an admin.
+// The question before signing out: which chats would stay without an admin, and for a person who
+// signs out to use another key, whether that key can be used.
 class SignOutModel final : public ViewModel {
     Q_OBJECT
     QML_ELEMENT
@@ -50,6 +52,7 @@ class SignOutModel final : public ViewModel {
     // The titles of the chats the account is the only admin of: titleKind, titleName and
     // titleMemberCount.
     Q_PROPERTY(QVariantList onlyAdminOf READ onlyAdminOf NOTIFY checked)
+    Q_PROPERTY(bool isCheckingKey READ isCheckingKey NOTIFY isCheckingKeyChanged)
 
 public:
     SignOutModel(const Account& account, std::shared_ptr<ChatService> service,
@@ -58,13 +61,26 @@ public:
     bool isChecked() const { return isChecked_; }
     bool isComplete() const { return isComplete_; }
     QVariantList onlyAdminOf() const { return onlyAdminOf_; }
+    bool isCheckingKey() const { return isCheckingKey_; }
+
+    // otherKeyAccepted comes when it is a secret key and not the account's own, else an error.
+    Q_INVOKABLE void checkOtherKey(const QString& secretKey);
+    // The accepted key, once.
+    std::shared_ptr<const std::string> takeOtherKey() { return std::exchange(otherKey_, nullptr); }
 
 signals:
     void checked();
+    void isCheckingKeyChanged();
+    void otherKeyAccepted();
 
 private:
     void install(const OnlyAdminChats& chats);
+    void setCheckingKey(bool isChecking);
 
+    Account account_;
+    std::shared_ptr<ChatService> service_;
+    bool isCheckingKey_ = false;
+    std::shared_ptr<const std::string> otherKey_;
     bool isChecked_ = false;
     bool isComplete_ = false;
     QVariantList onlyAdminOf_;

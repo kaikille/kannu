@@ -82,7 +82,11 @@ public:
     // isReadyToClose, and stays where the account, or data of it, is still on this device, and
     // where isKeyOnlyCopied.
     bool isClosing() const { return isClosing_; }
-    bool isReadyToClose() const { return isClosing_ && phase_ == Phase::welcome; }
+    // Where the account made room for another key, it closes once the sign-in with that one has
+    // begun, which goes on at the next start, and stays where it failed.
+    bool isReadyToClose() const {
+        return isClosing_ && (phase_ == Phase::welcome || phase_ == Phase::signingIn);
+    }
 
     // Opens the storage, also again from the unavailable phase.
     void load();
@@ -91,6 +95,8 @@ public:
     // Leaves the rooms and the account's chats, removes it from this device and opens the storage
     // again, which erases what is left there. It can take minutes.
     void signOut();
+    // Signs out, then goes on to the sign-in with the key that a signOutQuestion accepted.
+    void useOtherKey(std::shared_ptr<const std::string> key);
     void signOutWasRead();
     // Call when the clipboard no longer holds the secret key that Kannu copied.
     void copiedKeyIsGone() { copiedSecret_->setAccountId({}); }
@@ -158,6 +164,8 @@ private:
     void install(Loaded loaded);
     void reopen();
     void endSignIn();
+    void signOutFor(std::shared_ptr<const std::string> otherKey);
+    void signInWithOtherKey();
     void leaveAccount(SignedOut signedOut);
     void forgetSignOut();
     Rooms rooms() const;
@@ -180,6 +188,9 @@ private:
     const std::shared_ptr<CallChoicesModel> callChoices_;
     std::shared_ptr<ChatService> service_;
     bool isLoading_ = false;
+    // Whether a storage with no account gets a new key by itself: only the one the app starts
+    // with, and not where a sign-out is still to be told of.
+    bool makesKey_ = true;
     bool isWaitingForStorage_ = false;
     Phase phase_ = Phase::loading;
     std::optional<Error::Code> unavailableError_;
@@ -200,6 +211,8 @@ private:
     std::optional<std::string> signedOutId_;
     const std::shared_ptr<CopiedSecret> copiedSecret_ = std::make_shared<CopiedSecret>();
     const Signal<>::Connection copiedChanged_;
+    // What to sign in with once the account is gone. It waits for what the sign-out has to tell.
+    std::shared_ptr<const std::string> otherKey_;
     // The notice that was read while the storage was closed.
     std::optional<SignOutResult> readSignOut_;
     // Counts the sign-outs started, so that one's wait says nothing of the next.

@@ -1,5 +1,6 @@
 #include <QClipboard>
 #include <QGuiApplication>
+#include <QLineEdit>
 #include <QMimeData>
 #include <QThreadPool>
 
@@ -49,6 +50,18 @@ protected:
         press(Qt::Key_Space);
         ASSERT_TRUE(shows("Sign out of this device?"));
         ASSERT_TRUE(eventually([&] { return focused() == "Cancel"; })) << focused().toStdString();
+    }
+    void openOtherKey() {
+        openProfile();
+        ASSERT_TRUE(reach("Use another key"));
+        press(Qt::Key_Space);
+        ASSERT_TRUE(shows("Kannu has one key at a time."));
+        ASSERT_TRUE(eventually([&] { return isInKeyField(); }));
+    }
+    bool isInKeyField() const {
+        const QQuickItem* item = window->activeFocusItem();
+        return item && item->inherits("QQuickTextField") &&
+               item->property("echoMode").toInt() == int(QLineEdit::Password);
     }
     void showKey() {
         ASSERT_TRUE(reach("Show secret key"));
@@ -437,6 +450,87 @@ TEST_F(SignOutView, theButtonIsWholeUnderSentencesHigherThanTheWindow) {
                 }).empty();
     }));
     EXPECT_TRUE(eventually([&] { return bool(showsFocused()); })) << showsFocused().message();
+}
+
+TEST_F(SignOutView, anotherKeyIsUsedByKeyboardAlone) {
+    open();
+    openOtherKey();
+    EXPECT_FALSE(says("Sign out of this device?"));
+    press(Qt::Key_Return);
+    EXPECT_FALSE(reach("Use this key")) << "there is no key yet";
+    press(Qt::Key_Escape);
+    ASSERT_TRUE(eventually([&] { return !says("Kannu has one key at a time."); }));
+
+    openOtherKey();
+    const std::pair<QString, const char*> refused[] = {
+        {"npub1mia", "That is not a secret key. It starts with nsec1."},
+        {key, "This key is already on this device."},
+    };
+    for (const auto& [text, reason] : refused) {
+        type(text);
+        EXPECT_FALSE(says("That is not a secret key.")) << "it stays while another is typed";
+        press(Qt::Key_Return);
+        ASSERT_TRUE(shows(reason));
+        EXPECT_TRUE(isInKeyField());
+    }
+    EXPECT_TRUE(service->signedOut().empty());
+
+    type("nsec1other");
+    ASSERT_TRUE(reach("Use this key"));
+    press(Qt::Key_Space);
+    ASSERT_TRUE(shows("Checking your key"));
+    EXPECT_EQ(service->signedOut(), std::vector<std::string>{"alice"});
+    EXPECT_EQ(service->signIns(), 1);
+}
+
+TEST_F(SignOutView, aKeyAcceptedAfterCancellingChangesNothing) {
+    open();
+    openOtherKey();
+    ASSERT_TRUE(eventually([&] { return !says("Checking your chats"); }));
+    type("nsec1other");
+    test::Gate checking;
+    checking.shut();
+    const int threads = QThreadPool::globalInstance()->maxThreadCount();
+    QThreadPool::globalInstance()->setMaxThreadCount(1);
+    QThreadPool::globalInstance()->start([&] { checking.pass(); });
+    press(Qt::Key_Return);
+    press(Qt::Key_Escape);
+    checking.open();
+    QThreadPool::globalInstance()->waitForDone();
+    QThreadPool::globalInstance()->setMaxThreadCount(threads);
+    ASSERT_TRUE(eventually([&] { return !says("Kannu has one key at a time."); }));
+    QTest::qWait(50);
+    EXPECT_EQ(session->phase(), Phase::Ready);
+    EXPECT_TRUE(service->signedOut().empty());
+}
+
+TEST_F(SignOutView, theWindowClosesOnceTheOtherKeysSignInHasBegun) {
+    for (const bool hasFailed : {false, true}) {
+        SCOPED_TRACE(hasFailed);
+        service->setAccounts({test::testAccount("alice")});
+        if (hasFailed) service->setSignInFailure(Error(Error::Code::other, "no"));
+        open();
+        test::Gate signingIn;
+        signingIn.shut();
+        service->onSignIn([&] { signingIn.pass(); });
+        openOtherKey();
+        type("nsec1other");
+        press(Qt::Key_Return);
+        ASSERT_TRUE(eventually([&] { return signingIn.holdsOne(); }));
+        window->close();
+        EXPECT_TRUE(shows("Kannu closes by itself once it is done."));
+        EXPECT_TRUE(window->isVisible());
+        signingIn.open();
+        if (hasFailed) {
+            EXPECT_TRUE(shows("Something went wrong: no"));
+            QCoreApplication::processEvents();
+            EXPECT_TRUE(window->isVisible());
+        } else {
+            EXPECT_TRUE(eventually([&] { return !window->isVisible(); }));
+            EXPECT_EQ(session->phase(), Phase::SigningIn);
+        }
+        service->onSignIn({});
+    }
 }
 
 TEST(Gate, letsGoWhoeverItHoldsAsItEnds) {
