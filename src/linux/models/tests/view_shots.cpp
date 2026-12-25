@@ -913,7 +913,9 @@ int main(int argc, char* argv[]) {
         shots.window("signed-out", properties);
 
         // The next account goes too while the clipboard still holds the first one's key.
-        service->setSignOutResult({});
+        left = {};
+        left.groupsNotLeft = 1;
+        service->setSignOutResult(left);
         model->signOutWasRead();
         model->createAccount();
         eventually([&] { return model->phase() == Phase::Ready; });

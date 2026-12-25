@@ -343,9 +343,9 @@ struct SignOutDialog : std::enable_shared_from_this<SignOutDialog> {
                   L"key it has now and a new invitation to each chat. The others may still see you "
                   L"in a chat afterwards."
                 : L"This device leaves your chats and loses your messages and your secret key, "
-                  L"which may be the only copy. To come back you need a saved copy of the key and "
-                  L"a new invitation to each chat. The others may still see you in a chat "
-                  L"afterwards."));
+                  L"which may be the only copy. Then Kannu makes a new key. To come back you need "
+                  L"a saved copy of the key it has now and a new invitation to each chat. The "
+                  L"others may still see you in a chat afterwards."));
         if (isForOtherKey) {
             otherKey.PlaceholderText(L"The other secret key (nsec1...)");
             otherKey.PasswordChanged(weakly(*this, [](SignOutDialog& self) {

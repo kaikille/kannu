@@ -188,7 +188,7 @@ TEST(CallChoicesModel, bothRoomsOfTheSessionFollowIt) {
     }));
 
     session.signOut();
-    ASSERT_TRUE(eventually([&] { return session.phase() == KannuEnums::Phase::Welcome; }));
+    ASSERT_TRUE(eventually([&] { return session.phase() == KannuEnums::Phase::Ready; }));
     EXPECT_FALSE(desk.key->isListening);
     EXPECT_FALSE(model->isPushToTalk());
     EXPECT_TRUE(model->choices()->state().volumes.empty());

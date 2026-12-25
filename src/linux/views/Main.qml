@@ -17,6 +17,7 @@ ApplicationWindow {
         if (isSigningOut) {
             close.accepted = false
             closesAfterSignOut = true
+            session.closeOnceSignedOut()
         } else if (session.finish()) {
             close.accepted = false
             hide()

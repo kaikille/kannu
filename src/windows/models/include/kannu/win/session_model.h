@@ -93,7 +93,7 @@ public:
     void createAccount();
     void signInWithKey(const std::string& secretKey);
     // Leaves the rooms and the account's chats, removes it from this device and opens the storage
-    // again, which erases what is left there. It can take minutes.
+    // again, which erases what is left there, then goes on with a new key. It can take minutes.
     void signOut();
     // Signs out, then goes on to the sign-in with the key that a signOutQuestion accepted.
     void useOtherKey(std::shared_ptr<const std::string> key);
@@ -101,7 +101,7 @@ public:
     // Call when the clipboard no longer holds the secret key that Kannu copied.
     void copiedKeyIsGone() { copiedSecret_->setAccountId({}); }
     // Call when the window is closed. True while signing out runs: the window then has to stay
-    // until isReadyToClose.
+    // until isReadyToClose, and no new key is made.
     bool closeOnceSignedOut();
     // Call when the app comes back to the front: the network may have come back meanwhile.
     void becameActive();
@@ -165,7 +165,9 @@ private:
     void reopen();
     void endSignIn();
     void signOutFor(std::shared_ptr<const std::string> otherKey);
-    void signInWithOtherKey();
+    // Signs in with the other key, or with a new one, once the person has read what a sign-out has
+    // to tell.
+    void signInUnasked();
     void leaveAccount(SignedOut signedOut);
     void forgetSignOut();
     Rooms rooms() const;
@@ -188,8 +190,9 @@ private:
     const std::shared_ptr<CallChoicesModel> callChoices_;
     std::shared_ptr<ChatService> service_;
     bool isLoading_ = false;
-    // Whether a storage with no account gets a new key by itself: only the one the app starts
-    // with, and not where a sign-out is still to be told of.
+    bool isStarting_ = true;
+    // Whether a storage with no account gets a new key by itself: the one the app starts with, and
+    // the one after a sign-out.
     bool makesKey_ = true;
     bool isWaitingForStorage_ = false;
     Phase phase_ = Phase::loading;

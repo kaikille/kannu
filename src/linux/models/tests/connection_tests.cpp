@@ -44,6 +44,7 @@ TEST(ConnectionModel, isThereWhileAnAccountIsSignedIn) {
     session.load();
     ASSERT_TRUE(eventually([&] { return session.phase() == KannuEnums::Phase::Ready; }));
     EXPECT_NE(session.connection(), nullptr);
+    service->setCreationFailure(Error(Error::Code::other, "no keyring"));
     session.signOut();
     ASSERT_TRUE(eventually([&] { return session.phase() == KannuEnums::Phase::Welcome; }));
     EXPECT_EQ(session.connection(), nullptr);

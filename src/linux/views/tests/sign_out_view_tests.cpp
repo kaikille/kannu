@@ -76,10 +76,15 @@ protected:
         EXPECT_TRUE(shows("Copied. Paste it somewhere safe before you close Kannu"));
     }
 
+    bool hasNewKey() {
+        return eventually(
+            [&] { return session->phase() == Phase::Ready && session->accountId() == "created"; });
+    }
+
     std::function<void()> onOpening;
 };
 
-TEST_F(SignOutView, theKeyboardLeadsFromTheProfileToTheWelcome) {
+TEST_F(SignOutView, theKeyboardLeadsFromTheProfileToTheNextKey) {
     OnlyAdminChats chats;
     chats.titles = {{ChatTitle::Kind::named, "Hiking<br>club", 3}};
     service->setOnlyAdminChats(chats);
@@ -105,6 +110,8 @@ TEST_F(SignOutView, theKeyboardLeadsFromTheProfileToTheWelcome) {
     EXPECT_TRUE(says("Keep Kannu open until it is done."));
     EXPECT_FALSE(says("Family")) << "the chats stay in view";
     EXPECT_FALSE(says("Sign out of this device?"));
+    // The next account's.
+    service->setChats({});
     leaving.open();
 
     ASSERT_TRUE(shows("Signed out"));
@@ -112,8 +119,10 @@ TEST_F(SignOutView, theKeyboardLeadsFromTheProfileToTheWelcome) {
     EXPECT_FALSE(says("A relay may still offer your key"));
     ASSERT_TRUE(eventually([&] { return focused() == "OK"; })) << focused().toStdString();
     press(Qt::Key_Space);
-    EXPECT_TRUE(eventually([&] { return !says("Signed out"); }));
-    EXPECT_EQ(session->phase(), Phase::Welcome);
+    EXPECT_TRUE(hasNewKey());
+    EXPECT_FALSE(says("Signed out"));
+    EXPECT_FALSE(says("Family"));
+    openProfile();
 }
 
 TEST_F(SignOutView, closingTheWindowWaitsUntilTheStorageIsOpenAgain) {
@@ -139,6 +148,7 @@ TEST_F(SignOutView, closingTheWindowWaitsUntilTheStorageIsOpenAgain) {
     opening.open();
     EXPECT_TRUE(eventually([&] { return !window->isVisible(); }));
     EXPECT_EQ(session->phase(), Phase::Welcome);
+    EXPECT_EQ(service->creations(), 0);
 }
 
 TEST_F(SignOutView, theWindowStaysWhileTheClipboardWouldLoseTheKey) {
@@ -183,6 +193,7 @@ TEST_F(SignOutView, theWindowStaysWhileTheClipboardWouldLoseTheKey) {
         EXPECT_TRUE(eventually([&] { return !says("Signed out"); }));
         EXPECT_TRUE(window->isVisible());
         EXPECT_EQ(session->phase(), Phase::Welcome);
+        EXPECT_EQ(service->creations(), 0);
     }
 }
 
@@ -195,9 +206,7 @@ TEST_F(SignOutView, aKeyCopiedEarlierIsNotTakenForTheNextAccounts) {
     ASSERT_TRUE(shows("Signed out"));
     ASSERT_TRUE(eventually([&] { return focused() == "OK"; })) << focused().toStdString();
     press(Qt::Key_Space);
-    ASSERT_TRUE(shows("Create a new key"));
-    ASSERT_TRUE(reach("Create a new key"));
-    press(Qt::Key_Space);
+    ASSERT_TRUE(hasNewKey());
 
     test::Gate leaving;
     leaving.shut();
@@ -301,7 +310,7 @@ TEST_F(SignOutView, aSignOutThatHangsCanBeClosedAnyway) {
     press(Qt::Key_Space);
     EXPECT_EQ(ends, 1);
     leaving.open();
-    EXPECT_TRUE(eventually([&] { return session->phase() == Phase::Welcome; }));
+    EXPECT_TRUE(hasNewKey());
 }
 
 TEST_F(SignOutView, thereIsNoYesBeforeTheChatsAreChecked) {
@@ -397,7 +406,7 @@ TEST_F(SignOutView, aSignOutCutShortAsksBeforeTheChats) {
     ASSERT_TRUE(shows("Signing out did not finish"));
     ASSERT_TRUE(reach("Sign out"));
     press(Qt::Key_Space);
-    EXPECT_TRUE(eventually([&] { return session->phase() == Phase::Welcome; }));
+    EXPECT_TRUE(hasNewKey());
     EXPECT_EQ(service->signedOut(), std::vector<std::string>{"alice"});
 }
 

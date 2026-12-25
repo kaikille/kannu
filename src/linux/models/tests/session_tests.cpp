@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <atomic>
+#include <set>
 
 #include "eventually.h"
 #include "fake_call_engine.h"
@@ -125,14 +126,20 @@ TEST(SessionModel, noKeyIsMadeWhereAnAccountMayStillBe) {
     }
 }
 
-TEST(SessionModel, aSignOutIsNotFollowedByANewKey) {
+TEST(SessionModel, aSignOutIsFollowedByANewKey) {
     auto service = std::make_shared<FakeChatService>();
     auto model = session(service);
     ASSERT_TRUE(loaded(*model));
     ASSERT_EQ(service->creations(), 1);
+    std::set<Phase> phases;
+    QObject::connect(model.get(), &SessionModel::phaseChanged,
+                     [&] { phases.insert(model->phase()); });
     model->signOut();
-    ASSERT_TRUE(eventually([&] { return model->phase() == Phase::Welcome; }));
-    EXPECT_EQ(service->creations(), 1);
+    ASSERT_TRUE(eventually([&] { return model->phase() == Phase::Ready; }));
+    EXPECT_EQ(phases, (std::set{Phase::Loading, Phase::SigningOut, Phase::Ready}));
+    EXPECT_EQ(service->signedOut().size(), 1u);
+    EXPECT_EQ(service->creations(), 2);
+    EXPECT_TRUE(eventually([&] { return !service->unreadSignOut(); }));
 }
 
 TEST(SessionModel, aStorageRootAnotherProcessHoldsIsReported) {
@@ -303,7 +310,7 @@ TEST_F(ClosingTest, theAppGoesAtOnceWithNothingOnItsWay) {
     open();
     EXPECT_FALSE(model->finish());
     model->signOut();
-    ASSERT_TRUE(eventually([&] { return model->phase() == Phase::Welcome; }));
+    ASSERT_TRUE(eventually([&] { return model->phase() == Phase::Ready; }));
     EXPECT_FALSE(model->finish());
 }
 

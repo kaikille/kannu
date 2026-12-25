@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <atomic>
 #include <future>
+#include <set>
 
 #include "fake_call_engine.h"
 #include "fake_chat_service.h"
@@ -132,15 +133,20 @@ TEST(SessionModel, noKeyIsMadeWhereAnAccountMayStillBe) {
     }
 }
 
-TEST(SessionModel, aSignOutIsNotFollowedByANewKey) {
+TEST(SessionModel, aSignOutIsFollowedByANewKey) {
     TestDispatcher dispatcher;
     auto service = std::make_shared<FakeChatService>();
     auto model = session(dispatcher, service);
     ASSERT_TRUE(loaded(dispatcher, *model));
     ASSERT_EQ(service->creations(), 1);
+    std::set<Phase> phases;
+    model->changed.connect([&] { phases.insert(model->phase()); });
     model->signOut();
-    ASSERT_TRUE(dispatcher.eventually([&] { return model->phase() == Phase::welcome; }));
-    EXPECT_EQ(service->creations(), 1);
+    ASSERT_TRUE(dispatcher.eventually([&] { return model->phase() == Phase::ready; }));
+    EXPECT_EQ(phases, (std::set{Phase::loading, Phase::signingOut, Phase::ready}));
+    EXPECT_EQ(service->signedOut().size(), 1u);
+    EXPECT_EQ(service->creations(), 2);
+    EXPECT_TRUE(dispatcher.eventually([&] { return !service->unreadSignOut().has_value(); }));
 }
 
 TEST(SessionModel, aStorageRootAnotherProcessKeepsIsReportedAndCanBeTriedAgain) {
@@ -276,10 +282,12 @@ TEST(SessionModel, makesTheOtherScreensOnlyOnceSignedIn) {
 
 TEST(SessionModel, looksForARelayWhileAnAccountIsSignedIn) {
     TestDispatcher dispatcher;
-    auto model = session(dispatcher, std::make_shared<FakeChatService>());
+    auto service = std::make_shared<FakeChatService>();
+    auto model = session(dispatcher, service);
     EXPECT_FALSE(model->connection());
     ASSERT_TRUE(loaded(dispatcher, *model));
     EXPECT_TRUE(model->connection());
+    service->setCreationFailure(Error(Error::Code::other, "no keyring"));
     model->signOut();
     ASSERT_TRUE(dispatcher.eventually([&] { return model->phase() == Phase::welcome; }));
     EXPECT_FALSE(model->connection());
@@ -626,7 +634,7 @@ TEST(SessionModel, theMicrophoneGoesOffWhileTheOtherRoomIsStillBeingLeft) {
             isVoiceOn ? rooms.relay->setHolds(false) : rooms.release();
             if (signsOut)
                 EXPECT_TRUE(rooms.dispatcher.eventually(
-                    [&] { return model->phase() == Phase::welcome; }));
+                    [&] { return model->phase() == Phase::ready; }));
             else
                 EXPECT_TRUE(leave->isDone());
         }

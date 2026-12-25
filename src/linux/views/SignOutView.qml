@@ -54,7 +54,7 @@ Page {
             Layout.fillWidth: true
             text: page.isForOtherKey
                 ? qsTr("Kannu has one key at a time. This device leaves your chats and loses your messages and the key it has now, which may be the only copy. Then it signs in with the other key. To come back to these chats you need a saved copy of the key it has now and a new invitation to each chat. The others may still see you in a chat afterwards.")
-                : qsTr("This device leaves your chats and loses your messages and your secret key, which may be the only copy. To come back you need a saved copy of the key and a new invitation to each chat. The others may still see you in a chat afterwards.")
+                : qsTr("This device leaves your chats and loses your messages and your secret key, which may be the only copy. Then Kannu makes a new key. To come back you need a saved copy of the key it has now and a new invitation to each chat. The others may still see you in a chat afterwards.")
             wrapMode: Text.Wrap
         }
         TextField {

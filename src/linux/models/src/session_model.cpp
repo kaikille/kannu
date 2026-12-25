@@ -59,8 +59,7 @@ SessionModel::SessionModel(ServiceFactory makeService,
       copiedSecret_(new CopiedSecret(this)) {
     connect(copiedSecret_, &CopiedSecret::accountIdChanged, this, &SessionModel::copiedKeyChanged);
     connect(copiedSecret_, &CopiedSecret::accountIdChanged, this, &SessionModel::signOutChanged);
-    connect(copiedSecret_, &CopiedSecret::accountIdChanged, this,
-            &SessionModel::signInWithOtherKey);
+    connect(copiedSecret_, &CopiedSecret::accountIdChanged, this, &SessionModel::signInUnasked);
     setupWatch_.setSingleShot(true);
     setupWatch_.setInterval(setupPollInterval);
     connect(&setupWatch_, &QTimer::timeout, this, &SessionModel::watchSetup);
@@ -107,7 +106,8 @@ void SessionModel::open(std::chrono::steady_clock::time_point deadline) {
         [this](Loaded loaded) {
             isLoading_ = false;
             service_ = std::move(loaded.service);
-            if (loaded.unreadSignOut) makesKey_ = false;
+            // The mark a start finds does not say whether another key was to follow.
+            if (std::exchange(isStarting_, false) && loaded.unreadSignOut) makesKey_ = false;
             show(loaded.first);
             // Marmot may have left more than the notice said, such as a file it could not delete.
             const bool wasRead = readSignOut_ && readSignOut_ == loaded.unreadSignOut;
@@ -115,8 +115,8 @@ void SessionModel::open(std::chrono::steady_clock::time_point deadline) {
             if (wasRead)
                 forgetSignOut();
             else if (loaded.unreadSignOut)
-                showUnreadSignOut(*loaded.unreadSignOut);
-            signInWithOtherKey();
+                showUnreadSignOut(*loaded.unreadSignOut, !loaded.first.account);
+            signInUnasked();
         },
         [this, deadline](const Error& error) {
             if (error.code() == Error::Code::storageBusy &&
@@ -154,6 +154,7 @@ void SessionModel::useOtherKey() {
 void SessionModel::signOutFor(std::shared_ptr<const std::string> otherKey) {
     if (phase_ != KannuEnums::Phase::Ready || isWorking_) return;
     otherKey_ = std::move(otherKey);
+    makesKey_ = !otherKey_;
     // The screens go before their models, since a group made meanwhile would be neither left nor
     // named.
     setPhase(KannuEnums::Phase::SigningOut);
@@ -180,15 +181,23 @@ void SessionModel::signOutFor(std::shared_ptr<const std::string> otherKey) {
         [this](SignOutResult result) { leaveAccount(result); },
         [this] {
             otherKey_.reset();
+            makesKey_ = false;
             setPhase(KannuEnums::Phase::Ready);
         });
 }
 
-void SessionModel::signInWithOtherKey() {
-    if (!otherKey_ || !service_ || isWorking_) return;
+void SessionModel::closeOnceSignedOut() { makesKey_ = false; }
+
+void SessionModel::signInUnasked() {
+    if (!service_ || isWorking_ || (!otherKey_ && !makesKey_)) return;
     if (signOutNotice_ || isKeyOnlyCopied()) {
         if (phase_ != KannuEnums::Phase::Welcome) setPhase(KannuEnums::Phase::Welcome);
         return;
+    }
+    if (std::exchange(makesKey_, false)) {
+        // A window that closes from here on waits for no sign-out.
+        if (phase_ != KannuEnums::Phase::Loading) setPhase(KannuEnums::Phase::Loading);
+        return createAccount();
     }
     if (phase_ == KannuEnums::Phase::Welcome) setPhase(KannuEnums::Phase::Loading);
     work([service = service_,
@@ -270,16 +279,14 @@ void SessionModel::leaveAccount(const SignOutResult& result) {
 
 // Opening the storage erases what is left in it when it holds no account.
 void SessionModel::reopen() {
-    makesKey_ = false;
     inBackground(
         this, [service = std::exchange(service_, nullptr)] { close(*service); },
         [this] { load(); }, [this](const Error&) { load(); });
 }
 
 // Says what an earlier sign-out left behind, also one that ended with the app.
-void SessionModel::showUnreadSignOut(const SignOutResult& unread) {
+void SessionModel::showUnreadSignOut(const SignOutResult& unread, bool isGone) {
     const bool isUnfinished = phase_ == KannuEnums::Phase::Ready && !unread.isRemoved;
-    const bool isGone = phase_ == KannuEnums::Phase::Welcome || otherKey_;
     setSignOut(isUnfinished, isGone ? unread : SignOutResult());
     if (!isUnfinished && !signOutNotice_) forgetSignOut();
 }
@@ -303,10 +310,12 @@ QString SessionModel::storageFolder() const {
 }
 
 void SessionModel::signOutWasRead() {
+    // Only a start that finds no account deletes what is left.
+    if (signOutNotice_ && !signOutNotice_->isRemoved) makesKey_ = false;
     signedOutId_.reset();
     emit copiedKeyChanged();
     forgetSignOut();
-    signInWithOtherKey();
+    signInUnasked();
 }
 
 void SessionModel::forgetSignOut() {
@@ -394,17 +403,13 @@ void SessionModel::endSignIn() {
 }
 
 void SessionModel::show(const FirstAccount& first) {
-    if (first.account) otherKey_.reset();
     if (!first.account) {
-        if (makesKey_)
-            createAccount();
-        else if (!otherKey_)
-            setPhase(KannuEnums::Phase::Welcome);
-    } else if (first.pending) {
-        showSignIn(*first.pending);
-    } else {
-        enter(*first.account);
+        if (!otherKey_ && !makesKey_) setPhase(KannuEnums::Phase::Welcome);
+        return;
     }
+    otherKey_.reset();
+    makesKey_ = false;
+    first.pending ? showSignIn(*first.pending) : enter(*first.account);
 }
 
 void SessionModel::showSignIn(const SignInProgress& progress) {

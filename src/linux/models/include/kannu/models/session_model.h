@@ -111,8 +111,11 @@ public:
     Q_INVOKABLE void load();
     Q_INVOKABLE void createAccount();
     Q_INVOKABLE void signInWithKey(const QString& secretKey);
-    // Leaves the account's chats and removes it from this device. It can take minutes.
+    // Leaves the account's chats and removes it from this device, then goes on with a new key. It
+    // can take minutes.
     Q_INVOKABLE void signOut();
+    // Call when the window is to close once signing out has ended: no new key is made then.
+    Q_INVOKABLE void closeOnceSignedOut();
     // Signs out, then goes on to the sign-in with the key signOutQuestion accepted.
     Q_INVOKABLE void useOtherKey();
     Q_INVOKABLE void signOutWasRead();
@@ -166,9 +169,11 @@ private:
     void showSignIn(const SignInProgress& progress);
     void enter(const Account& account);
     void signOutFor(std::shared_ptr<const std::string> otherKey);
-    void signInWithOtherKey();
+    // Signs in with the other key, or with a new one, once the person has read what a sign-out has
+    // to tell.
+    void signInUnasked();
     void leaveAccount(const SignOutResult& result);
-    void showUnreadSignOut(const SignOutResult& unread);
+    void showUnreadSignOut(const SignOutResult& unread, bool isGone);
     void forgetSignOut();
     void setSignOut(bool isUnfinished, const SignOutResult& result);
     void watchSetup();
@@ -195,8 +200,9 @@ private:
     CallChoicesModel* const callChoices_;
     std::shared_ptr<ChatService> service_;
     bool isLoading_ = false;
-    // Whether a storage with no account gets a new key by itself: only the one the app starts
-    // with, and not where a sign-out is still to be told of.
+    bool isStarting_ = true;
+    // Whether a storage with no account gets a new key by itself: the one the app starts with, and
+    // the one after a sign-out.
     bool makesKey_ = true;
     KannuEnums::Phase phase_ = KannuEnums::Phase::Loading;
     KannuEnums::ErrorCode unavailableError_ = KannuEnums::ErrorCode::None;

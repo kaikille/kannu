@@ -29,7 +29,7 @@ SessionModel::SessionModel(Dispatcher& dispatcher, ServiceFactory makeService,
       audioDevices_(std::move(audioDevices)),
       callChoices_(std::move(callChoices)),
       copiedChanged_(copiedSecret_->changed.connect([this] {
-          signInWithOtherKey();
+          signInUnasked();
           changed();
       })) {}
 
@@ -102,9 +102,13 @@ void SessionModel::install(Loaded loaded) {
     isLoading_ = isWaitingForStorage_ = false;
     service_ = std::move(loaded.service);
     const auto& first = loaded.first;
-    if (first.account) otherKey_.reset();
-    if (const auto& unread = loaded.unreadSignOut) {
+    // The mark a start finds does not say whether another key was to follow.
+    if (std::exchange(isStarting_, false) && loaded.unreadSignOut) makesKey_ = false;
+    if (first.account) {
+        otherKey_.reset();
         makesKey_ = false;
+    }
+    if (const auto& unread = loaded.unreadSignOut) {
         // Marmot may have left more than the notice said, such as a file it could not delete.
         const bool wasRead = readSignOut_ == unread;
         isSignOutUnfinished_ = first.account && !first.pending && !unread->isRemoved;
@@ -114,12 +118,11 @@ void SessionModel::install(Loaded loaded) {
     }
     readSignOut_.reset();
     show(first);
-    signInWithOtherKey();
+    signInUnasked();
 }
 
 // Opening the storage erases what is left in it when it holds no account.
 void SessionModel::reopen() {
-    makesKey_ = false;
     inBackground([service = std::exchange(service_, nullptr)] { close(*service); },
                  [this] { load(); }, [](const Error&) {});
 }
@@ -143,6 +146,7 @@ void SessionModel::useOtherKey(std::shared_ptr<const std::string> key) {
 void SessionModel::signOutFor(std::shared_ptr<const std::string> otherKey) {
     if (phase_ != Phase::ready || isWorking_) return;
     otherKey_ = std::move(otherKey);
+    makesKey_ = !otherKey_;
     isSignOutUnfinished_ = false;
     isSignOutSlow_ = false;
     // The screens and their models go first, since a group made meanwhile would be neither left
@@ -170,15 +174,21 @@ void SessionModel::signOutFor(std::shared_ptr<const std::string> otherKey) {
         [this](SignedOut signedOut) { leaveAccount(std::move(signedOut)); },
         [this] {
             otherKey_.reset();
+            makesKey_ = false;
             setPhase(Phase::ready);
         });
 }
 
-void SessionModel::signInWithOtherKey() {
-    if (!otherKey_ || !service_ || isWorking_) return;
+void SessionModel::signInUnasked() {
+    if (!service_ || isWorking_ || (!otherKey_ && !makesKey_)) return;
     if (signOutNotice_ || isKeyOnlyCopied()) {
         if (phase_ != Phase::welcome) setPhase(Phase::welcome);
         return;
+    }
+    if (std::exchange(makesKey_, false)) {
+        // A window that closes from here on waits for no sign-out.
+        if (phase_ != Phase::loading) setPhase(Phase::loading);
+        return createAccount();
     }
     if (phase_ == Phase::welcome) setPhase(Phase::loading);
     work([service = service_,
@@ -188,7 +198,6 @@ void SessionModel::signInWithOtherKey() {
 }
 
 void SessionModel::leaveAccount(SignedOut signedOut) {
-    makesKey_ = false;
     signedOutId_ = account_->id;
     signOutNotice_.reset();
     if (!signedOut.result.isComplete()) signOutNotice_ = signedOut.result;
@@ -208,6 +217,7 @@ void SessionModel::leaveAccount(SignedOut signedOut) {
 
 bool SessionModel::closeOnceSignedOut() {
     if (phase_ != Phase::signingOut) return false;
+    makesKey_ = false;
     if (!std::exchange(isClosing_, true)) changed();
     return true;
 }
@@ -221,9 +231,11 @@ CopiedKey SessionModel::copiedKey() const {
 }
 
 void SessionModel::signOutWasRead() {
+    // Only a start that finds no account deletes what is left.
+    if (signOutNotice_ && !signOutNotice_->isRemoved) makesKey_ = false;
     signedOutId_.reset();
     forgetSignOut();
-    signInWithOtherKey();
+    signInUnasked();
 }
 
 void SessionModel::forgetSignOut() {
@@ -344,9 +356,7 @@ void SessionModel::show(const FirstAccount& first) {
         showSignIn(*first.pending);
     else if (first.account)
         enter(*first.account);
-    else if (makesKey_)
-        createAccount();
-    else if (!otherKey_)
+    else if (!otherKey_ && !makesKey_)
         setPhase(Phase::welcome);
 }
 

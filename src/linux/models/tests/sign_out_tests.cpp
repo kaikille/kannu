@@ -92,6 +92,12 @@ struct Device {
     AudioDevicesModel devices{source, settingsFile, 5ms};
 };
 
+// Whether signing out goes on with a new key.
+bool hasNewKey(const SessionModel& session) {
+    return eventually(
+        [&] { return session.phase() == Phase::Ready && session.accountId() == "created"; });
+}
+
 TEST(SignOut, theRoomIsLeftFirstAndNothingOfTheAccountStays) {
     Device device;
     auto session = device.ready();
@@ -119,6 +125,8 @@ TEST(SignOut, theRoomIsLeftFirstAndNothingOfTheAccountStays) {
     EXPECT_TRUE(session->isWorking());
     // A second press changes nothing.
     session->signOut();
+    // With a new key the screens would be the next account's.
+    device.service->setCreationFailure(Error(Error::Code::other, "no keyring"));
     mayGoOn = true;
 
     ASSERT_TRUE(eventually([&] { return session->phase() == Phase::Welcome; }));
@@ -135,8 +143,10 @@ TEST(SignOut, theRoomIsLeftFirstAndNothingOfTheAccountStays) {
     EXPECT_TRUE(eventually([&] { return room.expired(); }));
     EXPECT_TRUE(eventually([&] { return !device.service->unreadSignOut(); }));
 
+    EXPECT_EQ(session->error(), KannuEnums::ErrorCode::Other);
+    device.service->setCreationFailure({});
     session->createAccount();
-    ASSERT_TRUE(eventually([&] { return session->phase() == Phase::Ready; }));
+    ASSERT_TRUE(hasNewKey(*session));
     EXPECT_NE(session->voiceRoom(), nullptr);
 }
 
@@ -150,7 +160,7 @@ TEST(SignOut, aGuestRoomIsLeftFirstToo) {
     device.service->onSignOut(
         [&] { wasInARoom = rooms->state().joinedGroupId.has_value(); });
     session->signOut();
-    ASSERT_TRUE(eventually([&] { return session->phase() == Phase::Welcome; }));
+    ASSERT_TRUE(hasNewKey(*session));
     EXPECT_FALSE(wasInARoom);
 }
 
@@ -199,7 +209,7 @@ TEST(SignOut, aRoomWhoseEventIsBeingSentIsWaitedFor) {
             EXPECT_FALSE(goesMeanwhile(device));
             EXPECT_EQ(session->phase(), Phase::SigningOut);
             sending.open();
-            ASSERT_TRUE(eventually([&] { return session->phase() == Phase::Welcome; }));
+            ASSERT_TRUE(hasNewKey(*session));
             EXPECT_EQ(device.service->signedOut(), std::vector<std::string>{"alice"});
             EXPECT_EQ(sent, 2);
         }
@@ -220,7 +230,7 @@ TEST(SignOut, aGuestRoomWhoseJoinWaitsForItsRelayIsSilentAtOnce) {
     EXPECT_TRUE(eventually([&] { return device.guestEngine->stopCount() == 1; }));
     EXPECT_FALSE(goesMeanwhile(device));
     device.relay->setHolds(false);
-    ASSERT_TRUE(eventually([&] { return session->phase() == Phase::Welcome; }));
+    ASSERT_TRUE(hasNewKey(*session));
     EXPECT_GE(stops, 1);
     EXPECT_EQ(device.guestEngine->startCount(), 1);
     EXPECT_EQ(device.relay->subscriberCount(), 0);
@@ -248,7 +258,7 @@ TEST(SignOut, aRoomWithoutAThreadYetIsWaitedForToo) {
         second.open();
         EXPECT_FALSE(goesMeanwhile(device));
         entering.open();
-        ASSERT_TRUE(eventually([&] { return session->phase() == Phase::Welcome; }));
+        ASSERT_TRUE(hasNewKey(*session));
         EXPECT_TRUE(device.service->sentEvents().empty()) << "it was joined after its leave";
     }
 }
@@ -275,7 +285,7 @@ TEST(SignOut, aJoinIsNotSentWhileTheRoomBeforeItIsLeft) {
     asking.open();
     EXPECT_FALSE(goesMeanwhile(device));
     device.relay->setHolds(false);
-    ASSERT_TRUE(eventually([&] { return session->phase() == Phase::Welcome; }));
+    ASSERT_TRUE(hasNewKey(*session));
     for (const auto& event : device.service->sentEvents())
         EXPECT_NE(event.kind, CallSignal::join().kind());
 }
@@ -329,7 +339,7 @@ TEST(SignOut, noRoomIsHeardWhileTheOneBeforeItStillWaitsForItsRelays) {
             EXPECT_FALSE(goesMeanwhile(device));
             group.open();
             device.relay->setHolds(false);
-            ASSERT_TRUE(eventually([&] { return session->phase() == Phase::Welcome; }));
+            ASSERT_TRUE(hasNewKey(*session));
         }
 }
 
@@ -359,7 +369,7 @@ TEST(SignOut, aRoomThatCannotBeLeftHidesNoOtherLeave) {
     EXPECT_TRUE(eventually([&] { return refused == 2; }));
     EXPECT_FALSE(goesMeanwhile(device));
     leaving.open();
-    EXPECT_TRUE(eventually([&] { return session->phase() == Phase::Welcome; }));
+    EXPECT_TRUE(hasNewKey(*session));
 }
 
 TEST(SignOut, waitingForAJoinTakesNoThreadFromIt) {
@@ -375,7 +385,7 @@ TEST(SignOut, waitingForAJoinTakesNoThreadFromIt) {
     session->guestRooms()->make("group");
     session->signOut();
     busy.open();
-    EXPECT_TRUE(eventually([&] { return session->phase() == Phase::Welcome; }));
+    EXPECT_TRUE(hasNewKey(*session));
     EXPECT_FALSE(voice->state().joinedGroupId);
     EXPECT_FALSE(guests->state().joinedGroupId);
 }
@@ -391,7 +401,7 @@ TEST(SignOut, itIsMarkedBeforeTheRoomIsLeft) {
         if (device.service->unreadSignOut() == SignOutResult::interrupted()) ++marked;
     });
     session->signOut();
-    ASSERT_TRUE(eventually([&] { return session->phase() == Phase::Welcome; }));
+    ASSERT_TRUE(hasNewKey(*session));
     EXPECT_GT(sent, 0);
     EXPECT_EQ(marked, sent);
 }
@@ -421,6 +431,14 @@ TEST(SignOut, aFailureWithTheAccountStillThereGoesBackToTheChats) {
     EXPECT_NE(session->chatList(), nullptr);
     EXPECT_EQ(device.starts, 1);
     EXPECT_FALSE(session->isWorking());
+    // Nor does a clipboard that changes later make a key.
+    auto* key = session->secretKey();
+    key->show();
+    ASSERT_TRUE(eventually([&] { return !key->secretKey().isEmpty(); }));
+    key->copy();
+    EXPECT_EQ(session->phase(), Phase::Ready);
+    EXPECT_FALSE(session->isWorking());
+    EXPECT_EQ(device.service->creations(), 0);
 }
 
 TEST(SignOut, whatWasNotDoneIsShownUntilItIsRead) {
@@ -446,6 +464,68 @@ TEST(SignOut, whatWasNotDoneIsShownUntilItIsRead) {
     session->signOutWasRead();
     EXPECT_FALSE(session->hasSignOutNotice());
     EXPECT_TRUE(eventually([&] { return !device.service->unreadSignOut(); }));
+    EXPECT_EQ(session->phase(), Phase::Welcome) << "another key may have been to follow";
+    EXPECT_EQ(device.service->creations(), 0);
+}
+
+TEST(SignOut, whatWasNotDoneIsReadBeforeTheNewKey) {
+    Device device;
+    auto session = device.ready();
+    SignOutResult result;
+    result.groupsNotLeft = 1;
+    device.service->setSignOutResult(result);
+    session->signOut();
+    ASSERT_TRUE(eventually([&] { return session->phase() == Phase::Welcome; }));
+    ASSERT_TRUE(session->hasSignOutNotice());
+    EXPECT_FALSE(session->isWorking());
+    EXPECT_EQ(device.service->creations(), 0);
+    session->signOutWasRead();
+    EXPECT_FALSE(session->hasSignOutNotice());
+    EXPECT_EQ(session->phase(), Phase::Loading);
+    ASSERT_TRUE(hasNewKey(*session));
+    EXPECT_EQ(device.service->creations(), 1);
+}
+
+TEST(SignOut, noKeyIsMadeOverWhatIsLeftOfTheAccount) {
+    for (const bool isReadMeanwhile : {false, true}) {
+        SCOPED_TRACE(isReadMeanwhile);
+        Device device;
+        auto session = device.ready();
+        SignOutResult result;
+        result.isRemoved = false;
+        device.service->setSignOutResult(result);
+        device.openingFails = isReadMeanwhile;
+        session->signOut();
+        const Phase next = isReadMeanwhile ? Phase::Unavailable : Phase::Welcome;
+        ASSERT_TRUE(eventually([&] { return session->phase() == next; }));
+        ASSERT_TRUE(session->hasSignOutNotice());
+        session->signOutWasRead();
+        EXPECT_FALSE(session->hasSignOutNotice());
+        device.openingFails = false;
+        session->load();
+        ASSERT_TRUE(eventually([&] { return session->phase() == Phase::Welcome; }));
+        EXPECT_FALSE(session->isWorking());
+        EXPECT_EQ(device.service->creations(), 0);
+    }
+}
+
+TEST(SignOut, aWindowThatClosesGetsNoNewKey) {
+    for (const bool hasNotice : {false, true}) {
+        SCOPED_TRACE(hasNotice);
+        Device device;
+        auto session = device.ready();
+        SignOutResult result;
+        result.groupsNotLeft = hasNotice;
+        device.service->setSignOutResult(result);
+        session->signOut();
+        session->closeOnceSignedOut();
+        ASSERT_TRUE(eventually([&] { return session->phase() == Phase::Welcome; }));
+        EXPECT_EQ(session->hasSignOutNotice(), hasNotice);
+        session->signOutWasRead();
+        EXPECT_EQ(session->phase(), Phase::Welcome);
+        EXPECT_FALSE(session->isWorking());
+        EXPECT_EQ(device.service->creations(), 0);
+    }
 }
 
 TEST(SignOut, whatWasNotDoneIsShownAlsoWhenTheStorageDoesNotOpenAgain) {
@@ -481,7 +561,8 @@ TEST(SignOut, whatWasReadWhileTheStorageWasClosedDoesNotComeBack) {
         device.service->setUnreadSignOut(result);
         device.openingFails = false;
         session->load();
-        ASSERT_TRUE(eventually([&] { return session->phase() == Phase::Welcome; }));
+        const Phase next = changes ? Phase::Welcome : Phase::Ready;
+        ASSERT_TRUE(eventually([&] { return session->phase() == next; }));
         EXPECT_EQ(session->hasSignOutNotice(), changes);
         if (changes) session->signOutWasRead();
         EXPECT_TRUE(eventually([&] { return !device.service->unreadSignOut(); }));
@@ -504,14 +585,13 @@ TEST(SignOut, oneThatStoppedHalfwayIsOfferedAgain) {
     ASSERT_TRUE(eventually([&] { return session->phase() == Phase::Ready; }));
     session->signOut();
     EXPECT_FALSE(session->isSignOutUnfinished());
-    ASSERT_TRUE(eventually([&] { return session->phase() == Phase::Welcome; }));
+    ASSERT_TRUE(hasNewKey(*session));
     EXPECT_FALSE(session->hasSignOutNotice());
 }
 
 TEST(SignOut, theCopiedKeyIsTheLastOneUntilItIsRead) {
-    enum class End { read, copiedOver, newAccount };
-    for (const End end : {End::read, End::copiedOver, End::newAccount}) {
-        SCOPED_TRACE(int(end));
+    for (const bool isCopiedOver : {false, true}) {
+        SCOPED_TRACE(isCopiedOver);
         Device device;
         auto session = device.ready();
         auto* key = session->secretKey();
@@ -529,16 +609,15 @@ TEST(SignOut, theCopiedKeyIsTheLastOneUntilItIsRead) {
         EXPECT_TRUE(session->isKeyOnlyCopied());
         EXPECT_EQ(session->copiedKey(), CopiedKey::ThisAccount);
         EXPECT_FALSE(session->hasSignOutNotice());
+        EXPECT_EQ(device.service->creations(), 0);
 
         int changes = 0;
         QObject::connect(session.get(), &SessionModel::signOutChanged, [&] { ++changes; });
-        if (end == End::read) session->signOutWasRead();
-        else QGuiApplication::clipboard()->setText("something else");
+        if (isCopiedOver) QGuiApplication::clipboard()->setText("something else");
+        else session->signOutWasRead();
         EXPECT_FALSE(session->isKeyOnlyCopied());
         EXPECT_GT(changes, 0);
-        if (end != End::newAccount) continue;
-        session->createAccount();
-        ASSERT_TRUE(eventually([&] { return session->phase() == Phase::Ready; }));
+        ASSERT_TRUE(hasNewKey(*session));
         auto* next = session->secretKey();
         next->show();
         ASSERT_TRUE(eventually([&] { return !next->secretKey().isEmpty(); }));
@@ -562,7 +641,6 @@ TEST(SignOut, aKeyCopiedEarlierIsNotTheNextAccounts) {
         session->signOut();
         ASSERT_TRUE(eventually([&] { return session->phase() == Phase::Welcome; }));
     };
-    const auto isReady = [&] { return session->phase() == Phase::Ready; };
     copyKey();
     signOut();
     std::vector<CopiedKey> said;
@@ -571,9 +649,7 @@ TEST(SignOut, aKeyCopiedEarlierIsNotTheNextAccounts) {
     session->signOutWasRead();
     EXPECT_EQ(said, std::vector{CopiedKey::EarlierAccount});
     EXPECT_FALSE(session->isKeyOnlyCopied());
-
-    session->createAccount();
-    ASSERT_TRUE(eventually(isReady));
+    ASSERT_TRUE(hasNewKey(*session));
     EXPECT_EQ(session->copiedKey(), CopiedKey::EarlierAccount);
     auto* key = session->secretKey();
     EXPECT_FALSE(key->isCopied());
@@ -583,8 +659,7 @@ TEST(SignOut, aKeyCopiedEarlierIsNotTheNextAccounts) {
     session->signOutWasRead();
 
     // Another key takes its place on the clipboard.
-    session->createAccount();
-    ASSERT_TRUE(eventually(isReady));
+    ASSERT_TRUE(hasNewKey(*session));
     said.clear();
     copyKey();
     EXPECT_EQ(said, std::vector{CopiedKey::ThisAccount});
@@ -594,8 +669,7 @@ TEST(SignOut, aKeyCopiedEarlierIsNotTheNextAccounts) {
 
     // The fake makes the same account again, which is as signing in with the pasted key.
     said.clear();
-    session->createAccount();
-    ASSERT_TRUE(eventually(isReady));
+    ASSERT_TRUE(hasNewKey(*session));
     EXPECT_EQ(said, std::vector{CopiedKey::ThisAccount});
     EXPECT_TRUE(session->secretKey()->isCopied());
 }
@@ -608,7 +682,7 @@ TEST(SignOut, theSettingsFileGoesWithTheAccount) {
     device.devices.chooseMicrophone("usb");
     ASSERT_TRUE(eventually([&] { return device.devices.microphone() == "usb"; }));
     session->signOut();
-    ASSERT_TRUE(eventually([&] { return session->phase() == Phase::Welcome; }));
+    ASSERT_TRUE(hasNewKey(*session));
     EXPECT_TRUE(eventually([&] { return device.devices.microphone().isEmpty(); }));
     EXPECT_FALSE(QFile::exists(device.settingsFile));
 }
@@ -719,7 +793,7 @@ TEST(OtherKey, aFailedSignOutForgetsIt) {
     EXPECT_EQ(session->accountId(), "alice");
     device.service->setSignOutFailure(std::nullopt);
     session->signOut();
-    ASSERT_TRUE(eventually([&] { return session->phase() == Phase::Welcome; }));
+    ASSERT_TRUE(hasNewKey(*session));
     EXPECT_EQ(device.service->signIns(), 0);
 }
 
@@ -757,7 +831,7 @@ TEST(OtherKey, itWaitsForTheStorageToOpen) {
         EXPECT_EQ(session->isSignOutUnfinished(), isAccountStillThere);
         if (!isAccountStillThere) continue;
         session->signOut();
-        ASSERT_TRUE(eventually([&] { return session->phase() == Phase::Welcome; }));
+        ASSERT_TRUE(hasNewKey(*session));
         EXPECT_EQ(device.service->signIns(), 0);
     }
 }
