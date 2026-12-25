@@ -3132,8 +3132,10 @@ cannot connect directly, store releases, and what [The voice room](#the-voice-ro
     opened again. One that never ran since it was opened is given 4 seconds after the next try,
     then 8 and so on up to 60, since a Bluetooth headset can take seconds to start. Where nothing
     opened, the same devices are tried again after 10 seconds, since the program that had taken one
-    may have given it back. On Windows alone: PulseAudio's list tells such a device apart. The
-    rules are tested over a made-up device, and not yet run in Windows.
+    may have given it back. On Windows alone: PulseAudio's list tells such a device apart. In a
+    Windows VM on 2026-12-25 a call without this stayed silent after a changed sample rate of the
+    microphone or of the speaker. With it the sound was back both ways after either, and after
+    another program had taken the microphone or the speaker for itself for 8 seconds.
   - Other programs' sound during a call on Windows, Claude, 2026-12-24: a game keeps its volume
     when someone joins the voice room. Windows lowers other programs by 80 percent by default
     while a stream is open on the device it gave out for calls, or one of the category
@@ -3177,7 +3179,9 @@ cannot connect directly, store releases, and what [The voice room](#the-voice-ro
     and a screen reader is not told of each press. The key has the name Windows gives it on that
     keyboard. Run in a Windows VM on 2026-12-25 with keys pressed by a program: with the key up no
     packet of sound left Windows, and with it held behind another program's window as many did as
-    without push to talk, also with Shift held. Muted, the key let nothing out.
+    without push to talk, also with Shift held. Muted, the key let nothing out. After the room was
+    left the key did nothing, in the next one it worked again, and the setting and the key held
+    after a restart. A mouse button as the key has not been run.
   - Which keys, Claude, 2026-12-25: any key but Escape, Enter and Pause, and the middle and the two
     side buttons of a mouse. Escape and Enter work the menu, Pause sends no release, and the left
     and the right button work everything else. A key is kept by its place on the keyboard, its scan
@@ -3197,7 +3201,9 @@ cannot connect directly, store releases, and what [The voice room](#the-voice-ro
     of Ctrl+Alt+Del and the administrator question, so while the key is held Kannu also asks Windows
     every 200 milliseconds whether that one key is down. By Microsoft's page on
     [GetAsyncKeyState](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getasynckeystate)
-    Windows says no while either is on screen, which has not been run here.
+    Windows says no while either is on screen, which has not been run here. In a Windows VM on
+    2026-12-25 the window was sent Windows' message of a locked screen with the key down, and
+    nothing left Windows after it; the screen itself was not locked.
   - Not handled: push to talk while a program that runs as administrator is in front, Claude,
     2026-12-25. Windows keeps that program's keys from Kannu, so nobody hears the person until they
     go to another window. [Microsoft](https://learn.microsoft.com/en-us/previous-versions/dotnet/articles/bb625963(v=msdn.10))
