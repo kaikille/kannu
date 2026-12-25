@@ -3094,7 +3094,11 @@ cannot connect directly, store releases, and what [The voice room](#the-voice-ro
     devices are read every 2 seconds while the lists are open or the device is in a room, and
     never otherwise. The controls below the chat list have no such button. Run in a
     Windows VM with one microphone and one speaker on 2026-12-25: the lists held what Windows lists,
-    the default first, and sound went both ways with each of the two picked by its name.
+    the default first, and sound went both ways with each of the two picked by its name. The only
+    microphone was turned off in Windows' sound system during a call: the bar said "No microphone
+    is connected, so nobody in a call hears you.", a screen reader was told it once, and the
+    partner still showed as speaking. Once the microphone was back the line went and sound went
+    both ways again with nothing pressed. The picks held after a restart.
   - Where the choice is kept on Windows, Claude, 2026-12-24: `marmot.audio-devices` beside the
     storage's directory in `%LOCALAPPDATA%\kannu`, four lines of text with the id and the name of
     each picked device, and no file while both are the system's default. The app is unpackaged, so
