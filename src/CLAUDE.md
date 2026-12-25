@@ -29,6 +29,20 @@ so, the yes is Akira's.
 - A decision is written with who made it and the day. Akira's are quoted as typed, with the question
   they answer. Claude's own say "Claude", and "not put to Akira" where Akira has not seen them. What
   was not tried is said too, as "Not checked" or "Not run".
+- What each app has so far is said in two places: in a word in the table of `README.md`, and in full
+  where `src/docs/` describes that app or part. Nothing else repeats it, this file included. A mark
+  such as "Not built" beside a plan in `src/docs/` goes when the thing is built.
+- A statement that stops being true is replaced where it stands, not answered by a newer one further
+  down. The same fact often stands in more than one place, so a change that builds, tries, publishes
+  or drops something looks for the others before its commit. With the thing's name in place of
+  `real picker`:
+
+  ```bash
+  grep -rnEi 'real picker' README.md src/CLAUDE.md src/installing.md src/docs | cut -c1-240
+  ```
+
+  What a test showed on a day stays as it was, under a heading that says so, such as What the Linux
+  tests showed. When a later test shows something else, the rule or table above it changes too.
 - Which machine builds what is in [Order of work](docs/design.md#order-of-work).
 - A commit's subject says what the change does, as an order: "Keep a guest room's link readable after
   a theme change". The body says why, what was tested and what was not. Then come the prompts that led
@@ -62,8 +76,7 @@ root.
   what a person sets up once.
 - `src/assets/`: the README's banner, the repository's social preview card and
   `make-images.swift`, which draws both.
-- `src/apple/`: the Swift and SwiftUI app for Mac and iPhone. Chat, the voice room, screen
-  sharing from the Mac and a member's side of guest rooms are built; the map is not.
+- `src/apple/`: the Swift and SwiftUI app for Mac and iPhone.
   - `project.yml`: the XcodeGen spec. `Kannu.xcodeproj` is generated from it, git-ignored and
     never edited.
   - `Kannu/`: the app target, SwiftUI views only, one set for both platforms. Every text a person
@@ -85,9 +98,8 @@ root.
     replaces them.
   - `scripts/`: `draw-icon.swift` draws the app icon, `sync-marmotkit.sh` moves to another
     MarmotKit release.
-- `src/linux/`: the C++ app for Linux on Qt 6, built with CMake. Chat, the voice room, screen
-  sharing and a member's side of guest rooms are built: the library, the view models and the
-  views. The app was first started on 2026-12-12, on the test relay.
+- `src/linux/`: the C++ app for Linux on Qt 6, built with CMake: the library, the view models and
+  the views.
   - `CMakeLists.txt`: the build. It downloads Marmot C, WebRTC and the source of libsecp256k1
     into `src/linux/build/deps` and checks each archive against the SHA-256 it names.
   - `webrtc/`: `libkannu_webrtc.so`, a CMake project of its own built with clang, which seals
@@ -157,12 +169,10 @@ root.
   icons and the picture that a shared link shows. `tests/` holds the program's tests, which cargo
   runs, and `clicks.html`, which clicks through the pages in a browser, with `serve.mjs`, which
   serves both. `publish.sh` puts the pages on GitHub Pages.
-- `src/windows/`: the Windows app on WinUI 3 in C++, started on 2026-12-16. Chat, the voice
-  room, screen sharing and a member's side of guest rooms are built. `CMakeLists.txt`
-  builds, with Visual Studio's compiler, `kannu_core` from `src/linux/core` with Windows' own
-  cryptography, the call engine from `src/linux/webrtc` as `kannu_webrtc.dll`, the view models,
-  the tests, the app's icon and the MSIX package's logos, and writes `kannu-app.props`, which
-  tells the app's project where they are.
+- `src/windows/`: the Windows app on WinUI 3 in C++. `CMakeLists.txt` builds, with Visual Studio's
+  compiler, `kannu_core` from `src/linux/core` with Windows' own cryptography, the call engine from
+  `src/linux/webrtc` as `kannu_webrtc.dll`, the view models, the tests, the app's icon and the MSIX
+  package's logos, and writes `kannu-app.props`, which tells the app's project where they are.
   `build-marmot-c.sh` builds Marmot C for Windows on Linux, in Docker, since MDK's releases
   hold none.
   - `models/`: `kannu_win_models`, one view model per screen over `ChatService` in plain C++ without
@@ -196,9 +206,8 @@ root.
     texts on Windows, and `build-installer.sh` makes the setup of them on Linux, in Docker, from
     `kannu.nsi` and `terms.txt`, its first page, with the licences of Marmot C that
     `marmot-licences.sh` gathers.
-- `src/android/`: the Kotlin and Compose app, started on 2026-12-23. Chat, the voice room and
-  watching a shared screen are built; sharing the phone's own screen and guest rooms are not. It
-  builds in a container: `container/run.sh` without an argument lists its commands, and
+- `src/android/`: the Kotlin and Compose app. It builds in a container: `container/run.sh` without
+  an argument lists its commands, and
   [Building and testing the Android app](#building-and-testing-the-android-app) has them in order.
   - `marmotkit/`: MarmotKit's Kotlin and libraries, unpacked from its release by the build.
   - `core/`: everything that is not a view, with the names of `KannuCore`: `client/` with
@@ -491,22 +500,22 @@ docker stop kannu-test-relay
   `src/guest-page/tests/rooms.mjs`: deriving one takes 600000 rounds.
 - The live map's events and rules are a spec in `src/docs/map.md` that every platform implements
   too. Change it there first, then in `LocationShareNotice`, `PositionEvent` and `LocationShares`
-  of `kannu_core`, the one place that has them so far. A member's position never travels as a group
+  of `kannu_core`, and in each app that has them. A member's position never travels as a group
   event, and no log names a position, a share's keys, a map picture's address or a place someone
   tapped, searched for or proposed. The map and the file of places are a spec there too, under
-  "Drawing the map" and "Places on the map", and nothing has them yet.
+  "Drawing the map" and "Places on the map".
 - On Mac and iPhone nothing in Kannu links `sqlite3` or a static library that needs it: MarmotKit
   holds an encrypted SQLite under the same names, and a second one can switch the chat database's
   encryption off without an error.
 - The feed's events and rules are a spec in `src/docs/feed.md` that every platform implements too.
-  Nothing has them yet: change them there first. No log holds a post or its id.
+  Change them there first. No log holds a post or its id.
 - The status's event and rules are a spec in `src/docs/status.md` that every platform implements
-  too, with the feed's rules on what a row says of a send. Nothing has them yet: change them there
-  first. No log holds a status.
+  too, with the feed's rules on what a row says of a send. Change them there first. No log holds a
+  status.
 - The events, states and order before a payment of money between friends are a spec in
-  `src/docs/money.md` that every platform is to implement too. Nothing has them yet: change
-  them there first. Kannu holds no friend's money and runs no mint. No log holds a bill, a sum, a
-  payment address or a phone number.
+  `src/docs/money.md` that every platform is to implement too. Change them there first. Kannu holds
+  no friend's money and runs no mint. No log holds a bill, a sum, a payment address or a phone
+  number.
 - WebRTC is pinned in `src/apple/KannuCore/Package.swift` by version and checksum. To move it, take
   both from the `Package.swift` of the new release of `livekit/webrtc-xcframework`.
 - `swift-secp256k1` is pinned there at exactly 0.25.1, by its tag. It is the package's one

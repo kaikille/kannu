@@ -10,7 +10,7 @@ and the Linux app since 2026-12-16, see [Guest rooms on Linux](#guest-rooms-on-l
 Windows app since 2026-12-23, see [Guest rooms on Windows](#guest-rooms-on-windows). The page a
 guest joins from is built since 2026-12-16, see [The guests' page](#the-guests-page), and GitHub
 Pages serves it at `https://kaikille.github.io/kannu/` since the same day. No test has run it
-on the public relays yet.
+on the public relays yet. The Android app has no guest rooms.
 
 Decided:
 

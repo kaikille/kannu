@@ -923,8 +923,8 @@ time on a phone, and Akira seeing each member's Tailscale email address.
 
 ## A group's members
 
-The list of members, admins, removing someone and leaving. Planned, not built. All of it is in
-[members.md](members.md).
+The list of members, admins, removing someone and leaving. All of it, and what of it is built, is
+in [members.md](members.md).
 
 ## The voice room
 
@@ -2706,28 +2706,28 @@ iPhone app goes to the background.
 
 ## Guest rooms
 
-A voice room for one match, which strangers join from a web page. Built on Mac, iPhone, Linux,
-Windows and the page, not on Android. All of it is in [guest-rooms.md](guest-rooms.md).
+A voice room for one match, which strangers join from a web page. All of it, and which apps have it,
+is in [guest-rooms.md](guest-rooms.md).
 
 ## The live map
 
 Where the members of a group are, for as long as each shares, on a map with shops and other places.
-The shared core is built, and no app shows it yet. All of it is in [map.md](map.md).
+All of it, and what of it is built, is in [map.md](map.md).
 
 ## The feed
 
-Posts of text, pictures and video in a group, and public ones after that. Planned, not built. All of
-it is in [feed.md](feed.md).
+Posts of text, pictures and video in a group, and public ones after that. All of it, and what of it
+is built, is in [feed.md](feed.md).
 
 ## The status
 
-What a member is doing, until a time they pick. Planned, not built. All of it is in
+What a member is doing, until a time they pick. All of it, and what of it is built, is in
 [status.md](status.md).
 
 ## Money between friends
 
-Bills shared in a group and paid from each person's own app. Planned, not built. All of it is in
-[money.md](money.md).
+Bills shared in a group and paid from each person's own app. All of it, and what of it is built, is
+in [money.md](money.md).
 
 ## The web version
 
