@@ -259,6 +259,7 @@ VoiceRoomBar::Row VoiceRoomBar::makeRow(const std::string& id) {
     row.name.TextWrapping(xaml::TextWrapping::NoWrap);
     row.name.MaxLines(1);
     row.name.TextTrimming(xaml::TextTrimming::CharacterEllipsis);
+    row.name.VerticalAlignment(xaml::VerticalAlignment::Center);
     row.sharing = caption(L"Sharing a screen");
     row.link = caption(L"");
     // As wide as the name and the mark, so that the mark stands right after the name, and a long
