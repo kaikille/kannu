@@ -2,9 +2,10 @@
 
 What installing Kannu puts where on a Mac and an iPhone, on Linux and on Windows, what it changes
 and how each part comes out again. A coding agent such as Claude Code can install or remove it from
-this page, in a clone of this repository. There is no release yet: the apps are built from the clone
-and installed with the commands in [src/CLAUDE.md](CLAUDE.md), the Apple apps signed as
-[src/docs/development.md](docs/development.md) sets up. Paths in the clone are given from its root.
+this page, in a clone of this repository. The one thing given out so far is a test version for
+[Windows](#on-windows). The other apps are built from the clone and installed with the commands in
+[src/CLAUDE.md](CLAUDE.md), the Apple apps signed as [src/docs/development.md](docs/development.md)
+sets up. Paths in the clone are given from its root.
 [Linux](#on-linux) and [Windows](#on-windows) have sections of their own.
 
 ## What goes where

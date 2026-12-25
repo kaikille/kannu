@@ -9,11 +9,48 @@ included. A prompt that hands work here to another session names those sections 
 file. GitHub shows a Markdown file of 366 KB and not one of 438 KB (2026-12-23), so a file here
 stays under 350 KB.
 
+## Working here
+
+Akira decides what Kannu does, and the docs quote their words. What needs a yes first:
+
+| What | Whose yes |
+| --- | --- |
+| Publishing the guests' page, `src/guest-page/publish.sh`, which changes what every guest gets | Akira's, before each publish |
+| Publishing the specs' pages, `src/spec-pages/publish.sh`, which changes what others see | Akira's, before each publish |
+| The guests' page test in Chrome, with `KANNU_PAGE_BROWSER` | Akira's, before the run |
+| Starting an app, which opens a window and in a voice room the microphone | Only when asked to |
+| Giving out a Windows test installer | None once its tests in Windows have passed: Akira, 2026-12-24, "yes always". A trial installer is never given out |
+
+Not decided: whether someone else who runs a session can say yes in Akira's place. Until Akira says
+so, the yes is Akira's.
+
+- No test opens a window, the microphone, the machine's keyring or a permission question. The
+  sections on each app below say how its tests keep to that.
+- A decision is written with who made it and the day. Akira's are quoted as typed, with the question
+  they answer. Claude's own say "Claude", and "not put to Akira" where Akira has not seen them. What
+  was not tried is said too, as "Not checked" or "Not run".
+- Which machine builds what is in [Order of work](docs/design.md#order-of-work).
+- A commit's subject says what the change does, as an order: "Keep a guest room's link readable after
+  a theme change". The body says why, what was tested and what was not. Then come the prompts that led
+  to it, as typed, with the number each has in its session and the question it answers. A reply that
+  the prompt needs to make sense follows as `Reply:`, and what is about something else is left out
+  with a note in square brackets. The repository is public, so read them for private things first:
+
+  ```
+  Prompts behind this commit, as given to Claude Code
+  (model claude-opus-5-6, effort xhigh):
+
+  34. (answer to: Shall I fix the slow join to the voice room next?)
+  > yes
+  ```
+
 ## Layout
 
-The root holds only `README.md` and the licences, so GitHub shows the README first. Everything
-else goes under `src/`, `.gitignore`, build output and local keys included. Paths here and in the
-docs are given from the root.
+The root holds only `README.md`, the licences and `.claude/CLAUDE.md`, so GitHub shows the README
+first. That file is one line that loads this one: a Claude Code session started at the root would
+otherwise have none of this until it reads a file under `src/`. Everything else goes under `src/`,
+`.gitignore`, build output and local keys included. Paths here and in the docs are given from the
+root.
 
 - `LICENSE`, `LICENSE-APP-STORE-EXCEPTION`, `LICENSE-WINDOWS-EXCEPTION` and `LICENSE-PROSE`: the
   licence texts, see [Rules](#rules).

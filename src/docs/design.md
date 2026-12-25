@@ -711,8 +711,8 @@ bfb3cd4, after Linux and Windows had changed both, and brought up to 4e993e6 fro
 
 What was built on 2026-12-24 passed its tests on Linux and Android, and the Windows view models'
 tests on Linux. Over a local relay that refuses messages, on Linux, a text Marmot reported as failed
-was taken from the chat, and the chat list showed the draft stored beside it. Not run: the Android
-app on a device.
+was taken from the chat, and the chat list showed the draft stored beside it. The table says what
+was seen in a Windows VM after that. Not run: the Android app on a device.
 
 A limit of Marmot, so likely one on every platform, found on 2026-12-23 by the relay test of the row
 "Unread from the start": someone who has just joined misses a message whose sender's device had not
@@ -2121,14 +2121,15 @@ and an app of another platform.
 
 ## The Linux app
 
-Started on 2026-12-08 with its library, `kannu_core` under `src/linux/`, which chats through
-Marmot C. Since 2026-12-09 it has view models, QML views and an app target, which was first
-started on 2026-12-12, on the test relay. Since 2026-12-10 it has the voice room, on WebRTC,
-tested between engines in one process and between two accounts over a relay, not yet with the
-Mac. Since 2026-12-13 it has screen sharing, tested the same ways, not yet with the desktop's
-real picker or the Mac. The plan below is Claude's of 2026-12-08, written on the Mac. The column
-Checked holds what a session on Akira's CachyOS desktop found the same evening, by the command,
-file or source it names. The desktop runs KDE Plasma 6.8.4 (`plasmashell --version`).
+Started on 2026-12-08 with its library, `kannu_core` under `src/linux/`, which chats through Marmot
+C. Since 2026-12-09 it has view models, QML views and an app target, which was first started on
+2026-12-12, on the test relay. Since 2026-12-10 it has the voice room, on WebRTC, tested between
+engines in one process and between two accounts over a relay, not yet with the Mac. Since 2026-12-13
+it has screen sharing, tested the same ways and once with the desktop's real picker, see [Screen
+sharing on Linux](#screen-sharing-on-linux), not yet with the Mac. The plan below is Claude's of
+2026-12-08, written on the Mac. The column Checked holds what a session on Akira's CachyOS desktop
+found the same evening, by the command, file or source it names. The desktop runs KDE Plasma 6.8.4
+(`plasmashell --version`).
 
 | Part | Plan | Checked |
 | --- | --- | --- |
@@ -2206,7 +2207,9 @@ All rows: Claude, 2026-12-08, apart from those that name another day. What a row
 | Tests | GoogleTest, run by ctest | On the desktop already, and ctest runs each test in a process of its own |
 | Install | 2026-12-13: a Release build in `src/linux/build-release`, installed with `cmake --install` into the prefix it was configured with, `~/.local` on Akira's desktop. It puts `kannu` in `bin`, `libmarmot_c.so` and `libkannu_webrtc.so` in `lib/kannu`, which the app finds through its RUNPATH `$ORIGIN/../lib/kannu`, the desktop entry `app.kannu.desktop`, whose `Exec` names the installed app by its full path, in `share/applications`, and the Mac's icon at 16 to 512 pixels as `app.kannu` in `share/icons/hicolor`. The app sets `app.kannu` as its desktop file name and window icon | Akira, 2026-12-13: "Yes, install it", asked whether to build a Linux install step and install the app on the desktop. The rest Claude's, the same day: a prefix in the home folder needs no root; the RUNPATH keeps `libmarmot_c.so`, which has no SONAME, out of every other program's library path; KWin on Wayland finds a window's icon through the desktop file the app names. A package for other people is open, see [Open](#open) |
 
-How the WebRTC probe was built, so the call step can start from it. The compiler is clang 23 with
+How the WebRTC probe of 2026-12-08 was built, which the engine started from. What the engine is
+built with now is in `src/linux/webrtc/CMakeLists.txt`: it has no `WEBRTC_USE_H264`, and has three
+defines for screen capture that the probe had not. The probe's compiler was clang 23 with
 `-std=c++20 -fno-exceptions -nostdinc++`, WebRTC's libc++ headers as system headers
 (`include/third_party/libc++/src/include`, `include/third_party/libc++abi/src/include`), the
 includes `include`, `include/buildtools/third_party/libc++`, `include/out-x64-release/gen`,
@@ -2745,9 +2748,8 @@ What it could stand on, read on 2026-12-14 and not tried:
   organisation, under the MIT licence, last pushed on 2026-12-11 [35], with a reference web chat
   built on it, last pushed on 2026-10-28 [36]. MDK's releases, which the native apps take
   MarmotKit and Marmot C from, hold nothing built for a browser [15].
-- A browser runs on Windows, where the group plays and for which MDK releases no library, see
-  [Open](#open). So a web version would reach Windows before a native app can (Claude,
-  2026-12-14).
+- A browser runs on Windows too, where the group plays. That a web version would reach Windows
+  before a native app was a reason for it on 2026-12-14 (Claude) and is none since the Windows app.
 
 Not checked: whether an account in `marmot-ts` and one in MDK 0.21.0 can share a group, where a
 browser would keep an account's key, and whether a page can share a game's picture as the
@@ -2830,24 +2832,22 @@ The web version is built after the guests' page, on the CachyOS desktop: Akira, 
 "sure", see [The web version](#the-web-version). Whether it comes before or after big files was
 not asked.
 
-The Windows app comes next: Akira, 2026-12-16, on the CachyOS desktop, while the Pi relay was
-being made to take guest room events, "also we should probably prioritize making the native
-client for windows. cs2 games first then guest access second". So the Windows app is built
-before the web version and before big files, and within it what the group uses while it plays
-Counter-Strike 2 comes first, chat and the voice room, and a member's side of guest rooms
-second: Claude's reading, which Akira confirmed on 2026-12-16 with "Yes, that order", the
-answer to "Should Windows come before the web version and big files, with guest rooms after
-voice?". Its toolkit is WinUI 3 in C++, see [Decisions](#decisions).
-It is built and tested in a container on the CachyOS desktop, as above. Sharing a game's picture
-from Windows comes after chat and the voice room: Akira, 2026-12-16, "Yes, after voice", the
-answer to "Should sharing a game's picture from Windows wait until chat and voice work?". It
-also comes after a member's side of guest rooms: Akira, 2026-12-17, "no that is secondary like
-i said", the answer to "Shall I build screen sharing in the Windows app next?", asked once chat
-and the voice room were built and tested, then "does linux and windows voice connection work
-already?". Claude's reading: what comes next on Windows is a voice room between Linux and
-Windows shown to work, then guest rooms, the second part of "cs2 games first then guest access
-second", and screen sharing after both. It came on 2026-12-26 as round 2 of
-[Voice as in Discord](#voice-as-in-discord).
+The Windows app's order: Akira, 2026-12-16, on the CachyOS desktop, while the Pi relay was being
+made to take guest room events, "also we should probably prioritize making the native client for
+windows. cs2 games first then guest access second". So the Windows app is built before the web
+version and before big files, and within it what the group uses while it plays Counter-Strike 2 came
+first, chat and the voice room, and a member's side of guest rooms second: Claude's reading, which
+Akira confirmed on 2026-12-16 with "Yes, that order", the answer to "Should Windows come before the
+web version and big files, with guest rooms after voice?". Its toolkit is WinUI 3 in C++, see
+[Decisions](#decisions). It is built and tested in a container on the CachyOS desktop, as above.
+Sharing a game's picture from Windows was put after chat and the voice room: Akira, 2026-12-16,
+"Yes, after voice", the answer to "Should sharing a game's picture from Windows wait until chat and
+voice work?". It was put after a member's side of guest rooms too: Akira, 2026-12-17, "no that is
+secondary like i said", the answer to "Shall I build screen sharing in the Windows app next?", asked
+once chat and the voice room were built and tested, then "does linux and windows voice connection
+work already?". Claude's reading was a voice room between Linux and Windows shown to work first,
+then guest rooms, the second part of "cs2 games first then guest access second", and screen sharing
+after both. It came on 2026-12-26 as round 2 of [Voice as in Discord](#voice-as-in-discord).
 
 Linux, Windows and Android are built side by side: Akira, 2026-12-23, on the CachyOS desktop,
 "we should continue working on kannu linux and windows version here. probably also android at the
@@ -3007,8 +3007,9 @@ cannot connect directly, store releases, and what [The voice room](#the-voice-ro
   `aRootReachedThroughALinkIsRefused` skips on Windows, see Storage in
   [The Linux build](#the-linux-build). WebRTC leaves starting Winsock to the program, which the
   engine does on Windows since then: before, every offer there carried no candidates and 11 of
-  the engine's 14 tests failed. `kannu_webrtc.dll` exports 17 of the 21 functions of
-  `kannu_webrtc.h` and nothing else; the other 4 are the desktop portal's, on Linux alone.
+  the engine's 14 tests failed. `kannu_webrtc.dll` exports the functions of `kannu_webrtc.h` but
+  the desktop portal's, which are on Linux alone, and nothing else: 17 of the 21 there were that
+  day.
 - How the Linux app reaches other people, such as a Flatpak, and whether such a package ships
   `libmarmot_c.so` beside the app, as the install in [The Linux build](#the-linux-build) does,
   or links Marmot C's static library of 687 MB instead.
