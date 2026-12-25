@@ -29,6 +29,8 @@ void expect(bool holds, const char* what, int line) {
 
 // What the PulseAudio server says, in place of pulse_devices.cc.
 PulseAnswer pulseAnswer = PulseAnswer::noServer;
+// The time, in milliseconds.
+int64_t now = 1000;
 PulseDevices pulse;
 
 class ListedModule
@@ -162,6 +164,24 @@ public:
     }
     bool Recording() const override { return microphone.isRunning; }
     bool Playing() const override { return speaker.isRunning; }
+    int32_t RegisterAudioCallback(webrtc::AudioTransport* given) override {
+        if (microphone.isRunning || speaker.isRunning) return -1;
+        transport = given;
+        return 0;
+    }
+
+    webrtc::AudioTransport* transport = nullptr;
+    // What the threads of the two streams do every 10 ms, until the system ends one.
+    void record() {
+        uint32_t level = 0;
+        transport->RecordedDataIsAvailable(nullptr, 480, 2, 1, 48000, 0, 0, 0, false, level,
+                                           std::nullopt);
+    }
+    void play() {
+        size_t given = 0;
+        int64_t elapsed = 0, ntp = 0;
+        transport->NeedMorePlayData(480, 2, 1, 48000, nullptr, given, &elapsed, &ntp);
+    }
 
 private:
     int16_t count(const Side& side) const {
@@ -169,6 +189,25 @@ private:
     }
 
     bool isInitialized_ = true;
+};
+
+// WebRTC's side of the sound.
+struct Transport : webrtc::AudioTransport {
+    int recorded = 0;
+    int played = 0;
+
+    int32_t RecordedDataIsAvailable(const void*, size_t, size_t, size_t, uint32_t, uint32_t,
+                                    int32_t, uint32_t, bool, uint32_t&) override {
+        ++recorded;
+        return 0;
+    }
+    int32_t NeedMorePlayData(size_t count, size_t, size_t, uint32_t, void*, size_t& given,
+                             int64_t*, int64_t*) override {
+        ++played;
+        given = count;
+        return 0;
+    }
+    void PullRenderData(int, int, size_t, size_t, void*, int64_t*, int64_t*) override {}
 };
 
 struct Call {
@@ -180,8 +219,9 @@ struct Call {
     // With Windows' ways, or those of PulseAudio.
     explicit Call(std::vector<std::string> devices, bool needsSpeaker = false,
                   std::shared_ptr<Chimes> chimes = nullptr)
-        : chosen(webrtc::make_ref_counted<ChosenDevices>(module, picks, needsSpeaker, needsSpeaker,
-                                                         std::move(chimes))) {
+        : chosen(webrtc::make_ref_counted<ChosenDevices>(
+              module, picks, needsSpeaker ? ChosenDevices::windows : SoundSystem{},
+              std::move(chimes), [] { return now; })) {
         microphone.devices = module->speaker.devices = std::move(devices);
         module->needsSpeaker = needsSpeaker;
     }
@@ -194,6 +234,17 @@ struct Call {
     void link() {
         if (chosen->InitRecording() == 0) chosen->StartRecording();
         if (chosen->InitPlayout() == 0) chosen->StartPlayout();
+    }
+    // Readings two seconds apart, over which the named streams run.
+    void pass(int readings, bool records, bool plays) {
+        for (int reading = 0; reading < readings; ++reading) {
+            for (int part = 0; part < 4; ++part) {
+                now += 500;
+                if (records) module->record();
+                if (plays) module->play();
+            }
+            chosen->follow();
+        }
     }
     void unlink() {
         chosen->StopRecording();
@@ -816,6 +867,87 @@ void aMicrophoneThatNeedsASpeakerWaitsForOne() {
     EXPECT(call.used() == "default");
 }
 
+void aStreamTheSystemEndedIsOpenedAgain() {
+    Transport transport;
+    Call call({"one"}, true);
+    ListedModule::Side& speaker = call.module->speaker;
+    EXPECT(call.chosen->RegisterAudioCallback(&transport) == 0);
+    call.link();
+    call.pass(5, true, true);
+    EXPECT(transport.recorded == 20 && transport.played == 20);
+    EXPECT(call.microphone.inits == 1 && speaker.inits == 1);
+
+    call.pass(1, false, true);
+    EXPECT(call.microphone.inits == 2 && speaker.inits == 1);
+    EXPECT(call.isHeard());
+    call.pass(5, true, true);
+    EXPECT(call.microphone.inits == 2);
+
+    // The canceller of the open microphone heard the speaker that ended.
+    call.pass(1, true, false);
+    EXPECT(call.microphone.inits == 3 && speaker.inits == 2);
+    EXPECT(call.isHeard());
+    call.pass(5, true, true);
+    EXPECT(call.microphone.inits == 3 && speaker.inits == 2);
+}
+
+void aStreamThatNeverRunsIsOpenedLessAndLessOften() {
+    Transport transport;
+    Call call({"one"}, true);
+    call.chosen->RegisterAudioCallback(&transport);
+    call.link();
+    // After 2, 4, 8, 16, 32 and then every 60 seconds.
+    call.pass(31, false, true);
+    EXPECT(call.microphone.inits == 6);
+    call.pass(29, false, true);
+    EXPECT(call.microphone.inits == 6);
+    call.pass(1, false, true);
+    EXPECT(call.microphone.inits == 7);
+    // One that ran again is waited for as at first.
+    call.pass(1, true, true);
+    call.pass(1, false, true);
+    EXPECT(call.microphone.inits == 8);
+}
+
+void aMutedMicrophoneHasNotEnded() {
+    Transport transport;
+    Call call({"one"}, true);
+    call.chosen->RegisterAudioCallback(&transport);
+    call.link();
+    call.chosen->setMuted(true);
+    call.pass(5, false, true);
+    EXPECT(call.microphone.inits == 1 && !call.microphone.isRunning);
+    call.chosen->setMuted(false);
+    call.pass(5, true, true);
+    EXPECT(call.microphone.inits == 2);
+}
+
+// As when another program had taken it for itself.
+void aDeviceThatComesFreeIsOpenedWhereStreamsEnd() {
+    Transport transport;
+    Call call({"one"}, true);
+    call.chosen->RegisterAudioCallback(&transport);
+    call.link();
+    call.microphone.refusesInit = {"one", "default"};
+    call.pass(1, false, true);
+    EXPECT(call.used() == "none");
+    call.microphone.refusesInit.clear();
+    call.pass(4, false, true);
+    EXPECT(call.used() == "none");
+    call.pass(1, false, true);
+    EXPECT(call.used() == "default");
+    EXPECT(call.isHeard());
+}
+
+void aQuietStreamIsLeftAloneWhereNoneEnds() {
+    Transport transport;
+    Call call({"one"});
+    call.chosen->RegisterAudioCallback(&transport);
+    call.link();
+    call.pass(40, false, false);
+    EXPECT(call.microphone.inits == 1 && call.module->speaker.inits == 1);
+}
+
 void nothingPlaysForAMicrophoneThatNeedsNoSpeaker() {
     Call call({"one"});
     EXPECT(call.chosen->InitRecording() == 0 && call.chosen->StartRecording() == 0);
@@ -859,6 +991,11 @@ int main() {
     aToldDefaultThatMovesEachTimeIsNotTriedForGood();
     aMicrophoneThatNeedsASpeakerWaitsForOne();
     nothingPlaysForAMicrophoneThatNeedsNoSpeaker();
+    aStreamTheSystemEndedIsOpenedAgain();
+    aStreamThatNeverRunsIsOpenedLessAndLessOften();
+    aMutedMicrophoneHasNotEnded();
+    aDeviceThatComesFreeIsOpenedWhereStreamsEnd();
+    aQuietStreamIsLeftAloneWhereNoneEnds();
     anotherPickIsTriedWhereNothingOpened();
     nothingOpensAfterTheLastLinkClosed();
     for (const bool needsSpeaker : {false, true}) nothingOpensAfterTheCallEnded(needsSpeaker);

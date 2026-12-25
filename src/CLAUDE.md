@@ -57,12 +57,13 @@ docs are given from the root.
     WebRTC behind the C functions of `include/kannu_webrtc.h`; `src/` the engine, `screen.cc`
     with what sends and receives a screen's pictures, `portal_screen_source.cc` with the
     desktop portal's picker and capture, `chosen_devices.h`, which finds the picked microphone
-    and speaker each time WebRTC opens one, `pulse_devices.cc`, which asks PulseAudio for their
-    stable names, `own_loudness.h`, which measures the sound the device sends, `talk_gate.h` and
-    `pause_clock.h` for the push-to-talk key and the time a pause takes, `call_mixer.h`, which plays
-    each person at their volume with the sounds of `chimes.h`, and the silent audio device the tests
-    use; `tests/` the rules of `chosen_devices.h`, that measure, that sound, what reaches the VP8
-    encoder and what a share gives each watcher's encoder, in programs without GoogleTest.
+    and speaker each time WebRTC opens one, `stream_watch.h`, which tells it when a side last ran,
+    `pulse_devices.cc`, which asks PulseAudio for their stable names, `own_loudness.h`, which
+    measures the sound the device sends, `talk_gate.h` and `pause_clock.h` for the push-to-talk key
+    and the time a pause takes, `call_mixer.h`, which plays each person at their volume with the
+    sounds of `chimes.h`, and the silent audio device the tests use; `tests/` the rules of
+    `chosen_devices.h`, that measure, that sound, what reaches the VP8 encoder and what a share
+    gives each watcher's encoder, in programs without GoogleTest.
   - `core/`: `kannu_core`, everything that is not a view. `include/kannu/` holds the models,
     `ChatService` and `KannuClient`, the one class that calls Marmot C, `CallEngine` and
     `WebRTCCallEngine`, the classes that call `libkannu_webrtc.so` with `PortalScreenSource`

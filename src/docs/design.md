@@ -3116,11 +3116,17 @@ cannot connect directly, store releases, and what [The voice room](#the-voice-ro
     brings the sound back. The echo canceller is told both devices as the microphone opens and
     gives sound only while something plays on that speaker.
     So since 2026-12-24 the engine opens the default anew when another device becomes it, and
-    opens the microphone anew after the speaker, both on Windows alone. Not handled: a stream that
-    Windows ends while its device stays in the list, as when the device's format is changed in the
-    sound settings, another program takes the device for itself or a headset is away for less than
-    2 seconds. The call is then silent on that side until another device is picked or the person
-    joins again.
+    opens the microphone anew after the speaker, both on Windows alone.
+  - A stream that Windows ends while its device stays in the list, Claude, 2026-12-25: as when the
+    device's format is changed in the sound settings, another program takes the device for itself
+    or a headset is away for less than 2 seconds. WebRTC goes on saying that such a stream runs, so
+    `StreamWatch` in the engine keeps when each side last handed over or asked for sound, and at
+    each reading of the devices, every 2 seconds, a side that had none for 2 seconds is closed and
+    opened again. One that never ran since it was opened is given 4 seconds after the next try,
+    then 8 and so on up to 60, since a Bluetooth headset can take seconds to start. Where nothing
+    opened, the same devices are tried again after 10 seconds, since the program that had taken one
+    may have given it back. On Windows alone: PulseAudio's list tells such a device apart. The
+    rules are tested over a made-up device, and not yet run in Windows.
   - Other programs' sound during a call on Windows, Claude, 2026-12-24: a game keeps its volume
     when someone joins the voice room. Windows lowers other programs by 80 percent by default
     while a stream is open on the device it gave out for calls, or one of the category

@@ -528,8 +528,7 @@ KannuCallStatus KannuCallEngine::start(char** error) {
         // The factory below ends the program when its device does not start.
         if (!system || system->Init() != 0) return nullptr;
         return webrtc::make_ref_counted<kannu_webrtc::ChosenDevices>(
-            std::move(system), picks, kannu_webrtc::ChosenDevices::needsSpeakerHere,
-            kannu_webrtc::ChosenDevices::tellsDefaultHere, chimes);
+            std::move(system), picks, kannu_webrtc::ChosenDevices::here, chimes);
     });
     if (!device) return failed(error, "WebRTC started no audio device module");
 

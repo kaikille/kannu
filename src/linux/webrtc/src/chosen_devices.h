@@ -16,6 +16,8 @@
 #include "chimes.h"
 #include "devices.h"
 #include "forwarding_audio_device.h"
+#include "rtc_base/time_utils.h"
+#include "stream_watch.h"
 
 namespace kannu_webrtc {
 
@@ -33,6 +35,22 @@ struct DevicePicks {
     Side speaker;
 };
 
+// How a system's sound differs from PulseAudio's, for ChosenDevices.
+struct SoundSystem {
+    // Whether no microphone records while no speaker plays, as with WebRTC's echo canceller on
+    // Windows. The speaker then plays for as long as the microphone is open, also with nobody to
+    // hear, and the microphone is opened again with another speaker, since the canceller hears the
+    // one that was there as it opened.
+    bool needsSpeaker = false;
+    // Whether the default tells which device it is, as on Windows, where an open stream stays with
+    // the device that was the default as it opened. PulseAudio's streams go with the default.
+    bool tellsDefault = false;
+    // Whether a stream can end while its device stays in the list, as on Windows when the device's
+    // format is changed, another program takes the device for itself or a headset is away between
+    // two readings. PulseAudio's list tells such a device apart by its serial.
+    bool endsStreams = false;
+};
+
 // Records from and plays through the wanted devices. WebRTC keeps a pick as a place in its list
 // and looks the place up when it opens the device, by when the list may have moved, so the wanted
 // device's place is found here each time one is opened. One that is not there or does not open
@@ -42,29 +60,33 @@ struct DevicePicks {
 // since PulseAudio's default microphone is then a monitor, which records what the computer plays.
 class ChosenDevices : public ForwardingAudioDevice {
 public:
-    // Whether no microphone records while no speaker plays, as with WebRTC's echo canceller on
-    // Windows. The speaker then plays for as long as the microphone is open, also with nobody
-    // to hear, and the microphone is opened again with another speaker, since the canceller hears
-    // the one that was there as it opened.
-    //
-    // Whether the default tells which device it is, as on Windows, where an open stream stays with
-    // the device that was the default as it opened. PulseAudio's streams go with the default.
+    static constexpr SoundSystem windows{
+        .needsSpeaker = true, .tellsDefault = true, .endsStreams = true};
 #if defined(WEBRTC_WIN)
-    static constexpr bool needsSpeakerHere = true;
-    static constexpr bool tellsDefaultHere = true;
+    static constexpr SoundSystem here = windows;
 #else
-    static constexpr bool needsSpeakerHere = false;
-    static constexpr bool tellsDefaultHere = false;
+    static constexpr SoundSystem here{};
 #endif
 
     ChosenDevices(webrtc::scoped_refptr<webrtc::AudioDeviceModule> module,
-                  std::shared_ptr<DevicePicks> picks, bool needsSpeaker = needsSpeakerHere,
-                  bool tellsDefault = tellsDefaultHere, std::shared_ptr<Chimes> chimes = nullptr)
+                  std::shared_ptr<DevicePicks> picks, SoundSystem system = here,
+                  std::shared_ptr<Chimes> chimes = nullptr,
+                  StreamWatch::Clock now = webrtc::TimeMillis)
         : ForwardingAudioDevice(std::move(module)),
           picks_(std::move(picks)),
           chimes_(std::move(chimes)),
-          needsSpeaker_(needsSpeaker),
-          tellsDefault_(tellsDefault) {}
+          needsSpeaker_(system.needsSpeaker),
+          tellsDefault_(system.tellsDefault),
+          endsStreams_(system.endsStreams),
+          now_(now),
+          watch_(std::move(now)) {}
+
+    int32_t RegisterAudioCallback(webrtc::AudioTransport* transport) override {
+        const int32_t registered = module().RegisterAudioCallback(transport ? &watch_ : nullptr);
+        // The module refuses another one while a stream runs.
+        if (registered == 0) watch_.handTo(transport);
+        return registered;
+    }
 
     // How WebRTC itself sets the default on Windows, as it starts.
     int32_t SetRecordingDevice(WindowsDeviceType) override { return setDefault(microphone_); }
@@ -140,14 +162,23 @@ private:
         std::vector<Device> stood;
         // The device that did not open and the list it stood in.
         std::optional<std::pair<std::string, std::vector<Device>>> refused;
-        // The pick and the list for which no device opened, not even the default.
+        // The pick and the list for which no device opened, not even the default, and when.
         std::optional<std::pair<std::string, std::vector<Device>>> failed;
+        int64_t failedAt = 0;
+        int64_t startedAt = 0;
+        // How long the stream may hand over nothing before it counts as ended.
+        int64_t patience = shortestPatience;
     };
 
     struct Place {
         Listing listing = Listing::whole;
         std::optional<uint16_t> index;
     };
+
+    // In milliseconds.
+    static constexpr int64_t shortestPatience = 2000;
+    static constexpr int64_t longestPatience = 60000;
+    static constexpr int64_t retriesAfter = 10000;
 
     static bool records(const Side& side) { return side.kind == KANNU_CALL_MICROPHONE; }
 
@@ -265,6 +296,25 @@ private:
         return std::any_of(side.stood.begin(), side.stood.end(), isThere);
     }
 
+    // Whether the system has ended the stream. One that never ran is given twice the time after
+    // each try, since a Bluetooth headset can take seconds to start.
+    bool hasEnded(Side& side) {
+        if (!endsStreams_ || !isRunning(side)) return false;
+        const int64_t ranAt = records(side) ? watch_.recordedAt() : watch_.playedAt();
+        const bool hasRun = ranAt >= side.startedAt;
+        if (hasRun) side.patience = shortestPatience;
+        if (now_() - std::max(ranAt, side.startedAt) < side.patience) return false;
+        if (!hasRun) side.patience = std::min(side.patience * 2, longestPatience);
+        return true;
+    }
+
+    // Whether nothing opened for this pick and this list. Where a stream can end by itself, a
+    // device can also come free again with the list as it was.
+    bool isHopeless(const Side& side, const std::string& id) const {
+        return side.failed == std::pair(id, side.listed) &&
+               !(endsStreams_ && now_() - side.failedAt >= retriesAfter);
+    }
+
     // WebRTC connects to the sound server once, as the module starts.
     void connectAgain() {
         for (Side* side : {&microphone_, &speaker_}) {
@@ -348,6 +398,7 @@ private:
         if (isHeld(side)) return 0;
         if (isRunning(side)) return start(side);
         for (int tries = 1; side.opened; ++tries) {
+            side.startedAt = now_();
             const bool hasStarted = start(side) == 0;
             if (hasStarted && hasStayed(side)) {
                 setUsed(side, side.opened);
@@ -374,18 +425,22 @@ private:
         if (place.listing == Listing::lost) return false;
         if (place.listing != Listing::whole) return true;
         const bool wasOpen = isOpen(side);
-        if (wasOpen && side.opened == (place.index ? id : std::string()) && hasStayedThere(side)) {
+        if (wasOpen && side.opened == (place.index ? id : std::string()) &&
+            hasStayedThere(side) && !hasEnded(side)) {
             side.stood = side.listed;
             return true;
         }
-        if (!wasOpen && side.failed == std::pair(id, side.listed)) return true;
+        if (!wasOpen && isHopeless(side, id)) return true;
         const bool runs = !wasOpen || isRunning(side);
         // It is followed next, and opened with the new speaker.
         if (needsSpeaker_ && !records(side)) close(microphone_);
         close(side);
         if (open(side) == 0 && runs) begin(side);
         side.failed.reset();
-        if (!isOpen(side)) side.failed.emplace(id, side.listed);
+        if (!isOpen(side)) {
+            side.failed.emplace(id, side.listed);
+            side.failedAt = now_();
+        }
         return true;
     }
 
@@ -393,6 +448,9 @@ private:
     const std::shared_ptr<Chimes> chimes_;
     const bool needsSpeaker_;
     const bool tellsDefault_;
+    const bool endsStreams_;
+    const StreamWatch::Clock now_;
+    StreamWatch watch_;
     bool isMuted_ = false;
     bool isRetired_ = false;
     // Whether the speaker plays a chime to its end, for nobody else.
