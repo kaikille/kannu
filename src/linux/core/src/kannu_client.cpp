@@ -42,6 +42,9 @@ constexpr std::chrono::milliseconds answerPoll{100};
 constexpr std::chrono::milliseconds listingPoll{5};
 // Longer than this and the account's worker was at something else when it was asked.
 constexpr std::chrono::milliseconds workerDelay{500};
+// How often to ask Marmot to delete an account that is still there, and the wait between.
+constexpr int removalTries = 10;
+constexpr std::chrono::milliseconds removalDelay{300};
 
 std::string lastError() {
     char* message = marmot_last_error_message();
@@ -757,6 +760,29 @@ struct Place {
     std::optional<mapping::GroupPlace> place;
 };
 
+// True as well when Marmot does not say.
+bool isListed(MarmotClient* client, const std::string& accountId) {
+    OwnedAccounts list;
+    if (marmot_list_accounts(client, list.out()) != MARMOT_STATUS_OK || !list) return true;
+    for (std::size_t i = 0; i < list->len; ++i)
+        if (mapping::text(list->items[i].account_id_hex) == accountId) return true;
+    return false;
+}
+
+// Takes an account off this device. Marmot closes the account's files and then moves its folder
+// away, once. Windows refuses that while a file in it is open, and a task of Marmot's own, such as
+// the one that fetches the block list, may have opened the account's storage again in between.
+// Each new try closes it first.
+void removeAccount(MarmotClient* client, const std::string& accountId) {
+    for (int tries = 1;; ++tries) {
+        const MarmotStatus status = marmot_remove_account(client, accountId.c_str());
+        if (status == MARMOT_STATUS_OK) return;
+        const Error error = mapping::error(status, lastError());
+        if (tries == removalTries || !isListed(client, accountId)) throw error;
+        std::this_thread::sleep_for(removalDelay);
+    }
+}
+
 // Every group the account is in.
 std::vector<Place> places(KannuClient::Runtime& runtime, const Account& account) {
     Owned<MarmotPresentedChatListSnapshot, marmot_presented_chat_list_snapshot_free> list;
@@ -833,10 +859,19 @@ SignOutResult KannuClient::signOut(const Account& account,
     for (std::size_t i = 0; i < outcome->key_package_failures_len; ++i)
         runtime_->note("a KeyPackage was not deleted: " +
                        mapping::text(outcome->key_package_failures[i].reason));
-    if (!outcome->local_cleanup.completed)
+    SignOutResult result = mapping::signOut(*outcome, before);
+    if (!result.isRemoved) {
         runtime_->note("not everything was deleted: " +
                        mapping::text(outcome->local_cleanup.reason));
-    const SignOutResult result = mapping::signOut(*outcome, before);
+        if (isListed(runtime_->client, account.id)) {
+            try {
+                removeAccount(runtime_->client, account.id);
+                result.isRemoved = true;
+            } catch (const Error& error) {
+                runtime_->note(std::string("the account was not deleted: ") + error.what());
+            }
+        }
+    }
     if (!mark.write(result)) runtime_->note("the mark of a sign-out was not written");
     return result;
 }
@@ -1012,7 +1047,7 @@ void KannuClient::cancelSignIn(const std::string& accountId) {
     check(marmot_cancel_onboarding(runtime_->client, accountId.c_str()));
     // Cancelling only signs the key out. Nothing of a key the user backed out of should stay
     // on the device.
-    check(marmot_remove_account(runtime_->client, accountId.c_str()));
+    removeAccount(runtime_->client, accountId);
 }
 
 // Groups

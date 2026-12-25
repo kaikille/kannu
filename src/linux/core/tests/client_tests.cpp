@@ -1,11 +1,13 @@
 #include <gtest/gtest.h>
 
 #include <atomic>
+#include <chrono>
 #include <filesystem>
 #include <fstream>
 #include <functional>
 #include <iterator>
 #include <set>
+#include <thread>
 #include <utility>
 
 #if !defined(_WIN32)
@@ -257,6 +259,92 @@ TEST(KannuClient, aSignOutThatFailsWithTheAccountStillThereLeavesNoMark) {
     EXPECT_THROW(client.signOut(account), Error);
     EXPECT_FALSE(client.unreadSignOut());
     EXPECT_EQ(client.accounts().size(), 1u);
+}
+
+// Keeps an account's folder where it is until let go: Windows moves no folder with an open file in
+// it, and elsewhere the folder around it lets nothing out.
+class HeldAccount {
+public:
+    HeldAccount(const Configuration& configuration, const Account& account)
+        : accounts_(storage::fromUtf8(configuration.rootPath) / "accounts") {
+#if defined(_WIN32)
+        file_.open(accounts_ / account.id / "held-by-the-test");
+#else
+        fs::permissions(accounts_, fs::perms::owner_read | fs::perms::owner_exec);
+#endif
+    }
+    ~HeldAccount() { letGo(); }
+
+    void letGo() {
+#if defined(_WIN32)
+        file_.close();
+#else
+        // By the end the storage may be erased, and this folder with it.
+        std::error_code ignored;
+        fs::permissions(accounts_, fs::perms::owner_all, ignored);
+#endif
+    }
+
+private:
+    fs::path accounts_;
+    std::ofstream file_;
+};
+
+TEST(KannuClient, aSignOutTriesAgainWhileTheAccountsFolderCannotBeMoved) {
+#if !defined(_WIN32)
+    if (geteuid() == 0) GTEST_SKIP() << "nothing keeps root from moving a folder";
+#endif
+    test::TemporaryFolder folder;
+    const Configuration configuration = unreachable(folder);
+    auto store = std::make_shared<test::MemorySecretStore>();
+    KannuClient client(configuration, store);
+    client.start();
+    const Account account = client.createAccount();
+    const auto texts = textsOf(account, store->secretKeyHex(account.id).value());
+    HeldAccount held(configuration, account);
+    EXPECT_FALSE(client.signOut(account).isRemoved);
+    EXPECT_FALSE(client.unreadSignOut().value().isRemoved);
+    EXPECT_EQ(client.accounts().size(), 1u);
+    EXPECT_EQ(store->count(), 1u);
+
+    bool wasRefused = false;
+    client.setLog([&](const std::string& line) {
+        if (!line.starts_with("not everything was deleted")) return;
+        wasRefused = true;
+        held.letGo();
+    });
+    EXPECT_TRUE(client.signOut(account).isRemoved);
+    EXPECT_TRUE(wasRefused);
+    EXPECT_TRUE(client.unreadSignOut().value().isRemoved);
+    EXPECT_TRUE(client.accounts().empty());
+    EXPECT_EQ(store->count(), 0u);
+    client.setLog({});
+    client.close();
+    // The next start erases the rest of the storage.
+    KannuClient next(configuration, store);
+    EXPECT_EQ(test::filesNaming(folder.path(), texts), std::vector<std::string>());
+}
+
+TEST(KannuClient, aCancelledSignInTriesAgainWhileTheAccountsFolderCannotBeMoved) {
+#if !defined(_WIN32)
+    if (geteuid() == 0) GTEST_SKIP() << "nothing keeps root from moving a folder";
+#endif
+    test::TemporaryFolder folder;
+    const Configuration configuration = folder.configuration("alice");
+    auto store = std::make_shared<test::MemorySecretStore>();
+    KannuClient client(configuration, store);
+    const SignInProgress begun = client.beginSignIn(test::nsec(test::randomSecretKeyHex()));
+    Account account;
+    account.id = begun.accountId;
+    HeldAccount held(configuration, account);
+    std::thread later([&] {
+        std::this_thread::sleep_for(std::chrono::seconds(1));
+        held.letGo();
+    });
+    EXPECT_NO_THROW(client.cancelSignIn(begun.accountId));
+    later.join();
+    EXPECT_TRUE(client.accounts().empty());
+    EXPECT_EQ(store->count(), 0u);
 }
 
 // The app must not take such an error for an account that is still there.

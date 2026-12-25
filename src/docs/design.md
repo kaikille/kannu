@@ -374,6 +374,15 @@ by reading, led to the rules below. They are Claude's too. Android, Linux and Wi
 - An account the library lists as signed out or unlinked, such as one left by a cancelled sign-in,
   is removed at the start: Kannu never keeps one. If one still holds the directory in place after a
   sign-out, the notice says that not everything was deleted.
+- The library closes an account's databases and then moves its directory away, once. Its task that
+  fetches the block list can open a database there again in between, and Windows moves no directory
+  with an open file in it: the sign-out of a new account did not finish there. So Linux and Windows
+  ask for the removal again while the account is still listed, up to ten times with 0.3 seconds
+  between, and each time the library closes the databases first. The leaves and the KeyPackage's
+  deletion are not repeated. A cancelled sign-in is removed the same way. Run on 2026-12-25 with
+  Marmot C 0.21.0: in Windows a sign-out 12 seconds after the account was made was refused with
+  the databases open in Kannu's own process, and on Linux, with the move held back 0.4 seconds and
+  refused while a file was open, the first new try went through.
 - A group with no other member is named neither in the question nor in the notice.
 - With the same key on a second device, the other device stays in the groups and goes on receiving
   invitations. So the texts speak of this device alone, and a group that lists the account because
