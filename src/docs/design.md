@@ -3159,7 +3159,8 @@ cannot connect directly, store releases, and what [The voice room](#the-voice-ro
     Windows, so two clicks would first set another volume. Where a row is narrower than 440 points
     the slider goes under the name. A row keeps its place under the mouse and the keyboard while
     names arrive and people come and go. A screen reader reads the slider as "Volume of" and the
-    name.
+    name. Run in a Windows VM on 2026-12-25: at 200 percent the partner's tone left the speaker
+    twice as loud as at 100, at 0 nothing of it did, and a volume of 40 held after a restart.
   - Push to talk on Windows, Claude, 2026-12-25: a check box under the microphones in the menu of
     the button with a headset, and under it a button with the key. Turned on without a key it asks
     for one at once: the next key or mouse button that is pressed and let go. Escape leaves things
@@ -3167,7 +3168,9 @@ cannot connect directly, store releases, and what [The voice room](#the-voice-ro
     box under the chat list says which of the three states it is, and is hidden while push to talk
     is off. It keeps the height of its longest text, so that nothing moves as the key is pressed,
     and a screen reader is not told of each press. The key has the name Windows gives it on that
-    keyboard.
+    keyboard. Run in a Windows VM on 2026-12-25 with keys pressed by a program: with the key up no
+    packet of sound left Windows, and with it held behind another program's window as many did as
+    without push to talk, also with Shift held. Muted, the key let nothing out.
   - Which keys, Claude, 2026-12-25: any key but Escape, Enter and Pause, and the middle and the two
     side buttons of a mouse. Escape and Enter work the menu, Pause sends no release, and the left
     and the right button work everything else. A key is kept by its place on the keyboard, its scan
@@ -3200,7 +3203,8 @@ cannot connect directly, store releases, and what [The voice room](#the-voice-ro
     second. Signing out deletes it, since the volumes name people, and so does a start that finds no
     account.
   - The switch for the sounds when people come and go on Windows, Claude, 2026-12-25: a check box
-    under the speakers in the same menu.
+    under the speakers in the same menu. In a Windows VM on 2026-12-25 the sound of a partner who
+    left and came back was played with it on, and nothing with it off.
   - Open: the association's account in Partner Center, which waits for its entry in the
     register and its D-U-N-S number, the name reserved there, and the first submission. Until
     then a Windows player builds the app as above, or takes the test version from GitHub.
