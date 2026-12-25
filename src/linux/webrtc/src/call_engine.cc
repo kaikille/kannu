@@ -22,7 +22,6 @@
 #include <vector>
 
 #include "api/audio/audio_device.h"
-#include "api/audio/builtin_audio_processing_builder.h"
 #include "api/audio/create_audio_device_module.h"
 #include "api/audio_codecs/builtin_audio_decoder_factory.h"
 #include "api/audio_codecs/builtin_audio_encoder_factory.h"
@@ -53,6 +52,7 @@
 #include "rtc_base/thread.h"
 #include "screen.h"
 #include "silent_audio_device.h"
+#include "sound_processing.h"
 #include "talk_gate.h"
 #include "vp8_encoder.h"
 
@@ -535,11 +535,7 @@ KannuCallStatus KannuCallEngine::start(char** error) {
     // Echo cancellation and the rest for a microphone; silence needs none.
     webrtc::scoped_refptr<webrtc::AudioProcessing> processing;
     if (audio == KANNU_CALL_AUDIO_DEVICES)
-        processing =
-            webrtc::BuiltinAudioProcessingBuilder()
-                .SetCapturePostProcessing(
-                    std::make_unique<kannu_webrtc::LoudnessMeter>(ownLoudness))
-                .Build(environment);
+        processing = kannu_webrtc::soundProcessing(environment, ownLoudness);
 
     auto made = webrtc::CreatePeerConnectionFactory(
         network.get(), worker.get(), signaling.get(), device,

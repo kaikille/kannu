@@ -322,6 +322,7 @@ if(KANNU_BUILD_TESTS)
   add_test(NAME ChosenDevices COMMAND "${_webrtc_build}/chosen_devices_tests")
   add_test(NAME CallSound COMMAND "${_webrtc_build}/call_sound_tests")
   add_test(NAME OwnLoudness COMMAND "${_webrtc_build}/own_loudness_tests")
+  add_test(NAME SoundProcessing COMMAND "${_webrtc_build}/sound_processing_tests")
   add_test(NAME Vp8Encoder COMMAND "${_webrtc_build}/vp8_encoder_tests")
   add_test(NAME Screen COMMAND "${_webrtc_build}/screen_tests")
 

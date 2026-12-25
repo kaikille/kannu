@@ -32,7 +32,7 @@ public:
             left_ = framesAfter;
         else if (left_ > 0)
             --left_;
-        const float level = left_ > 0 ? 1 : 0;
+        const float level = left_ > 0 ? 1.0f : 0.0f;
         if (level == 0 && level_ == 0) {
             if (isClosed_) return;
             isClosed_ = true;

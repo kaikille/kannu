@@ -279,10 +279,13 @@ if(KANNU_BUILD_TESTS)
 
   # What never leaves the engine, but for the choice of devices, whose tests need PulseAudio's
   # names.
+  add_executable(sound_processing_tests "${_engine}/tests/sound_processing_tests.cc")
   add_executable(vp8_encoder_tests "${_engine}/tests/vp8_encoder_tests.cc")
   add_executable(screen_tests "${_engine}/tests/screen_tests.cc" "${_engine}/src/screen.cc")
+  kannu_link_webrtc(sound_processing_tests)
   kannu_link_webrtc(vp8_encoder_tests)
   kannu_link_webrtc(screen_tests)
+  add_test(NAME SoundProcessing COMMAND sound_processing_tests)
   add_test(NAME Vp8Encoder COMMAND vp8_encoder_tests)
   add_test(NAME Screen COMMAND screen_tests)
 

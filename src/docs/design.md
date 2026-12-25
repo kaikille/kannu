@@ -1047,6 +1047,11 @@ Windows by its shared code. A single lost packet then costs nothing: its sound c
 - It costs 31 kbit/s more for each person the device sends to, on top of 55, so 430 kbit/s up in
   place of 275 with five others. What it gains is under [What the Linux tests
   showed](#what-the-linux-tests-showed).
+- Linux and Windows look for a speaker's echo up to 1952 ms back, where WebRTC looks 512 (Claude,
+  2026-12-25). Past its 512 ms WebRTC takes next to no echo out, and a speaker can play later than
+  that: PipeWire lets one on AirPlay play 1750 ms late, read in its `module-raop-sink.c`.
+  `webrtc/src/sound_processing.h` sets it. The Mac, the iPhone, Android and the guests' page keep
+  what WebRTC or the system gives them.
 - Everything else stays as WebRTC has it: Opus in mono at 32 kbit/s with its own repair of lost
   packets, 20 ms in a packet, and echo cancellation, noise suppression and gain control on.
 
@@ -2210,8 +2215,29 @@ are the share of the sound that the other end had to make up:
   lower than without noise suppression. The loudest of a voice went out 10 to 12 dB louder than
   without gain control. A speaker wired straight into the microphone went out 31 dB lower than
   without echo cancellation in the first 5 seconds and 69 dB lower after 15. With three programs in
-  between, which held the sound back and let 30 % of it through, it was 12 dB and 3 dB. Why so much
-  less was not looked into. A real speaker and microphone in a room were not tried.
+  between, which held the sound back and let 30 % of it through, it was 12 dB and 3 dB: together
+  they held it back by 997 ms, and WebRTC looks for an echo at most 512 ms back. The table below has
+  the longer search. A real speaker and microphone in a room were not tried.
+
+How much quieter a speaker's sound went out than without echo cancellation, 2026-12-25, with
+made-up devices that hold it back by an exact time. The rows with a room have 300 ms of reverb,
+noise at -65 and two clocks 50 millionths apart:
+
+| Held back | WebRTC's 512 ms: 1 to 5 s, 5 to 15 s, after | 1952 ms |
+|---|---|---|
+| 20 to 450 ms | 20 to 45 dB, 36 to 54, mostly 57 to 77 | alike |
+| 500 ms | 5 dB, 12, 8 | not measured |
+| 550 to 1000 ms | 1 to 11 dB, the delay never found | 21 to 32 dB, 36 to 46, 57 to 68, at 1088 ms |
+| The three programs, 997 ms | 2 to 5 dB, 2, 0 | 5 to 6 dB, 32 to 33, 55 to 60 |
+| A room, 30 and 250 ms | 24 to 28 dB, 34 to 39, 32 to 40 | alike, at 1760 ms |
+| A room, 1750 ms | 7 dB, 3, 1 at 1550 ms | 6 dB, 21 to 32, 36 to 40 |
+
+- An exact beat in the music can fool either search for a few seconds: 3 of 9 stretches fell by 17
+  to 29 dB in place of about 50 with WebRTC's, 2 of 9 with 1760 ms.
+- The longer search takes about 0.3 % of a processor core more.
+- Bluetooth stays within 512 ms: the figures found for it were 113 to 351 ms, on the web. Thirty
+  stalls of the program of up to 100 ms each took a wired speaker from 44 ms to 120 at most.
+- The first seconds with a speaker that late still echo, since the search needs 3 to 7 of them.
 
 Push to talk, the volumes and the two sounds, 2026-12-25, on made-up devices of a private PipeWire
 and over loopback:

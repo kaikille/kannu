@@ -32,9 +32,11 @@ if(KANNU_BUILD_TESTS)
   add_executable(chosen_devices_tests tests/chosen_devices_tests.cc ${_engine})
   add_executable(call_sound_tests tests/call_sound_tests.cc)
   add_executable(own_loudness_tests tests/own_loudness_tests.cc)
+  add_executable(sound_processing_tests tests/sound_processing_tests.cc)
   add_executable(vp8_encoder_tests tests/vp8_encoder_tests.cc)
   add_executable(screen_tests tests/screen_tests.cc src/screen.cc)
-  list(APPEND _targets chosen_devices_tests call_sound_tests own_loudness_tests vp8_encoder_tests screen_tests)
+  list(APPEND _targets chosen_devices_tests call_sound_tests own_loudness_tests
+    sound_processing_tests vp8_encoder_tests screen_tests)
 endif()
 
 foreach(_target ${_targets})
