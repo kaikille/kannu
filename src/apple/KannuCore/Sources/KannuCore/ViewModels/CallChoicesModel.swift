@@ -66,6 +66,13 @@ public final class CallChoicesModel {
     public nonisolated static let releaseDelays = 0...2000
     /// A key counts as let go after this long, should its release be lost.
     static let longestHold = Duration.seconds(300)
+    /// Whether this build has the switch for noise suppression: on the iPhone a debug build alone, until
+    /// someone has tried it on a phone.
+    #if os(iOS) && !DEBUG
+    public nonisolated static let hasNoiseSwitch = false
+    #else
+    public nonisolated static let hasNoiseSwitch = true
+    #endif
 
     /// What is kept between starts.
     fileprivate struct Kept: Codable, Equatable {
@@ -78,6 +85,7 @@ public final class CallChoicesModel {
         var releaseDelay = 200
         var findsSpeech = true
         var quietest = 50
+        var suppressesNoise = true
         /// Whether a sound says that someone came or went, and that the push-to-talk key went down
         /// and came up.
         var hasChimes = true
@@ -181,6 +189,7 @@ public final class CallChoicesModel {
     public var releaseDelay: Int { kept.releaseDelay }
     public var findsSpeech: Bool { kept.findsSpeech }
     public var quietest: Int { kept.quietest }
+    public var suppressesNoise: Bool { kept.suppressesNoise }
     public var hasChimes: Bool { kept.hasChimes }
     public var hasKeyDownSound: Bool { kept.hasKeyDownSound }
     public var hasKeyUpSound: Bool { kept.hasKeyUpSound }
@@ -235,6 +244,10 @@ public final class CallChoicesModel {
 
     public func setQuietest(_ quietest: Int) {
         change { $0.quietest = Self.quietestRange.nearest(to: quietest) }
+    }
+
+    public func setSuppressesNoise(_ suppresses: Bool) {
+        change { $0.suppressesNoise = suppresses }
     }
 
     // MARK: Sounds
@@ -340,7 +353,9 @@ public final class CallChoicesModel {
         sound.use(
             CallHearing(
                 devices: CallDevices(microphone: microphone.used, speaker: speaker.used),
-                isMuted: isMicrophoneClosed, isSilenced: isDeafened))
+                isMuted: isMicrophoneClosed, isSilenced: isDeafened,
+                // Without the switch nobody could turn it on again.
+                suppressesNoise: kept.suppressesNoise || !Self.hasNoiseSwitch))
         if isPushToTalk {
             sound.gate.send(.whileHeld(releaseDelay: releaseDelay))
         } else if findsSpeech {
@@ -396,6 +411,7 @@ extension CallChoicesModel.Kept {
         try read(&releaseDelay, .releaseDelay)
         try read(&findsSpeech, .findsSpeech)
         try read(&quietest, .quietest)
+        try read(&suppressesNoise, .suppressesNoise)
         try read(&hasChimes, .hasChimes)
         try read(&hasKeyDownSound, .hasKeyDownSound)
         try read(&hasKeyUpSound, .hasKeyUpSound)

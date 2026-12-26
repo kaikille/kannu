@@ -1253,7 +1253,7 @@ call's events from a chat's by, such as their size and timing.
 | A pause | Since 2026-12-23 `PauseWatch` reads the clock every 5 seconds while the device is in a room. More than 60 seconds between two looks is a pause, whatever caused it, so also a Mac that slept | No news from the system is needed, and none has to be trusted to arrive |
 | Mute and deafen | Since 2026-12-26 two choices in `CallChoicesModel`, by [Mute and deafen](#mute-and-deafen). `TalkGate` lets nothing out from the moment of the tap. The engine that runs then takes the track off each link's sender and switches the sender off, so no packet goes out and WebRTC closes the microphone. Deafened, no link's track is played, whatever `setPlaying` said of it | The engine reads the newest choice alone, so two quick taps cannot leave it with the older. Seen in 150.7871.10: a sender that only lost its track goes on sending 50 packets of silence a second. One that is only switched off opens the microphone on Android and did not here |
 | A lost link | Since 2026-12-26 `VoiceRoomModel` says its join again by the rule on a link that comes back by itself. It looks at each of `PauseWatch`'s looks, and counts by `ContinuousClock`, which goes on while the device sleeps and which nobody can set | The rule |
-| Who speaks and who is muted | Since 2026-12-26 `WebRTCCallEngine.sound` gives what arrived on a link, the loudness from WebRTC's `LKRTCRtpSource` and the packets from its statistics. `SoundWatch` and `SpeechWatch` hold the rules, as Android's classes of those names do. For the person's own mark the loudness is `TalkGate`'s, of what is left after the system's processing, while the gate is open | The rules on who is speaking and who is muted |
+| Who speaks and who is muted | Since 2026-12-26 `WebRTCCallEngine.sound` gives what arrived on a link, the loudness from WebRTC's `LKRTCRtpSource` and the packets from its statistics. `SoundWatch` and `SpeechWatch` hold the rules, as Android's classes of those names do. For the person's own mark the loudness is `TalkGate`'s, of what is left after the processing of the microphone, while the gate is open | The rules on who is speaking and who is muted |
 | Sound that is lost | Since 2026-12-26 `WebRTCCallEngine.received` puts RED first among the formats of another device's audio section, and an answer's own formats are set back to WebRTC's order | The rule on each sound packet carrying the one before it |
 | When the window closes | Since 2026-12-23 the leave runs in a task of its own, so the 4811 goes out | See the guest rooms' row [When the view goes away](guest-rooms.md#the-mac-and-iphone-build) |
 | A failed link | Since 2026-12-23 the model closes the engine's link when it fails, for whatever reason, takes the device's screen off show and ignores what the engine still says of that link | The rule on a failed link |
@@ -1263,7 +1263,7 @@ call's events from a chat's by, such as their size and timing.
 | Microphone | Asked for at the first join. Refused, the device does not join and says why. Since 2026-12-23 that alert has a button beside OK: on the iPhone it opens the app's page in Settings, through `UIApplication.openSettingsURLString`, and on the Mac it opens System Settings, whose way to the switch the text names: Privacy & Security, Microphone | Nobody sits in a room unheard without knowing. Claude found no address of the Mac's microphone page in Apple's documentation: the one `x-apple.systempreferences` address in the macOS 27.3 SDK, in EndpointSecurity's `ESClient.h`, opens the page for full disk access |
 | What goes out | Since 2026-12-26 `TalkGate`, which `WebRTCCallEngine` hangs behind WebRTC's processing of the microphone as `capturePostProcessingDelegate`, for the voice room and guest rooms alike. It lets each 10 ms through or puts silence in their place. With the push-to-talk key up a Mac sends silence too, so the others are not shown it as muted | The echo canceller goes on hearing the room. Handed to the initialiser of `LKRTCDefaultAudioProcessingModule` the delegate is dropped, seen in 150.7871.10, so it is set afterwards. Sending nothing would close the microphone, and opening it takes the start of what is said |
 | Sounds of the app's own | Since 2026-12-26, for both kinds of room: the sounds when people come and go, and those of the push-to-talk key, which only the Mac has. `ChimePlayer` makes the notes of Linux and Windows, and `WebRTCCallEngine` adds them to what WebRTC is about to play, as `renderPreProcessingDelegate` of the module that has `TalkGate`, set after the initialiser too. The key's sound comes as the key goes down and comes up, not after the release delay, and the end of a room lets go of the key without one. A last link is closed once a sound under way or waiting has ended and the speaker had 100 ms more, 500 ms in all at most, so a second sound that waits behind one can be cut. Meanwhile nothing of the microphone or the screen goes out on it, nothing of it is played or shown, and it goes on sending silence: its sender has lost the track and stays switched on. Stopping the engine waits for nothing. Not built: what a test of the microphone plays back | WebRTC calls the delegate with each 10 ms it is about to play, plays what it leaves there, and gives the same to its own echo canceller [66][67], so the others do not hear the sounds. Once the last link is closed it asks for no more, so the sound for the last one who goes would be cut. A sender that is switched off would close the microphone, and WebRTC would change its audio engine under the sound. The wait is Claude's, 2026-12-26, not put to a developer |
-| Noise suppression as a choice | Not built. `setAudioProcessingOptions` of the microphone's track, with the noise suppression off and the rest on `automatic` | The system does its echo cancellation and its noise suppression in one, and WebRTC refuses the one without the other. See [Noise suppression](#noise-suppression). Claude, 2026-12-26 |
+| Noise suppression as a choice | Since 2026-12-26 a switch in `CallChoicesModel`, on at first, which reaches both engines through `CallSound`. `WebRTCCallEngine` sets `setAudioProcessingOptions` of the microphone's track at every start and at each switch: echo cancellation, gain control and the high-pass filter on, the noise suppression as chosen, each on `automatic`. A release build for the iPhone has no switch and takes the choice as on | The system does its echo cancellation and its noise suppression in one, and WebRTC refuses the one without the other. See [Noise suppression](#noise-suppression). With the switch on, setting the options left the same at work as setting none, seen in 150.7871.10, so they are set always. That is Claude's, 2026-12-26, not put to a developer |
 | The push-to-talk key | Since 2026-12-26, on the Mac alone: Carbon's `RegisterEventHotKey`, for the picked key alone, with Shift and with Control, or for the one combination picked with Control, Option or Shift. Any key but Escape, Return and Enter, and none with Command. It is asked for while the device is in a room with push to talk on. It counts as let go when the screen locks or sleeps, when another session takes the screen, at the room's end and after 5 minutes. A key macOS refuses is said in the room's bar, and nobody hears the person meanwhile | No permission question, where watching the keyboard needs the one for input monitoring, and no other key ever reaches Kannu. The cost, as on KDE: the program in front does not get the key meanwhile, which the menu says. Lari agreed to that on 2026-12-26: "I agree with both choices", this one and [finding speech from the start](#sending-while-the-person-speaks). No mouse button can be picked |
 | The keys for mute and deafen | Since 2026-12-26, on the Mac alone, by [Keys for mute and deafen](#keys-for-mute-and-deafen) and asked for as the push-to-talk key is, with what macOS refuses said beside each. Each has a button beside it that takes it away, where Windows has one switch for both. In Kannu itself ⇧⌘M mutes and ⇧⌘D deafens, from the menu Call | Shift and Command are what Mac apps use where Windows' have Ctrl and Shift, and a menu's shortcut works under an open sheet or popover too. Lari, 2026-12-26: "yes, shortcuts are fine", the answer to "Are ⇧⌘M for mute and ⇧⌘D for deafen fine with you". The button is Claude's, not put to a developer |
 | Choosing devices | Since 2026-12-26, on the Mac alone, by the Linux rows Choosing devices and A chosen device that is gone: `SystemAudioDevices` lists what CoreAudio has and tells of each change, and the engine hands the pick to WebRTC's audio module by CoreAudio's own name for it. A device macOS would not take for its default is left out | WebRTC leaves those out too, such as the device Microsoft Teams installs. The iPhone picks by its audio session |
@@ -1531,6 +1531,26 @@ Not tried: the sounds by ear with a real speaker, whether the others hear them t
 microphone, the switches in the running app, a last link that closes while another is still being
 opened, and any of it on an iPhone.
 
+Later on 2026-12-26, on an M3 Pro Mac, for the switch for noise suppression. No microphone and no
+speaker was opened. Without an audio device nothing processes a real microphone, so the tests read
+what WebRTC's `audioProcessingState` names as at work on an open link:
+
+- Setting every part on `automatic` left at work what setting none did: the system's echo
+  cancellation, noise suppression and gain control, and WebRTC's high-pass filter. Setting none was
+  tried with a test that was not kept.
+- With the switch off, in a call and from before it, WebRTC named its own echo cancellation and gain
+  control, and no noise suppression. With it on again it named the system's. Sound went on arriving
+  at the other end, after a switch in the call and with the switch off from the start.
+- Switched off while muted, when no link had the microphone's track, the choice took hold at the
+  unmute, and the microphone was not opened for it. Tried with a test that was not kept.
+- The rules were broken on purpose in 5 ways, one at a time, and the tests noticed each.
+- 420 unit tests passed. The Mac app and the iPhone app for the simulator built, the iPhone app in a
+  release build too.
+- The sound menu with the new switch was looked at in a picture drawn off the screen.
+
+Not tried: a real microphone or speaker, the gap at the switch, how well WebRTC's echo cancellation
+does on a Mac's speakers, the switch in the running app, and any of it on an iPhone or its simulator.
+
 Not shown, since only a real phone can: whether and when iOS pauses the app in a room, what WebRTC
 reports about its links after that and how soon, a second join between two devices over a relay, and
 the page the alert's button opens. Nor did anyone see the alert or press its button on the Mac.
@@ -1547,8 +1567,8 @@ which network each device was on in the test of 2026-12-07, and which addresses 
 - Removing a member. The apps act on a removal, and no Kannu app can make one yet.
 - Ringing, notifications and CallKit.
 - A choice of microphone and speaker on the iPhone.
-- Of [Voice as in Discord](#voice-as-in-discord) on the Mac and the iPhone: round 2, noise
-  suppression as a choice and the test of the microphone. On Android rounds 2 and 3.
+- Of [Voice as in Discord](#voice-as-in-discord) on the Mac and the iPhone: round 2 and the test of
+  the microphone. On Android rounds 2 and 3.
 - That a guest is muted by their own hand: nothing shows it.
 - Push to talk on the iPhone and on Android.
 - The relay for pairs of networks that cannot connect directly.
@@ -1585,8 +1605,9 @@ link comes back by itself, and the app says before a join that it leaves another
 The rules below are those of rounds 1, 2 and 3. Each is Claude's, 2026-12-26, for Linux and Windows,
 which share them. Android has those of round 1 since the same day, apart from the keys. The Mac and
 the iPhone have since that day those of round 1, [the keys](#keys-for-mute-and-deafen) on the Mac
-alone, [Sending while the person speaks](#sending-while-the-person-speaks) and the sounds when people
-come and go, and the Mac the sounds of the push-to-talk key.
+alone, [Sending while the person speaks](#sending-while-the-person-speaks), the sounds when people
+come and go and the switch for [noise suppression](#noise-suppression), on the iPhone in debug builds
+alone, and the Mac the sounds of the push-to-talk key.
 
 #### Mute and deafen
 
@@ -1740,7 +1761,8 @@ Only what finds the speech is another, since the WebRTC build for Apple's system
 to nobody. Kannu's own, `SpeechFinder`, takes a sound for speech when it is louder than the quietest
 of the last 5 seconds and either has a pitch from 70 to 400 Hz for 30 ms or lasts for 60 ms, which
 the click of a key does not. It reads the sound after the system's own echo cancellation and noise
-suppression. What it measured is under [What the tests showed](#what-the-tests-showed).
+suppression, and with the [switch](#noise-suppression) off after WebRTC's echo cancellation. What it
+measured is under [What the tests showed](#what-the-tests-showed).
 
 #### Noise suppression
 
@@ -1748,16 +1770,21 @@ WebRTC takes steady noise out of what the microphone records, as it did before, 
 that off, on at first, as Discord's does [64]. On Linux and Windows it holds from the next 10 ms on.
 WebRTC's is not Discord's Krisp, and leaves more of a keyboard or of another voice.
 
-The Mac and the iPhone have no switch yet, and there it does more. Their noise suppression is the
-system's, which comes with the system's echo cancellation or not at all. With the switch off WebRTC's
-own echo cancellation and gain control take over from the system's, as a trial of 2026-12-26 showed.
-WebRTC then makes its audio engine anew, by its source [68], so a short gap in the call's sound is to
-be expected. Not tried: that gap, and how well WebRTC's echo cancellation does on a Mac's own speakers.
+The Mac and the iPhone have the switch since 2026-12-26, and there it does more. Their noise
+suppression is the system's, which comes with the system's echo cancellation or not at all. With the
+switch off WebRTC's own echo cancellation and gain control take over from the system's, and with it on
+again the system's do. WebRTC then makes its audio engine anew, by its source [68], so a short gap in
+the call's sound is to be expected. A switch made while muted holds from the unmute on. Not tried:
+that gap, a real microphone, how well WebRTC's echo cancellation does on a Mac's own speakers, and
+any of it on an iPhone.
 
-On the iPhone the switch and the [test of the microphone](#testing-the-microphone) are to be in debug
-builds alone, until someone has tried both on a phone. The iPhone app is installed as a debug build
-today, so Kannu's developers can try them, and a release does not get them untried. Lari, 2026-12-26,
-in the answer under [Voice as in Discord](#voice-as-in-discord). Not put to Akira.
+On the iPhone the switch is in debug builds alone, and the
+[test of the microphone](#testing-the-microphone) is to be too, until someone has tried both on a
+phone. The iPhone app is installed as a debug build today, so Kannu's developers can try them, and a
+release does not get them untried. Lari, 2026-12-26, in the answer under
+[Voice as in Discord](#voice-as-in-discord). Not put to Akira. A release takes the choice as on, also
+where a debug build before it kept it off, since it has no switch to turn it on again. That is
+Claude's, 2026-12-26, not put to a developer.
 
 #### Testing the microphone
 

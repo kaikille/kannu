@@ -144,20 +144,22 @@ import Testing
         model.setChimes(false)
         model.setKeyDownSound(false)
         model.setKeyUpSound(false)
+        model.setSuppressesNoise(false)
 
         let next = CallChoicesModel(store: store, keys: FakeKeys(), devices: FakeDevices())
         #expect(next.isPushToTalk && next.key(for: .talk) == Self.f8 && !next.isKeyHeld)
         #expect(next.releaseDelay == 2000 && !next.findsSpeech && next.quietest == 20)
         #expect(next.volume(of: "bob") == 200 && next.volume(of: "carol") == 100)
         #expect(next.microphone.chosen == Self.headset && next.speaker.chosen == nil)
-        #expect(!next.hasChimes && !next.hasKeyDownSound && !next.hasKeyUpSound)
-        #expect(next.sound.hearing().now == CallHearing(devices: CallDevices(microphone: "usb-headset")))
+        #expect(!next.hasChimes && !next.hasKeyDownSound && !next.hasKeyUpSound && !next.suppressesNoise)
+        let used = CallDevices(microphone: "usb-headset")
+        #expect(next.sound.hearing().now == CallHearing(devices: used, suppressesNoise: false))
         // Without a source of keys nobody would ever be heard.
         #expect(!CallChoicesModel(store: store).isPushToTalk)
 
         next.forget()
         #expect(next.volume(of: "bob") == 100 && !next.isPushToTalk && next.microphone.chosen == nil)
-        #expect(next.hasChimes && next.hasKeyDownSound && next.hasKeyUpSound)
+        #expect(next.hasChimes && next.hasKeyDownSound && next.hasKeyUpSound && next.suppressesNoise)
         #expect(CallChoicesModel(store: store, keys: FakeKeys()).key(for: .talk) == nil)
     }
 
@@ -167,7 +169,7 @@ import Testing
         let model = CallChoicesModel(store: store, keys: FakeKeys())
         #expect(model.quietest == 30 && model.volume(of: "bob") == 40)
         #expect(!model.isMuted && !model.isDeafened && model.releaseDelay == 200 && model.findsSpeech)
-        #expect(model.hasChimes && model.hasKeyDownSound && model.hasKeyUpSound)
+        #expect(model.hasChimes && model.hasKeyDownSound && model.hasKeyUpSound && model.suppressesNoise)
     }
 
     @Test func aKeyInUseCanBePickedForAnotherInARoom() {

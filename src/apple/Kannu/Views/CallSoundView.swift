@@ -36,6 +36,13 @@ private struct CallSoundView: View {
             }
             if choices.hasKeys { PushToTalkSection(choices: choices) }
             if !choices.isPushToTalk { SpeechSection(choices: choices) }
+            if CallChoicesModel.hasNoiseSwitch {
+                Section {
+                    Toggle(
+                        "Noise suppression",
+                        isOn: Binding(get: { choices.suppressesNoise }, set: { choices.setSuppressesNoise($0) }))
+                }
+            }
             if choices.hasKeys { MuteKeysSection(choices: choices) }
             Section {
                 Toggle(

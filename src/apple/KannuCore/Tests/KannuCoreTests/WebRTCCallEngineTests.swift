@@ -281,6 +281,54 @@ import CoreAudio
         for engine in [alice] + others { await engine.stop() }
     }
 
+    /// The engines have no audio device, so no microphone's sound is processed for real: the test
+    /// reads what WebRTC names as at work on an open link.
+    @Test(.timeLimit(.minutes(1)))
+    func noiseSuppressionIsSwitchedInACallAndBeforeIt() async throws {
+        var options = Self.options
+        options.audio = .made { for index in $0.indices { $0[index] = .random(in: -3000...3000) } }
+        options.sound.gate.send(.everything)
+        let sound = options.sound
+        let bob = WebRTCCallEngine(options: Self.options)
+        try await bob.start()
+        /// An engine of this device that has a link to Bob.
+        func join(_ link: String) async throws -> WebRTCCallEngine {
+            let engine = WebRTCCallEngine(options: options)
+            try await engine.start()
+            try await Self.link(engine, link, bob, link)
+            return engine
+        }
+        /// Whether Bob goes on playing sound, once what was on its way before has been played.
+        func isHeard(_ link: String) async throws -> Bool {
+            try await Task.sleep(for: .milliseconds(400))
+            let before = await bob.audioCounters(link: link)?.energyPlayed ?? 0
+            return await until { await (bob.audioCounters(link: link)?.energyPlayed ?? 0) > before + 1e-3 }
+        }
+        // Echo cancellation, noise suppression, gain control and high-pass filter.
+        let off: [WebRTCCallEngine.Processor] = [.webRTC, .nobody, .webRTC, .webRTC]
+
+        let alice = try await join("first")
+        let on = await alice.processors
+        // A simulator may have none of the system's processing.
+        #if !targetEnvironment(simulator)
+        #expect(on == [.system, .system, .system, .webRTC])
+        #endif
+        sound.use(CallHearing(suppressesNoise: false))
+        #expect(await until { await alice.processors == off })
+        #expect(try await isHeard("first"))
+        sound.use(CallHearing())
+        #expect(await until { await alice.processors == on })
+        #expect(try await isHeard("first"))
+        await alice.stop()
+
+        sound.use(CallHearing(suppressesNoise: false))
+        let later = try await join("second")
+        #expect(await later.processors == off)
+        #expect(try await isHeard("second"))
+        await later.stop()
+        await bob.stop()
+    }
+
     /// Told by the size of the packets: WebRTC's statistics name Opus either way.
     @Test(.timeLimit(.minutes(1)))
     func eachSoundPacketCarriesTheOneBeforeItToo() async throws {

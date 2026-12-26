@@ -86,6 +86,9 @@ public actor WebRTCCallEngine: CallEngine {
         var keepsRateAndSize = false
     }
 
+    /// Who does one part of the processing of the microphone's sound.
+    enum Processor: Sendable, Equatable { case nobody, system, webRTC, unclear }
+
     private let options: Options
     private var factory: LKRTCPeerConnectionFactory?
     private var audioTrack: LKRTCAudioTrack?
@@ -186,6 +189,7 @@ public actor WebRTCCallEngine: CallEngine {
         self.hearing = hearing.now
         use(hearing.now.devices)
         audioTrack = factory.audioTrack(with: factory.audioSource(with: nil), trackId: "audio")
+        processMicrophone()
         hearingWatch = Task { [weak self] in
             for await change in hearing.changes { await self?.follow(change) }
         }
@@ -199,6 +203,7 @@ public actor WebRTCCallEngine: CallEngine {
         if now.isMuted != before.isMuted { links.values.forEach(send) }
         if now.isSilenced != before.isSilenced { links.values.forEach(play) }
         if now.devices != before.devices { use(now.devices) }
+        if now.suppressesNoise != before.suppressesNoise { processMicrophone() }
     }
 
     /// Without a link that sends its sound WebRTC closes the microphone, and opens it again with
@@ -214,6 +219,20 @@ public actor WebRTCCallEngine: CallEngine {
 
     private func play(_ link: Link) {
         link.connection.incomingAudio?.isEnabled = link.isPlayed && !hearing.isSilenced
+    }
+
+    /// Hands the choice on noise suppression to the microphone's track, which keeps it through a mute,
+    /// when no link has the track. The system does its echo cancellation and its noise suppression in
+    /// one, so without the latter WebRTC's own echo cancellation and gain control take over.
+    private func processMicrophone() {
+        // Every part is set to `automatic`: the system's where it has one.
+        let result = audioTrack?.setAudioProcessingOptions(
+            LKRTCAudioProcessingOptions(
+                echoCancellation: true, noiseSuppression: hearing.suppressesNoise, autoGainControl: true,
+                highPassFilter: true))
+        if let result, !result.isSuccess {
+            CallLog.note("noise suppression \(hearing.suppressesNoise), refused: \(result.message)")
+        }
     }
 
     /// Goes over to the devices the person picked. One that is not there or does not open leaves
@@ -279,6 +298,20 @@ public actor WebRTCCallEngine: CallEngine {
 
     /// Whether WebRTC takes the microphone's sound.
     var isRecording: Bool { factory?.audioDeviceModule.isRecording == true }
+
+    /// Who takes out the echo and the noise, who sets the gain and who runs the high-pass filter, as
+    /// WebRTC says now.
+    var processors: [Processor] {
+        guard let state = factory?.audioProcessingState else { return [] }
+        return [state.echoCancellation, state.noiseSuppression, state.autoGainControl, state.highPassFilter].map {
+            switch $0.effective {
+            case .disabled: .nobody
+            case .platform: .system
+            case .software: .webRTC
+            default: .unclear
+            }
+        }
+    }
 
     /// Whether what a link receives is played. Nil for a link that is not open.
     func isPlaying(link id: String) -> Bool? {
