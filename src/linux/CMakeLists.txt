@@ -234,6 +234,8 @@ if(KANNU_BUILD_APP)
       views/VoiceRoomBar.qml
       views/VoiceRoomControls.qml
       views/MuteButton.qml
+      views/DeafenButton.qml
+      views/RoomPeople.qml
       views/HeardLabel.qml
       views/TalkingLine.qml
       views/TalkKeyButton.qml
@@ -366,8 +368,10 @@ if(KANNU_BUILD_TESTS)
       views/tests/connection_line_tests.cpp
       views/tests/conversation_view_tests.cpp
       views/tests/leaving_button_tests.cpp
+      views/tests/mute_and_deafen_tests.cpp
       views/tests/narrow_layout_tests.cpp
       views/tests/push_to_talk_tests.cpp
+      views/tests/room_people_tests.cpp
       views/tests/share_settings_button_tests.cpp
       views/tests/shared_screen_tests.cpp
       views/tests/sign_out_view_tests.cpp
@@ -377,14 +381,14 @@ if(KANNU_BUILD_TESTS)
       kannu_viewsplugin kannu_testing GTest::gtest Qt6::Quick Qt6::QuickControls2 Qt6::Test
       Qt6::Widgets)
     target_include_directories(kannu_views_tests PRIVATE models/tests)
-    gtest_discover_tests(kannu_views_tests TEST_FILTER "-*Button.*:VoiceRoomBar.*:VolumeControl.*:PushToTalk.*:SignOutView.*:NarrowLayout.*:ConversationView.*:MessageLinksInView.*:ConnectionLine.*:Closing.*"
+    gtest_discover_tests(kannu_views_tests TEST_FILTER "-*Button.*:VoiceRoomBar.*:VolumeControl.*:PushToTalk.*:MuteAndDeafen.*:RoomPeople.*:SignOutView.*:NarrowLayout.*:ConversationView.*:MessageLinksInView.*:ConnectionLine.*:Closing.*"
       PROPERTIES ENVIRONMENT "${_no_keyring};QT_QPA_PLATFORM=offscreen" TIMEOUT 120)
     set(_styles Fusion)
     if(EXISTS "${QT6_INSTALL_PREFIX}/${QT6_INSTALL_QML}/org/kde/desktop/qmldir")
       list(APPEND _styles org.kde.desktop)
     endif()
     foreach(_style ${_styles})
-      gtest_discover_tests(kannu_views_tests TEST_FILTER "*Button.*:VoiceRoomBar.*:VolumeControl.*:PushToTalk.*:SignOutView.*:NarrowLayout.*:ConversationView.*:MessageLinksInView.*:ConnectionLine.*:Closing.*"
+      gtest_discover_tests(kannu_views_tests TEST_FILTER "*Button.*:VoiceRoomBar.*:VolumeControl.*:PushToTalk.*:MuteAndDeafen.*:RoomPeople.*:SignOutView.*:NarrowLayout.*:ConversationView.*:MessageLinksInView.*:ConnectionLine.*:Closing.*"
         TEST_PREFIX "${_style}/" TEST_LIST "kannu_views_tests_${_style}"
         PROPERTIES ENVIRONMENT
           "${_no_keyring};QT_QPA_PLATFORM=offscreen;QT_QUICK_CONTROLS_STYLE=${_style}"

@@ -2,6 +2,8 @@
 
 #include <QDBusConnection>
 #include <QDBusMessage>
+#include <QDeadlineTimer>
+#include <QHash>
 #include <QTimer>
 #include <QVariantMap>
 
@@ -14,18 +16,21 @@
 
 namespace kannu::models {
 
-// The key through the desktop portal's GlobalShortcuts. The desktop's own dialog asks the person
-// for it the first time and remembers the answer.
+// The keys through the desktop portal's GlobalShortcuts. The desktop's own dialog asks the person
+// for them the first time and remembers the answer.
 class PortalTalkKey final : public TalkKey {
     Q_OBJECT
 
 public:
-    // What that dialog calls the key, alone and while Shift or Ctrl is held. A desktop may compare
-    // a key with its modifiers, as KDE does, and a game has a use for both.
+    // What that dialog calls the push-to-talk key, alone and while Shift or Ctrl is held, and the
+    // other two. A desktop may compare a key with its modifiers, as KDE does, and a game has a use
+    // for both.
     struct Descriptions {
         QString alone;
         QString withShift;
         QString withCtrl;
+        QString mute;
+        QString deafen;
     };
 
     // A key that is held for longestHold counts as let go. Not every way to lose sight of a key is
@@ -38,7 +43,7 @@ public:
                            QString busAddress = {}, QObject* parent = nullptr);
     ~PortalTalkKey() override;
 
-    void listen() override;
+    void listen(Wanted wanted) override;
     void stop() override;
     void choose() override;
 
@@ -46,8 +51,8 @@ private slots:
     void sessionCreated(uint response, const QVariantMap& results);
     void shortcutsBound(uint response, const QVariantMap& results);
     void shortcutsChanged(const QDBusMessage& message);
-    void keyDown();
-    void keyUp();
+    void keyDown(const QDBusMessage& message);
+    void keyUp(const QDBusMessage& message);
     void screenLockChanged(bool isLocked);
     void lost();
 
@@ -55,6 +60,10 @@ private:
     void open();
     void close();
     void fail();
+    // Counts every key as up.
+    void letGo();
+    // The state without an answer from the desktop.
+    void show(Access access) { set({wanted_, access, {}, false}); }
     void createSession();
     void install(const QVariant& shortcuts);
     void call(const QString& interface, const QString& method, const QVariantList& arguments,
@@ -65,9 +74,13 @@ private:
 
     const Descriptions descriptions_;
     const QString busAddress_;
-    bool isListening_ = false;
-    // Whether the person may be looking at the desktop's dialog.
+    Wanted wanted_;
+    // What the desktop was asked for last, and whether the person may be looking at its dialog.
+    Wanted asked_;
     bool isBinding_ = false;
+    // The keys that mute and deafen and are down, each until a desktop that repeats a held key has
+    // been silent about it.
+    QHash<QString, QDeadlineTimer> held_;
     std::optional<QDBusConnection> bus_;
     // Owns the calls under way and the watch on the portal, for as long as bus_ is there.
     std::unique_ptr<QObject> calls_;

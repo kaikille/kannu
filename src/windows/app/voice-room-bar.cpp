@@ -14,6 +14,10 @@ using kannu::win::CallChoicesModel;
 using kannu::win::GuestRoomsModel;
 using kannu::win::VoiceRoomModel;
 
+MuteButtons muteButtons(const std::shared_ptr<VoiceRoomModel>& voice) {
+    return {[voice] { voice->switchMute(); }, [voice] { voice->switchDeafen(); }};
+}
+
 class VoiceRoomControls final : public View,
                                 public std::enable_shared_from_this<VoiceRoomControls> {
 public:
@@ -24,12 +28,12 @@ public:
     xaml::UIElement element() const override { return root_; }
 
 private:
-    void render();
+    void render() { mute_.show(voice_->isMuted(), voice_->isDeafened()); }
 
     std::shared_ptr<VoiceRoomModel> voice_;
     controls::StackPanel root_;
     SpeakingMark speaking_{L"You are speaking"};
-    controls::Button mute_;
+    MuteButtons mute_{muteButtons(voice_)};
     std::shared_ptr<View> devices_;
     Connection changed_;
     Connection speakingChanged_;
@@ -41,10 +45,7 @@ void VoiceRoomControls::build(std::shared_ptr<AudioDevicesModel> devices,
     root_.Spacing(8);
     root_.VerticalAlignment(xaml::VerticalAlignment::Center);
     root_.Children().Append(speaking_.element());
-    mute_.Click(weakly(*this, [](VoiceRoomControls& self) {
-        self.voice_->setMuted(!self.voice_->isMuted());
-    }));
-    root_.Children().Append(mute_);
+    mute_.addTo(root_);
     if (devices) {
         devices_ = audioDevicesButton(std::move(devices), std::move(choices));
         root_.Children().Append(devices_->element());
@@ -62,8 +63,6 @@ void VoiceRoomControls::build(std::shared_ptr<AudioDevicesModel> devices,
     speaking_.show(voice_->isSpeaking());
     render();
 }
-
-void VoiceRoomControls::render() { showMicrophone(mute_, voice_->isMuted()); }
 
 // The group's voice room, above its messages, as VoiceRoomBar.qml on Linux.
 class VoiceRoomBar final : public RoomBar, public std::enable_shared_from_this<VoiceRoomBar> {
@@ -111,6 +110,10 @@ private:
     controls::Border root_;
     controls::InfoBar error_{nullptr};
     std::shared_ptr<View> controls_;
+    // Outside the room: Join and, while this device is in no room at all, mute and deafen.
+    controls::StackPanel outside_;
+    controls::StackPanel muting_;
+    MuteButtons mute_{muteButtons(voice_)};
     controls::Button join_{nullptr};
     controls::TextBlock replaced_{nullptr};
     TalkingLine talking_;
@@ -134,29 +137,22 @@ void VoiceRoomBar::build() {
 
     controls::StackPanel panel;
     panel.Spacing(4);
-    controls::Grid top;
-    top.ColumnSpacing(8);
-    top.ColumnDefinitions().Append(
-        column(xaml::GridLengthHelper::FromValueAndType(1, xaml::GridUnitType::Star)));
-    top.ColumnDefinitions().Append(column(xaml::GridLengthHelper::Auto()));
-    auto title = label(L"Voice room", L"BodyStrongTextBlockStyle");
-    title.TextWrapping(xaml::TextWrapping::NoWrap);
-    title.TextTrimming(xaml::TextTrimming::CharacterEllipsis);
-    title.VerticalAlignment(xaml::VerticalAlignment::Center);
-    top.Children().Append(title);
     controls_ = voiceRoomControls(voice_, devices_, choices_);
-    const auto inRoom = controls_->element().as<xaml::FrameworkElement>();
-    controls::Grid::SetColumn(inRoom, 1);
-    top.Children().Append(inRoom);
     join_ = button(L"Join", true);
     xaml::Automation::AutomationProperties::SetName(join_, L"Join the voice room");
     join_.Click(weakly(*this, [](VoiceRoomBar& self) {
         leavingGuestRoom(self.root_.XamlRoot(), self.guests_, L"End the room and join",
                          [voice = self.voice_, groupId = self.groupId_] { voice->join(groupId); });
     }));
-    controls::Grid::SetColumn(join_, 1);
-    top.Children().Append(join_);
-    panel.Children().Append(top);
+    for (const auto& row : {muting_, outside_}) {
+        row.Orientation(controls::Orientation::Horizontal);
+        row.Spacing(8);
+    }
+    mute_.addTo(muting_);
+    outside_.Children().Append(muting_);
+    outside_.Children().Append(join_);
+    panel.Children().Append(titleRow(
+        L"Voice room", {controls_->element().as<xaml::FrameworkElement>(), outside_}));
 
     error_ = errorBar(std::weak_ptr<kannu::win::ViewModel>(voice_));
     panel.Children().Append(error_);
@@ -201,7 +197,7 @@ void VoiceRoomBar::render() {
     showError(error_, *voice_, voice_->errorGroupId() == groupId_);
     const bool here = isHere();
     controls_->element().Visibility(visible(here));
-    join_.Visibility(visible(!here));
+    outside_.Visibility(visible(!here));
     join_.IsEnabled(canJoinRoom_ && !voice_->isOpeningRoom());
     showReplacedDevices(replaced_, devices_, here);
     const auto seen = voice_->seen(groupId_);
@@ -209,6 +205,8 @@ void VoiceRoomBar::render() {
     if (!seen.empty()) seen_.Text(texts::inTheRoom(seen));
     const bool inVoice = !voice_->joinedGroupId().empty();
     const bool inGuests = guests_ && !guests_->joinedGroupId().empty();
+    muting_.Visibility(visible(!inVoice && !inGuests));
+    mute_.show(voice_->isMuted(), voice_->isDeafened());
     elsewhere_.Visibility(visible(!here && (inVoice || inGuests)));
     elsewhere_.Text(inVoice ? L"Joining here leaves the voice room you are in."
                             : L"Joining here leaves the guest room you are in.");
@@ -217,7 +215,8 @@ void VoiceRoomBar::render() {
 }
 
 void VoiceRoomBar::renderTalking() {
-    talking_.show(choices_.get(), isHere(), voice_->talking(), voice_->isMuted());
+    talking_.show(choices_.get(), isHere(), voice_->talking(), voice_->isMuted(),
+                  voice_->isDeafened());
 }
 
 void VoiceRoomBar::renderParticipants() {
@@ -256,24 +255,9 @@ VoiceRoomBar::Row VoiceRoomBar::makeRow(const std::string& id) {
     for (int i = 0; i < 2; ++i)
         row.line.ColumnDefinitions().Append(column(xaml::GridLengthHelper::Auto()));
     row.name = label(L"");
-    row.name.TextWrapping(xaml::TextWrapping::NoWrap);
-    row.name.MaxLines(1);
-    row.name.TextTrimming(xaml::TextTrimming::CharacterEllipsis);
-    row.name.VerticalAlignment(xaml::VerticalAlignment::Center);
     row.sharing = caption(L"Sharing a screen");
     row.link = caption(L"");
-    // As wide as the name and the mark, so that the mark stands right after the name, and a long
-    // name is cut off before it.
-    controls::Grid person;
-    person.HorizontalAlignment(xaml::HorizontalAlignment::Left);
-    person.ColumnSpacing(8);
-    person.ColumnDefinitions().Append(
-        column(xaml::GridLengthHelper::FromValueAndType(1, xaml::GridUnitType::Star)));
-    person.ColumnDefinitions().Append(column(xaml::GridLengthHelper::Auto()));
-    person.Children().Append(row.name);
-    controls::Grid::SetColumn(row.speaking.element(), 1);
-    person.Children().Append(row.speaking.element());
-    row.line.Children().Append(person);
+    row.line.Children().Append(nameWithMark(row.name, row.speaking));
     int32_t place = 1;
     for (const auto& each : {row.sharing, row.link}) {
         each.VerticalAlignment(xaml::VerticalAlignment::Center);

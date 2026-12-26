@@ -20,8 +20,10 @@ using std::chrono::milliseconds;
 using test::FakeTalkKeySource;
 using test::TestDispatcher;
 using Listening = TalkKeySource::Listening;
+using Use = CallChoicesModel::Use;
 
 const TalkKey space{TalkKey::Device::keyboard, 0x39};
+const TalkKey leftShift{TalkKey::Device::keyboard, 0x2A};
 const TalkKey escape{TalkKey::Device::keyboard, 0x01};
 const TalkKey sideButton{TalkKey::Device::mouse, 4};
 
@@ -90,7 +92,7 @@ TEST(CallChoicesModel, theChoicesAreKeptForTheNextRun) {
     EXPECT_FALSE(model->hasChimes());
     EXPECT_TRUE(model->isPushToTalk());
     EXPECT_EQ(model->key(), sideButton);
-    EXPECT_FALSE(model->isPickingKey());
+    EXPECT_FALSE(model->pickingKey().has_value());
 
     model->setChimes(true);
     model->setPushToTalk(false);
@@ -156,17 +158,17 @@ TEST(CallChoicesModel, pushToTalkAsksForItsFirstKey) {
     EXPECT_FALSE(model->isPushToTalk());
     model->setPushToTalk(true);
     EXPECT_TRUE(model->isPushToTalk());
-    EXPECT_TRUE(model->isPickingKey());
+    EXPECT_EQ(model->pickingKey(), Use::talk);
     // Nobody is heard meanwhile.
-    EXPECT_EQ(model->choices()->state().talking(false), Talking::closed);
+    EXPECT_EQ(model->choices()->state().talking(), Talking::closed);
     desk.type(space);
-    EXPECT_FALSE(model->isPickingKey());
+    EXPECT_FALSE(model->pickingKey().has_value());
     EXPECT_TRUE(model->isPushToTalk());
 
     // The second time it has one.
     model->setPushToTalk(false);
     model->setPushToTalk(true);
-    EXPECT_FALSE(model->isPickingKey());
+    EXPECT_FALSE(model->pickingKey().has_value());
     EXPECT_EQ(model->key(), space);
 }
 
@@ -201,7 +203,7 @@ TEST(CallChoicesModel, pushToTalkGoesOffWhenNoKeyIsPicked) {
 TEST(CallChoicesModel, theOthersHearAsLongAsTheKeyIsHeld) {
     Desk desk;
     auto model = desk.modelWithKey();
-    const auto talking = [&] { return model->choices()->state().talking(false); };
+    const auto talking = [&] { return model->choices()->state().talking(); };
     EXPECT_EQ(talking(), Talking::closed);
     desk.source->press(space);
     EXPECT_EQ(talking(), Talking::held);
@@ -275,6 +277,150 @@ TEST(CallChoicesModel, forgettingDeletesTheFile) {
     desk.write("volume mia");
     desk.model()->forget();
     EXPECT_FALSE(std::filesystem::exists(desk.file));
+}
+
+TEST(CallChoicesModel, muteAndDeafenAreKeptForTheNextRun) {
+    Desk desk;
+    {
+        auto model = desk.model();
+        model->choices()->setMuted(true);
+        ASSERT_TRUE(
+            desk.dispatcher.eventually([&] { return std::filesystem::exists(desk.file); }));
+        // Just before Kannu closes, so that nothing has run since.
+        model->choices()->setDeafened(true);
+    }
+    auto model = desk.model();
+    EXPECT_TRUE(model->choices()->state().isMuted);
+    EXPECT_TRUE(model->choices()->state().isDeafened);
+    model->choices()->setMuted(false);
+    model.reset();
+    model = desk.model();
+    EXPECT_EQ(model->choices()->state(), CallChoices::State());
+}
+
+TEST(CallChoicesModel, theKeysForMuteAndDeafenSwitchInARoomAndStayForTheNextRun) {
+    Desk desk;
+    {
+        auto model = desk.model();
+        const auto state = [&] { return model->choices()->state(); };
+        // Not before the person has turned them on.
+        model->setInCall(true);
+        model->pickKey(Use::mute);
+        EXPECT_FALSE(model->pickingKey().has_value());
+        model->setMuteKeys(true);
+        EXPECT_FALSE(model->pickingKey().has_value());
+        model->pickKey(Use::mute);
+        desk.type(sideButton);
+        model->pickKey(Use::deafen);
+        desk.type(leftShift);
+        EXPECT_FALSE(state().isMuted);
+        EXPECT_FALSE(state().isDeafened);
+
+        desk.source->press(sideButton);
+        EXPECT_TRUE(state().isMuted);
+        desk.source->release(sideButton);
+        EXPECT_TRUE(state().isMuted);
+        desk.type(sideButton);
+        EXPECT_FALSE(state().isMuted);
+        desk.source->press(leftShift);
+        desk.source->press(leftShift);
+        EXPECT_TRUE(state().isDeafened);
+        desk.source->release(leftShift);
+        desk.type(leftShift);
+        EXPECT_FALSE(state().isDeafened);
+
+        model->setInCall(false);
+        EXPECT_EQ(desk.source->listening, Listening::no);
+    }
+    auto model = desk.model();
+    EXPECT_TRUE(model->hasMuteKeys());
+    EXPECT_EQ(model->key(Use::mute), sideButton);
+    EXPECT_EQ(model->key(Use::deafen), leftShift);
+    EXPECT_FALSE(model->key().has_value());
+    model->setInCall(true);
+    EXPECT_EQ(desk.source->listening, Listening::toBoth);
+    int changes = 0;
+    model->changed.connect([&] { ++changes; });
+    model->setMuteKeys(false);
+    EXPECT_EQ(changes, 1);
+    EXPECT_EQ(desk.source->listening, Listening::no);
+    desk.type(sideButton);
+    EXPECT_FALSE(model->choices()->state().isMuted);
+    // Turned on again they are as they were.
+    model->setMuteKeys(true);
+    EXPECT_EQ(model->key(Use::mute), sideButton);
+    model->forget();
+    EXPECT_FALSE(model->hasMuteKeys());
+    EXPECT_FALSE(model->key(Use::mute).has_value());
+    EXPECT_FALSE(model->key(Use::deafen).has_value());
+    EXPECT_FALSE(std::filesystem::exists(desk.file));
+}
+
+TEST(CallChoicesModel, pickingAKeyForMuteLeavesPushToTalkOn) {
+    Desk desk;
+    auto model = desk.modelWithKey();
+    model->setMuteKeys(true);
+    model->pickKey(Use::mute);
+    desk.type(space);
+    EXPECT_EQ(model->pickingKey(), Use::mute);
+    EXPECT_TRUE(model->isPushToTalk());
+    desk.type(escape);
+    EXPECT_FALSE(model->pickingKey().has_value());
+    EXPECT_EQ(model->key(), space);
+    EXPECT_FALSE(model->key(Use::mute).has_value());
+
+    // Push to talk still waits for its first key, and a click asks for another one's.
+    model->forget();
+    model->setMuteKeys(true);
+    model->setPushToTalk(true);
+    model->pickKey(Use::deafen);
+    EXPECT_FALSE(model->isPushToTalk());
+    EXPECT_EQ(model->pickingKey(), Use::deafen);
+}
+
+TEST(CallChoicesModel, pushToTalkAsksForItsKeyInPlaceOfAnotherOnes) {
+    Desk desk;
+    auto model = desk.model();
+    model->setInCall(true);
+    model->setMuteKeys(true);
+    model->pickKey(Use::mute);
+    model->setPushToTalk(true);
+    EXPECT_TRUE(model->isPushToTalk());
+    EXPECT_EQ(model->pickingKey(), Use::talk);
+    desk.type(space);
+    EXPECT_EQ(model->key(), space);
+    EXPECT_FALSE(model->key(Use::mute).has_value());
+    EXPECT_TRUE(model->isPushToTalk());
+}
+
+TEST(CallChoicesModel, itTellsWhichKeysMuteAndDeafenByThemselves) {
+    Desk desk;
+    auto model = desk.modelWithKey();
+    model->setMuteKeys(true);
+    model->pickKey(Use::mute);
+    desk.type(sideButton);
+    model->pickKey(Use::deafen);
+    desk.type(leftShift);
+    EXPECT_TRUE(model->switchesBy(sideButton));
+    EXPECT_TRUE(model->switchesBy(leftShift));
+    // The one held to talk does neither.
+    EXPECT_FALSE(model->switchesBy(space));
+    model->setInCall(false);
+    EXPECT_FALSE(model->switchesBy(sideButton));
+    model->setInCall(true);
+    model->setMuteKeys(false);
+    EXPECT_FALSE(model->switchesBy(leftShift));
+}
+
+TEST(CallChoicesModel, aKeyTheFileHasTwiceIsTheOneHeldToTalk) {
+    Desk desk;
+    desk.write("push-to-talk\nmute-keys\nkey keyboard 57\nmute-key keyboard 57\n"
+               "deafen-key keyboard 28\n");
+    const auto model = desk.model();
+    EXPECT_TRUE(model->isPushToTalk());
+    EXPECT_EQ(model->key(), space);
+    EXPECT_FALSE(model->key(Use::mute).has_value());
+    EXPECT_FALSE(model->key(Use::deafen).has_value());
 }
 
 // A session with fakes, whose rooms use the desk's choices.

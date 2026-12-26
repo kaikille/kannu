@@ -30,8 +30,14 @@ public:
     const std::string& joinedGroupId() const { return joinedGroupId_; }
     // The group whose room error() is about.
     const std::string& errorGroupId() const { return errorGroupId_; }
+    // Both hold outside a room too, for the next one, and the second closes the microphone as well,
+    // whatever the first says.
     bool isMuted() const { return isMuted_; }
-    // Whether the others hear the person at this device, by isMuted and the push-to-talk key.
+    bool isDeafened() const { return isDeafened_; }
+    // How the call is, over all the devices in the joined room.
+    RoomConnection connection() const { return connection_; }
+    // Whether the others hear the person at this device, by isMuted, isDeafened and the push-to-talk
+    // key.
     Talking talking() const { return talking_; }
     // Whether leaving the joined room ends it for everyone in it, which the person is asked about
     // first.
@@ -47,7 +53,9 @@ public:
     void join(const std::string& groupId);
     void leave();
     void end();
-    void setMuted(bool muted);
+    // What the buttons do, by how it stands at that moment.
+    void switchMute() { rooms_->room()->choices()->switchMute(); }
+    void switchDeafen() { rooms_->room()->choices()->switchDeafen(); }
     // Puts a guest out of the room.
     void remove(const std::string& deviceKey);
     // Stops every device playing a guest's sound, or lets it be heard again.
@@ -73,6 +81,8 @@ private:
     std::string joinedGroupId_;
     std::string errorGroupId_;
     bool isMuted_ = false;
+    bool isDeafened_ = false;
+    RoomConnection connection_ = RoomConnection::alone;
     Talking talking_ = Talking::open;
     bool roomEndsWithLeave_ = false;
     GuestParticipantRows participants_;

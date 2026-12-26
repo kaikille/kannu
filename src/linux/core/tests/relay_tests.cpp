@@ -146,6 +146,16 @@ void voiceRoom(KannuClient& alice, KannuClient& bob, const Account& aliceAccount
               [&] { return !bobRoom.state().shownScreen; });
     log.stage("Alice stopped sharing and the screen went off at Bob's device");
 
+    bobRoom.choices()->setDeafened(true);
+    const auto showsBob = [&](bool isDeafened) {
+        const auto participants = aliceRoom.state().participants;
+        return participants.size() == 1 && participants.front().isDeafened == isDeafened;
+    };
+    waitUntil("Alice's device shows Bob deafened", [&] { return showsBob(true); });
+    bobRoom.choices()->setDeafened(false);
+    waitUntil("Alice's device shows Bob hearing again", [&] { return showsBob(false); });
+    log.stage("Bob deafened himself and heard again, and Alice's device showed both");
+
     bobRoom.leave();
     waitUntil("Alice's device sees Bob leave",
               [&] { return aliceRoom.state().participants.empty(); });

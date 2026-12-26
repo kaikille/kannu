@@ -170,7 +170,7 @@ TEST_F(PushToTalk, theMenuTurnsItAndTheSoundsOnAndOff) {
     EXPECT_TRUE(isChecked("Push to talk"));
     EXPECT_TRUE(showsExactly("The others hear you while you hold F8."));
     EXPECT_FALSE(says("Change the key"));
-    talkKey->answer(Access::ready, "F7", true);
+    talkKey->answer(Access::ready, {"F7"}, true);
     EXPECT_TRUE(showsExactly("The others hear you while you hold F7."));
     ASSERT_TRUE(reach("Change the key"));
     press(Qt::Key_Space);

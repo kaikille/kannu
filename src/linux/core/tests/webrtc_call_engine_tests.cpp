@@ -1099,9 +1099,9 @@ TEST(WebRTCCallEngine, aRoomShowsWhoIsMuted) {
     ASSERT_TRUE(until([&] { return isMuted().has_value(); }));
     std::this_thread::sleep_for(2s);
     EXPECT_EQ(isMuted(), false);
-    rooms["alice"]->setMuted(true);
+    rooms["alice"]->choices()->setMuted(true);
     EXPECT_TRUE(until([&] { return isMuted() == true; }));
-    rooms["alice"]->setMuted(false);
+    rooms["alice"]->choices()->setMuted(false);
     EXPECT_TRUE(until([&] { return isMuted() == false; }));
 
     // Nobody hears who holds no key, and the word for it is the same.

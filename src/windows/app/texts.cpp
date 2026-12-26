@@ -20,6 +20,15 @@ hstring text(const std::string& utf8) { return winrt::to_hstring(utf8); }
 // Texts.qml takes an empty name as no name, as JavaScript does.
 bool present(const std::optional<std::string>& name) { return name && !name->empty(); }
 
+hstring listed(const std::vector<hstring>& names) {
+    std::wstring all;
+    for (std::size_t i = 0; i < names.size(); ++i) {
+        if (i > 0) all += i + 1 == names.size() ? L" and " : L", ";
+        all += names[i];
+    }
+    return hstring(all);
+}
+
 // Whether Kannu came as an MSIX package, whose data goes with it when Windows removes it.
 bool isPackaged() {
     UINT32 length = 0;
@@ -293,6 +302,7 @@ hstring link(CallLinkState state) {
 hstring link(const VoiceRoom::Participant& participant) {
     if (!participant.link) return {};
     if (participant.isConnectingAgain) return L"Connecting again";
+    if (participant.isDeafened) return L"Deafened";
     if (participant.isMuted) return L"Muted";
     return link(*participant.link);
 }
@@ -308,12 +318,34 @@ hstring guest(const GuestRoomCall::Participant& participant) {
 }
 
 hstring inTheRoom(const std::vector<VoiceRoom::Participant>& seen) {
-    std::wstring listed;
-    for (std::size_t i = 0; i < seen.size(); ++i) {
-        if (i > 0) listed += i + 1 == seen.size() ? L" and " : L", ";
-        listed += participant(seen[i]);
-    }
-    return hstring(L"In the room: " + listed);
+    std::vector<hstring> names;
+    for (const auto& each : seen) names.push_back(participant(each));
+    return L"In the room: " + listed(names);
+}
+
+hstring inTheRoomWithYou(const std::vector<VoiceRoom::Participant>& others) {
+    std::vector<hstring> names{L"You"};
+    for (const auto& each : others) names.push_back(participant(each));
+    return L"In the room: " + listed(names);
+}
+
+hstring call(const hstring& kind, RoomConnection connection) {
+    const auto state = [&] {
+        switch (connection) {
+        case RoomConnection::alone:
+            return L"nobody else is here yet";
+        case RoomConnection::connecting:
+            return L"connecting";
+        case RoomConnection::connected:
+            return L"connected";
+        case RoomConnection::connectingAgain:
+            return L"connecting again";
+        case RoomConnection::incomplete:
+            break;
+        }
+        return L"not connected to everyone";
+    }();
+    return kind + L": " + state;
 }
 
 hstring audioDevice(const AudioDevicesModel::Option& device) {
@@ -362,13 +394,23 @@ hstring talkKey(const TalkKey& key) {
                       : L"Key " + to_hstring(key.code);
 }
 
-hstring talkKeyChoice(const CallChoicesModel& choices) {
-    if (choices.isPickingKey()) return L"Press the key or mouse button to hold, or Escape";
-    return choices.key() ? L"Key: " + talkKey(*choices.key()) : hstring(L"Pick a key");
+hstring talkKeyChoice(const CallChoicesModel& choices, CallChoicesModel::Use use) {
+    using Use = CallChoicesModel::Use;
+    const auto& key = choices.key(use);
+    if (use == Use::talk) {
+        if (choices.pickingKey() == use) return L"Press the key or mouse button to hold, or Escape";
+        return key ? L"Key: " + talkKey(*key) : hstring(L"Pick a key");
+    }
+    const hstring what = use == Use::mute ? L"mute" : L"deafen";
+    if (choices.pickingKey() == use)
+        return L"Press the key or mouse button for " + what + L", or Escape";
+    return key ? L"Key for " + what + L": " + talkKey(*key) : L"Pick a key for " + what;
 }
 
-hstring pushToTalk(Talking talking, bool isMuted, const CallChoicesModel& choices) {
+hstring pushToTalk(Talking talking, bool isMuted, bool isDeafened,
+                   const CallChoicesModel& choices) {
     if (talking == Talking::held) return L"The others hear you";
+    if (isDeafened) return L"Deafened: you hear nobody, and nobody hears you.";
     if (!choices.key())
         return isMuted ? L"Muted" : L"Nobody hears you until you pick a key. The microphone is on.";
     const auto key = talkKey(*choices.key());

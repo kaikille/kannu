@@ -55,17 +55,16 @@ void VoiceRoomModel::leave() {
     run(joinedGroupId_, room_->leaving());
 }
 
-void VoiceRoomModel::setMuted(bool muted) {
-    run(joinedGroupId_, room_->muting(muted));
-}
-
 void VoiceRoomModel::install(const VoiceRoom::State& state) {
     const std::string joined = state.joinedGroupId.value_or("");
     const bool differs = joined != joinedGroupId_ || state.isOpeningRoom != isOpeningRoom_ ||
-                         state.isMuted != isMuted_ || state.seen != seen_;
+                         state.isMuted != isMuted_ || state.isDeafened != isDeafened_ ||
+                         state.connection != connection_ || state.seen != seen_;
     joinedGroupId_ = joined;
     isOpeningRoom_ = state.isOpeningRoom;
     isMuted_ = state.isMuted;
+    isDeafened_ = state.isDeafened;
+    connection_ = state.connection;
     seen_ = state.seen;
     participants_.replace(state.participants);
     const bool speaks = std::exchange(isSpeaking_, state.isSpeaking) != state.isSpeaking;

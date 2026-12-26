@@ -13,6 +13,11 @@ Page {
     readonly property bool isNarrow: width < 640
     property bool showsList: true
     readonly property ChatListModel list: session.chatList()
+    // Whether buttons for mute and deafen are on the screen: in a room, and in a chat, whose voice
+    // room can be joined.
+    readonly property bool showsMute: (session.voiceRoom?.joinedGroupId ?? "") !== ""
+                                      || (session.guestRooms?.joinedGroupId ?? "") !== ""
+                                      || (selectedChatId !== "" && !(isNarrow && showsList))
 
     function open(chatId) {
         selectedChatId = chatId

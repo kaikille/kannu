@@ -91,8 +91,18 @@ controls::Button button(const winrt::hstring& text, bool accent = false);
 // tooltip and a name for a screen reader, the same unless name says otherwise.
 void showIcon(const controls::Button& button, const wchar_t* glyph, bool warns,
               const winrt::hstring& tip, const winrt::hstring& name = {});
-// The button that mutes this device in a room of either kind, as it stands.
-void showMicrophone(const controls::Button& button, bool isMuted);
+// Mute and deafen, as they stand, for the controls of a room of either kind and beside Join.
+class MuteButtons {
+public:
+    MuteButtons(std::function<void()> switchMute, std::function<void()> switchDeafen);
+
+    void addTo(const controls::StackPanel& row) const;
+    void show(bool isMuted, bool isDeafened) const;
+
+private:
+    controls::Button mute_;
+    controls::Button deafen_;
+};
 // Three upright bars while somebody speaks, whose place stays while nobody does. A screen reader
 // finds them under name, and is not told that they come and go.
 class SpeakingMark {
@@ -106,6 +116,8 @@ private:
     controls::Grid place_;
     controls::Grid mark_;
 };
+// A name with the mark right after it, which cuts off a long name.
+controls::Grid nameWithMark(const controls::TextBlock& name, const SpeakingMark& mark);
 // How loud somebody is played on this device, with a button back to the normal volume.
 class VolumeSlider {
 public:
@@ -131,7 +143,7 @@ public:
     const controls::Grid& element() const { return place_; }
     // Hidden outside the room and without choices.
     void show(const kannu::win::CallChoicesModel* choices, bool isHere, Talking talking,
-              bool isMuted) const;
+              bool isMuted, bool isDeafened) const;
 
 private:
     controls::Grid place_;
@@ -141,6 +153,9 @@ private:
 controls::ProgressRing ring(double size = 32);
 controls::Border card(const xaml::UIElement& content);
 controls::ColumnDefinition column(xaml::GridLength width);
+// A room's title with its buttons beside it, or under it where they would cut it.
+controls::Grid titleRow(const winrt::hstring& title,
+                        std::initializer_list<xaml::FrameworkElement> buttons);
 // A template whose root is an empty Grid, which the list fills for each row it shows.
 xaml::DataTemplate gridTemplate();
 // Names a list row by the texts it shows, in order, so that UI Automation, and so a screen

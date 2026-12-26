@@ -25,11 +25,12 @@ public:
     xaml::UIElement element() const override { return root_; }
 
 private:
-    void render() { showMicrophone(mute_, guests_->isMuted()); }
+    void render() { mute_.show(guests_->isMuted(), guests_->isDeafened()); }
 
     std::shared_ptr<GuestRoomsModel> guests_;
     controls::StackPanel root_;
-    controls::Button mute_;
+    MuteButtons mute_{[guests = guests_] { guests->switchMute(); },
+                      [guests = guests_] { guests->switchDeafen(); }};
     std::shared_ptr<View> devices_;
     Connection changed_;
 };
@@ -39,10 +40,7 @@ void GuestRoomControls::build(std::shared_ptr<AudioDevicesModel> devices,
     root_.Orientation(controls::Orientation::Horizontal);
     root_.Spacing(8);
     root_.VerticalAlignment(xaml::VerticalAlignment::Center);
-    mute_.Click(weakly(*this, [](GuestRoomControls& self) {
-        self.guests_->setMuted(!self.guests_->isMuted());
-    }));
-    root_.Children().Append(mute_);
+    mute_.addTo(root_);
     if (devices) {
         devices_ = audioDevicesButton(std::move(devices), std::move(choices));
         root_.Children().Append(devices_->element());
@@ -136,20 +134,9 @@ void GuestRoomBar::build() {
     root_.Style(style(L"KannuDividerStyle"));
     root_.BorderThickness(xaml::ThicknessHelper::FromLengths(0, 0, 0, 1));
     root_.Padding(xaml::ThicknessHelper::FromLengths(16, 8, 16, 8));
-    const auto star = xaml::GridLengthHelper::FromValueAndType(1, xaml::GridUnitType::Star);
-    const auto fit = xaml::GridLengthHelper::Auto();
 
     controls::StackPanel panel;
     panel.Spacing(4);
-    controls::Grid top;
-    top.ColumnSpacing(8);
-    top.ColumnDefinitions().Append(column(star));
-    top.ColumnDefinitions().Append(column(fit));
-    auto title = label(L"Guest room", L"BodyStrongTextBlockStyle");
-    title.TextWrapping(xaml::TextWrapping::NoWrap);
-    title.TextTrimming(xaml::TextTrimming::CharacterEllipsis);
-    title.VerticalAlignment(xaml::VerticalAlignment::Center);
-    top.Children().Append(title);
     controls_ = guestRoomControls(guests_, devices_, choices_);
     join_ = button(L"Join", true);
     Automation::SetName(join_, L"Join the guest room");
@@ -164,13 +151,8 @@ void GuestRoomBar::build() {
             self.root_.XamlRoot(), self.guests_, L"End the room and make one",
             [guests = self.guests_, groupId = self.groupId_] { guests->make(groupId); });
     }));
-    for (const auto& each :
-         {controls_->element().as<xaml::FrameworkElement>(), join_.as<xaml::FrameworkElement>(),
-          make_.as<xaml::FrameworkElement>()}) {
-        controls::Grid::SetColumn(each, 1);
-        top.Children().Append(each);
-    }
-    panel.Children().Append(top);
+    panel.Children().Append(titleRow(
+        L"Guest room", {controls_->element().as<xaml::FrameworkElement>(), join_, make_}));
 
     error_ = errorBar(std::weak_ptr<kannu::win::ViewModel>(guests_));
     panel.Children().Append(error_);
@@ -285,7 +267,8 @@ void GuestRoomBar::render() {
 }
 
 void GuestRoomBar::renderTalking() {
-    talking_.show(choices_.get(), isHere(), guests_->talking(), guests_->isMuted());
+    talking_.show(choices_.get(), isHere(), guests_->talking(), guests_->isMuted(),
+                  guests_->isDeafened());
 }
 
 // Leaves every row where it stands and puts newcomers last, so that the keyboard's focus, the

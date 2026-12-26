@@ -31,13 +31,18 @@ winrt::hstring action(SignInProgress::Action action);
 winrt::hstring otherDevices(const std::optional<SignInProgress::OtherDevices>& found);
 winrt::hstring delivery(Delivery delivery);
 winrt::hstring link(CallLinkState state);
-// The same of a device in the voice room, whose lost link may come back and which may be muted.
+// The same of a device in the voice room, whose lost link may come back and which may be muted or
+// deafened.
 winrt::hstring link(const VoiceRoom::Participant& participant);
 winrt::hstring participant(const VoiceRoom::Participant& participant);
 // A device in a guest room, by the name it gave.
 winrt::hstring guest(const GuestRoomCall::Participant& participant);
 // Who a device saw in a room it is not in.
 winrt::hstring inTheRoom(const std::vector<VoiceRoom::Participant>& seen);
+// The same of the room it is in.
+winrt::hstring inTheRoomWithYou(const std::vector<VoiceRoom::Participant>& others);
+// How the call is, after the kind of its room.
+winrt::hstring call(const winrt::hstring& kind, RoomConnection connection);
 // A microphone or a speaker in the lists to pick from.
 winrt::hstring audioDevice(const kannu::win::AudioDevicesModel::Option& device);
 // Which device the system's default stands in for and which kind there is none of, a line each.
@@ -45,12 +50,13 @@ winrt::hstring audioDevice(const kannu::win::AudioDevicesModel::Option& device);
 winrt::hstring replacedDevices(const kannu::win::AudioDevicesModel& devices);
 // How loud somebody is played.
 winrt::hstring percent(int percent);
-// The key that is held to talk, as Windows names it on this keyboard.
+// A key that is held to talk, mutes or deafens, as Windows names it on this keyboard.
 winrt::hstring talkKey(const kannu::win::TalkKey& key);
 // The same on the button that picks another one, which asks for it while it is being picked.
-winrt::hstring talkKeyChoice(const kannu::win::CallChoicesModel& choices);
+winrt::hstring talkKeyChoice(const kannu::win::CallChoicesModel& choices,
+                             kannu::win::CallChoicesModel::Use use);
 // Whether the others hear the person at this device while push to talk is on.
-winrt::hstring pushToTalk(Talking talking, bool isMuted,
+winrt::hstring pushToTalk(Talking talking, bool isMuted, bool isDeafened,
                           const kannu::win::CallChoicesModel& choices);
 // Before Kannu closes with a secret key it copied on the clipboard. Empty without one.
 std::vector<winrt::hstring> keyOnClipboard(kannu::win::CopiedKey copied);

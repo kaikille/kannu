@@ -11,6 +11,19 @@ namespace kannu::models {
 static_assert(int(KannuEnums::ShareQuality::Higher) == int(ShareSettings::Quality::higher));
 static_assert(int(KannuEnums::SharePriority::Sharpness) ==
               int(ShareSettings::Priority::sharpness));
+static_assert(int(KannuEnums::RoomConnection::Incomplete) == int(RoomConnection::incomplete));
+
+namespace {
+
+QVariantList names(const auto& participants) {
+    QVariantList list;
+    for (const auto& participant : participants)
+        list.append(QVariantMap{{"name", QString::fromStdString(participant.name.value_or(""))},
+                                {"isOwnAccount", participant.isOwnAccount}});
+    return list;
+}
+
+}  // namespace
 
 QVariant ParticipantRows::data(const QModelIndex& index, int role) const {
     if (!index.isValid() || index.row() >= rowCount()) return {};
@@ -36,6 +49,8 @@ QVariant ParticipantRows::data(const QModelIndex& index, int role) const {
         return participant.isSpeaking;
     case IsMuted:
         return participant.isMuted;
+    case IsDeafened:
+        return participant.isDeafened;
     case Volume:
         return participant.volume;
     }
@@ -53,6 +68,7 @@ QHash<int, QByteArray> ParticipantRows::roleNames() const {
             {IsConnectingAgain, "isConnectingAgain"},
             {IsSpeaking, "isSpeaking"},
             {IsMuted, "isMuted"},
+            {IsDeafened, "isDeafened"},
             {Volume, "volume"}};
 }
 
@@ -169,7 +185,9 @@ void VoiceRoomModel::join(const QString& groupId) { run(room_->joining(groupId.t
 
 void VoiceRoomModel::leave() { run(room_->leaving()); }
 
-void VoiceRoomModel::setMuted(bool muted) { run(room_->muting(muted)); }
+void VoiceRoomModel::setMuted(bool muted) { room_->choices()->setMuted(muted); }
+
+void VoiceRoomModel::setDeafened(bool deafened) { room_->choices()->setDeafened(deafened); }
 
 void VoiceRoomModel::startScreenShare() {
     inBackground(
@@ -218,6 +236,15 @@ void VoiceRoomModel::install(const VoiceRoom::State& state) {
         isMuted_ = state.isMuted;
         emit isMutedChanged();
     }
+    if (state.isDeafened != isDeafened_) {
+        isDeafened_ = state.isDeafened;
+        emit isDeafenedChanged();
+    }
+    if (const auto connection = KannuEnums::RoomConnection(state.connection);
+        connection != connection_) {
+        connection_ = connection;
+        emit connectionChanged();
+    }
     if (state.isSpeaking != isSpeaking_) {
         isSpeaking_ = state.isSpeaking;
         emit isSpeakingChanged();
@@ -245,6 +272,10 @@ void VoiceRoomModel::install(const VoiceRoom::State& state) {
         if (showed != shownScreen_.has_value()) emit showsScreenChanged();
     }
     participants_.replace(state.participants);
+    if (const QVariantList others = names(state.participants); others != others_) {
+        others_ = others;
+        emit othersChanged();
+    }
     QVariantMap shown;
     for (const auto& participant : state.participants)
         if (participant.isShown)
@@ -261,13 +292,8 @@ void VoiceRoomModel::install(const VoiceRoom::State& state) {
         emit canPickScreenChanged();
     }
     QVariantMap seen;
-    for (const auto& [groupId, participants] : state.seen) {
-        QVariantList list;
-        for (const auto& participant : participants)
-            list.append(QVariantMap{{"name", QString::fromStdString(participant.name.value_or(""))},
-                                    {"isOwnAccount", participant.isOwnAccount}});
-        seen.insert(QString::fromStdString(groupId), list);
-    }
+    for (const auto& [groupId, participants] : state.seen)
+        seen.insert(QString::fromStdString(groupId), names(participants));
     if (seen != seen_) {
         seen_ = seen;
         emit seenChanged();

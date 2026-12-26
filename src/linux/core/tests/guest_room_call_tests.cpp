@@ -836,15 +836,16 @@ TEST(GuestRoomCall, twoHostsThatLoseTheirLinkFindEachOtherAgain) {
     auto relay = std::make_shared<FakeGuestRelay>();
     Device first(1, Role::host, relay, times, true);
     Device second(2, Role::host, relay, times);
+    // The one that came second answers the offer of the first.
+    const auto toSecond = first.engineLink(second.id);
+    ASSERT_TRUE(toSecond);
+    ASSERT_TRUE(eventually([&] { return first.engine->accepted().size() == 1; }));
+    const std::string toFirst = second.engine->answered().front().first;
+    // Only now, or the second hears the first offer to the guest and makes an offer of its own.
     Other guest(3, relay);
     guest.say(GuestSignal::join("Guest"));
     for (Device* device : {&first, &second})
         ASSERT_TRUE(eventually([&] { return device->links().size() == 2; }));
-    // The one that came second answered the offer of the first.
-    const auto toSecond = first.engineLink(second.id);
-    ASSERT_TRUE(toSecond);
-    ASSERT_TRUE(eventually([&] { return second.engine->answered().size() == 1; }));
-    const std::string toFirst = second.engine->answered().front().first;
     first.engine->report(CallLinkState::connected, *toSecond);
     second.engine->report(CallLinkState::connected, toFirst);
     for (Device* device : {&first, &second})
@@ -1607,12 +1608,13 @@ TEST(GuestRoomCall, nobodyJoinsWithoutARelayOrTheMicrophone) {
 
 TEST(GuestRoomCall, leavingSaysSoAndJoiningAgainIsANewDevice) {
     Device device(2, Role::guest);
-    device.call->setMuted(true);
+    device.call->choices()->setMuted(true);
     EXPECT_TRUE(device.state().isMuted);
-    EXPECT_TRUE(device.engine->isMuted());
+    EXPECT_TRUE(eventually([&] { return device.engine->isMuted(); }));
     device.call->leave();
     EXPECT_FALSE(device.state().room);
-    EXPECT_FALSE(device.state().isMuted);
+    // Whoever is muted stays so in the next room.
+    EXPECT_TRUE(device.state().isMuted);
     EXPECT_EQ(device.sent(), (Signals{GuestSignal::join("Device"), GuestSignal::leave()}));
     EXPECT_EQ(device.engine->stopCount(), 1);
 
@@ -1636,18 +1638,15 @@ TEST(GuestRoomCall, ofTwoQuickMutesTheEngineKeepsTheNewer) {
         while (!isDone) device.engine->offered();
     });
     int apart = 0;
-    std::barrier round(2, [&]() noexcept {
-        if (device.engine->isMuted() != device.state().isMuted) ++apart;
-    });
-    std::vector<std::thread> callers;
-    for (int caller = 0; caller < 2; ++caller)
-        callers.emplace_back([&, caller] {
-            for (int i = 0; i < 1000; ++i) {
-                device.call->setMuted((i + caller) % 2 == 0);
-                round.arrive_and_wait();
-            }
-        });
-    for (auto& caller : callers) caller.join();
+    const auto choices = device.call->choices();
+    for (int i = 0; i < 100; ++i) {
+        std::vector<std::thread> callers;
+        for (const bool isMuted : {true, false})
+            callers.emplace_back([&] { choices->setMuted(isMuted); });
+        for (auto& caller : callers) caller.join();
+        if (!eventually([&] { return device.engine->isMuted() == choices->state().isMuted; }))
+            ++apart;
+    }
     isDone = true;
     busy.join();
     EXPECT_EQ(apart, 0);
@@ -2111,10 +2110,50 @@ TEST(GuestRoomCall, pushToTalkHoldsInAGuestRoomToo) {
     choices->press();
     EXPECT_EQ(device.state().talking, Talking::held);
     EXPECT_TRUE(device.engine->isTalking());
-    device.call->setMuted(true);
+    choices->setMuted(true);
     EXPECT_EQ(device.state().talking, Talking::closed);
     device.call->leave();
     EXPECT_TRUE(eventually([&] { return !choices->state().isKeyHeld; }));
+}
+
+TEST(GuestRoomCall, whoIsDeafenedHearsNobodyInAGuestRoomToo) {
+    Device device(2, std::nullopt);
+    const auto choices = device.call->choices();
+    choices->setDeafened(true);
+    device.call->join(hostedRoom(), Role::host, "Device");
+    EXPECT_TRUE(device.engine->isMuted());
+    EXPECT_TRUE(device.state().isDeafened);
+    EXPECT_EQ(device.state().talking, Talking::closed);
+    EXPECT_EQ(device.state().connection, RoomConnection::alone);
+    const Other guest(3, device.relay);
+    const Other second(4, device.relay);
+    guest.say(GuestSignal::join("Guest"));
+    const auto toGuest = device.engineLink(guest.id()).value_or("");
+    EXPECT_EQ(device.state().connection, RoomConnection::connecting);
+    second.say(GuestSignal::join("Second"));
+    const auto toSecond = device.engineLink(second.id()).value_or("");
+    for (const auto& link : {toGuest, toSecond})
+        device.engine->report(CallLinkState::connected, link);
+    EXPECT_EQ(device.state().connection, RoomConnection::connected);
+    EXPECT_FALSE(device.engine->isPlaying(toGuest));
+    EXPECT_FALSE(device.engine->isPlaying(toSecond));
+    EXPECT_TRUE(device.engine->chimes().empty());
+    // Letting a guest be heard again is no undeafening, and that lets no silenced one be heard.
+    device.call->setSilenced(true, guest.id());
+    device.call->setSilenced(true, second.id());
+    device.call->setSilenced(false, second.id());
+    settle();
+    EXPECT_FALSE(device.engine->isPlaying(toSecond));
+    const auto before = device.sent().size();
+    choices->setDeafened(false);
+    EXPECT_TRUE(eventually([&] { return device.engine->isPlaying(toSecond); }));
+    settle();
+    EXPECT_FALSE(device.engine->isPlaying(toGuest));
+    EXPECT_FALSE(device.engine->isMuted());
+    // Nobody is told.
+    EXPECT_EQ(device.sent().size(), before);
+    device.engine->report(CallLinkState::failed, toGuest);
+    EXPECT_EQ(device.state().connection, RoomConnection::incomplete);
 }
 
 TEST(GuestRoomCall, aChimeSaysWhoComesAndWhoGoesInAGuestRoom) {

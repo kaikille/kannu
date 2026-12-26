@@ -3,8 +3,8 @@ import QtQuick
 import QtQuick.Layouts
 import Kannu.Models
 
-// Opens the choice of a microphone and a speaker, of push to talk and of the sounds of people who
-// come and go, for every room of the app.
+// Opens the choice of a microphone and a speaker, of push to talk, of the keys and of the sounds of
+// people who come and go, for every room of the app.
 PopupButton {
     id: button
 

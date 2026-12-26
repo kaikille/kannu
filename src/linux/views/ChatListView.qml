@@ -126,8 +126,12 @@ ListView {
 
         width: view.width
         highlighted: chatId === view.currentChatId
-        Accessible.name: unreadCount > 0 ? qsTr("%1, %2 unread").arg(title.text).arg(unreadCount)
+        Accessible.name: {
+            const name = unreadCount > 0 ? qsTr("%1, %2 unread").arg(title.text).arg(unreadCount)
                                          : title.text
+            const spoken = (people.item as RoomPeople)?.spoken ?? ""
+            return spoken === "" ? name : qsTr("%1. %2").arg(name).arg(spoken)
+        }
         onClicked: {
             view.currentIndex = index
             view.chatSelected(chatId)
@@ -184,6 +188,19 @@ ListView {
                         radius: height / 2
                         color: row.palette.highlight
                     }
+                }
+            }
+            Loader {
+                id: people
+
+                Layout.fillWidth: true
+                active: view.session.voiceRoom !== null
+                visible: !((item as RoomPeople)?.isEmpty ?? true)
+
+                sourceComponent: RoomPeople {
+                    voice: view.session.voiceRoom
+                    groupId: row.chatId
+                    isHighlighted: row.highlighted
                 }
             }
         }

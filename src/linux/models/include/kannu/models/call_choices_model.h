@@ -12,9 +12,9 @@
 
 namespace kannu::models {
 
-// How loud each person is, push to talk with its key and the sounds of people who come and go, for
-// every call of the app. All but the key is kept in a settings file. The rules are kannu_core's
-// CallChoices.
+// How loud each person is, mute and deafen, push to talk, the desktop's keys for these and the sounds
+// of people who come and go, for every call of the app. All but the keys is kept in a settings file.
+// The rules are kannu_core's CallChoices.
 class CallChoicesModel final : public ViewModel {
     Q_OBJECT
     QML_ELEMENT
@@ -24,6 +24,12 @@ class CallChoicesModel final : public ViewModel {
     Q_PROPERTY(KannuEnums::TalkKey key READ key NOTIFY keyChanged)
     // What the desktop calls the key, such as F8. Empty unless it is ready.
     Q_PROPERTY(QString keyName READ keyName NOTIFY keyChanged)
+    // Whether the desktop is asked for a key that mutes and one that deafens, in every window.
+    Q_PROPERTY(bool hasMuteKeys READ hasMuteKeys NOTIFY changed)
+    Q_PROPERTY(KannuEnums::TalkKey muteKey READ muteKey NOTIFY keyChanged)
+    Q_PROPERTY(QString muteKeyName READ muteKeyName NOTIFY keyChanged)
+    Q_PROPERTY(KannuEnums::TalkKey deafenKey READ deafenKey NOTIFY keyChanged)
+    Q_PROPERTY(QString deafenKeyName READ deafenKeyName NOTIFY keyChanged)
     // Whether chooseKey opens something.
     Q_PROPERTY(bool canChooseKey READ canChooseKey NOTIFY keyChanged)
 
@@ -39,15 +45,21 @@ public:
 
     bool isPushToTalk() const { return state_.isPushToTalk; }
     bool hasChimes() const { return state_.hasChimes; }
-    KannuEnums::TalkKey key() const { return KannuEnums::TalkKey(key_->access()); }
-    QString keyName() const { return key_->name(); }
+    KannuEnums::TalkKey key() const { return access(TalkKey::Use::talk); }
+    QString keyName() const { return key_->name(TalkKey::Use::talk); }
+    bool hasMuteKeys() const { return hasMuteKeys_; }
+    KannuEnums::TalkKey muteKey() const { return access(TalkKey::Use::mute); }
+    QString muteKeyName() const { return key_->name(TalkKey::Use::mute); }
+    KannuEnums::TalkKey deafenKey() const { return access(TalkKey::Use::deafen); }
+    QString deafenKeyName() const { return key_->name(TalkKey::Use::deafen); }
     bool canChooseKey() const { return key_->canChoose(); }
 
     Q_INVOKABLE void setPushToTalk(bool isOn) { choices_->setPushToTalk(isOn); }
     Q_INVOKABLE void setChimes(bool areOn) { choices_->setChimes(areOn); }
+    Q_INVOKABLE void setMuteKeys(bool areOn);
     // Of an account, in percent.
     Q_INVOKABLE void setVolume(const QString& accountId, int percent);
-    // Opens the desktop's own settings for the key.
+    // Opens the desktop's own settings for the keys.
     Q_INVOKABLE void chooseKey() { key_->choose(); }
     void setInCall(bool isInCall);
     // Goes back to how it all was at first and deletes the settings file, which names the people
@@ -59,16 +71,21 @@ signals:
     void keyChanged();
 
 private:
+    KannuEnums::TalkKey access(TalkKey::Use use) const {
+        return KannuEnums::TalkKey(key_->access(use));
+    }
     void install(const CallChoices::State& state);
-    // The key is listened for only while a call can use it.
+    // The keys are listened for only while a call can use them.
     void follow();
     void keep();
 
     QSettings settings_;
     // What the file holds.
     CallChoices::State kept_;
+    bool keptMuteKeys_;
     const std::shared_ptr<CallChoices> choices_;
     CallChoices::State state_;
+    bool hasMuteKeys_;
     std::unique_ptr<Subscription> changes_;
     const std::unique_ptr<TalkKey> key_;
     QTimer keeping_;

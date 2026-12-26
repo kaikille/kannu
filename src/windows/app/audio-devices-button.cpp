@@ -14,7 +14,7 @@ using kannu::win::CallChoicesModel;
 using Automation = xaml::Automation::AutomationProperties;
 
 // The microphones and the speakers behind a button, as AudioDevicesButton.qml on Linux, with push
-// to talk under the first and the chimes under the second.
+// to talk and the keys for mute and deafen under the first and the chimes under the second.
 class AudioDevicesButton final : public View,
                                  public std::enable_shared_from_this<AudioDevicesButton> {
 public:
@@ -39,9 +39,18 @@ private:
         std::vector<Choice> shown;
     };
 
+    // Picks the key for one use.
+    struct KeyButton {
+        CallChoicesModel::Use use = CallChoicesModel::Use::talk;
+        controls::Button button;
+        controls::TextBlock text{nullptr};
+    };
+
     void render();
     void render(Choices& choices);
     void addPushToTalk(const controls::StackPanel& panel);
+    void addMuteKeys(const controls::StackPanel& panel);
+    void addKey(const controls::StackPanel& panel, CallChoicesModel::Use use);
     void addChimes(const controls::StackPanel& panel);
     void renderCallChoices();
     Choice makeChoice(AudioDevicesModel::Kind kind, const std::string& id);
@@ -54,8 +63,9 @@ private:
     Choices microphones_{AudioDevicesModel::Kind::microphone, L"Microphone"};
     Choices speakers_{AudioDevicesModel::Kind::speaker, L"Speaker"};
     controls::CheckBox pushToTalk_;
-    controls::Button key_;
-    controls::TextBlock keyText_{nullptr};
+    controls::CheckBox muteKeys_;
+    controls::TextBlock shortcuts_{nullptr};
+    std::vector<KeyButton> keys_;
     controls::CheckBox chimes_;
     controls::TextBlock replaced_{nullptr};
     // Has the model follow the devices while the lists are open.
@@ -72,10 +82,12 @@ void AudioDevicesButton::build() {
         panel.Children().Append(label(choices->title, L"BodyStrongTextBlockStyle"));
         panel.Children().Append(choices->panel);
         if (!choices_) continue;
-        if (choices == &microphones_)
+        if (choices == &microphones_) {
             addPushToTalk(panel);
-        else
+            addMuteKeys(panel);
+        } else {
             addChimes(panel);
+        }
     }
     replaced_ = caption(L"");
     replaced_.TextWrapping(xaml::TextWrapping::Wrap);
@@ -111,27 +123,50 @@ void AudioDevicesButton::addPushToTalk(const controls::StackPanel& panel) {
     pushToTalk_.Unchecked(weakly(
         *this, [](AudioDevicesButton& self) { self.choices_->setPushToTalk(false); }));
     panel.Children().Append(pushToTalk_);
-    keyText_ = label(L"");
-    // Read with the button's own name.
-    Automation::SetAccessibilityView(keyText_,
-                                     xaml::Automation::Peers::AccessibilityView::Raw);
-    key_.Content(keyText_);
-    key_.HorizontalAlignment(xaml::HorizontalAlignment::Stretch);
-    key_.Click(weakly(*this, [](AudioDevicesButton& self) {
-        if (self.choices_->isPickingKey())
-            self.choices_->stopPickingKey();
-        else
-            self.choices_->pickKey();
-    }));
-    panel.Children().Append(key_);
+    addKey(panel, CallChoicesModel::Use::talk);
     // The key that is being picked does nothing else here, such as close the menu.
     const auto take = [weak = weak_from_this()](auto&&,
                                                 xaml::Input::KeyRoutedEventArgs const& args) {
         const auto self = weak.lock();
-        if (self && self->choices_->isPickingKey()) args.Handled(true);
+        if (self && self->choices_->pickingKey()) args.Handled(true);
     };
     panel.PreviewKeyDown(take);
     panel.PreviewKeyUp(take);
+}
+
+void AudioDevicesButton::addMuteKeys(const controls::StackPanel& panel) {
+    muteKeys_.Content(winrt::box_value(L"Keys for mute and deafen outside Kannu"));
+    muteKeys_.Checked(
+        weakly(*this, [](AudioDevicesButton& self) { self.choices_->setMuteKeys(true); }));
+    muteKeys_.Unchecked(
+        weakly(*this, [](AudioDevicesButton& self) { self.choices_->setMuteKeys(false); }));
+    panel.Children().Append(muteKeys_);
+    // Windows would break the line inside a shortcut.
+    shortcuts_ = caption(L"In Kannu's own window:\nCtrl+Shift+M mutes, Ctrl+Shift+D deafens.");
+    shortcuts_.TextWrapping(xaml::TextWrapping::Wrap);
+    shortcuts_.Margin(xaml::ThicknessHelper::FromLengths(0, 0, 0, 8));
+    panel.Children().Append(shortcuts_);
+    addKey(panel, CallChoicesModel::Use::mute);
+    addKey(panel, CallChoicesModel::Use::deafen);
+}
+
+void AudioDevicesButton::addKey(const controls::StackPanel& panel, CallChoicesModel::Use use) {
+    KeyButton key;
+    key.use = use;
+    key.text = label(L"");
+    // Read with the button's own name.
+    Automation::SetAccessibilityView(key.text,
+                                     xaml::Automation::Peers::AccessibilityView::Raw);
+    key.button.Content(key.text);
+    key.button.HorizontalAlignment(xaml::HorizontalAlignment::Stretch);
+    key.button.Click(weakly(*this, [use](AudioDevicesButton& self) {
+        if (self.choices_->pickingKey() == use)
+            self.choices_->stopPickingKey();
+        else
+            self.choices_->pickKey(use);
+    }));
+    panel.Children().Append(key.button);
+    keys_.push_back(std::move(key));
 }
 
 void AudioDevicesButton::addChimes(const controls::StackPanel& panel) {
@@ -146,13 +181,18 @@ void AudioDevicesButton::addChimes(const controls::StackPanel& panel) {
 void AudioDevicesButton::renderCallChoices() {
     pushToTalk_.IsChecked(choices_->isPushToTalk());
     chimes_.IsChecked(choices_->hasChimes());
-    key_.Visibility(visible(choices_->isPushToTalk()));
-    const auto text = texts::talkKeyChoice(*choices_);
-    if (keyText_.Text() == text) return;
-    keyText_.Text(text);
-    Automation::SetName(key_, text);
-    // Said as a key is asked for and once it is picked.
-    if (flyout_.IsOpen() && choices_->isPushToTalk()) announce(keyText_);
+    muteKeys_.IsChecked(choices_->hasMuteKeys());
+    for (const auto& key : keys_) {
+        const bool isShown = key.use == CallChoicesModel::Use::talk ? choices_->isPushToTalk()
+                                                                    : choices_->hasMuteKeys();
+        key.button.Visibility(visible(isShown));
+        const auto text = texts::talkKeyChoice(*choices_, key.use);
+        if (key.text.Text() == text) continue;
+        key.text.Text(text);
+        Automation::SetName(key.button, text);
+        // Said as a key is asked for and once it is picked.
+        if (flyout_.IsOpen() && isShown) announce(key.text);
+    }
 }
 
 void AudioDevicesButton::render() {

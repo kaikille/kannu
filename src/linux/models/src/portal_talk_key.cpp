@@ -37,10 +37,16 @@ const QDBusArgument& operator>>(const QDBusArgument& argument, Shortcut& shortcu
     return argument;
 }
 
-Shortcut asked(const char* id, const QString& description, const char* trigger) {
-    return {QString::fromLatin1(id),
-            {{QStringLiteral("description"), description},
-             {QStringLiteral("preferred_trigger"), QString::fromLatin1(trigger)}}};
+const QString muteId = QStringLiteral("mute");
+const QString deafenId = QStringLiteral("deafen");
+// Longer than any pause before a held key repeats, or between two repeats.
+constexpr std::chrono::milliseconds repeatPause{1000};
+
+// Without a trigger the person picks the key with no key to start from.
+Shortcut asked(const QString& id, const QString& description, const char* trigger = nullptr) {
+    Shortcut shortcut{id, {{QStringLiteral("description"), description}}};
+    if (trigger) shortcut.options[QStringLiteral("preferred_trigger")] = QString::fromLatin1(trigger);
+    return shortcut;
 }
 
 }  // namespace
@@ -69,23 +75,25 @@ PortalTalkKey::PortalTalkKey(Descriptions descriptions, std::chrono::millisecond
 
 PortalTalkKey::~PortalTalkKey() { close(); }
 
-void PortalTalkKey::listen() {
-    if (isListening_) return;
-    isListening_ = true;
+void PortalTalkKey::listen(Wanted wanted) {
+    if (wanted == wanted_) return;
+    if (!wanted.isAny()) return stop();
+    if (wanted_.isAny()) letGo();
+    wanted_ = wanted;
     // The answer to an earlier question is still to come.
     if (isBinding_)
-        set(Access::asking);
+        show(Access::asking);
     else
         open();
 }
 
 void PortalTalkKey::stop() {
-    if (!isListening_) return;
-    isListening_ = false;
+    if (!wanted_.isAny()) return;
+    wanted_ = {};
     // A dialog that is taken away counts as refused for good on KDE, so it stays until it is
     // answered.
     if (!isBinding_) close();
-    set(Access::off);
+    show(Access::off);
 }
 
 void PortalTalkKey::open() {
@@ -97,9 +105,11 @@ void PortalTalkKey::open() {
     calls_ = std::make_unique<QObject>();
     if (!bus_->isConnected()) return fail();
 
-    set(Access::asking);
-    bus_->connect(portal, portalPath, shortcutsInterface, "Activated", this, SLOT(keyDown()));
-    bus_->connect(portal, portalPath, shortcutsInterface, "Deactivated", this, SLOT(keyUp()));
+    show(Access::asking);
+    bus_->connect(portal, portalPath, shortcutsInterface, "Activated", this,
+                  SLOT(keyDown(QDBusMessage)));
+    bus_->connect(portal, portalPath, shortcutsInterface, "Deactivated", this,
+                  SLOT(keyUp(QDBusMessage)));
     bus_->connect(portal, portalPath, shortcutsInterface, "ShortcutsChanged", this,
                   SLOT(shortcutsChanged(QDBusMessage)));
     for (const char* screenSaver : {"org.freedesktop.ScreenSaver", "org.gnome.ScreenSaver"})
@@ -125,6 +135,7 @@ void PortalTalkKey::open() {
 
 void PortalTalkKey::close() {
     longestHold_.stop();
+    held_.clear();
     lossPause_.stop();
     isBinding_ = false;
     session_.clear();
@@ -137,7 +148,7 @@ void PortalTalkKey::close() {
 
 void PortalTalkKey::fail() {
     close();
-    if (isListening_) set(Access::unavailable);
+    if (wanted_.isAny()) show(Access::unavailable);
 }
 
 void PortalTalkKey::createSession() {
@@ -150,10 +161,14 @@ void PortalTalkKey::sessionCreated(uint response, const QVariantMap& results) {
     if (response != 0 || session_.isEmpty()) return fail();
     bus_->connect(portal, session_, "org.freedesktop.portal.Session", "Closed", this, SLOT(lost()));
     isBinding_ = true;
-    const QList<Shortcut> shortcuts{
-        asked("push-to-talk", descriptions_.alone, "F8"),
-        asked("push-to-talk-shift", descriptions_.withShift, "SHIFT+F8"),
-        asked("push-to-talk-ctrl", descriptions_.withCtrl, "CTRL+F8")};
+    asked_ = wanted_;
+    QList<Shortcut> shortcuts;
+    if (asked_.talk)
+        shortcuts << asked("push-to-talk", descriptions_.alone, "F8")
+                  << asked("push-to-talk-shift", descriptions_.withShift, "SHIFT+F8")
+                  << asked("push-to-talk-ctrl", descriptions_.withCtrl, "CTRL+F8");
+    if (asked_.switches)
+        shortcuts << asked(muteId, descriptions_.mute) << asked(deafenId, descriptions_.deafen);
     request("BindShortcuts",
             {QVariant::fromValue(QDBusObjectPath(session_)), QVariant::fromValue(shortcuts),
              QString()},
@@ -162,26 +177,32 @@ void PortalTalkKey::sessionCreated(uint response, const QVariantMap& results) {
 
 void PortalTalkKey::shortcutsBound(uint response, const QVariantMap& results) {
     isBinding_ = false;
-    if (!isListening_) return close();
+    if (!wanted_.isAny()) return close();
+    if (wanted_ != asked_) return open();
     // 1 is the person's no.
     if (response > 1) return fail();
     install(results.value(QStringLiteral("shortcuts")));
 }
 
 void PortalTalkKey::shortcutsChanged(const QDBusMessage& message) {
-    if (access() == Access::ready || access() == Access::none)
-        install(message.arguments().value(1));
+    if (state().access == Access::ready) install(message.arguments().value(1));
 }
 
 void PortalTalkKey::install(const QVariant& shortcuts) {
-    QString name;
-    // That of the key alone, or of whichever of the three has one.
+    State now{wanted_, Access::ready, {}, version_ >= 2};
+    auto& [talk, mute, deafen] = now.names;
     for (const auto& shortcut : qdbus_cast<QList<Shortcut>>(shortcuts)) {
         const QString trigger =
             shortcut.options.value(QStringLiteral("trigger_description")).toString();
-        if (!trigger.isEmpty() && (name.isEmpty() || shortcut.id == "push-to-talk")) name = trigger;
+        if (shortcut.id == muteId)
+            mute = trigger;
+        else if (shortcut.id == deafenId)
+            deafen = trigger;
+        // That of the key alone, or of whichever of the three has one.
+        else if (!trigger.isEmpty() && (talk.isEmpty() || shortcut.id == "push-to-talk"))
+            talk = trigger;
     }
-    set(name.isEmpty() ? Access::none : Access::ready, name, version_ >= 2);
+    set(std::move(now));
 }
 
 void PortalTalkKey::choose() {
@@ -191,27 +212,43 @@ void PortalTalkKey::choose() {
          [](const QDBusMessage&) {});
 }
 
-void PortalTalkKey::keyDown() {
+void PortalTalkKey::keyDown(const QDBusMessage& message) {
+    const QString id = message.arguments().value(1).toString();
+    if (id == muteId || id == deafenId) {
+        if (access(id == muteId ? Use::mute : Use::deafen) != Access::ready) return;
+        const auto before = std::exchange(held_[id], QDeadlineTimer(repeatPause));
+        if (before.hasExpired()) id == muteId ? emit mutePressed() : emit deafenPressed();
+        return;
+    }
     if (access() != Access::ready) return;
     longestHold_.start();
     emit pressed();
 }
 
 // Of several shortcuts with one key, KDE may tell of another one's end than of the one that began.
-void PortalTalkKey::keyUp() {
+void PortalTalkKey::keyUp(const QDBusMessage& message) {
+    const QString id = message.arguments().value(1).toString();
+    held_.remove(id);
+    if (id == muteId || id == deafenId) return;
+    longestHold_.stop();
+    emit released();
+}
+
+void PortalTalkKey::letGo() {
+    held_.clear();
     longestHold_.stop();
     emit released();
 }
 
 void PortalTalkKey::screenLockChanged(bool isLocked) {
-    if (isLocked) keyUp();
+    if (isLocked) letGo();
 }
 
 void PortalTalkKey::lost() {
-    keyUp();
-    if (access() != Access::ready && access() != Access::none) return fail();
+    letGo();
+    if (state().access != Access::ready) return fail();
     close();
-    set(Access::asking);
+    show(Access::asking);
     lossPause_.start();
 }
 

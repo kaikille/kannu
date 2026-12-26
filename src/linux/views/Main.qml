@@ -8,6 +8,23 @@ ApplicationWindow {
 
     required property SessionModel session
     readonly property bool isSigningOut: session.phase === Kannu.Phase.SigningOut
+    readonly property bool canMute: session.voiceRoom !== null
+                                    && ((content.item as ChatsView)?.showsMute ?? false)
+    // In no item, since an open dialog or menu keeps an item's shortcuts from working.
+    readonly property list<Shortcut> shortcuts: [
+        Shortcut {
+            sequence: "Ctrl+Shift+M"
+            autoRepeat: false
+            enabled: window.canMute
+            onActivated: window.session.voiceRoom.switchMute()
+        },
+        Shortcut {
+            sequence: "Ctrl+Shift+D"
+            autoRepeat: false
+            enabled: window.canMute
+            onActivated: window.session.voiceRoom.switchDeafen()
+        }
+    ]
     // Closing waits for a sign-out under way, whose last step deletes what the account left, and
     // out of sight for what the session has to finish.
     property bool closesAfterSignOut: false
@@ -46,6 +63,8 @@ ApplicationWindow {
 
     KeyboardKeeper {}
     Loader {
+        id: content
+
         anchors.fill: parent
         focus: true
         sourceComponent: {

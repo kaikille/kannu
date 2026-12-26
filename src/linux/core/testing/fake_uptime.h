@@ -13,11 +13,12 @@ struct FakeUptime {
         return std::chrono::milliseconds(passed.load());
     }
 
-    // Moves it on between two looks and waits until a room has seen that.
+    // Moves it on and waits until a room has looked how long it was away. That is one of the reads
+    // of each round, and a round of a voice room that says its join reads it up to six times.
     void pass(std::chrono::seconds time) {
         passed += std::chrono::milliseconds(time).count();
         const int before = looks;
-        for (int i = 0; i < 6000 && looks < before + 2; ++i)
+        for (int i = 0; i < 6000 && looks < before + 12; ++i)
             std::this_thread::sleep_for(std::chrono::milliseconds(5));
     }
 

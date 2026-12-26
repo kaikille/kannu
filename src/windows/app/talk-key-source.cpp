@@ -68,9 +68,10 @@ void RawTalkKeySource::read(const RAWMOUSE& mouse) {
 
 void RawTalkKeySource::listen(Listening listening) {
     const bool picks = listening == Listening::toPick;
-    listen(HID_USAGE_GENERIC_KEYBOARD, isKeyboardOn_, picks || listening == Listening::toKeyboard,
+    const bool toBoth = picks || listening == Listening::toBoth;
+    listen(HID_USAGE_GENERIC_KEYBOARD, isKeyboardOn_, toBoth || listening == Listening::toKeyboard,
            !picks);
-    listen(HID_USAGE_GENERIC_MOUSE, isMouseOn_, picks || listening == Listening::toMouse, !picks);
+    listen(HID_USAGE_GENERIC_MOUSE, isMouseOn_, toBoth || listening == Listening::toMouse, !picks);
 }
 
 void RawTalkKeySource::listen(USHORT usage, bool& isListening, bool listens, bool alsoBehind) {

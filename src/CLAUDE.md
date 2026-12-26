@@ -67,28 +67,27 @@ docs are given from the root.
     encoder, in programs without GoogleTest.
   - `core/`: `kannu_core`, everything that is not a view. `include/kannu/` holds the models,
     `ChatService` and `KannuClient`, the one class that calls Marmot C, `CallEngine` and
-    `WebRTCCallEngine`, the classes that call `libkannu_webrtc.so` with `PortalScreenSource`
-    behind `ScreenSource`, `AudioDevices` with the picked microphone and speaker and the rules
-    for one that is gone, `CallChoices` with the volumes, push to talk and the sounds,
-    `message_text.h` with the links in a message's text and the rows that begin a day,
-    `CallSignal` and `VoiceRoom` with the room's rules; a guest room's
-    code, keys and events in `GuestRoom` and `GuestSignal`, its rules in `GuestRoomCall` over
-    `GuestRoomTransport`, and what a group knows of its guest room in `GuestRooms`; the live
-    map's events in `LocationShareNotice` and `PositionEvent`, and its rules in `LocationShares`
-    over `PositionTransport` and `LocationShareStore`;
-    `src/guest_room.cpp` is the one file that includes secp256k1, and `src/mapping.cpp` turns
-    Marmot C's records into the models; `testing/` the fake `ChatService`, the fake
-    `CallEngine`, the fake `GuestRoomTransport`, the fake `PositionTransport`, the fake
-    `LocationShareStore`, the fake `AudioDeviceSource` and `GeneratedScreenSource`, which the
-    tests and the pictures use; `tests/` the GoogleTest
-    tests, `relay_tests.cpp` and `location_relay_tests.cpp` among them,
-    `relay_test_support.h` with what the relay tests share, and `silent_relay.h`, a proxy on this
-    machine that keeps a connection open and lets nothing back.
+    `WebRTCCallEngine`, the classes that call `libkannu_webrtc.so` with `PortalScreenSource` behind
+    `ScreenSource`, `AudioDevices` with the picked microphone and speaker and the rules for one that
+    is gone, `CallChoices` with mute, deafen, the volumes, push to talk and the sounds,
+    `message_text.h` with the links in a message's text and the rows that begin a day, `CallSignal`
+    and `VoiceRoom` with the room's rules, `room_connection.h` with how a call is in one word; a
+    guest room's code, keys and events in `GuestRoom` and `GuestSignal`, its rules in
+    `GuestRoomCall` over `GuestRoomTransport`, and what a group knows of its guest room in
+    `GuestRooms`; the live map's events in `LocationShareNotice` and `PositionEvent`, and its rules
+    in `LocationShares` over `PositionTransport` and `LocationShareStore`; `src/guest_room.cpp` is
+    the one file that includes secp256k1, and `src/mapping.cpp` turns Marmot C's records into the
+    models; `testing/` the fake `ChatService`, the fake `CallEngine`, the fake `GuestRoomTransport`,
+    the fake `PositionTransport`, the fake `LocationShareStore`, the fake `AudioDeviceSource` and
+    `GeneratedScreenSource`, which the tests and the pictures use; `tests/` the GoogleTest tests,
+    `relay_tests.cpp` and `location_relay_tests.cpp` among them, `relay_test_support.h` with what
+    the relay tests share, and `silent_relay.h`, a proxy on this machine that keeps a connection
+    open and lets nothing back.
   - `models/`: `kannu_models`, the QML module `Kannu.Models`, one QObject view model per screen
     over `ChatService`, giving typed values only, `VoiceRoomModel` with its `ScreenFeed` and
     `GuestRoomsModel` among them, `CallChoicesModel`, which keeps `CallChoices` in a file,
-    `PortalTalkKey`, which asks the desktop for the push-to-talk key, and
-    `RelayGuestRoomTransport`, which talks to a guest room's relays over Qt WebSockets.
+    `PortalTalkKey`, which asks the desktop for the push-to-talk key and those that mute and deafen,
+    and `RelayGuestRoomTransport`, which talks to a guest room's relays over Qt WebSockets.
     `sign_out_models.h` holds the question before signing out, which also checks the key to use in
     its place, and what could not be done, and `room_calls.h` the room calls under way, which
     signing out and closing the app wait for.
@@ -126,11 +125,11 @@ docs are given from the root.
   hold none.
   - `models/`: `kannu_win_models`, one view model per screen over `ChatService` in plain C++ without
     Qt, giving typed values only, `VoiceRoomModel` over the library's `VoiceRoom` and
-    `GuestRoomsModel` among them, `AudioDevicesModel` with the picked microphone and speaker, kept in
-    a file beside the storage, `CallChoicesModel` with the volumes, push to talk and the sounds, kept
-    the same way, and `TalkKeys` with the push-to-talk key, whose events the app's
-    `RawTalkKeySource` gives it; `include/kannu/win/view_model.h` holds the `Dispatcher` they run
-    their work through, `rows.h` the lists that report which rows changed and the steps from one
+    `GuestRoomsModel` among them, `AudioDevicesModel` with the picked microphone and speaker, kept
+    in a file beside the storage, `CallChoicesModel` with mute, deafen, the volumes, push to talk
+    and the sounds, kept the same way, and `TalkKeys` with the keys for a game, whose events the
+    app's `RawTalkKeySource` gives it; `include/kannu/win/view_model.h` holds the `Dispatcher` they
+    run their work through, `rows.h` the lists that report which rows changed and the steps from one
     order of rows to another, and `room_calls.h` counts the calls to a room that are on their way,
     which a closing app waits for. `RelayGuestRoomTransport` talks to a guest room's relays through
     `RelaySocket`, which `win_http_relay_socket.cpp` implements with WinHTTP. `tests/` holds their
@@ -140,11 +139,12 @@ docs are given from the root.
     `packages.config`, `Package.appxmanifest`, the MSIX package's manifest, and the views, built in
     C++ with no XAML page: `window.cpp` the window, which wires in the real `KannuClient` and
     `WebRTCCallEngine`, one `*-view.cpp` per screen, `voice-room-bar.cpp` the voice room's bar and
-    controls, `guest-room-bar.cpp` a guest room's, `sign-out-views.cpp` what signing out shows,
-    `dialogs.cpp` the dialogs, `texts.cpp` the words for every typed value, `ui.cpp` what the views
-    share, and `dispatcher.cpp` the `Dispatcher` on WinUI's `DispatcherQueue`. `App.xaml` loads
-    WinUI's styles and holds Kannu's own, every colour of a view among them, since a colour set in
-    C++ does not follow a change of Windows' theme.
+    controls, `guest-room-bar.cpp` a guest room's, `room-people.cpp` the people of a room under its
+    chat in the list, `sign-out-views.cpp` what signing out shows, `dialogs.cpp` the dialogs,
+    `texts.cpp` the words for every typed value, `ui.cpp` what the views share, and `dispatcher.cpp`
+    the `Dispatcher` on WinUI's `DispatcherQueue`. `App.xaml` loads WinUI's styles and holds Kannu's
+    own, every colour of a view among them, since a colour set in C++ does not follow a change of
+    Windows' theme.
   - `tools/`: `make-icon.cpp`, which packs the Mac app's icon pictures into `kannu.ico`, and
     `scale-picture.cpp`, which scales its 512-pixel picture to the MSIX package's logos.
   - `installer/`: the test version's installer. `collect.ps1` packs the built app and its licence

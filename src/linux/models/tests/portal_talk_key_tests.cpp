@@ -25,6 +25,7 @@ namespace {
 using namespace std::chrono_literals;
 using test::eventually;
 using Access = TalkKey::Access;
+using Use = TalkKey::Use;
 
 const QString portalName = "org.freedesktop.portal.Desktop";
 const QString portalPath = "/org/freedesktop/portal/desktop";
@@ -203,13 +204,21 @@ protected:
 
     void make(std::chrono::milliseconds longestHold = 1h) {
         key = std::make_unique<PortalTalkKey>(
-            PortalTalkKey::Descriptions{"Talk", "Talk with Shift", "Talk with Ctrl"}, longestHold,
-            100ms, address);
+            PortalTalkKey::Descriptions{"Talk", "Talk with Shift", "Talk with Ctrl", "Mute",
+                                        "Deafen"},
+            longestHold, 100ms, address);
         QObject::connect(key.get(), &TalkKey::pressed, [this] { ++presses; });
         QObject::connect(key.get(), &TalkKey::released, [this] { ++releases; });
+        QObject::connect(key.get(), &TalkKey::mutePressed, [this] { ++mutes; });
+        QObject::connect(key.get(), &TalkKey::deafenPressed, [this] { ++deafens; });
     }
-    bool becomes(Access access) {
-        return eventually([&] { return key->access() == access; });
+    bool becomes(Access access, Use use = Use::talk) {
+        return eventually([&] { return key->access(use) == access; });
+    }
+    void give(const Shortcuts& keys) {
+        portal->change(keys);
+        ASSERT_TRUE(becomes(Access::ready, Use::mute));
+        ASSERT_TRUE(becomes(Access::ready, Use::deafen));
     }
     void hold() {
         const int before = presses;
@@ -224,6 +233,11 @@ protected:
         }
     }
 
+    static constexpr TalkKey::Wanted talk{.talk = true};
+    static constexpr TalkKey::Wanted switches{.switches = true};
+    const Shortcuts bothKeys{{"mute", {{"trigger_description", "F9"}}},
+                             {"deafen", {{"trigger_description", "F10"}}}};
+
     QTemporaryDir folder;
     QProcess daemon;
     QString address;
@@ -231,10 +245,12 @@ protected:
     std::unique_ptr<PortalTalkKey> key;
     int presses = 0;
     int releases = 0;
+    int mutes = 0;
+    int deafens = 0;
 };
 
 TEST_F(PortalTalkKeyTest, theKeyIsAskedForAloneAndWithShiftAndCtrl) {
-    key->listen();
+    key->listen(talk);
     EXPECT_EQ(key->access(), Access::asking);
     ASSERT_TRUE(becomes(Access::ready));
     EXPECT_EQ(key->name(), "F8");
@@ -254,7 +270,7 @@ TEST_F(PortalTalkKeyTest, theKeyIsAskedForAloneAndWithShiftAndCtrl) {
 }
 
 TEST_F(PortalTalkKeyTest, everyOneOfTheThreeIsTheKey) {
-    key->listen();
+    key->listen(talk);
     ASSERT_TRUE(becomes(Access::ready));
     for (const char* id : {"push-to-talk", "push-to-talk-shift", "push-to-talk-ctrl"}) {
         presses = releases = 0;
@@ -268,7 +284,7 @@ TEST_F(PortalTalkKeyTest, everyOneOfTheThreeIsTheKey) {
 }
 
 TEST_F(PortalTalkKeyTest, aLockedScreenLetsTheKeyGo) {
-    key->listen();
+    key->listen(talk);
     ASSERT_TRUE(becomes(Access::ready));
     for (const char* interface : {"org.freedesktop.ScreenSaver", "org.gnome.ScreenSaver"}) {
         hold();
@@ -282,7 +298,7 @@ TEST_F(PortalTalkKeyTest, aLockedScreenLetsTheKeyGo) {
 
 TEST_F(PortalTalkKeyTest, aKeyWhoseEndIsNeverToldIsLetGo) {
     make(50ms);
-    key->listen();
+    key->listen(talk);
     ASSERT_TRUE(becomes(Access::ready));
     hold();
     EXPECT_TRUE(eventually([&] { return releases == 1; }));
@@ -296,7 +312,7 @@ TEST_F(PortalTalkKeyTest, aKeyWhoseEndIsNeverToldIsLetGo) {
 }
 
 TEST_F(PortalTalkKeyTest, aLostKeyIsLetGoAndAskedForAgain) {
-    key->listen();
+    key->listen(talk);
     ASSERT_TRUE(becomes(Access::ready));
     const std::vector<std::function<void()>> losses{
         [this] { portal->closeSession(); },
@@ -328,7 +344,7 @@ TEST_F(PortalTalkKeyTest, aLostKeyIsLetGoAndAskedForAgain) {
     settle();
     EXPECT_TRUE(portal->calls.empty());
 
-    key->listen();
+    key->listen(talk);
     ASSERT_TRUE(becomes(Access::ready));
     portal->end();
     EXPECT_TRUE(becomes(Access::unavailable));
@@ -336,7 +352,7 @@ TEST_F(PortalTalkKeyTest, aLostKeyIsLetGoAndAskedForAgain) {
 
 TEST_F(PortalTalkKeyTest, aPortalThatKeepsEndingIsNotAskedForEver) {
     portal->asksThePerson = true;
-    key->listen();
+    key->listen(talk);
     ASSERT_TRUE(eventually([&] { return !portal->asked.empty(); }));
     portal->closeSession();
     EXPECT_TRUE(becomes(Access::unavailable));
@@ -345,13 +361,13 @@ TEST_F(PortalTalkKeyTest, aPortalThatKeepsEndingIsNotAskedForEver) {
     // Until the next call.
     portal->asksThePerson = false;
     key->stop();
-    key->listen();
+    key->listen(talk);
     EXPECT_TRUE(becomes(Access::ready));
 }
 
 TEST_F(PortalTalkKeyTest, aPersonWhoPickedNoKeyCanDoSoLater) {
     portal->asksThePerson = true;
-    key->listen();
+    key->listen(talk);
     ASSERT_TRUE(eventually([&] { return !portal->asked.empty(); }));
     EXPECT_EQ(key->access(), Access::asking);
     portal->answer(1);
@@ -378,7 +394,7 @@ TEST_F(PortalTalkKeyTest, aPersonWhoPickedNoKeyCanDoSoLater) {
 TEST_F(PortalTalkKeyTest, shortcutsWithoutKeysAreNoKey) {
     portal->asksThePerson = true;
     portal->version = 1;
-    key->listen();
+    key->listen(talk);
     ASSERT_TRUE(eventually([&] { return !portal->asked.empty(); }));
     portal->answer(0, false);
     ASSERT_TRUE(becomes(Access::none));
@@ -390,58 +406,58 @@ TEST_F(PortalTalkKeyTest, shortcutsWithoutKeysAreNoKey) {
 
 TEST_F(PortalTalkKeyTest, aDesktopWithoutSuchKeysSaysSo) {
     portal->version = 0;
-    key->listen();
+    key->listen(talk);
     EXPECT_TRUE(becomes(Access::unavailable));
     key->stop();
     EXPECT_EQ(key->access(), Access::off);
 
     portal->version = 2;
     portal->givesSessions = false;
-    key->listen();
+    key->listen(talk);
     EXPECT_TRUE(becomes(Access::unavailable));
     key->stop();
 
     portal->givesSessions = portal->asksThePerson = true;
-    key->listen();
+    key->listen(talk);
     ASSERT_TRUE(eventually([&] { return !portal->asked.empty(); }));
     portal->answer(2);
     EXPECT_TRUE(becomes(Access::unavailable));
     key->stop();
 
     portal->end();
-    key->listen();
+    key->listen(talk);
     EXPECT_TRUE(becomes(Access::unavailable));
 }
 
 TEST_F(PortalTalkKeyTest, withoutABusThereIsNoKey) {
     address = "unix:path=" + folder.filePath("none");
     make();
-    key->listen();
+    key->listen(talk);
     EXPECT_EQ(key->access(), Access::unavailable);
 }
 
 // The desktop may know it all the same by how it started it.
 TEST_F(PortalTalkKeyTest, anAppThatIsNotInstalledIsStillAsked) {
     portal->isInstalled = false;
-    key->listen();
+    key->listen(talk);
     EXPECT_TRUE(becomes(Access::ready));
 }
 
 TEST_F(PortalTalkKeyTest, stoppingGivesTheKeyBack) {
-    key->listen();
+    key->listen(talk);
     ASSERT_TRUE(becomes(Access::ready));
     ASSERT_TRUE(portal->hasClient());
     key->stop();
     EXPECT_EQ(key->access(), Access::off);
     EXPECT_TRUE(eventually([&] { return !portal->hasClient(); }));
-    key->listen();
+    key->listen(talk);
     EXPECT_TRUE(becomes(Access::ready));
 }
 
 // A dialog that is taken away counts as refused on KDE, for good.
 TEST_F(PortalTalkKeyTest, theDialogStaysUntilItIsAnswered) {
     portal->asksThePerson = true;
-    key->listen();
+    key->listen(talk);
     ASSERT_TRUE(eventually([&] { return !portal->asked.empty(); }));
     key->stop();
     EXPECT_EQ(key->access(), Access::off);
@@ -452,14 +468,99 @@ TEST_F(PortalTalkKeyTest, theDialogStaysUntilItIsAnswered) {
     EXPECT_EQ(key->access(), Access::off);
 
     portal->asked.clear();
-    key->listen();
+    key->listen(talk);
     ASSERT_TRUE(eventually([&] { return !portal->asked.empty(); }));
     key->stop();
-    key->listen();
+    key->listen(talk);
     EXPECT_EQ(key->access(), Access::asking);
     portal->answer();
     EXPECT_TRUE(becomes(Access::ready));
     EXPECT_EQ(portal->calls.count("BindShortcuts"), 2);
+}
+
+// The person picks both, from no key at all.
+TEST_F(PortalTalkKeyTest, theKeysForMuteAndDeafenAreAskedForWithoutASuggestion) {
+    key->listen(switches);
+    ASSERT_TRUE(becomes(Access::none, Use::mute));
+    EXPECT_EQ(key->access(Use::deafen), Access::none);
+    EXPECT_EQ(key->access(Use::talk), Access::off);
+    EXPECT_TRUE(key->canChoose());
+    ASSERT_EQ(portal->asked.size(), 2u);
+    EXPECT_EQ(portal->asked["mute"], (QVariantMap{{"description", "Mute"}}));
+    EXPECT_EQ(portal->asked["deafen"], (QVariantMap{{"description", "Deafen"}}));
+    portal->tell("Activated", "mute");
+    settle();
+    EXPECT_EQ(mutes, 0);
+
+    portal->change({{"mute", {{"trigger_description", "F9"}}}});
+    ASSERT_TRUE(becomes(Access::ready, Use::mute));
+    EXPECT_EQ(key->name(Use::mute), "F9");
+    EXPECT_EQ(key->access(Use::deafen), Access::none);
+    portal->tell("Activated", "deafen");
+    portal->tell("Activated", "mute");
+    EXPECT_TRUE(eventually([&] { return mutes == 1; }));
+    EXPECT_EQ(deafens, 0);
+}
+
+TEST_F(PortalTalkKeyTest, aHeldMuteKeyCountsOnce) {
+    key->listen(switches);
+    ASSERT_TRUE(becomes(Access::none, Use::mute));
+    ASSERT_NO_FATAL_FAILURE(give(bothKeys));
+    // A desktop may repeat a held key.
+    for (int i = 0; i < 3; ++i) portal->tell("Activated", "mute");
+    portal->tell("Activated", "deafen");
+    ASSERT_TRUE(eventually([&] { return deafens == 1; }));
+    EXPECT_EQ(mutes, 1);
+    portal->tell("Deactivated", "mute");
+    portal->tell("Activated", "mute");
+    EXPECT_TRUE(eventually([&] { return mutes == 2; }));
+    // One whose end was never told counts again after a while.
+    QThread::msleep(1100);
+    portal->tell("Activated", "mute");
+    EXPECT_TRUE(eventually([&] { return mutes == 3; }));
+    EXPECT_EQ(presses, 0);
+    EXPECT_EQ(releases, 0);
+}
+
+TEST_F(PortalTalkKeyTest, theMuteKeyLeavesAHeldTalkKeyAlone) {
+    key->listen({true, true});
+    ASSERT_TRUE(becomes(Access::ready));
+    EXPECT_EQ(portal->asked.size(), 5u);
+    Shortcuts all = bothKeys;
+    all["push-to-talk"] = {{"trigger_description", "F8"}};
+    ASSERT_NO_FATAL_FAILURE(give(all));
+    ASSERT_NO_FATAL_FAILURE(hold());
+    portal->tell("Activated", "mute");
+    portal->tell("Deactivated", "mute");
+    ASSERT_TRUE(eventually([&] { return mutes == 1; }));
+    settle();
+    EXPECT_EQ(releases, 0);
+    portal->tell("Deactivated", "push-to-talk");
+    EXPECT_TRUE(eventually([&] { return releases == 1; }));
+}
+
+TEST_F(PortalTalkKeyTest, moreKeysAreAskedForOnceNoQuestionIsOpen) {
+    key->listen(talk);
+    ASSERT_TRUE(becomes(Access::ready));
+    ASSERT_NO_FATAL_FAILURE(hold());
+    portal->asksThePerson = true;
+    key->listen({true, true});
+    EXPECT_EQ(releases, 1);
+    EXPECT_EQ(key->access(), Access::asking);
+    ASSERT_TRUE(eventually([&] { return portal->asked.size() == 5; }));
+
+    // The dialog stays, and what is wanted now is asked for after it.
+    const auto asks = portal->calls.count("BindShortcuts");
+    key->listen(switches);
+    settle();
+    EXPECT_EQ(portal->calls.count("BindShortcuts"), asks);
+    portal->answer();
+    ASSERT_TRUE(eventually([&] { return portal->asked.size() == 2; }));
+    EXPECT_EQ(portal->calls.count("BindShortcuts"), asks + 1);
+    EXPECT_EQ(key->access(Use::mute), Access::asking);
+    EXPECT_EQ(key->access(Use::talk), Access::off);
+    portal->answer();
+    EXPECT_TRUE(becomes(Access::none, Use::mute));
 }
 
 }  // namespace

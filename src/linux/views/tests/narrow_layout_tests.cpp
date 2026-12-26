@@ -88,6 +88,22 @@ protected:
                                   Q_ARG(int, 0));
         messages()->setProperty("contentY", messages()->property("contentY").toDouble() + into);
     }
+    // The buttons and texts that reach past a side of the window, once the layout has settled.
+    std::string pastTheSides() const {
+        std::string past;
+        eventually([&] {
+            past.clear();
+            for (QQuickItem* item : items([](QQuickItem* item) {
+                     return item->inherits("QQuickAbstractButton") || item->inherits("QQuickText");
+                 })) {
+                const QRectF at = item->mapRectToScene({0, 0, item->width(), item->height()});
+                if (at.left() < 0 || at.right() > window->width())
+                    past += textOf(item).toStdString() + " to " + std::to_string(at.right()) + "\n";
+            }
+            return past.empty();
+        });
+        return past;
+    }
     void settle() {
         QTest::qWait(50);
         QThreadPool::globalInstance()->waitForDone();
@@ -234,7 +250,7 @@ TEST_F(NarrowLayout, backLeadsToARowScrolledOutOfTheList) {
     ASSERT_TRUE(eventually([&] { return showsChat("hiking"); }));
     press(Qt::Key_Escape);
     ASSERT_TRUE(eventually([&] { return showsList(); }));
-    EXPECT_EQ(focused(), longName);
+    EXPECT_EQ(focusedChat(), longName);
     const QQuickItem* row = window->activeFocusItem();
     const double top = row->mapToScene({0, 0}).y();
     EXPECT_TRUE(top > 0 && top + row->height() < window->height()) << top;
@@ -787,13 +803,7 @@ TEST_F(NarrowLayout, everythingFitsAndTheMessagesStayInView) {
 
     const auto expectAllToFit = [&](const char* where) {
         QCoreApplication::processEvents();
-        for (QQuickItem* item : items([](QQuickItem* item) {
-                 return item->inherits("QQuickAbstractButton") || item->inherits("QQuickText");
-             })) {
-            const QRectF at = item->mapRectToScene({0, 0, item->width(), item->height()});
-            EXPECT_GE(at.left(), 0) << where << ": " << textOf(item).toStdString();
-            EXPECT_LE(at.right(), window->width()) << where << ": " << textOf(item).toStdString();
-        }
+        EXPECT_EQ(pastTheSides(), "") << where;
         for (QQuickItem* item : items([&](QQuickItem* item) {
                  return item->property("text").toString() == longName;
              }))
@@ -833,13 +843,7 @@ TEST_F(NarrowLayout, thePersonsVolumeAndTheMissingKeyFit) {
     openChat(longName, "hiking");
     ASSERT_TRUE(shows("200 %"));
     ASSERT_TRUE(shows("Choose a key"));
-    for (QQuickItem* item : items([](QQuickItem* item) {
-             return item->inherits("QQuickAbstractButton") || item->inherits("QQuickText");
-         })) {
-        const QRectF at = item->mapRectToScene({0, 0, item->width(), item->height()});
-        EXPECT_GE(at.left(), 0) << textOf(item).toStdString();
-        EXPECT_LE(at.right(), window->width()) << textOf(item).toStdString();
-    }
+    EXPECT_EQ(pastTheSides(), "");
 }
 
 }  // namespace

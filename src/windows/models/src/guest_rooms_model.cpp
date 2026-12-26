@@ -67,10 +67,6 @@ void GuestRoomsModel::end() {
     run(joinedGroupId_, rooms_->ending());
 }
 
-void GuestRoomsModel::setMuted(bool muted) {
-    run(joinedGroupId_, rooms_->room()->muting(muted));
-}
-
 void GuestRoomsModel::remove(const std::string& deviceKey) {
     run(joinedGroupId_, [room = rooms_->room(), deviceKey] { room->remove(deviceKey); });
 }
@@ -101,8 +97,11 @@ void GuestRoomsModel::install(const GuestRooms::State& state) {
 
 void GuestRoomsModel::install(const GuestRoomCall::State& state) {
     const bool differs =
-        state.isMuted != isMuted_ || state.leavingEndsRoom != roomEndsWithLeave_;
+        state.isMuted != isMuted_ || state.isDeafened != isDeafened_ ||
+        state.connection != connection_ || state.leavingEndsRoom != roomEndsWithLeave_;
     isMuted_ = state.isMuted;
+    isDeafened_ = state.isDeafened;
+    connection_ = state.connection;
     roomEndsWithLeave_ = state.leavingEndsRoom;
     participants_.replace(state.participants);
     const bool talks = std::exchange(talking_, state.talking) != state.talking;

@@ -1,6 +1,8 @@
 #pragma once
 
+#include <array>
 #include <chrono>
+#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <optional>
@@ -30,9 +32,10 @@ class TalkKeySource {
 public:
     enum class Listening {
         no,
-        // One of the two, also while another program is in front.
+        // One of the two or both, also while another program is in front.
         toKeyboard,
         toMouse,
+        toBoth,
         // Both, only while Kannu is in front.
         toPick,
     };
@@ -59,48 +62,64 @@ public:
     Signal<> lost;
 };
 
-// The key that is held to talk. It listens only while it is wanted, acts on the chosen key alone,
-// and keeps nothing of the others.
+// The key that is held to talk, and those that mute and deafen. It listens only while one of them is
+// wanted, acts on the chosen keys alone, and keeps nothing of the others.
 class TalkKeys final : public ViewModel {
 public:
-    // While the key is held, the source is asked every lookInterval whether it still is.
+    enum class Use { talk, mute, deafen };
+    static constexpr std::array uses{Use::talk, Use::mute, Use::deafen};
+
+    // While a key is held, the source is asked every lookInterval whether it still is.
     TalkKeys(Dispatcher& dispatcher, std::shared_ptr<TalkKeySource> source,
              std::chrono::milliseconds lookInterval = std::chrono::milliseconds(200));
     ~TalkKeys() override;
 
-    const std::optional<TalkKey>& key() const { return key_; }
-    void setKey(std::optional<TalkKey> key);
-    // While this device is in a room with push to talk on.
-    void setWanted(bool isWanted);
-    bool isHeld() const { return isHeld_; }
+    const std::optional<TalkKey>& key(Use use) const { return of(use).key; }
+    // One key has one use: it leaves the one it had.
+    void setKey(Use use, std::optional<TalkKey> key);
+    // While this device is in a room that the key can do something in.
+    void setWanted(Use use, bool isWanted);
+    bool isHeld(Use use) const { return of(use).isHeld; }
 
-    // Takes the next key that is pressed and released as the key, while this is wanted.
-    void pick();
+    // Takes the next key that is pressed and released for that use, while it is wanted. The key
+    // that is held to talk is not taken from there while it is wanted: without it nothing would
+    // keep the microphone closed.
+    void pick(Use use);
     void stopPicking();
-    bool isPicking() const { return isPicking_; }
+    const std::optional<Use>& picking() const { return picking_; }
 
-    // Apart from changed, since it comes all through a call.
-    Signal<> heldChanged;
+    // A key went down or came up, once each however long it is held. Apart from changed, since it
+    // comes all through a call.
+    Signal<Use> heldChanged;
 
 private:
+    struct Slot {
+        std::optional<TalkKey> key;
+        bool isWanted = false;
+        bool isHeld = false;
+        // What the source finds the held key by.
+        int heldId = 0;
+        // Counts the presses, so that the looks of an earlier one stop.
+        int press = 0;
+    };
+
+    Slot& of(Use use) { return slots_[static_cast<std::size_t>(use)]; }
+    const Slot& of(Use use) const { return slots_[static_cast<std::size_t>(use)]; }
     void turned(const TalkKeySource::Turn& turn);
-    void picking(const TalkKeySource::Turn& turn);
-    void setHeld(bool isHeld);
+    void pickBy(const TalkKeySource::Turn& turn);
+    void give(Use use, std::optional<TalkKey> key);
+    void setHeld(Use use, bool isHeld);
+    void letGo();
     void listen();
-    void look();
+    void look(Use use);
 
     const std::shared_ptr<TalkKeySource> source_;
     const std::chrono::milliseconds lookInterval_;
-    std::optional<TalkKey> key_;
-    bool isWanted_ = false;
-    bool isHeld_ = false;
-    int heldId_ = 0;
-    bool isPicking_ = false;
+    std::array<Slot, uses.size()> slots_;
+    std::optional<Use> picking_;
     // The last one pressed while picking.
     std::optional<TalkKey> pressed_;
     TalkKeySource::Listening listening_ = TalkKeySource::Listening::no;
-    // Counts the presses, so that the looks of an earlier one stop.
-    int press_ = 0;
     const Signal<TalkKeySource::Turn>::Connection turnedConnection_;
     const Signal<>::Connection lostConnection_;
 };

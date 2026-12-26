@@ -82,7 +82,11 @@ void GuestRoomsModel::leave() { run(rooms_->leaving()); }
 
 void GuestRoomsModel::end() { run(rooms_->ending()); }
 
-void GuestRoomsModel::setMuted(bool muted) { run(rooms_->room()->muting(muted)); }
+void GuestRoomsModel::setMuted(bool muted) { rooms_->room()->choices()->setMuted(muted); }
+
+void GuestRoomsModel::setDeafened(bool deafened) {
+    rooms_->room()->choices()->setDeafened(deafened);
+}
 
 void GuestRoomsModel::remove(const QString& deviceKey) {
     run([call = rooms_->room(), device = deviceKey.toStdString()] { call->remove(device); });
@@ -120,6 +124,15 @@ void GuestRoomsModel::install(const GuestRoomCall::State& state) {
     if (state.isMuted != isMuted_) {
         isMuted_ = state.isMuted;
         emit isMutedChanged();
+    }
+    if (state.isDeafened != isDeafened_) {
+        isDeafened_ = state.isDeafened;
+        emit isDeafenedChanged();
+    }
+    if (const auto connection = KannuEnums::RoomConnection(state.connection);
+        connection != connection_) {
+        connection_ = connection;
+        emit connectionChanged();
     }
     if (const auto talking = KannuEnums::Talking(state.talking); talking != talking_) {
         talking_ = talking;

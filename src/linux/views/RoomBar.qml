@@ -17,6 +17,8 @@ ToolBar {
                                                     : guests ? guests.joinedGroupId : ""
     readonly property var chat: list.titles[groupId]
     readonly property string kind: isInVoiceRoom ? qsTr("Voice room") : qsTr("Guest room")
+    readonly property int connection: isInVoiceRoom ? voice.connection
+                                      : guests ? guests.connection : Kannu.RoomConnection.Alone
 
     signal chatWanted(string chatId)
 
@@ -43,6 +45,7 @@ ToolBar {
             rightPadding: 8
             focusPolicy: Qt.StrongFocus
             Accessible.name: name.visible ? qsTr("%1: %2").arg(bar.kind).arg(name.text) : bar.kind
+            Accessible.description: Texts.call(bar.connection)
             onClicked: bar.chatWanted(bar.groupId)
 
             contentItem: ColumnLayout {
@@ -58,7 +61,16 @@ ToolBar {
                     textFormat: Text.PlainText
                     elide: Text.ElideRight
                 }
-                // In place of the kind of room, while push to talk is on.
+                Label {
+                    id: stateLine
+
+                    Layout.fillWidth: true
+                    text: qsTr("%1: %2").arg(bar.kind).arg(Texts.call(bar.connection))
+                    elide: Text.ElideRight
+                    color: bar.connection === Kannu.RoomConnection.Incomplete ? "#da4453" : name.color
+                    opacity: bar.connection === Kannu.RoomConnection.Incomplete ? 1 : 0.6
+                    font.pointSize: Application.font.pointSize * 0.85
+                }
                 Loader {
                     Layout.fillWidth: true
                     active: bar.groupId !== "" && bar.session.callChoices !== null
@@ -69,21 +81,12 @@ ToolBar {
                         talking: bar.isInVoiceRoom ? bar.voice.talking : bar.guests.talking
                         closedText: Texts.closedMicrophoneInShort(
                             bar.session.callChoices,
-                            bar.isInVoiceRoom ? bar.voice.isMuted : bar.guests.isMuted)
+                            bar.isInVoiceRoom ? bar.voice.isMuted : bar.guests.isMuted,
+                            bar.isInVoiceRoom ? bar.voice.isDeafened : bar.guests.isDeafened)
                         heardText: qsTr("The others hear you")
                         wrapMode: Text.NoWrap
-                        pointSize: kind.font.pointSize
+                        pointSize: stateLine.font.pointSize
                     }
-                }
-                Label {
-                    id: kind
-
-                    Layout.fillWidth: true
-                    visible: !bar.session.callChoices?.isPushToTalk
-                    text: bar.kind
-                    elide: Text.ElideRight
-                    opacity: 0.6
-                    font.pointSize: Application.font.pointSize * 0.85
                 }
             }
         }

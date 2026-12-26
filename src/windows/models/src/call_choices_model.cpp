@@ -6,6 +6,13 @@
 
 namespace kannu::win {
 
+namespace {
+
+// What a key's line in the file begins with, in the order of Use.
+constexpr std::array keyLines{"key", "mute-key", "deafen-key"};
+
+}  // namespace
+
 CallChoicesModel::CallChoicesModel(Dispatcher& dispatcher, std::shared_ptr<TalkKeySource> keys,
                                    std::filesystem::path file,
                                    std::chrono::milliseconds keepDelay)
@@ -15,10 +22,13 @@ CallChoicesModel::CallChoicesModel(Dispatcher& dispatcher, std::shared_ptr<TalkK
       kept_(read(file_)),
       choices_(std::make_shared<CallChoices>(kept_.choices)),
       state_(choices_->state()),
+      hasMuteKeys_(kept_.hasMuteKeys),
       keys_(dispatcher, std::move(keys)) {
-    keys_.setKey(kept_.key);
+    // The one held to talk last, since a key the file has twice stays with the last.
+    for (std::size_t i = TalkKeys::uses.size(); i-- > 0;)
+        keys_.setKey(TalkKeys::uses[i], kept_.keys[i]);
     keys_.changed.connect([this] { keyChanged(); });
-    keys_.heldChanged.connect([this] { keys_.isHeld() ? choices_->press() : choices_->release(); });
+    keys_.heldChanged.connect([this](Use use) { turned(use); });
     changes_ = choices_->changes([this, post = poster()](const CallChoices::State&) {
         post([this] { install(); });
     });
@@ -44,14 +54,21 @@ CallChoicesModel::Kept CallChoicesModel::read(const std::filesystem::path& file)
             kept.choices.isPushToTalk = true;
         } else if (choice == "no-chimes") {
             kept.choices.hasChimes = false;
+        } else if (choice == "muted") {
+            kept.choices.isMuted = true;
+        } else if (choice == "deafened") {
+            kept.choices.isDeafened = true;
+        } else if (choice == "mute-keys") {
+            kept.hasMuteKeys = true;
         } else if (words >> of >> number) {
             if (choice == "volume") kept.choices.volumes[of] = number;
             const TalkKey key{of == "mouse" ? TalkKey::Device::mouse : TalkKey::Device::keyboard,
                               static_cast<std::uint16_t>(number)};
-            if (choice == "key" && key.canBePicked()) kept.key = key;
+            for (std::size_t i = 0; i < keyLines.size(); ++i)
+                if (choice == keyLines[i] && key.canBePicked()) kept.keys[i] = key;
         }
     }
-    if (!kept.key) kept.choices.isPushToTalk = false;
+    if (!kept.keys.front()) kept.choices.isPushToTalk = false;
     return kept;
 }
 
@@ -64,17 +81,24 @@ void CallChoicesModel::keepSoon() {
 }
 
 void CallChoicesModel::keep() {
-    Kept now{state_, keys_.key()};
+    // Not state_, which hears of a mute only later.
+    Kept now{choices_->state(), hasMuteKeys_, {}};
     now.choices.isKeyHeld = false;
+    for (std::size_t i = 0; i < now.keys.size(); ++i) now.keys[i] = key(TalkKeys::uses[i]);
     if (now == kept_) return;
     kept_ = std::move(now);
     if (file_.empty()) return;
     std::ofstream stream(file_, std::ios::binary | std::ios::trunc);
     if (kept_.choices.isPushToTalk) stream << "push-to-talk\n";
     if (!kept_.choices.hasChimes) stream << "no-chimes\n";
-    if (const auto& key = kept_.key)
-        stream << "key " << (key->device == TalkKey::Device::mouse ? "mouse " : "keyboard ")
-               << key->code << '\n';
+    if (kept_.choices.isMuted) stream << "muted\n";
+    if (kept_.choices.isDeafened) stream << "deafened\n";
+    if (kept_.hasMuteKeys) stream << "mute-keys\n";
+    for (std::size_t i = 0; i < kept_.keys.size(); ++i)
+        if (const auto& key = kept_.keys[i])
+            stream << keyLines[i]
+                   << (key->device == TalkKey::Device::mouse ? " mouse " : " keyboard ")
+                   << key->code << '\n';
     for (const auto& [accountId, percent] : kept_.choices.volumes)
         stream << "volume " << accountId << ' ' << percent << '\n';
 }
@@ -94,9 +118,19 @@ void CallChoicesModel::setPushToTalk(bool isOn) {
     choices_->setPushToTalk(isOn);
     install();
     if (!isOn || key()) return;
-    keys_.pick();
+    pickKey();
     // Outside a room there is nothing to pick with.
-    if (!isPickingKey()) setPushToTalk(false);
+    if (pickingKey() != Use::talk) setPushToTalk(false);
+}
+
+void CallChoicesModel::setMuteKeys(bool areOn) {
+    if (std::exchange(hasMuteKeys_, areOn) == areOn) return;
+    install();
+    changed();
+}
+
+bool CallChoicesModel::switchesBy(const TalkKey& key) const {
+    return isInCall_ && hasMuteKeys_ && (key == keys_.key(Use::mute) || key == keys_.key(Use::deafen));
 }
 
 void CallChoicesModel::setInCall(bool isInCall) {
@@ -105,8 +139,9 @@ void CallChoicesModel::setInCall(bool isInCall) {
 
 void CallChoicesModel::forget() {
     choices_->forget();
+    hasMuteKeys_ = false;
     install();
-    keys_.setKey(std::nullopt);
+    for (const auto use : TalkKeys::uses) keys_.setKey(use, std::nullopt);
     kept_ = {};
     std::error_code error;
     std::filesystem::remove(file_, error);
@@ -114,16 +149,24 @@ void CallChoicesModel::forget() {
 
 void CallChoicesModel::install() {
     const auto before = std::exchange(state_, choices_->state());
-    keys_.setWanted(isInCall_ && state_.isPushToTalk);
+    keys_.setWanted(Use::talk, isInCall_ && state_.isPushToTalk);
+    for (const auto use : {Use::mute, Use::deafen}) keys_.setWanted(use, isInCall_ && hasMuteKeys_);
     keepSoon();
     if (state_.isPushToTalk != before.isPushToTalk || state_.hasChimes != before.hasChimes)
         changed();
 }
 
 void CallChoicesModel::keyChanged() {
-    if (isPushToTalk() && !isPickingKey() && !key()) return setPushToTalk(false);
+    if (isPushToTalk() && pickingKey() != Use::talk && !key()) return setPushToTalk(false);
     keepSoon();
     changed();
+}
+
+void CallChoicesModel::turned(Use use) {
+    const bool isHeld = keys_.isHeld(use);
+    if (use == Use::talk) return isHeld ? choices_->press() : choices_->release();
+    if (!isHeld) return;
+    use == Use::mute ? choices_->switchMute() : choices_->switchDeafen();
 }
 
 }  // namespace kannu::win

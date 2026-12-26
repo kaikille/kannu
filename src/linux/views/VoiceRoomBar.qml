@@ -17,6 +17,8 @@ ToolBar {
     // The volumes and push to talk. Null without them.
     property CallChoicesModel choices: null
     readonly property bool isHere: voice.joinedGroupId === groupId
+    // Whether this device is in no room at all. In one, the room's own controls have the buttons.
+    readonly property bool isOut: voice.joinedGroupId === "" && (guests?.joinedGroupId ?? "") === ""
     readonly property var seen: voice.seen[groupId] ?? []
 
     position: ToolBar.Header
@@ -54,6 +56,18 @@ ToolBar {
                     devices: bar.devices
                     choices: bar.choices
                 }
+                MuteButton {
+                    visible: bar.isOut
+                    isMuted: bar.voice.isMuted
+                    isDeafened: bar.voice.isDeafened
+                    talking: Kannu.Talking.Open
+                    onPicked: muted => bar.voice.setMuted(muted)
+                }
+                DeafenButton {
+                    visible: bar.isOut
+                    isDeafened: bar.voice.isDeafened
+                    onPicked: deafened => bar.voice.setDeafened(deafened)
+                }
                 LeavingButton {
                     visible: !bar.isHere
                     guests: bar.guests
@@ -85,6 +99,7 @@ ToolBar {
                 choices: bar.choices
                 talking: bar.voice.talking
                 isMuted: bar.voice.isMuted
+                isDeafened: bar.voice.isDeafened
             }
         }
         Label {
@@ -111,6 +126,7 @@ ToolBar {
                 required property bool isConnectingAgain
                 required property bool isSpeaking
                 required property bool isMuted
+                required property bool isDeafened
                 required property int volume
                 readonly property bool hasFailed: link === Kannu.LinkState.Failed
                                                   && !isConnectingAgain
@@ -149,7 +165,7 @@ ToolBar {
                 }
                 Label {
                     text: Texts.link(participant.link, participant.isConnectingAgain,
-                                     participant.isMuted)
+                                     participant.isMuted, participant.isDeafened)
                     color: participant.hasFailed ? "#da4453" : name.color
                     opacity: participant.hasFailed ? 1 : 0.6
                     font.pointSize: Application.font.pointSize * 0.9

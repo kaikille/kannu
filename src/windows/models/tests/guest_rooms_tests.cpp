@@ -88,15 +88,21 @@ TEST(GuestRoomsModel, aMadeRoomShowsItsLinkToEveryMemberAndAnotherJoinsAsAHost) 
     EXPECT_TRUE(members.bob.others().front().isHost);
     EXPECT_EQ(members.alice.others().front().link, CallLinkState::connecting);
 
-    alice.setMuted(true);
+    EXPECT_EQ(alice.connection(), RoomConnection::connecting);
+    alice.switchMute();
     EXPECT_TRUE(members.dispatcher.eventually(
         [&] { return alice.isMuted() && members.alice.engine->isMuted(); }));
+    alice.switchDeafen();
+    EXPECT_TRUE(members.dispatcher.eventually([&] { return alice.isDeafened(); }));
 
     alice.end();
     ASSERT_TRUE(members.dispatcher.eventually(
         [&] { return bob.joinedGroupId().empty() && bob.link(group).empty(); }));
     EXPECT_TRUE(members.dispatcher.eventually([&] { return alice.link(group).empty(); }));
     EXPECT_EQ(alice.joinedGroupId(), "");
+    EXPECT_EQ(alice.connection(), RoomConnection::alone);
+    EXPECT_TRUE(alice.isMuted());
+    EXPECT_TRUE(alice.isDeafened());
     EXPECT_FALSE(alice.error().has_value());
 }
 
@@ -175,6 +181,32 @@ TEST(GuestRoomsModel, whoIsHeardIsToldWithoutTheRestOfTheRoom) {
     EXPECT_EQ(changes, 0);
 }
 
+TEST(GuestRoomsModel, deafeningAndHowTheCallIsAreTold) {
+    Group members;
+    auto& dispatcher = members.dispatcher;
+    auto& alice = *members.alice.model;
+    bool isDeafened = false;
+    auto connection = RoomConnection::alone;
+    alice.changed.connect([&] {
+        isDeafened = alice.isDeafened();
+        connection = alice.connection();
+    });
+    alice.switchDeafen();
+    EXPECT_TRUE(dispatcher.eventually([&] { return isDeafened; }));
+
+    alice.make(group);
+    ASSERT_TRUE(dispatcher.eventually([&] { return !members.bob.model->link(group).empty(); }));
+    members.bob.model->join(group);
+    EXPECT_TRUE(dispatcher.eventually([&] { return connection == RoomConnection::connecting; }));
+    auto& engine = *members.alice.engine;
+    ASSERT_TRUE(dispatcher.eventually(
+        [&] { return !engine.offered().empty() || !engine.answered().empty(); }));
+    engine.report(CallLinkState::connected, engine.offered().empty()
+                                                ? engine.answered().front().first
+                                                : engine.offered().front());
+    EXPECT_TRUE(dispatcher.eventually([&] { return connection == RoomConnection::connected; }));
+}
+
 TEST(GuestRoomsModel, aMemberKnowsWhetherLeavingEndsTheRoom) {
     Group members;
     auto& dispatcher = members.dispatcher;
@@ -209,7 +241,7 @@ TEST(GuestRoomsModel, aMemberKnowsWhetherLeavingEndsTheRoom) {
     alice.rooms()->room()->join(GuestRoom::make(), GuestRoomCall::Role::host, "Alice", nullptr,
                                 true);
     EXPECT_TRUE(alice.rooms()->room()->state().leavingEndsRoom);
-    alice.setMuted(true);
+    alice.switchMute();
     ASSERT_TRUE(dispatcher.eventually([&] { return alice.isMuted(); }));
     EXPECT_FALSE(alice.leavingEndsRoom());
 }
@@ -230,16 +262,6 @@ TEST(GuestRoomsModel, eachClickCountsInItsOrder) {
 
     alice.make(group);
     ASSERT_TRUE(dispatcher.eventually([&] { return !alice.link(group).empty(); }));
-    dispatcher.hold();
-    alice.setMuted(true);
-    alice.setMuted(false);
-    alice.setMuted(true);
-    dispatcher.letGo();
-    dispatcher.finish();
-    dispatcher.runDue();
-    EXPECT_TRUE(alice.isMuted());
-    EXPECT_TRUE(members.alice.engine->isMuted());
-
     for (const auto goOut : {&GuestRoomsModel::leave, &GuestRoomsModel::end}) {
         const std::string before = alice.link(group);
         dispatcher.hold();

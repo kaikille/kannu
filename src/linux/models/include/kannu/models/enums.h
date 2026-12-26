@@ -79,8 +79,13 @@ Q_ENUM_NS(SharePriority)
 enum class Talking { Open, Held, Closed };
 Q_ENUM_NS(Talking)
 
-// The push-to-talk key: nobody listens for it, the desktop is asked for it, it works, the person
-// picked none, or the desktop has none to give.
+// How a call is, over all the other devices in its room. Incomplete is when one of them could not be
+// reached.
+enum class RoomConnection { Alone, Connecting, Connected, ConnectingAgain, Incomplete };
+Q_ENUM_NS(RoomConnection)
+
+// A key of the desktop's, such as the push-to-talk key: nobody listens for it, the desktop is asked
+// for it, it works, the person picked none, or the desktop has none to give.
 enum class TalkKey { Off, Asking, Ready, None, Unavailable };
 Q_ENUM_NS(TalkKey)
 

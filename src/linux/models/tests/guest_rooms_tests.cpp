@@ -28,6 +28,7 @@
 #include "fake_guest_room_transport.h"
 #include "guest_test_rooms.h"
 #include "held_pool.h"
+#include "shown.h"
 #include "kannu/guest_room_call.h"
 #include "kannu/configuration.h"
 #include "kannu/guest_rooms.h"
@@ -46,6 +47,7 @@ using test::FakeChatService;
 using test::FakeGroupHub;
 using test::FakeGuestRelay;
 using test::FakeGuestRoomTransport;
+using test::shown;
 using test::testAccount;
 
 const char* const group = "group";
@@ -444,6 +446,10 @@ GuestRoomCode codeOf(const QString& link) {
 
 TEST(GuestRoomsModel, aMadeRoomShowsItsLinkToEveryMemberAndAnotherJoinsAsAHost) {
     Group members;
+    const auto connection = shown(*members.alice.model, &GuestRoomsModel::connection,
+                                  &GuestRoomsModel::connectionChanged);
+    const auto isDeafened = shown(*members.alice.model, &GuestRoomsModel::isDeafened,
+                                  &GuestRoomsModel::isDeafenedChanged);
     members.alice.model->make(group);
     ASSERT_TRUE(eventually([&] {
         return members.alice.model->joinedGroupId() == group && !members.alice.model->isWorking();
@@ -466,8 +472,17 @@ TEST(GuestRoomsModel, aMadeRoomShowsItsLinkToEveryMemberAndAnotherJoinsAsAHost) 
     EXPECT_EQ(members.alice.row().data(GuestParticipantRows::Link).value<KannuEnums::LinkState>(),
               KannuEnums::LinkState::Connecting);
 
+    EXPECT_TRUE(
+        eventually([&] { return *connection == KannuEnums::RoomConnection::Connecting; }));
+
     members.alice.model->setMuted(true);
     EXPECT_TRUE(eventually([&] { return members.alice.model->isMuted(); }));
+    members.alice.model->setDeafened(true);
+    EXPECT_TRUE(eventually([&] { return *isDeafened; }));
+    members.alice.model->setMuted(false);
+    EXPECT_TRUE(eventually([&] {
+        return !*isDeafened && !members.alice.model->isMuted();
+    }));
 
     members.alice.model->end();
     ASSERT_TRUE(eventually([&] {

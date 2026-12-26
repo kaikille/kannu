@@ -20,6 +20,8 @@ public:
 private:
     static LRESULT CALLBACK onMessage(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam,
                                       UINT_PTR id, DWORD_PTR self);
+    static LRESULT CALLBACK onKey(int code, WPARAM key, LPARAM flags);
+    bool takesKey(int virtualKey, WORD flags);
     void leaveBeforeWindowsEnds(HWND hwnd);
     void updateSight(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam);
     void render();
@@ -55,6 +57,9 @@ private:
     std::shared_ptr<View> view_;
     std::shared_ptr<WindowSight> sight_ = std::make_shared<WindowSight>();
     HPOWERNOTIFY display_ = nullptr;
+    HHOOK keys_ = nullptr;
+    // The one there is, for a hook, which is told of none.
+    static inline MainWindow* shownWindow_ = nullptr;
     // Set once the closed window waits for what the session has to finish.
     bool isLeaving_ = false;
     bool isClosed_ = false;

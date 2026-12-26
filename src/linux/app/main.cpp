@@ -52,7 +52,9 @@ int main(int argc, char* argv[]) {
         std::make_unique<kannu::models::PortalTalkKey>(kannu::models::PortalTalkKey::Descriptions{
             .alone = QCoreApplication::translate("main", "Push to talk"),
             .withShift = QCoreApplication::translate("main", "Push to talk while Shift is held"),
-            .withCtrl = QCoreApplication::translate("main", "Push to talk while Ctrl is held")}),
+            .withCtrl = QCoreApplication::translate("main", "Push to talk while Ctrl is held"),
+            .mute = QCoreApplication::translate("main", "Mute and unmute"),
+            .deafen = QCoreApplication::translate("main", "Deafen and hear again")}),
         settings + "/call-choices.ini");
     kannu::models::SessionModel session(
         [relay] {

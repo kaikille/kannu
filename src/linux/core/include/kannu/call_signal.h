@@ -24,23 +24,33 @@ struct ParsedCallSignal;
 // The voice room's events as they travel in the group. src/docs/design.md has the spec the
 // other platforms implement.
 struct CallSignal {
-    enum class Type { join, leave, offer, answer };
+    enum class Type { join, leave, offer, answer, here };
 
     static constexpr std::uint64_t joinKind = 4810;
     static constexpr std::uint64_t leaveKind = 4811;
     static constexpr std::uint64_t offerKind = 4812;
     static constexpr std::uint64_t answerKind = 4813;
+    static constexpr std::uint64_t hereKind = 4814;
     static constexpr int version = 1;
     static constexpr std::size_t maxDescriptionBytes = 32768;
+    // The largest integer every reader of JSON holds.
+    static constexpr std::uint64_t maxNumber = 9007199254740991;
 
     Type type = Type::join;
     // The device an offer or an answer is for, the link's name and the session description.
     CallPeer to;
     std::string link;
     std::string sdp;
+    // Whether the person at the sending device is deafened, and the number of that `here` in the
+    // device's stay.
+    bool isDeafened = false;
+    std::uint64_t number = 0;
 
     static CallSignal join() { return {Type::join, {}, {}, {}}; }
     static CallSignal leave() { return {Type::leave, {}, {}, {}}; }
+    static CallSignal here(bool isDeafened, std::uint64_t number) {
+        return {Type::here, {}, {}, {}, isDeafened, number};
+    }
     static CallSignal offer(CallPeer to, std::string link, std::string sdp) {
         return {Type::offer, std::move(to), std::move(link), std::move(sdp)};
     }

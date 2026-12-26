@@ -19,11 +19,12 @@ using test::TestDispatcher;
 
 const char* const group = "group";
 
-// An event of the group's voice room from another device, sent now.
+// An event of the group's voice room from another device, sent now, with an id of its own.
 void push(FakeChatService& service, const CallSignal& signal, const std::string& sender,
           const std::string& session) {
+    static int count = 0;
     GroupMessage message;
-    message.id = sender + session + std::to_string(signal.kind());
+    message.id = "event-" + std::to_string(++count);
     message.senderId = sender;
     message.kind = signal.kind();
     message.content = signal.content(session);
@@ -66,15 +67,10 @@ TEST(VoiceRoomModel, joiningShowsWhoIsHereAndEachLink) {
     }));
     EXPECT_GE(changes, 2);
 
-    room.model.setMuted(true);
-    EXPECT_TRUE(room.dispatcher.eventually(
-        [&] { return room.model.isMuted() && room.engine->isMuted(); }));
-
     room.model.leave();
     ASSERT_TRUE(room.dispatcher.eventually([&] { return room.model.joinedGroupId().empty(); }));
     EXPECT_EQ(room.model.participants().size(), 0u);
-    EXPECT_FALSE(room.model.isMuted());
-    // Mia was connected when this device left, so she is still listed as in the room.
+    // Mia was connected when this device left, so they are still listed as in the room.
     const auto seen = room.model.seen(group);
     ASSERT_EQ(seen.size(), 1u);
     EXPECT_EQ(seen.front().name, "Mia");
@@ -139,7 +135,7 @@ TEST(VoiceRoomModel, whoIsHeardIsToldWithoutTheRestOfTheRoom) {
     EXPECT_EQ(talks, 2);
     EXPECT_EQ(changes, 0);
     // Mute wins over the key.
-    model.setMuted(true);
+    model.switchMute();
     EXPECT_TRUE(dispatcher.eventually([&] { return model.talking() == Talking::closed; }));
     EXPECT_TRUE(model.isMuted());
 }
@@ -157,16 +153,82 @@ TEST(VoiceRoomModel, eachClickCountsInItsOrder) {
 
     model.join(group);
     ASSERT_TRUE(dispatcher.eventually([&] { return model.joinedGroupId() == group; }));
-    dispatcher.hold();
-    model.setMuted(true);
-    EXPECT_TRUE(dispatcher.eventually([&] { return model.isMuted(); }));
-    model.setMuted(false);
-    EXPECT_TRUE(dispatcher.eventually([&] { return !model.isMuted(); }));
-    model.setMuted(true);
-    dispatcher.letGo();
+    // Each by how it stands, also three before the view was told of one.
+    for (int i = 0; i < 3; ++i) model.switchMute();
     EXPECT_TRUE(
         dispatcher.eventually([&] { return model.isMuted() && room.engine->isMuted(); }));
     EXPECT_FALSE(model.error().has_value());
+}
+
+TEST(VoiceRoomModel, muteAndDeafenHoldInEveryRoomAndUnmutingEndsBoth) {
+    Room room;
+    auto& dispatcher = room.dispatcher;
+    auto& model = room.model;
+    model.switchDeafen();
+    ASSERT_TRUE(dispatcher.eventually([&] { return model.isDeafened(); }));
+    EXPECT_FALSE(model.isMuted());
+    model.join(group);
+    ASSERT_TRUE(dispatcher.eventually([&] { return model.joinedGroupId() == group; }));
+    EXPECT_TRUE(room.engine->isMuted());
+    model.switchMute();
+    EXPECT_TRUE(dispatcher.eventually(
+        [&] { return !model.isDeafened() && !model.isMuted() && !room.engine->isMuted(); }));
+
+    model.switchMute();
+    EXPECT_TRUE(dispatcher.eventually([&] { return model.isMuted(); }));
+    model.leave();
+    ASSERT_TRUE(dispatcher.eventually([&] { return model.joinedGroupId().empty(); }));
+    EXPECT_TRUE(model.isMuted());
+}
+
+TEST(VoiceRoomModel, deafeningIsToldAlsoWhereNothingElseChanges) {
+    Room room;
+    bool shown = false;
+    room.model.changed.connect([&] { shown = room.model.isDeafened(); });
+    room.model.switchDeafen();
+    EXPECT_TRUE(room.dispatcher.eventually([&] { return shown; }));
+}
+
+TEST(VoiceRoomModel, whoIsDeafenedIsShown) {
+    Room room;
+    auto& dispatcher = room.dispatcher;
+    auto& model = room.model;
+    model.join(group);
+    ASSERT_TRUE(dispatcher.eventually([&] { return model.joinedGroupId() == group; }));
+    push(*room.service, CallSignal::join(), "mia", "00000000000000b0");
+    ASSERT_TRUE(dispatcher.eventually([&] { return model.participants().size() == 1; }));
+    const auto isDeafened = [&] { return model.participants().rows().front().isDeafened; };
+    EXPECT_FALSE(isDeafened());
+    push(*room.service, CallSignal::here(true, 1), "mia", "00000000000000b0");
+    EXPECT_TRUE(dispatcher.eventually(isDeafened));
+    push(*room.service, CallSignal::here(false, 2), "mia", "00000000000000b0");
+    EXPECT_TRUE(dispatcher.eventually([&] { return !isDeafened(); }));
+}
+
+TEST(VoiceRoomModel, itSaysHowTheCallIs) {
+    Room room;
+    auto& model = room.model;
+    std::vector<RoomConnection> shown;
+    model.changed.connect([&] {
+        if (shown.empty() || shown.back() != model.connection()) shown.push_back(model.connection());
+    });
+    const auto becomes = [&](RoomConnection connection) {
+        return room.dispatcher.eventually(
+            [&] { return !shown.empty() && shown.back() == connection; });
+    };
+    EXPECT_EQ(model.connection(), RoomConnection::alone);
+    model.join(group);
+    ASSERT_TRUE(room.dispatcher.eventually([&] { return model.joinedGroupId() == group; }));
+    push(*room.service, CallSignal::join(), "mia", "00000000000000b0");
+    EXPECT_TRUE(becomes(RoomConnection::connecting));
+    ASSERT_TRUE(room.dispatcher.eventually([&] { return room.engine->offered().size() == 1; }));
+    const std::string link = room.engine->offered().front();
+    room.engine->report(CallLinkState::connected, link);
+    EXPECT_TRUE(becomes(RoomConnection::connected));
+    room.engine->report(CallLinkState::failed, link);
+    EXPECT_TRUE(becomes(RoomConnection::connectingAgain));
+    model.leave();
+    EXPECT_TRUE(becomes(RoomConnection::alone));
 }
 
 TEST(VoiceRoomModel, outsideTheRoomItListsWhoWasSeen) {

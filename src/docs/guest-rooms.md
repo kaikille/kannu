@@ -285,6 +285,10 @@ taken, the 60 seconds of a timestamp and the 30 seconds of a link. Beside them:
   talk and a sound when one comes or goes, by the rules under [The voice
   room](design.md#the-voice-room). A volume goes by the device's key and ends with the stay. A
   device that a `remove` put out counts as gone.
+- Since 2026-12-26, Claude's, on Linux and Windows: mute and deafen are one choice for every room, by
+  [Mute and deafen](design.md#mute-and-deafen), and hold before a join here too. A deafened device
+  plays nobody, whatever a `mute` said of them, and is shown to the others as muted. No event here
+  tells of it.
 - Since 2026-12-16: a device keeps, for each device, the `at` of the newest `mute` it took, and
   ignores a `mute` for that device with an older `at`. Of two with the same `at`, silenced
   stands. The 60 seconds count from an event's `created_at`, never from its `at`.

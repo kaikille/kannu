@@ -19,13 +19,13 @@ enum class Talking {
     open,
     // As long as the push-to-talk key is held.
     held,
-    // Muted, or the push-to-talk key is up.
+    // Muted, deafened, or the push-to-talk key is up.
     closed,
 };
 
 // What the person chose for the sound of their calls on this device, and whether they hold the
-// push-to-talk key, for every call of the app. The app keeps the choices and tells of the key.
-// Nothing of it is sent. No call waits for an engine.
+// push-to-talk key, for every call of the app and between calls. The app keeps the choices and
+// tells of the key. No call waits for an engine.
 class CallChoices {
 public:
     static constexpr int normalVolume = 100;
@@ -40,14 +40,21 @@ public:
         bool hasChimes = true;
         // Whether the key is held. Always false without push to talk, and never kept.
         bool isKeyHeld = false;
+        // Whether the person closed their microphone.
+        bool isMuted = false;
+        // Whether they hear nobody and nobody hears them, whatever isMuted says.
+        bool isDeafened = false;
 
         int volume(const std::string& accountId) const {
             const auto found = volumes.find(accountId);
             return found == volumes.end() ? normalVolume : found->second;
         }
 
-        Talking talking(bool isMuted) const {
-            if (isMuted || (isPushToTalk && !isKeyHeld)) return Talking::closed;
+        bool isMicrophoneClosed() const { return isMuted || isDeafened; }
+        // Whether push to talk lets sound through, whatever the mute.
+        bool isKeyOpen() const { return !isPushToTalk || isKeyHeld; }
+        Talking talking() const {
+            if (isMicrophoneClosed() || !isKeyOpen()) return Talking::closed;
             return isPushToTalk ? Talking::held : Talking::open;
         }
 
@@ -56,7 +63,9 @@ public:
 
     // From what the app kept, a held key left out.
     CallChoices() : CallChoices(State{}) {}
-    explicit CallChoices(State kept) : state_{{}, kept.isPushToTalk, kept.hasChimes} {
+    explicit CallChoices(State kept) : state_(kept) {
+        state_.isKeyHeld = false;
+        state_.volumes.clear();
         for (const auto& [accountId, percent] : kept.volumes) put(accountId, percent);
     }
 
@@ -78,6 +87,20 @@ public:
     void setChimes(bool areOn) {
         change([&] { state_.hasChimes = areOn; });
     }
+    // Unmuting ends a deafening too: who wants to be heard wants to hear the answer.
+    void setMuted(bool isMuted) {
+        change([&] { mute(isMuted); });
+    }
+    void setDeafened(bool isDeafened) {
+        change([&] { state_.isDeafened = isDeafened; });
+    }
+    // What the keys do, by how it stands at that moment.
+    void switchMute() {
+        change([&] { mute(!state_.isMicrophoneClosed()); });
+    }
+    void switchDeafen() {
+        change([&] { state_.isDeafened = !state_.isDeafened; });
+    }
     // The key went down, which counts for nothing without push to talk, and up again. Losing sight
     // of the key counts as up.
     void press() {
@@ -97,6 +120,11 @@ public:
     }
 
 private:
+    void mute(bool isMuted) {
+        state_.isMuted = isMuted;
+        if (!isMuted) state_.isDeafened = false;
+    }
+
     void put(const std::string& accountId, int percent) {
         percent = std::clamp(percent, 0, maxVolume);
         if (percent == normalVolume)

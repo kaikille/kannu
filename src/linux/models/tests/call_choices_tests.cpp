@@ -48,6 +48,10 @@ TEST(CallChoicesModel, whatIsChosenIsKeptForTheNextStart) {
         model->setVolume("bob", 0);
         model->setPushToTalk(true);
         model->setChimes(false);
+        EXPECT_FALSE(model->hasMuteKeys());
+        model->setMuteKeys(true);
+        model->choices()->setMuted(true);
+        model->choices()->setDeafened(true);
         ASSERT_TRUE(eventually([&] { return model->isPushToTalk() && !model->hasChimes(); }));
         ASSERT_TRUE(eventually([&] { return QFile::exists(desk.file); }));
     }
@@ -56,13 +60,21 @@ TEST(CallChoicesModel, whatIsChosenIsKeptForTheNextStart) {
     auto model = desk.model();
     EXPECT_TRUE(model->isPushToTalk());
     EXPECT_FALSE(model->hasChimes());
+    EXPECT_TRUE(model->hasMuteKeys());
+    EXPECT_TRUE(model->choices()->state().isMuted);
+    EXPECT_TRUE(model->choices()->state().isDeafened);
     EXPECT_EQ(model->choices()->state().volumes,
               (std::map<std::string, int>{{"bob", 0}, {"mia", 140}}));
 
     model->setVolume("mia", CallChoices::normalVolume);
     model.reset();
-    EXPECT_EQ(desk.model()->choices()->state().volumes, (std::map<std::string, int>{{"bob", 0}}));
+    model = desk.model();
+    EXPECT_EQ(model->choices()->state().volumes, (std::map<std::string, int>{{"bob", 0}}));
     EXPECT_FALSE(QFile::permissions(desk.file) & others);
+
+    model->setMuteKeys(false);
+    model.reset();
+    EXPECT_FALSE(desk.model()->hasMuteKeys());
 }
 
 TEST(CallChoicesModel, aSliderOnItsWayIsWrittenOnce) {
@@ -138,6 +150,46 @@ TEST(CallChoicesModel, whatTheDesktopSaysOfTheKeyIsShown) {
     EXPECT_EQ(changes, 2);
 }
 
+TEST(CallChoicesModel, theKeysForMuteAndDeafenWorkOnlyWhereACallCanUseThem) {
+    Desk desk;
+    auto model = desk.model();
+    model->setMuteKeys(true);
+    EXPECT_TRUE(model->hasMuteKeys());
+    EXPECT_FALSE(desk.key->isListening);
+    EXPECT_EQ(model->muteKey(), Key::Off);
+    model->setInCall(true);
+    ASSERT_TRUE(desk.key->isListening);
+    EXPECT_EQ(model->muteKey(), Key::Ready);
+    EXPECT_EQ(model->muteKeyName(), "F9");
+    EXPECT_EQ(model->deafenKey(), Key::Ready);
+    EXPECT_EQ(model->deafenKeyName(), "F10");
+    // Without push to talk nobody waits for its key.
+    EXPECT_EQ(model->key(), Key::Off);
+
+    emit desk.key->mutePressed();
+    EXPECT_TRUE(model->choices()->state().isMuted);
+    emit desk.key->deafenPressed();
+    EXPECT_TRUE(model->choices()->state().isDeafened);
+    emit desk.key->mutePressed();
+    EXPECT_FALSE(model->choices()->state().isMicrophoneClosed());
+
+    model->setPushToTalk(true);
+    EXPECT_TRUE(eventually([&] { return model->key() == Key::Ready; }));
+    EXPECT_EQ(model->muteKey(), Key::Ready);
+    model->setMuteKeys(false);
+    EXPECT_EQ(model->muteKey(), Key::Off);
+    EXPECT_EQ(model->key(), Key::Ready);
+    model->setMuteKeys(true);
+    // One that is down is up once push to talk is off.
+    emit desk.key->pressed();
+    model->setPushToTalk(false);
+    EXPECT_TRUE(eventually([&] { return model->key() == Key::Off; }));
+    EXPECT_FALSE(model->choices()->state().isKeyHeld);
+    EXPECT_EQ(model->muteKey(), Key::Ready);
+    model->setInCall(false);
+    EXPECT_FALSE(desk.key->isListening);
+}
+
 // Both kinds of room of a session follow the one choice, and signing out forgets it.
 TEST(CallChoicesModel, bothRoomsOfTheSessionFollowIt) {
     auto service = std::make_shared<test::FakeChatService>();
@@ -147,6 +199,8 @@ TEST(CallChoicesModel, bothRoomsOfTheSessionFollowIt) {
     Desk desk;
     auto model = desk.model();
     model->setPushToTalk(true);
+    model->setMuteKeys(true);
+    model->choices()->setDeafened(true);
     model->setVolume("mia", 60);
     ASSERT_TRUE(eventually([&] { return QFile::exists(desk.file); }));
     SessionModel session(
@@ -164,6 +218,16 @@ TEST(CallChoicesModel, bothRoomsOfTheSessionFollowIt) {
     session.load();
     ASSERT_TRUE(eventually([&] { return session.phase() == KannuEnums::Phase::Ready; }));
     EXPECT_FALSE(desk.key->isListening);
+
+    EXPECT_TRUE(eventually([&] {
+        return session.voiceRoom()->isDeafened() && session.guestRooms()->isDeafened();
+    }));
+    session.voiceRoom()->setDeafened(false);
+    EXPECT_TRUE(eventually([&] { return !session.guestRooms()->isDeafened(); }));
+    session.voiceRoom()->setMuted(true);
+    EXPECT_TRUE(eventually([&] { return session.guestRooms()->isMuted(); }));
+    session.guestRooms()->setMuted(false);
+    EXPECT_TRUE(eventually([&] { return !session.voiceRoom()->isMuted(); }));
 
     session.voiceRoom()->join("group");
     ASSERT_TRUE(eventually([&] { return desk.key->isListening; }));
@@ -187,10 +251,13 @@ TEST(CallChoicesModel, bothRoomsOfTheSessionFollowIt) {
         return session.guestRooms()->talking() == KannuEnums::Talking::Held;
     }));
 
+    session.voiceRoom()->setDeafened(true);
     session.signOut();
     ASSERT_TRUE(eventually([&] { return session.phase() == KannuEnums::Phase::Ready; }));
     EXPECT_FALSE(desk.key->isListening);
     EXPECT_FALSE(model->isPushToTalk());
+    EXPECT_FALSE(model->hasMuteKeys());
+    EXPECT_FALSE(model->choices()->state().isDeafened);
     EXPECT_TRUE(model->choices()->state().volumes.empty());
     settle();
     EXPECT_FALSE(QFile::exists(desk.file));

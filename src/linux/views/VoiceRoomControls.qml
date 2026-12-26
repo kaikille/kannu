@@ -4,7 +4,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Kannu.Models
 
-// Mute, the devices, share and leave, wherever the room the device is in is shown.
+// Mute, deafen, the devices, share and leave, wherever the room the device is in is shown.
 RowLayout {
     id: controls
 
@@ -19,8 +19,13 @@ RowLayout {
     }
     MuteButton {
         isMuted: controls.voice.isMuted
+        isDeafened: controls.voice.isDeafened
         talking: controls.voice.talking
         onPicked: muted => controls.voice.setMuted(muted)
+    }
+    DeafenButton {
+        isDeafened: controls.voice.isDeafened
+        onPicked: deafened => controls.voice.setDeafened(deafened)
     }
     Loader {
         active: controls.devices !== null

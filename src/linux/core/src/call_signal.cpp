@@ -1,5 +1,6 @@
 #include "kannu/call_signal.h"
 
+#include <cmath>
 #include <cstdio>
 #include <random>
 
@@ -15,6 +16,8 @@ std::uint64_t CallSignal::kind() const {
         return leaveKind;
     case Type::offer:
         return offerKind;
+    case Type::here:
+        return hereKind;
     case Type::answer:
         break;
     }
@@ -24,6 +27,9 @@ std::uint64_t CallSignal::kind() const {
 std::string CallSignal::content(const std::string& session) const {
     using json::quoted;
     std::string out = "{";
+    if (type == Type::here)
+        out += std::string("\"deafened\":") + (isDeafened ? "true" : "false") +
+               ",\"n\":" + std::to_string(number) + ",";
     if (type == Type::offer || type == Type::answer) {
         out += "\"link\":" + quoted(link) + ",\"sdp\":" + quoted(sdp) + ",";
         out += "\"session\":" + quoted(session) + ",";
@@ -65,7 +71,7 @@ std::optional<std::string> text(const json::Value& object, const std::string& ke
 
 std::optional<ParsedCallSignal> CallSignal::parse(std::uint64_t kind,
                                                     const std::string& content) {
-    if (kind < joinKind || kind > answerKind) return std::nullopt;
+    if (kind < joinKind || kind > hereKind) return std::nullopt;
     auto wire = json::parse(content);
     if (!wire || !wire->object()) return std::nullopt;
     const json::Value* v = field(*wire, "v").value;
@@ -87,6 +93,17 @@ std::optional<ParsedCallSignal> CallSignal::parse(std::uint64_t kind,
         return ParsedCallSignal{*session, join()};
     case leaveKind:
         return ParsedCallSignal{*session, leave()};
+    case hereKind: {
+        const json::Value* deafened = field(*wire, "deafened").value;
+        const json::Value* n = field(*wire, "n").value;
+        if (!deafened || !deafened->boolean() || !n || !n->number()) return std::nullopt;
+        const double number = *n->number();
+        if (!(number >= 1 && number <= static_cast<double>(maxNumber)) ||
+            number != std::floor(number))
+            return std::nullopt;
+        return ParsedCallSignal{
+            *session, here(*deafened->boolean(), static_cast<std::uint64_t>(number))};
+    }
     default:
         break;
     }

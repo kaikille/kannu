@@ -51,7 +51,7 @@ Akira's words:
 | Guest rooms | A temporary voice room that people outside the group join from a browser by a link, with direct links as in the group's room, see [Guest rooms](guest-rooms.md) | Akira, 2026-12-08, below |
 | The first key | An app started on a device with no account makes a key and opens the chats, with no question. Signing in with another key is a choice inside the app, and that key replaces the one Kannu made, see [The first key](#the-first-key). On Linux and Windows since 2026-12-25 | Akira, 2026-12-25: "kannu should also generate key and sign in by default and only offer changing npub if they so want", then "yes", the answer to "Should your own key replace the one Kannu made, or should Kannu keep both?", which Claude read as the first of the two, the one its question recommended |
 | After signing out | Kannu makes a new key at once and opens the empty chats, see [The first key](#the-first-key). On Linux and Windows since 2026-12-25 | Akira, 2026-12-25: "b", the answer to "After signing out, should Kannu show the start screen (a) or make a new key at once (b)?" |
-| Voice as in Discord | The voice features follow how Discord does them. What that changes in [The voice room](#the-voice-room) is not worked out | Akira, 2026-12-25: "also kannu should follow how discord is made per at least the voice features" |
+| Voice as in Discord | The voice features follow how Discord does them, in four rounds: the basics of a call, screens, the microphone, then Android, the Mac and the iPhone, see [Voice as in Discord](#voice-as-in-discord) | Akira, 2026-12-25: "also kannu should follow how discord is made per at least the voice features"; 2026-12-26: "Call basics first", the answer to "Which part of Discord's voice features should Kannu get first?", which stood for all four rounds in this order |
 | Signing out | Removes everything from the device, in every app: the account leaves its groups, and its key and messages are deleted, after a warning to save the key first, see [Signing out](#signing-out) | Akira, 2026-12-23: "yes", the answer to "Should signing out delete everything from the device in every Kannu app, as on Android?", whose other option kept everything on the device |
 | Feed | Posts of text, pictures and videos, as Primal shows them. Two feeds, kept apart: the group's, encrypted for its members, first, and a public one on Nostr after it, see [The feed](feed.md). Not built | Akira, 2026-12-23: "also implement mismeet there and social media feed like a mix of text and media stuff like primal does"; then "everyone also", to the question whether only the group should see the posts, which Claude read as both feeds |
 | Money between friends | Asking a friend for money and splitting a bill in the chat, paid in each person's own MobilePay or Lightning app. Kannu never holds friends' money and runs no mint. Whether a wallet comes inside later is [open](money.md#the-open-questions-on-money), see [Money between friends](money.md). Not built | Akira, 2026-12-23: "kannu shoudl also ahve mobilepay like bitcoin wallet you can send money to friends", and "maybe lightning/cashu and mobilepay". How it works is Claude's, not put to Akira |
@@ -945,6 +945,7 @@ device reads it, in the room or not, and nobody else does.
 | 4811 | leave | when the device leaves the room | `v`, `session` |
 | 4812 | offer | to open a link to one device | `v`, `session`, `to`, `link`, `sdp` |
 | 4813 | answer | once, by the device an offer names | `v`, `session`, `to`, `link`, `sdp` |
+| 4814 | here | since 2026-12-26, by a device in the room: at a switch of its hearing and every 5 minutes, see [Voice as in Discord](#voice-as-in-discord) | `v`, `session`, `deafened`, `n` |
 
 | Field | Value |
 | --- | --- |
@@ -953,12 +954,14 @@ device reads it, in the room or not, and nobody else does.
 | `to` | The device the event is for: `{"account": "<its account's public key in hex>", "session": "<its session>"}` |
 | `link` | The link's name: 16 lowercase hex digits, picked by the offering device. The answer repeats it |
 | `sdp` | The WebRTC session description, complete: the device first waits for its network candidates, 2 seconds at most, so no candidate travels as an event of its own. 32768 bytes at most |
+| `deafened` | `true` while the person hears nobody and nobody hears them, else `false` |
+| `n` | The number of this `here` in the sender's stay, an integer from 1 to 9007199254740991. Of two, the higher one is the newer |
 
 A join reads `{"session":"3f9a02c41be07d55","v":1}`.
 
-The kinds are four numbers MarmotKit keeps for nothing of its own: `sendCustomEvent` refuses a
-kind it reserves, and the relay test sent all four. The table of kinds in the Nostr NIPs
-repository lists none of them [14]. The events carry no tags, so nothing in them can pass for a
+The kinds are numbers MarmotKit keeps for nothing of its own: `sendCustomEvent` refuses a
+kind it reserves, and the relay test sent the first four. The table of kinds in the Nostr NIPs
+repository lists none of those [14]. An app from before 2026-12-26 passes over a `here`. The events carry no tags, so nothing in them can pass for a
 mention.
 
 ### Rules
@@ -1170,7 +1173,9 @@ The sound when people come and go:
 - Several of a kind within a second make one sound.
 
 A device outside the room keeps the same record of who joined and left, for the events that
-arrive while the app runs. It is a hint: a device that dropped out without a leave stays on it.
+arrive while the app runs. It is a hint: on the Mac, the iPhone and Android a device that dropped
+out without a leave stays on it. Linux and Windows take it off, see
+[Who is in the room, from outside](#who-is-in-the-room-from-outside).
 
 A join costs one event, then an offer and an answer for each device already in the room. A leave
 costs one.
@@ -1421,11 +1426,117 @@ which network each device was on in the test of 2026-12-07, and which addresses 
 - Removing a member. The apps act on a removal, and no Kannu app can make one yet.
 - Ringing, notifications and CallKit.
 - Who is speaking, and a choice of microphone and speaker, on the Mac, the iPhone and Android.
+- [Voice as in Discord](#voice-as-in-discord), round 1 on the Mac, the iPhone and Android, and rounds
+  2 to 4 everywhere.
 - Who is muted: on the Mac, the iPhone and Android nothing shows it, and on Linux and Windows a
   muted Mac, iPhone, Android phone or guest is not shown.
 - A volume for each person, push to talk and a sound when people come and go, on the Mac, the iPhone
   and Android.
 - The relay for pairs of networks that cannot connect directly.
+
+### Voice as in Discord
+
+Akira, 2026-12-25: "also kannu should follow how discord is made per at least the voice features".
+On 2026-12-26 Claude read all of Discord's support pages, compared them with the apps and asked
+"Which part of Discord's voice features should Kannu get first?" Akira: "Call basics first", which
+stood for four rounds, Linux and Windows before the others in each:
+
+1. The basics of a call: deafening, mute before joining, keys for both, who is in a voice room in
+   the list of chats, and the state of the call in the bar at the bottom. Below.
+2. Screens: Windows shows and shares them, watching is a choice, full screen or a window of its own,
+   a choice between several.
+3. The microphone: sending only while the person speaks, the delay and the sounds of push to talk, a
+   switch for noise suppression, a test of the microphone.
+4. Android, then the Mac and the iPhone: what Linux and Windows had before, then round 1.
+
+Left out unless Akira asks: camera video, the soundboard, voice filters, the overlay over games, the
+sound of a shared screen, sharing a phone's screen, lowering other programs' sound while people
+speak, and an alert when someone starts sharing. Where Discord's pages say nothing Kannu stays as it
+is: a person alone in a room stays in it, nobody hears a sound at their own coming or going, a lost
+link comes back by itself, and the app says before a join that it leaves another room.
+
+The rules below are round 1's. Each is Claude's, 2026-12-26, for Linux and Windows, which share them.
+
+#### Mute and deafen
+
+Deafened, a person hears nobody and nobody hears them. Discord's page on keybinds calls it "Toggle
+your output's playback on or off. Also disables your mic" [70].
+
+- Mute and deafen are two choices of the person on the device, like push to talk: they hold in every
+  room, a guest room's too, before a join, after a leave and at the next start of the app, until the
+  person changes them or signs out. Before, each join began unmuted. Discord shows both beside the
+  person's name at all times, in a call or not.
+- A person who joins muted or deafened is so from the first moment: the choice reaches the engine
+  before a link is opened, and the microphone is not opened at all.
+- Deafened, the microphone is closed as by a mute, and every link's sound is off, a link opened later
+  included. The links and their packets go on, so who speaks still shows.
+- Hearing again goes back to how mute was before. Unmuting while deafened ends both, since a person
+  who wants to be heard wants to hear the answer. Discord's pages do not say what it does there.
+- No sound says that someone came or went while the person is deafened.
+- The others see "Deafened" in place of "Muted". Deafened guests and members in a guest room are
+  shown as muted there, which is true: nothing in that room's events says more, and the guests' page
+  would have to learn it.
+
+What the others learn comes from the `here` event:
+
+- A device in the room sends one a second after a switch, so that several quick ones cost one event.
+- It sends one a second after its offer or answer to another device too, while it is deafened, so a
+  device that joins later learns of it.
+- It sends one when it has sent the room nothing for 5 minutes.
+- One that MarmotKit refuses, or that is due while the app knows it has no relay, goes out at a try
+  every 5 seconds.
+- Each has the next `n` of the stay. A device takes `deafened` from the highest `n` it has had from
+  that session and passes over a lower one, since relays keep no order.
+- For its age and its sender the rules are those of a join. Like any other event, it shows that its
+  device is in the room. To a link that has failed it does nothing.
+
+#### Who is in the room, from outside
+
+- Under a chat with people in its voice room, the list of chats names them, one on a line. In the
+  room this device is in, the person is first, as "You", and each line has the marks of the room:
+  who speaks, who is muted, who is deafened. In any other room there are names alone, since nothing
+  tells the rest.
+- A device goes on the record of a room at its join, offer, answer or `here`, if that was sent in the
+  last 12 minutes by its sender's clock, and no more than 60 seconds in the future. It stays until its
+  leave, or until 12 minutes have passed since the newest of them was sent. So a device that crashed
+  is gone after 12 minutes at the latest, and one lost `here` takes nobody off.
+- An app that starts learns of the people in a room from what Marmot brings of the last 12 minutes,
+  and of the rest within 5.
+- The Mac, the iPhone and Android send no `here` yet. Alone in a room, or with one another, they are
+  off the record 12 minutes after their last event though they are still there. They get it in round
+  4.
+- A guest room's people are not named in the list: only the devices in it can read who they are.
+
+A `here` costs each person in a room 12 events an hour at most. Nothing shows them in the chat.
+
+#### Keys for mute and deafen
+
+- In Kannu's own windows Ctrl+Shift+M mutes and Ctrl+Shift+D deafens, and each again ends it, as in
+  Discord [71]. They work in a room, and in a chat with a voice room, where the buttons show it, and
+  under an open dialog or menu too.
+- In a game or any other window a key for each does the same, once the person has picked one. Discord
+  has none at first either. An app listens for them only while the device is in a room, by the same
+  rules as for the push-to-talk key.
+- A key counts when it goes down, and holding it does nothing more.
+- On Linux the desktop gives the keys, so a switch in the room's controls asks it for them. On
+  Windows each is picked in those controls, as the push-to-talk key is. One key does one thing: a key
+  picked for a second one leaves the first. Only the push-to-talk key is not taken for them while push
+  to talk is on, since without it nothing would keep the microphone closed.
+
+#### The state of the call
+
+The bar at the bottom, which shows the room whichever chat is open, says how the call is. The first of
+these that is true of any device in the room:
+
+| Shown | When |
+| --- | --- |
+| Connecting again | a link that was connected is lost and may come back by itself |
+| Connecting | a link is being opened for the first time |
+| Not connected to everyone | a link has failed for good |
+| Connected | every link is connected |
+| Nobody else is here yet | there is no other device |
+
+It says so in a guest room too.
 
 ## Screen sharing
 
@@ -1938,12 +2049,13 @@ All rows: Claude, 2026-12-08, apart from those that name another day. What a row
 | Listing devices | Claude, 2026-12-23: the PulseAudio server, or PipeWire in its place, is asked for its sources and sinks through libpulse, loaded when first needed as WebRTC loads it, every 2 seconds while a call runs or the menu is open and never otherwise. No reading opens a device. With no such server nothing is listed and nobody can join a call: WebRTC's audio device opens PulseAudio alone, and ALSA by itself is not supported. A server that is there and does not answer within 2 seconds is an error, for the list and for the start of a call. When the server starts again during a call, the engine connects to the new one and opens the devices anew | WebRTC's PulseAudio list gives a device's description and no stable name. Its order is the server's, and it opens the device that stands at a place, so the place of the chosen name is looked for each time WebRTC opens a device, with the description checked beside it. A reading took 1.3 ms, 0.2 ms of it processor time, on a private PipeWire with made-up devices on 2026-12-23 |
 | Where the choice is kept | Claude, 2026-12-23: `~/.config/Kannu/settings.ini`, or under `$XDG_CONFIG_HOME`, Qt's `QSettings` in its INI format, the app's first settings | The place the XDG Base Directory spec gives a person's settings. It is no secret, so it needs no keyring |
 | The push-to-talk key | Claude, 2026-12-25: the desktop portal's GlobalShortcuts, which shows the desktop's own dialog for the key and tells when it goes down and up, whichever window is in front. Kannu suggests F8 and asks for three shortcuts at once: the key alone, with Shift and with Ctrl. It asks when push to talk is on and the device comes into a room, on a bus connection of its own that ends when the person leaves the room or turns push to talk off, so no program loses the key outside a call. It takes the key as let go when any of the three goes up, when the screen locks, when the portal or the part of it that belongs to the desktop ends, and after 5 minutes at most. A working key that is lost is asked for once more by itself, a second later. Where the person picked no key, or the desktop has no such portal, push to talk stays on, nobody hears the person and the room's bar says why. A button there opens the desktop's own settings for the key, which version 2 of the portal has. Kannu reads neither `/dev/input` nor X11's keyboard | On Wayland no program sees a key meant for another window. Reading `/dev/input` needs the group `input`, and shows every key to whatever reads it. KDE compares the key with its modifiers: with F8 alone, a Shift or Ctrl held for the game meant that nothing arrived, see [What the Linux tests showed](#what-the-linux-tests-showed). An Alt or a Super held still breaks it. The 5 minutes are for another program that takes all shortcuts while the key is down, which nothing tells |
-| Volume, push to talk and sounds in the app | Claude, 2026-12-25: `CallChoicesModel` in `kannu_models`, one for the app, over the library's `CallChoices`, which `SessionModel` gives both kinds of room. Each person's row has a button with their volume, which opens a slider in steps of 5 and a way back to 100. Push to talk and the sounds are two switches in the menu beside mute that has the microphone and the speaker. While push to talk is on, a line in the room's bar says whether the others hear the person, and the mute button's icon has a shape for each of the three states. They are kept in `~/.config/Kannu/call-choices.ini`, readable by the user alone, half a second after the last change. Signing out deletes the file. The key itself stays in the desktop's settings | A slider in each row would leave no room for the name in a narrow window, and a turn of the wheel over the list would change a volume. The file names accounts by their public keys, which says who the person talks with |
+| The keys for mute and deafen | Claude, 2026-12-26: two shortcuts more on the same connection, under the switch "Keys for mute and deafen" in the menu beside mute. The desktop is asked for those of the five that are wanted, and Kannu suggests no key for these two. Changing the switch in a room asks anew, and a push-to-talk key that is down then counts as let go. KDE's portal repeats a key that is held, so a key counts again only once it came up or was silent for a second. In Kannu's own window they are two shortcuts of the window in QML, which do not repeat | A key that is taken by default would be missing in a game. A held key would flip the microphone on and off |
+| Volume, push to talk and sounds in the app | Claude, 2026-12-25: `CallChoicesModel` in `kannu_models`, one for the app, over the library's `CallChoices`, which `SessionModel` gives both kinds of room. Each person's row has a button with their volume, which opens a slider in steps of 5 and a way back to 100. Push to talk and the sounds are two switches in the menu beside mute that has the microphone and the speaker. While push to talk is on, a line in the room's bar says whether the others hear the person, and the mute button's icon has a shape for each of the three states. They are kept in `~/.config/Kannu/call-choices.ini`, readable by the user alone, half a second after the last change, and since 2026-12-26 mute, deafen and the switch for their keys too. Signing out deletes the file. The key itself stays in the desktop's settings | A slider in each row would leave no room for the name in a narrow window, and a turn of the wheel over the list would change a volume. The file names accounts by their public keys, which says who the person talks with |
 | Candidates | 2026-12-10: as on the Mac: UDP only, gathered once, and a description goes out when gathering is done or after 2 seconds. Leaving meanwhile closes the microphone and the speaker at once, and the link that was being made opens none any more, since 2026-12-23. The STUN server is `Configuration::defaultStunServers()`, Cloudflare's, as the Mac's. With loopback only, the engine gathers on the loopback interface and keeps only candidates on 127.0.0.1 or ::1 in its descriptions; the tests also pass no STUN server, but for one that leaves while a link is made, whose server on 127.0.0.1 never answers | Two platforms that gather alike link alike. The tests stay off the network. A link lives until its description is made, up to those 2 seconds, and until 2026-12-23 it kept the microphone open for as long |
 | Video section | 2026-12-10: every offer has a video section open both ways, since 2026-12-23 with VP8 alone and its rtx, red and ulpfec entries; the answer keeps it. It stays the one section when a card's format joins its list. Since 2026-12-13 a share goes out on it and a shared screen is drawn from it, see [Screen sharing on Linux](#screen-sharing-on-linux) | The rules of [Screen sharing](#screen-sharing) |
-| Events and rules | 2026-12-10: `CallSignal` writes and reads the four events of [Events](#events) as the Swift `CallSignal` does, with sorted keys. `VoiceRoom` holds the rules of [Rules](#rules), as `VoiceRoomModel` does on the Mac, and since 2026-12-13 those of the screen. A small JSON reader and writer of its own, `core/src/json.cpp`, strict to RFC 8259 and at most 32 levels deep, reads the events | `kannu_core` had no JSON library, and the events are small. A reader that refuses what Swift's `JSONDecoder` refuses keeps the two platforms' rules alike |
+| Events and rules | 2026-12-10: `CallSignal` writes and reads the events of [Events](#events) as the Swift `CallSignal` does, with sorted keys, and since 2026-12-26 `here`, which Swift's does not. `VoiceRoom` holds the rules of [Rules](#rules), as `VoiceRoomModel` does on the Mac, and since 2026-12-13 those of the screen. A small JSON reader and writer of its own, `core/src/json.cpp`, strict to RFC 8259 and at most 32 levels deep, reads the events | `kannu_core` had no JSON library, and the events are small. A reader that refuses what Swift's `JSONDecoder` refuses keeps the two platforms' rules alike |
 | Threads in the room | 2026-12-10: one lock guards the room's state. Calls into the engine and the service, which block, run on threads of the room's own, and so do the 30-second timers; the room's destructor leaves the room and waits for them all. Ending a subscription of the client, the engine or the room waits for a handler of it that runs (`kannu/listeners.h`) | So no handler runs on a room that is gone. `KannuClient`'s event subscription did not wait before |
-| The room in the app | 2026-12-10: `VoiceRoomModel` in `kannu_models`, one per account, which `SessionModel` makes when it is given an engine factory; the app gives it `WebRTCCallEngine` with its defaults. The bar of the voice room is above a group's messages and, while the device is in a room, below the chat list with the room's chat, mute and leave, as `VoiceRoomView.swift` and `ChatsView.swift` have it. Since 2026-12-13 both have the share button, and a shared screen shows under the bar. Since 2026-12-24, Claude's, three bars beside a name show who speaks, and the same beside the mute button that this person is heard speaking. They keep their place while nobody speaks, and a screen reader finds "Speaking" or "You are speaking" there and is told of no change. "Muted" stands in place of "Connected" for a person who is muted | A call goes on while another chat is open, as on the Mac. A shape tells it without the colour, no row moves as people talk, and a reader that spoke each change would drown the call it is in |
+| The room in the app | 2026-12-10: `VoiceRoomModel` in `kannu_models`, one per account, which `SessionModel` makes when it is given an engine factory; the app gives it `WebRTCCallEngine` with its defaults. The bar of the voice room is above a group's messages and, while the device is in a room, below the chat list with the room's chat, mute and leave, as `VoiceRoomView.swift` and `ChatsView.swift` have it. Since 2026-12-13 both have the share button, and a shared screen shows under the bar. Since 2026-12-24, Claude's, three bars beside a name show who speaks, and the same beside the mute button that this person is heard speaking. They keep their place while nobody speaks, and a screen reader finds "Speaking" or "You are speaking" there and is told of no change. "Muted" stands in place of "Connected" for a person who is muted. Since 2026-12-26, Claude's, deafen is beside mute in the controls of both rooms, both stand beside Join while the device is in no room, the state of the call is after the title of the bar below the chat list, and `RoomPeople` names a room's people under its chat, see [Voice as in Discord](#voice-as-in-discord). A screen reader reads them with the chat's name | A call goes on while another chat is open, as on the Mac. A shape tells it without the colour, no row moves as people talk, and a reader that spoke each change would drown the call it is in |
 | Test doubles | 2026-12-10: the fake `ChatService` moved to `core/testing/`, the library `kannu_testing`, with group members, group events and a hub that hands one account's events to every account's fake; beside it a fake `CallEngine`, and since 2026-12-13 `GeneratedScreenSource` | The room's tests in `kannu_core` need them, and the model tests and the pictures keep using them |
 | Video codecs | The app builds its own codec factories from WebRTC's template headers, since 2026-12-23 for VP8 alone, so nothing of OpenH264 or FFmpeg is linked: `nm` and `strings` find neither in `libkannu_webrtc.so`, which went from 17.4 to 14.1 MB. Not built yet, Claude, 2026-12-23: both factories also name a card's format, the one for decoding with no decoder behind it where Linux has none | `libwebrtc.a` has neither `EnableMediaWithDefaults` nor built-in video factories: the probe's first link failed on the former. The codec is [Video format and quality](#video-format-and-quality)'s |
 | Test relay | 2026-12-12: `Configuration::allowsLoopbackRelays` gives Marmot C the relay policy `MARMOT_RELAY_POLICY_ALLOW_LOOPBACK`, which lets `ws://` through at 127.0.0.1 and localhost, as `KannuConfiguration.allowsLoopbackRelays` does on the Mac. The relay test turns it on when every relay it is given is on this machine; since 2026-12-13 it also shares a generated screen in the voice room. A build without `NDEBUG` started with `--test-relay <address>` uses that relay alone, under the storage root `marmot-test` and the keyring service `app.kannu.test`; a build with `NDEBUG` ignores the argument | As on the Mac: a relay test runs on a relay that no public relay's slow day stops, and the app's normal accounts stay apart |
@@ -2351,6 +2463,19 @@ program written for the test, then with the app's own `PortalTalkKey`:
 - A program that asked for every shortcut through Wayland's inhibitor, and an X11 program that
   grabbed the keyboard, got the key in Kannu's place. An ordinary X11 window did not.
 
+The keys for mute and deafen, 2026-12-26, with the app's own `PortalTalkKey` in the same sandbox:
+
+- With push to talk on as well, KDE asked for all in one dialog. Once push to talk had its key, it
+  asked for the two new ones alone. It shows no key for them, and OK leaves them without one.
+- After Escape in the second dialog push to talk kept its key. While that dialog was open, before
+  Escape as before OK, the push-to-talk key did nothing.
+- A key set in KDE's settings worked at once, after OK and after Escape. Let go of and asked for
+  again, the keys came without a dialog.
+- Held for 2 seconds, a key switched once, and pressed twice within a quarter of a second, twice. It
+  switched while the push-to-talk key was held too. The program in front got none of these.
+- With Shift held first it did nothing, and the program in front got it, as KDE compares a key
+  together with its modifiers.
+
 Not built: translations, a package for other people, the map, the voice room's log in the app, the
 test in which an account of the Linux library chats with the Mac app, and the one in which a Linux
 device and the Mac link in a voice room. Not checked: the app's microphone and speakers, a choice
@@ -2361,10 +2486,10 @@ the pointer in the pictures, a screen or another app's window shared, a share st
 desktop and whether a still screen sends pictures; a share between Linux and the Mac either way; the
 window on a real desktop, since the tests that open the dialogs in it and use it with the keyboard
 alone draw it offscreen; the dialogs in the pictures, which show their views alone; push to talk
-with a real keyboard, on GNOME or in a game; what a clipboard's history on a real desktop does with
-a copied key, and whether the key stays there once Kannu has closed; that nothing is marked as read
-while the window is minimised, on another virtual desktop or on a screen that is off; screen
-readers.
+and the keys for mute and deafen with a real keyboard, on GNOME or in a game; what a clipboard's
+history on a real desktop does with a copied key, and whether the key stays there once Kannu has
+closed; that nothing is marked as read while the window is minimised, on another virtual desktop or
+on a screen that is off; screen readers.
 
 Known and not put right yet, 2026-12-23, read in the code beside what the relay tests on the Mac
 showed of Marmot that day. Only a text is marked as read, and only where it is the last row of the
@@ -3310,6 +3435,24 @@ cannot connect directly, store releases, and what [The voice room](#the-voice-ro
   - The switch for the sounds when people come and go on Windows, Claude, 2026-12-25: a check box
     under the speakers in the same menu. In a Windows VM on 2026-12-25 the sound of a partner who
     left and came back was played with it on, and nothing with it off.
+  - Mute, deafen and who is in a room on Windows, Claude, 2026-12-26: as on Linux, by
+    [Voice as in Discord](#voice-as-in-discord). The keys for a game are two more of `TalkKeys`,
+    under the check box "Keys for mute and deafen outside Kannu", each with a button that picks it.
+    `marmot.call-choices` keeps them, the check box, mute and deafen in lines of their own.
+    Ctrl+Shift+M and Ctrl+Shift+D in Kannu's own window come from a keyboard hook on the window's
+    thread alone, which sees no key meant for another program. WinUI's own shortcuts do nothing
+    under an open dialog and repeat while the keys are held, read in its source.
+    A room's buttons stand under its title where they would cut it. In a contrast theme the mark
+    of who speaks is on a plate of the window's colour, as Windows puts one behind every text.
+  - In a Windows VM on 2026-12-26, with a partner in the room: joined deafened, the partner saw
+    "muted, deafened" and no sound packet arrived in 3 seconds. Hearing again, 269 did. The
+    partner's own deafening showed and went within 0.2 seconds. Ctrl+Shift+M and Ctrl+Shift+D
+    switched once per press, a press of a second and a half too, in the message field, under an open
+    menu and under a dialog. F8 and F9, picked for the two, switched within 0.2 seconds with another
+    program's window in front, once per hold, and that window got each press as well. Muted by F8, no
+    packet arrived. Mute held over a restart. The window at 640 wide, in the dark and in a contrast
+    theme was looked at in pictures. Not tried: a game that reads the keyboard its own way, and a
+    screen reader.
   - Open: the association's account in Partner Center, which waits for its entry in the
     register and its D-U-N-S number, the name reserved there, and the first submission. Until
     then a Windows player builds the app as above, or takes the test version from GitHub.
@@ -3408,3 +3551,5 @@ cannot connect directly, store releases, and what [The voice room](#the-voice-ro
 67. https://github.com/PrimalHQ/primal-server/blob/24373e53dee48a6bcd96f3640951ceb88afe2dde/jobs/lib_media/blossom.ml
 68. https://github.com/marmot-protocol/mdk/blob/marmotkit-v0.21.0/crates/marmot-app/src/groups.rs
 69. https://github.com/hoytech/strfry/tree/1.1.3
+70. https://support.discord.com/hc/en-us/articles/217083547-How-do-I-add-different-Keybinds
+71. https://support.discord.com/hc/en-us/articles/225977308--Windows-Discord-Hotkeys

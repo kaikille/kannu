@@ -7,6 +7,7 @@
 #include "fake_chat_service.h"
 #include "gate.h"
 #include "held_pool.h"
+#include "shown.h"
 #include "kannu/models/session_model.h"
 #include "kannu/models/voice_room_model.h"
 
@@ -16,6 +17,7 @@ namespace {
 using test::eventually;
 using test::FakeCallEngine;
 using test::FakeChatService;
+using test::shown;
 
 const char* const group = "group";
 
@@ -23,7 +25,8 @@ const char* const group = "group";
 void push(FakeChatService& service, const CallSignal& signal, const std::string& sender,
           const std::string& session) {
     GroupMessage message;
-    message.id = sender + session + std::to_string(signal.kind());
+    static int sent = 0;
+    message.id = sender + session + std::to_string(++sent);
     message.senderId = sender;
     message.kind = signal.kind();
     message.content = signal.content(session);
@@ -41,6 +44,7 @@ struct Room {
 
 TEST(VoiceRoomModel, joiningShowsWhoIsHereAndEachLink) {
     Room room;
+    const auto others = shown(room.model, &VoiceRoomModel::others, &VoiceRoomModel::othersChanged);
     room.model.join(group);
     ASSERT_TRUE(eventually([&] { return room.model.joinedGroupId() == group; }));
     EXPECT_FALSE(room.model.isJoining());
@@ -50,6 +54,9 @@ TEST(VoiceRoomModel, joiningShowsWhoIsHereAndEachLink) {
     ASSERT_TRUE(eventually([&] { return room.model.participants()->count() == 1; }));
     const QModelIndex mia = room.model.participants()->index(0);
     EXPECT_EQ(mia.data(ParticipantRows::Name).toString(), "Mia");
+    EXPECT_TRUE(eventually([&] {
+        return *others == QVariantList{QVariantMap{{"name", "Mia"}, {"isOwnAccount", false}}};
+    }));
     EXPECT_FALSE(mia.data(ParticipantRows::IsOwnAccount).toBool());
     EXPECT_EQ(mia.data(ParticipantRows::Link).value<KannuEnums::LinkState>(),
               KannuEnums::LinkState::Connecting);
@@ -67,7 +74,9 @@ TEST(VoiceRoomModel, joiningShowsWhoIsHereAndEachLink) {
     room.model.leave();
     ASSERT_TRUE(eventually([&] { return room.model.joinedGroupId().isEmpty(); }));
     EXPECT_EQ(room.model.participants()->count(), 0);
-    EXPECT_FALSE(room.model.isMuted());
+    EXPECT_TRUE(eventually([&] { return others->isEmpty(); }));
+    // For the next room too.
+    EXPECT_TRUE(room.model.isMuted());
     // Mia was connected when this device left, so she is still listed as in the room.
     const QVariantList seen = room.model.seen().value(group).toList();
     ASSERT_EQ(seen.size(), 1);
@@ -404,6 +413,72 @@ TEST(VoiceRoomModel, theSessionMakesOneOnlyWithAnEngine) {
     withoutEngine.load();
     ASSERT_TRUE(eventually([&] { return withoutEngine.phase() == KannuEnums::Phase::Ready; }));
     EXPECT_EQ(withoutEngine.voiceRoom(), nullptr);
+}
+
+TEST(VoiceRoomModel, muteAndDeafenHoldBeforeAJoinAndUnmutingEndsBoth) {
+    Room room;
+    const auto isDeafened =
+        shown(room.model, &VoiceRoomModel::isDeafened, &VoiceRoomModel::isDeafenedChanged);
+    room.model.setDeafened(true);
+    ASSERT_TRUE(eventually([&] { return *isDeafened; }));
+    EXPECT_FALSE(room.model.isMuted());
+    room.model.join(group);
+    ASSERT_TRUE(eventually([&] { return room.model.joinedGroupId() == group; }));
+    EXPECT_TRUE(room.engine->isMuted());
+    room.model.setMuted(true);
+    room.model.setMuted(false);
+    EXPECT_TRUE(eventually([&] {
+        return !*isDeafened && !room.model.isMuted() && !room.engine->isMuted();
+    }));
+
+    // Each by how it stands, also twice before the event loop has run.
+    room.model.switchMute();
+    EXPECT_TRUE(eventually([&] { return room.model.isMuted(); }));
+    room.model.switchDeafen();
+    room.model.switchDeafen();
+    room.model.switchDeafen();
+    EXPECT_TRUE(eventually([&] { return *isDeafened; }));
+    room.model.switchMute();
+    EXPECT_TRUE(eventually([&] { return !*isDeafened && !room.model.isMuted(); }));
+}
+
+TEST(VoiceRoomModel, whoIsDeafenedIsShown) {
+    Room room;
+    room.model.join(group);
+    ASSERT_TRUE(eventually([&] { return room.model.joinedGroupId() == group; }));
+    push(*room.service, CallSignal::join(), "mia", "00000000000000b0");
+    ASSERT_TRUE(eventually([&] { return room.model.participants()->count() == 1; }));
+    const auto isDeafened = [&] {
+        return room.model.participants()->index(0).data(ParticipantRows::IsDeafened).toBool();
+    };
+    EXPECT_FALSE(isDeafened());
+    push(*room.service, CallSignal::here(true, 1), "mia", "00000000000000b0");
+    EXPECT_TRUE(eventually(isDeafened));
+    push(*room.service, CallSignal::here(false, 2), "mia", "00000000000000b0");
+    EXPECT_TRUE(eventually([&] { return !isDeafened(); }));
+}
+
+TEST(VoiceRoomModel, itSaysHowTheCallIs) {
+    using Connection = KannuEnums::RoomConnection;
+    Room room;
+    const auto shownConnection =
+        shown(room.model, &VoiceRoomModel::connection, &VoiceRoomModel::connectionChanged);
+    const auto becomes = [&](Connection connection) {
+        return eventually([&] { return *shownConnection == connection; });
+    };
+    EXPECT_EQ(*shownConnection, Connection::Alone);
+    room.model.join(group);
+    ASSERT_TRUE(eventually([&] { return room.model.joinedGroupId() == group; }));
+    push(*room.service, CallSignal::join(), "mia", "00000000000000b0");
+    EXPECT_TRUE(becomes(Connection::Connecting));
+    ASSERT_TRUE(eventually([&] { return room.engine->offered().size() == 1; }));
+    const std::string link = room.engine->offered().front();
+    room.engine->report(CallLinkState::connected, link);
+    EXPECT_TRUE(becomes(Connection::Connected));
+    room.engine->report(CallLinkState::failed, link);
+    EXPECT_TRUE(becomes(Connection::ConnectingAgain));
+    room.model.leave();
+    EXPECT_TRUE(becomes(Connection::Alone));
 }
 
 }  // namespace

@@ -199,22 +199,41 @@ void showIcon(const controls::Button& button, const wchar_t* glyph, bool warns,
     xaml::Automation::AutomationProperties::SetName(button, name.empty() ? tip : name);
 }
 
-void showMicrophone(const controls::Button& button, bool isMuted) {
-    // The microphone, crossed out while muted.
-    showIcon(button, isMuted ? L"\xEC54" : L"\xE720", isMuted, isMuted ? L"Unmute" : L"Mute");
+MuteButtons::MuteButtons(std::function<void()> switchMute, std::function<void()> switchDeafen) {
+    mute_.Click([act = std::move(switchMute)](auto&&...) { act(); });
+    deafen_.Click([act = std::move(switchDeafen)](auto&&...) { act(); });
+}
+
+void MuteButtons::addTo(const controls::StackPanel& row) const {
+    row.Children().Append(mute_);
+    row.Children().Append(deafen_);
+}
+
+void MuteButtons::show(bool isMuted, bool isDeafened) const {
+    // Deafened, the microphone is closed too, and unmuting ends both.
+    const bool isClosed = isMuted || isDeafened;
+    const hstring mute = isClosed ? L"Unmute" : L"Mute";
+    showIcon(mute_, isClosed ? L"\xEC54" : L"\xE720", isClosed, mute + L" (Ctrl+Shift+M)", mute);
+    showIcon(deafen_, isDeafened ? L"\xE74F" : L"\xE767", isDeafened,
+             isDeafened ? L"Hear the others again (Ctrl+Shift+D)"
+                        : L"Hear nobody, and nobody hears you (Ctrl+Shift+D)",
+             isDeafened ? L"Undeafen" : L"Deafen");
 }
 
 SpeakingMark::SpeakingMark(const hstring& name) {
     place_.Width(13);
     place_.Height(14);
     place_.VerticalAlignment(xaml::VerticalAlignment::Center);
+    mark_.Style(style(L"KannuSpeakingMarkStyle"));
+    // The plate of a contrast theme goes 2 past the bars on each side.
+    mark_.Margin(xaml::ThicknessHelper::FromLengths(-2, 0, -2, 0));
     // Shapes and panels are nothing to a screen reader, a text with a name is. It lies under the
     // bars, since a contrast theme draws a plate behind every text.
     controls::TextBlock text;
     text.Text(L"\xA0");
     xaml::Automation::AutomationProperties::SetName(text, name);
     mark_.Children().Append(text);
-    double left = 0;
+    double left = 2;
     for (const double height : {7, 14, 10}) {
         xaml::Shapes::Rectangle bar;
         bar.Style(style(L"KannuSpeakingBarStyle"));
@@ -226,6 +245,24 @@ SpeakingMark::SpeakingMark(const hstring& name) {
     }
     place_.Children().Append(mark_);
     show(false);
+}
+
+controls::Grid nameWithMark(const controls::TextBlock& name, const SpeakingMark& mark) {
+    name.TextWrapping(xaml::TextWrapping::NoWrap);
+    name.MaxLines(1);
+    name.TextTrimming(xaml::TextTrimming::CharacterEllipsis);
+    name.VerticalAlignment(xaml::VerticalAlignment::Center);
+    // As wide as the two, not as the row.
+    controls::Grid both;
+    both.HorizontalAlignment(xaml::HorizontalAlignment::Left);
+    both.ColumnSpacing(8);
+    both.ColumnDefinitions().Append(
+        column(xaml::GridLengthHelper::FromValueAndType(1, xaml::GridUnitType::Star)));
+    both.ColumnDefinitions().Append(column(xaml::GridLengthHelper::Auto()));
+    both.Children().Append(name);
+    controls::Grid::SetColumn(mark.element(), 1);
+    both.Children().Append(mark.element());
+    return both;
 }
 
 VolumeSlider::VolumeSlider(std::function<void(int)> pick) {
@@ -300,14 +337,14 @@ TalkingLine::TalkingLine() : text_(caption(L"")), longest_(caption(L"")) {
 }
 
 void TalkingLine::show(const kannu::win::CallChoicesModel* choices, bool isHere, Talking talking,
-                       bool isMuted) const {
+                       bool isMuted, bool isDeafened) const {
     // The room hears of push to talk a moment later than choices.
     const bool isShown =
         isHere && choices && choices->isPushToTalk() && talking != Talking::open;
     place_.Visibility(visible(isShown));
     if (!isShown) return;
-    text_.Text(texts::pushToTalk(talking, isMuted, *choices));
-    longest_.Text(texts::pushToTalk(Talking::closed, false, *choices));
+    text_.Text(texts::pushToTalk(talking, isMuted, isDeafened, *choices));
+    longest_.Text(texts::pushToTalk(Talking::closed, false, false, *choices));
 }
 
 controls::ProgressRing ring(double size) {
@@ -329,6 +366,44 @@ controls::ColumnDefinition column(xaml::GridLength width) {
     controls::ColumnDefinition definition;
     definition.Width(width);
     return definition;
+}
+
+controls::Grid titleRow(const hstring& title,
+                        std::initializer_list<xaml::FrameworkElement> buttons) {
+    controls::Grid row;
+    row.ColumnSpacing(8);
+    row.ColumnDefinitions().Append(
+        column(xaml::GridLengthHelper::FromValueAndType(1, xaml::GridUnitType::Star)));
+    row.ColumnDefinitions().Append(column(xaml::GridLengthHelper::Auto()));
+    for (int i = 0; i < 2; ++i) {
+        controls::RowDefinition line;
+        line.Height(xaml::GridLengthHelper::Auto());
+        row.RowDefinitions().Append(line);
+    }
+    auto text = label(title, L"BodyStrongTextBlockStyle");
+    text.TextWrapping(xaml::TextWrapping::NoWrap);
+    text.TextTrimming(xaml::TextTrimming::CharacterEllipsis);
+    text.VerticalAlignment(xaml::VerticalAlignment::Center);
+    row.Children().Append(text);
+    for (const auto& each : buttons) {
+        controls::Grid::SetColumn(each, 1);
+        each.HorizontalAlignment(xaml::HorizontalAlignment::Right);
+        row.Children().Append(each);
+        const auto place = [row = winrt::make_weak(row), each = winrt::make_weak(each)](auto&&...) {
+            // What either room's title takes, with the space between.
+            constexpr double titleWidth = 90;
+            const auto all = row.get();
+            const auto one = each.get();
+            if (!all || !one) return;
+            const bool isUnder = one.ActualWidth() + titleWidth > all.ActualWidth();
+            controls::Grid::SetRow(one, isUnder ? 1 : 0);
+            controls::Grid::SetColumn(one, isUnder ? 0 : 1);
+            controls::Grid::SetColumnSpan(one, isUnder ? 2 : 1);
+        };
+        row.SizeChanged(place);
+        each.SizeChanged(place);
+    }
+    return row;
 }
 
 xaml::DataTemplate gridTemplate() {

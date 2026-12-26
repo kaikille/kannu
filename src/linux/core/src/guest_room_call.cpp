@@ -78,11 +78,11 @@ GuestRoomCall::GuestRoomCall(std::shared_ptr<CallEngine> engine,
       makeKey_(makeKey ? std::move(makeKey) : MakeKey(GuestKey::make)),
       listeners_(std::make_shared<Listeners<State>>()),
       ownRoom_(std::make_shared<OneRoom>()),
-      choices_(std::make_shared<CallChoices>()),
       chimes_(std::make_unique<Chimes<std::string>>(timing.chimesApart)),
       pauses_(std::make_unique<PauseWatch>(timing.maxEventAge, std::move(uptime))),
       tasks_(std::make_unique<Tasks>()) {
     engineUpdates_ = engine_->updates([this](const CallLinkUpdate& update) { apply(update); });
+    setChoices(std::make_shared<CallChoices>());
 }
 
 GuestRoomCall::~GuestRoomCall() {
@@ -114,10 +114,27 @@ void GuestRoomCall::setChoices(std::shared_ptr<CallChoices> choices) {
     follow();
 }
 
+std::shared_ptr<CallChoices> GuestRoomCall::choices() {
+    std::lock_guard lock(mutex_);
+    return choices_;
+}
+
 void GuestRoomCall::follow() {
     std::lock_guard lock(mutex_);
-    engine_->setTalking(choices_->state().talking(false) != Talking::closed);
+    const auto chosen = choices_->state();
+    engine_->setTalking(chosen.isKeyOpen());
+    const bool isClosed = chosen.isMicrophoneClosed();
+    if (std::exchange(isMicrophoneClosed_, isClosed) != isClosed)
+        tasks_->spawn([this] { syncMicrophone(); });
+    if (std::exchange(isDeafened_, chosen.isDeafened) != chosen.isDeafened)
+        for (const auto& [peer, link] : links_)
+            tasks_->spawn([this, peer = peer] { syncPlaying(peer); });
     publish();
+}
+
+void GuestRoomCall::syncMicrophone() {
+    std::lock_guard syncing(mutingMutex_);
+    engine_->setMuted(choices()->state().isMicrophoneClosed());
 }
 
 GuestRoomCall::State GuestRoomCall::state() {
@@ -163,6 +180,8 @@ void GuestRoomCall::join(const GuestRoom& room, Role role, const std::string& na
     }
     try {
         engine_->start();
+        // Before any link, so that a muted person's microphone is not opened.
+        syncMicrophone();
     } catch (const std::exception& error) {
         note(std::string("join failed before sending: ") + error.what());
         turn->giveBackMicrophone();
@@ -271,17 +290,6 @@ void GuestRoomCall::endRoom(const RoomTurn* turn, const std::function<void()>& w
         departure = depart(ends ? GuestSignal::end() : GuestSignal::leave(), std::nullopt);
     }
     if (departure) finish(std::move(*departure), ends ? whenEnds : std::function<void()>());
-}
-
-std::function<void()> GuestRoomCall::muting(bool muted) {
-    std::lock_guard lock(mutex_);
-    if (!state_.room) return [] {};
-    state_.isMuted = muted;
-    publish();
-    return [this] {
-        std::lock_guard lock(mutingMutex_);
-        engine_->setMuted(state().isMuted);
-    };
 }
 
 void GuestRoomCall::setVolume(const std::string& device, int percent) {
@@ -595,15 +603,15 @@ std::optional<GuestSignal> GuestRoomCall::nextToTell(std::uint64_t stay, std::st
 void GuestRoomCall::syncPlaying(const std::string& peer) {
     std::lock_guard playing(playingMutex_);
     std::string engineId;
-    bool silenced = false;
+    bool isPlayed = false;
     {
         std::lock_guard lock(mutex_);
         auto found = links_.find(peer);
         if (found == links_.end()) return;
         engineId = found->second.engineId;
-        silenced = isSilenced(peer);
+        isPlayed = !isSilenced(peer) && !choices_->state().isDeafened;
     }
-    engine_->setPlaying(!silenced, engineId);
+    engine_->setPlaying(isPlayed, engineId);
 }
 
 void GuestRoomCall::syncVolume(const std::string& peer) {
@@ -785,7 +793,8 @@ void GuestRoomCall::part(const std::string& peer) {
 }
 
 void GuestRoomCall::play(std::optional<CallChime> chime) {
-    if (chime && choices_->state().hasChimes) engine_->play(*chime);
+    const auto chosen = choices_->state();
+    if (chime && chosen.hasChimes && !chosen.isDeafened) engine_->play(*chime);
 }
 
 bool GuestRoomCall::look() {
@@ -877,7 +886,6 @@ std::optional<GuestRoomCall::Departure> GuestRoomCall::depart(std::optional<Gues
     state_.room.reset();
     state_.role.reset();
     state_.deviceKey.reset();
-    state_.isMuted = false;
     state_.isSilenced = false;
     if (ending) state_.ending = ending;
     publish();
@@ -961,8 +969,12 @@ void GuestRoomCall::publish() {
     }
     std::sort(participants.begin(), participants.end(), inOrder);
     state_.participants = std::move(participants);
+    state_.connection = roomConnection(state_.participants);
     state_.leavingEndsRoom = endsByLeaving();
-    state_.talking = choices_->state().talking(state_.isMuted);
+    const auto chosen = choices_->state();
+    state_.isMuted = chosen.isMuted;
+    state_.isDeafened = chosen.isDeafened;
+    state_.talking = chosen.talking();
     listeners_->deliver(state_);
     watchHosts();
 }

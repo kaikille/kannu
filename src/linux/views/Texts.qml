@@ -31,17 +31,34 @@ QtObject {
         return ""
     }
 
-    // isAgain is true for a link that was there before and may come back by itself, isMuted for a
-    // connected one whose person is muted.
-    function link(state, isAgain, isMuted) {
+    // isAgain is true for a link that was there before and may come back by itself, isMuted and
+    // isDeafened for a connected one whose person is.
+    function link(state, isAgain, isMuted, isDeafened) {
         if (isAgain) return qsTr("Connecting again")
         switch (state) {
         case Kannu.LinkState.Connecting:
             return qsTr("Connecting")
         case Kannu.LinkState.Connected:
-            return isMuted ? qsTr("Muted") : qsTr("Connected")
+            return isDeafened ? qsTr("Deafened") : isMuted ? qsTr("Muted") : qsTr("Connected")
         case Kannu.LinkState.Failed:
             return qsTr("Could not connect")
+        }
+        return ""
+    }
+
+    // How the call is, after the kind of its room.
+    function call(connection) {
+        switch (connection) {
+        case Kannu.RoomConnection.Alone:
+            return qsTr("nobody else is here yet")
+        case Kannu.RoomConnection.Connecting:
+            return qsTr("connecting")
+        case Kannu.RoomConnection.Connected:
+            return qsTr("connected")
+        case Kannu.RoomConnection.ConnectingAgain:
+            return qsTr("connecting again")
+        case Kannu.RoomConnection.Incomplete:
+            return qsTr("not connected to everyone")
         }
         return ""
     }
@@ -80,11 +97,19 @@ QtObject {
 
     // Who a device saw in a room it is not in: a list of {name, isOwnAccount}.
     function inTheRoom(seen) {
-        const names = seen.map(each => participant(each.name, each.isOwnAccount))
-        const listed = names.length < 2
-                       ? names.join("")
-                       : qsTr("%1 and %2").arg(names.slice(0, -1).join(", ")).arg(names[names.length - 1])
-        return qsTr("In the room: %1").arg(listed)
+        return qsTr("In the room: %1").arg(listed(names(seen)))
+    }
+    // The same of the room it is in.
+    function inTheRoomWithYou(others) {
+        return qsTr("In the room: %1").arg(listed([qsTr("You")].concat(names(others))))
+    }
+    function names(people) {
+        return people.map(each => participant(each.name, each.isOwnAccount))
+    }
+    function listed(names) {
+        return names.length < 2
+            ? names.join("")
+            : qsTr("%1 and %2").arg(names.slice(0, -1).join(", ")).arg(names[names.length - 1])
     }
 
     // A microphone or a speaker to pick: {id, name, isMissing}.
@@ -128,8 +153,25 @@ QtObject {
         return ""
     }
 
+    // The keys that mute and deafen, in the menu that turns them on.
+    function muteKeys(choices) {
+        if (!choices.hasMuteKeys) return qsTr("In Kannu's own window, Ctrl+Shift+M mutes and Ctrl+Shift+D deafens.")
+        switch (choices.muteKey) {
+        case Kannu.TalkKey.Asking:
+            return qsTr("Your desktop asks which keys you want.")
+        case Kannu.TalkKey.Unavailable:
+            return qsTr("This desktop gives Kannu no keys for them.")
+        }
+        if (choices.muteKeyName === "" && choices.deafenKeyName === "")
+            return choices.canChooseKey ? qsTr("No keys are set.")
+                : qsTr("No keys are set. Set them for Kannu in your desktop's settings for shortcuts.")
+        const named = name => name === "" ? qsTr("no key") : name
+        return qsTr("Mute: %1. Deafen: %2.").arg(named(choices.muteKeyName)).arg(named(choices.deafenKeyName))
+    }
+
     // Why nobody in the room hears this person while push to talk is on.
-    function closedMicrophone(choices, isMuted) {
+    function closedMicrophone(choices, isMuted, isDeafened) {
+        if (isDeafened) return qsTr("Deafened: you hear nobody, and nobody hears you.")
         switch (choices.key) {
         case Kannu.TalkKey.Asking:
             return qsTr("Your desktop asks which key you want to hold. Nobody hears you before that.")
@@ -148,7 +190,8 @@ QtObject {
     }
 
     // The same in a few words.
-    function closedMicrophoneInShort(choices, isMuted) {
+    function closedMicrophoneInShort(choices, isMuted, isDeafened) {
+        if (isDeafened) return qsTr("Deafened")
         if (isMuted) return qsTr("Muted")
         return choices.key === Kannu.TalkKey.Ready ? qsTr("Hold %1 to talk").arg(choices.keyName)
                                                    : qsTr("Nobody hears you")

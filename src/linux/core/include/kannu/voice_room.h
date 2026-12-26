@@ -15,6 +15,7 @@
 #include "kannu/call_engine.h"
 #include "kannu/call_signal.h"
 #include "kannu/chat_service.h"
+#include "kannu/room_connection.h"
 
 namespace kannu {
 
@@ -53,6 +54,14 @@ struct VoiceRoomTiming {
     std::chrono::milliseconds mutedAfter{1000};
     // Several who come, or go, within this time are one chime.
     std::chrono::milliseconds chimesApart{1000};
+    // A device in a room says so when it has sent the room nothing for this long.
+    std::chrono::milliseconds hereEvery{300000};
+    // It says so this long after a switch of its hearing, once for all the switches meanwhile.
+    std::chrono::milliseconds hereGathers{1000};
+    // Outside the room a device stays on record this long after its newest event.
+    std::chrono::seconds recordHolds{720};
+    // How often the record is looked through for those whose time is up.
+    std::chrono::milliseconds recordCheck{30000};
 };
 
 // The voice rooms of one account on this device: the room it is in, its links to the other
@@ -80,6 +89,8 @@ public:
         // Whether the device sends no sound, as Linux and Windows do while muted. A muted Mac,
         // iPhone, Android phone or guest sends silence and is not told from a quiet person.
         bool isMuted = false;
+        // Whether the device said that its person hears nobody, which only Linux and Windows do.
+        bool isDeafened = false;
         // How loud this device plays them, in percent, by CallChoices.
         int volume = CallChoices::normalVolume;
 
@@ -92,7 +103,9 @@ public:
         // Whether this room or a guest room is being made or joined, while which both their Join
         // buttons are off.
         bool isOpeningRoom = false;
+        // What the person chose for every room, in a room or not, see CallChoices.
         bool isMuted = false;
+        bool isDeafened = false;
         // Whether this device shows its screen to the room.
         bool isSharingScreen = false;
         // The other devices in the joined room.
@@ -102,12 +115,14 @@ public:
         std::optional<CallPeer> shownScreen;
         // What this device sends of its screen, kept from one room to the next.
         ShareSettings shareSettings;
-        // By group, the devices seen joining a room this device is not in. Only a hint: a device
-        // that dropped out without leaving stays listed.
+        // How the call is, over all participants.
+        RoomConnection connection = RoomConnection::alone;
+        // By group, the devices seen in a room this device is not in. Only a hint: one that
+        // dropped out without leaving stays listed for recordHolds.
         std::map<std::string, std::vector<Participant>> seen;
         // Whether the person at this device speaks, as the others hear it.
         bool isSpeaking = false;
-        // Whether they are heard, by isMuted and the push-to-talk key.
+        // Whether they are heard, by isMuted, isDeafened and the push-to-talk key.
         Talking talking = Talking::open;
 
         bool operator==(const State&) const = default;
@@ -138,10 +153,11 @@ public:
     // room at a time, so the guest rooms give way here. Setting another waits for a call that
     // runs.
     void setBeforeJoining(std::function<void(const RoomTurn&)> beforeJoining);
-    // The volumes, push to talk and the chimes, followed from here on. Set before the first join,
-    // and shared with the guest rooms. A room without has the normal volume, an open microphone
-    // and chimes.
+    // The volumes, mute, deafening, push to talk and the chimes, followed from here on. Set before
+    // the first join, and shared with the guest rooms. A room without has choices of its own.
     void setChoices(std::shared_ptr<CallChoices> choices);
+    // The choices it follows, which its mute and deafen buttons change.
+    std::shared_ptr<CallChoices> choices();
     // What the guest rooms share with this room, so that the device is in one of them.
     const std::shared_ptr<OneRoom>& oneRoom() const { return oneRoom_; }
     // Leaves what was joined, or was being joined, before that turn. Does not wait for it.
@@ -159,13 +175,11 @@ public:
     // in: a join returns without the room once another was asked for, or this one was left.
     void join(const std::string& groupId) { joining(groupId)(); }
     void leave() { leaving()(); }
-    void setMuted(bool muted) { muting(muted)(); }
 
     // The same in two parts, for a caller that may not block and whose calls must count in their
     // order: the choice is taken at once, and what is returned, which must be run, blocks.
     [[nodiscard]] std::function<void()> joining(const std::string& groupId);
     [[nodiscard]] std::function<void()> leaving();
-    [[nodiscard]] std::function<void()> muting(bool muted);
 
     bool canShareScreen();
     // Blocks while the person picks what to share. Throws Error, screenNotPicked among them.
@@ -241,8 +255,12 @@ private:
     void lookAtSounds(const std::string& session);
     // Takes over the newest choices.
     void follow();
-    // Tells the engine how loud to play the link to peer, as the newest choice has it.
+    // Each tells the engine what the newest choice has: how loud to play the link to peer, whether
+    // to play it at all, and whether the microphone is closed.
     void syncVolume(const CallPeer& peer);
+    void syncPlaying(const CallPeer& peer);
+    void syncMicrophone();
+    void sendHere(const std::string& session, bool isDeafened, std::uint64_t number);
 
     // Called with the lock held.
     void receive(const CallSignal& signal, const CallPeer& peer, const std::string& groupId,
@@ -262,6 +280,19 @@ private:
     void watchLinks(const std::string& session);
     // Looks every soundCheck who is speaking and who is muted.
     void watchSounds(const std::string& session);
+    // Has the device tell the room of its hearing a moment from now.
+    void oweHere();
+    // Says that the device is in the room, and whether it is deafened, or once the one on its way
+    // has gone.
+    void sayHere();
+    // Says so when one is owed, or when the device has long said nothing.
+    void sayHereWhenDue();
+    // Puts a device on record in a room this device is not in.
+    void record(const CallPeer& peer, const std::string& groupId, Timestamp sentAt);
+    // Takes those off the record whose time is up.
+    void trimRecord();
+    // Looks through the record every recordCheck for as long as it holds someone.
+    void watchRecord();
     // How many looks fit in that time.
     int looksIn(std::chrono::milliseconds time) const;
     // The devices whose link was connected and failed.
@@ -296,9 +327,11 @@ private:
     // Held while the engine takes the share settings, so it ends with the newest. Taken before
     // mutex_, never after it.
     std::mutex shareSettingsMutex_;
-    // The same for whether this device's microphone is muted, and for the volumes.
+    // The same for whether this device's microphone is closed, for the volumes and for whether the
+    // links are played.
     std::mutex mutingMutex_;
     std::mutex volumeMutex_;
+    std::mutex playingMutex_;
     std::mutex mutex_;
     State state_;
     // The newest join and its group, and the turn of the room the device is in.
@@ -310,12 +343,30 @@ private:
     std::set<std::string> ownSessions_;
     std::map<CallPeer, Link> links_;
     std::map<CallPeer, Reached> reached_;
+    // The choice that the engine was last asked to follow. The state may be ahead of it.
+    bool isMicrophoneClosed_ = false;
+    bool isDeafened_ = false;
     bool isJoiningAgain_ = false;
     std::unique_ptr<SpeechWatch> ownSpeech_;
     std::shared_ptr<CallChoices> choices_;
     const std::unique_ptr<Chimes<CallPeer>> chimes_;
     std::optional<CallPeer> pickedScreen_;
-    std::map<std::string, std::set<CallPeer>> hints_;
+    // What each device in the room said of its hearing, with the number of that event.
+    struct Heard {
+        std::uint64_t number = 0;
+        bool isDeafened = false;
+    };
+    std::map<CallPeer, Heard> heard_;
+    // The last number given in this stay, when the device last sent the room something, by the
+    // uptime, whether a `here` waits for more switches, is on its way, or has yet to go.
+    std::uint64_t hereNumber_ = 0;
+    std::chrono::milliseconds saidAt_{0};
+    bool isGatheringHere_ = false;
+    bool isSayingHere_ = false;
+    bool isHereOwed_ = false;
+    // By group, when the newest event of each device on record was sent.
+    std::map<std::string, std::map<CallPeer, Timestamp>> hints_;
+    bool isWatchingRecord_ = false;
     // Devices that said they left. A join of theirs that arrives late is not acted on.
     std::set<CallPeer> gone_;
     std::map<std::string, Members> members_;

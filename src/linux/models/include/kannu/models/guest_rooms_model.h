@@ -50,8 +50,11 @@ class GuestRoomsModel final : public ViewModel {
     Q_PROPERTY(QString joinedGroupId READ joinedGroupId NOTIFY joinedGroupIdChanged)
     // While a room is being made, joined, left or ended.
     Q_PROPERTY(bool isWorking READ isWorking NOTIFY isWorkingChanged)
+    // Both as in the voice room, which follows the same choices of the person.
     Q_PROPERTY(bool isMuted READ isMuted NOTIFY isMutedChanged)
-    // Whether the microphone's sound goes out. Closed while muted, whatever the key does.
+    Q_PROPERTY(bool isDeafened READ isDeafened NOTIFY isDeafenedChanged)
+    Q_PROPERTY(KannuEnums::RoomConnection connection READ connection NOTIFY connectionChanged)
+    // Whether the microphone's sound goes out. Closed while muted or deafened, whatever the key does.
     Q_PROPERTY(KannuEnums::Talking talking READ talking NOTIFY talkingChanged)
     // Whether leaving the joined room ends it for everyone in it, which the person is asked about
     // first.
@@ -69,6 +72,8 @@ public:
     QString joinedGroupId() const { return joinedGroupId_; }
     bool isWorking() const { return isWorking_; }
     bool isMuted() const { return isMuted_; }
+    bool isDeafened() const { return isDeafened_; }
+    KannuEnums::RoomConnection connection() const { return connection_; }
     KannuEnums::Talking talking() const { return talking_; }
     bool leavingEndsRoom() const { return roomEndsWithLeave_ && !joinedGroupId_.isEmpty(); }
     RowList* participants() { return &participants_; }
@@ -79,7 +84,9 @@ public:
     Q_INVOKABLE void join(const QString& groupId);
     Q_INVOKABLE void leave();
     Q_INVOKABLE void end();
+    // Unmuting ends a deafening too.
     Q_INVOKABLE void setMuted(bool muted);
+    Q_INVOKABLE void setDeafened(bool deafened);
     // Puts a guest out of the room.
     Q_INVOKABLE void remove(const QString& deviceKey);
     // Stops every device playing a guest's sound, or lets it be heard again.
@@ -92,6 +99,8 @@ signals:
     void joinedGroupIdChanged();
     void isWorkingChanged();
     void isMutedChanged();
+    void isDeafenedChanged();
+    void connectionChanged();
     void talkingChanged();
     void leavingEndsRoomChanged();
 
@@ -109,6 +118,8 @@ private:
     QString joinedGroupId_;
     bool isWorking_ = false;
     bool isMuted_ = false;
+    bool isDeafened_ = false;
+    KannuEnums::RoomConnection connection_ = KannuEnums::RoomConnection::Alone;
     KannuEnums::Talking talking_ = KannuEnums::Talking::Open;
     bool roomEndsWithLeave_ = false;
     GuestParticipantRows participants_;

@@ -39,7 +39,7 @@ public:
 private:
     void tell(const Turn& turn) {
         const bool isMouse = turn.key.device == TalkKey::Device::mouse;
-        if (listening == Listening::toPick ||
+        if (listening == Listening::toPick || listening == Listening::toBoth ||
             listening == (isMouse ? Listening::toMouse : Listening::toKeyboard))
             turned(turn);
     }

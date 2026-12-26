@@ -10,6 +10,8 @@ class View {
 public:
     virtual ~View() = default;
     virtual winrt::Microsoft::UI::Xaml::UIElement element() const = 0;
+    // Whether it has buttons for mute and deafen, whose shortcuts then work.
+    virtual bool showsMute() const { return false; }
 };
 
 // Whether the window can be seen, as Windows tells MainWindow. Another program's window over it
@@ -50,7 +52,7 @@ std::shared_ptr<RoomBar> voiceRoomBar(std::shared_ptr<kannu::win::VoiceRoomModel
                                       std::shared_ptr<kannu::win::AudioDevicesModel> devices,
                                       std::shared_ptr<kannu::win::CallChoicesModel> choices,
                                       std::string groupId);
-// Mute, the devices unless they are empty, and leave, wherever the room the device is in is
+// Mute, deafen, the devices unless they are empty, and leave, wherever the room the device is in is
 // shown, as VoiceRoomControls.qml on Linux.
 std::shared_ptr<View> voiceRoomControls(
     std::shared_ptr<kannu::win::VoiceRoomModel> voice,
@@ -62,14 +64,14 @@ std::shared_ptr<RoomBar> guestRoomBar(std::shared_ptr<kannu::win::GuestRoomsMode
                                       std::shared_ptr<kannu::win::AudioDevicesModel> devices,
                                       std::shared_ptr<kannu::win::CallChoicesModel> choices,
                                       std::string groupId);
-// Mute, the devices unless they are empty, leave and end, wherever the guest room the device is
+// Mute, deafen, the devices unless they are empty, leave and end, wherever the guest room the device is
 // in is shown, as GuestRoomControls.qml on Linux.
 std::shared_ptr<View> guestRoomControls(
     std::shared_ptr<kannu::win::GuestRoomsModel> guests,
     std::shared_ptr<kannu::win::AudioDevicesModel> devices = {},
     std::shared_ptr<kannu::win::CallChoicesModel> choices = {});
-// The microphones and the speakers to pick from, push to talk and the chimes, for the controls of
-// a room.
+// The microphones and the speakers to pick from, push to talk, the keys for mute and deafen and the
+// chimes, for the controls of a room.
 std::shared_ptr<View> audioDevicesButton(std::shared_ptr<kannu::win::AudioDevicesModel> devices,
                                          std::shared_ptr<kannu::win::CallChoicesModel> choices);
 // Says in the bar of a room which device the system's default stands in for, and has a screen

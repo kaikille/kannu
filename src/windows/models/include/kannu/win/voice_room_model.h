@@ -31,10 +31,16 @@ public:
     const std::string& joinedGroupId() const { return joinedGroupId_; }
     // While this room or a guest room is being made or joined, when no other can be.
     bool isOpeningRoom() const { return isOpeningRoom_; }
+    // Both hold outside a room too, for the next one, and the second closes the microphone as well,
+    // whatever the first says.
     bool isMuted() const { return isMuted_; }
+    bool isDeafened() const { return isDeafened_; }
+    // How the call is, over all the devices in the joined room.
+    RoomConnection connection() const { return connection_; }
     // Whether the others hear the person at this device speak.
     bool isSpeaking() const { return isSpeaking_; }
-    // Whether they hear that person at all, by isMuted and the push-to-talk key.
+    // Whether they hear that person at all, by isMuted, isDeafened and the push-to-talk
+    // key.
     Talking talking() const { return talking_; }
     // The group whose room error() is about.
     const std::string& errorGroupId() const { return errorGroupId_; }
@@ -46,7 +52,9 @@ public:
 
     void join(const std::string& groupId);
     void leave();
-    void setMuted(bool muted);
+    // What the buttons and the shortcuts do, by how it stands at that moment, in a room or not.
+    void switchMute() { room_->choices()->switchMute(); }
+    void switchDeafen() { room_->choices()->switchDeafen(); }
 
     // Apart from changed, since they come all through a call.
     Signal<> speakingChanged;
@@ -66,6 +74,8 @@ private:
     std::string errorGroupId_;
     bool isOpeningRoom_ = false;
     bool isMuted_ = false;
+    bool isDeafened_ = false;
+    RoomConnection connection_ = RoomConnection::alone;
     bool isSpeaking_ = false;
     Talking talking_ = Talking::open;
     ParticipantRows participants_;

@@ -124,16 +124,20 @@ public:
         std::lock_guard lock(mutex_);
         if (startFailure_) throw *startFailure_;
         ++startCount_;
+        // Its microphone is a new one, heard until setMuted says otherwise.
+        isMuted_ = false;
+        isOn_ = true;
     }
     void stop() override {
         if (const auto during = locked(duringStop_)) during();
         std::lock_guard lock(mutex_);
         ++stopCount_;
+        isOn_ = false;
         isSharing_ = false;
     }
     void setMuted(bool muted) override {
         std::lock_guard lock(mutex_);
-        isMuted_ = muted;
+        if (isOn_) isMuted_ = muted;
     }
     void setPlaying(bool playing, const std::string& link) override {
         std::lock_guard lock(mutex_);
@@ -242,6 +246,7 @@ private:
     std::function<void()> duringStop_;
     int startCount_ = 0;
     int stopCount_ = 0;
+    bool isOn_ = false;
     bool isMuted_ = false;
     std::map<std::string, bool> playing_;
     std::map<std::string, int> volumes_;

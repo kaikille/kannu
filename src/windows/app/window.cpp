@@ -134,6 +134,8 @@ MainWindow::MainWindow(kannu::win::Dispatcher& dispatcher)
     SetPropW(hwnd, windowMark, reinterpret_cast<HANDLE>(1));
     talkKeys_->setWindow(hwnd);
     SetWindowSubclass(hwnd, onMessage, 0, reinterpret_cast<DWORD_PTR>(this));
+    shownWindow_ = this;
+    keys_ = SetWindowsHookExW(WH_KEYBOARD, onKey, nullptr, GetCurrentThreadId());
     AddClipboardFormatListener(hwnd);
     display_ = RegisterPowerSettingNotification(hwnd, &GUID_SESSION_DISPLAY_STATUS,
                                                 DEVICE_NOTIFY_WINDOW_HANDLE);
@@ -211,6 +213,8 @@ LRESULT CALLBACK MainWindow::onMessage(HWND hwnd, UINT message, WPARAM wParam, L
     reinterpret_cast<MainWindow*>(self)->talkKeys_->onMessage(message, wParam, lParam);
     reinterpret_cast<MainWindow*>(self)->updateSight(hwnd, message, wParam, lParam);
     if (message == WM_NCDESTROY) {
+        UnhookWindowsHookEx(reinterpret_cast<MainWindow*>(self)->keys_);
+        shownWindow_ = nullptr;
         RemoveClipboardFormatListener(hwnd);
         UnregisterPowerSettingNotification(reinterpret_cast<MainWindow*>(self)->display_);
         WTSUnRegisterSessionNotification(hwnd);
@@ -218,6 +222,32 @@ LRESULT CALLBACK MainWindow::onMessage(HWND hwnd, UINT message, WPARAM wParam, L
         RemoveWindowSubclass(hwnd, onMessage, id);
     }
     return DefSubclassProc(hwnd, message, wParam, lParam);
+}
+
+LRESULT CALLBACK MainWindow::onKey(int code, WPARAM key, LPARAM flags) {
+    if (code == HC_ACTION && shownWindow_ &&
+        shownWindow_->takesKey(static_cast<int>(key), HIWORD(flags)))
+        return 1;
+    return CallNextHookEx(nullptr, code, key, flags);
+}
+
+// Ctrl+Shift+M mutes and Ctrl+Shift+D deafens. By a hook on the window's own thread, since WinUI's
+// shortcuts do nothing under an open dialog or menu, and repeat while the keys are held.
+bool MainWindow::takesKey(int virtualKey, WORD flags) {
+    if (virtualKey != 'M' && virtualKey != 'D') return false;
+    const auto isDown = [](int key) { return GetKeyState(key) < 0; };
+    if (!isDown(VK_CONTROL) || !isDown(VK_SHIFT) || isDown(VK_MENU) || isDown(VK_LWIN) ||
+        isDown(VK_RWIN))
+        return false;
+    if (!view_ || !view_->showsMute()) return false;
+    const auto& choices = session_->callChoices();
+    const kannu::win::TalkKey key{kannu::win::TalkKey::Device::keyboard, LOBYTE(flags)};
+    if (choices && (choices->pickingKey() || choices->switchesBy(key))) return false;
+    if (!(flags & (KF_UP | KF_REPEAT))) {
+        const auto& voice = session_->voiceRoom();
+        virtualKey == 'M' ? voice->switchMute() : voice->switchDeafen();
+    }
+    return true;
 }
 
 void MainWindow::updateSight(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam) {

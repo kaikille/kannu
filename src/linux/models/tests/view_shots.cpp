@@ -232,7 +232,7 @@ std::unique_ptr<SessionModel> session(
 void voiceEvent(FakeChatService& service, const CallSignal& signal, const std::string& groupId,
                 const std::string& sender, const std::string& session) {
     GroupMessage message;
-    message.id = sender + session;
+    message.id = sender + session + std::to_string(signal.kind());
     message.senderId = sender;
     message.kind = signal.kind();
     message.content = signal.content(session);
@@ -392,7 +392,7 @@ struct VoiceSample {
     void pushToTalk() {
         choices.setPushToTalk(true);
         eventually([&] { return choices.key() == KannuEnums::TalkKey::Ready; });
-        key->answer(kannu::models::TalkKey::Access::ready, "F8", true);
+        key->answer(kannu::models::TalkKey::Access::ready, {"F8"}, true);
     }
 
     // Lets a member's device into the voice room this device is in, and gives the link to it.
@@ -501,6 +501,11 @@ int main(int argc, char* argv[]) {
         eventually([&] { return !sample.model->voiceRoom()->seen().isEmpty(); });
         shots.window("voice-room-join", {{"session", QVariant::fromValue(sample.model.get())}},
                      [](QQuickWindow& window) { pick(window, "hiking"); });
+        sample.model->voiceRoom()->setMuted(true);
+        eventually([&] { return sample.model->voiceRoom()->isMuted(); });
+        shots.window("voice-room-join-muted",
+                     {{"session", QVariant::fromValue(sample.model.get())}},
+                     [](QQuickWindow& window) { pick(window, "hiking"); });
     }
     {
         // In the room, muted: Mia linked, Leo still linking, Sam's phone failed.
@@ -605,6 +610,20 @@ int main(int argc, char* argv[]) {
         shots.window("voice-room-push-to-talk-no-key", properties, open);
         sample.key->answer(kannu::models::TalkKey::Access::unavailable);
         shots.window("voice-room-push-to-talk-unavailable", properties, openMenu);
+
+        // Deafened, as Eve is, and with keys that mute and deafen.
+        sample.pushToTalk();
+        voice->setDeafened(true);
+        voiceEvent(*sample.service, CallSignal::here(true, 1), "hiking", "eve",
+                   "00000000000000b3");
+        eventually([&] {
+            const auto& rows = voice->participantRows().rows();
+            return voice->isDeafened() && rows.front().isDeafened;
+        });
+        shots.window("voice-room-deafened", properties, open);
+        sample.choices.setMuteKeys(true);
+        sample.key->answer(kannu::models::TalkKey::Access::ready, {"F8", "F9", "F10"}, true);
+        shots.window("voice-room-keys-menu", properties, openMenu);
     }
     {
         // In the family's room alone, looking at it.
@@ -719,6 +738,10 @@ int main(int argc, char* argv[]) {
                          pick(window, "hiking");
                          click(window, "LeavingButton");
                      });
+        guests->setDeafened(true);
+        eventually([&] { return guests->isDeafened(); });
+        shots.window("guest-room-deafened", {{"session", QVariant::fromValue(sample.model.get())}},
+                     [](QQuickWindow& window) { pick(window, "hiking"); });
     }
     {
         // A guest room Mia opened in the hiking club, which Sam is not in.

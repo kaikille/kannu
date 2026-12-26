@@ -4,27 +4,34 @@
 
 namespace kannu::test {
 
-// A key that nobody has to hold.
+// Keys that nobody has to hold.
 class FakeTalkKey final : public models::TalkKey {
 public:
-    // The key was given to the desktop before; else the desktop is still asked for it.
-    void listen() override {
+    // The keys were given to the desktop before; else the desktop is still asked for them.
+    void listen(Wanted wanted) override {
         isListening = true;
-        set(isGiven ? Access::ready : Access::asking, isGiven ? "F8" : "");
+        set({wanted, isGiven ? Access::ready : Access::asking, isGiven ? given(wanted) : Names{},
+             false});
     }
     void stop() override {
         isListening = false;
-        set(Access::off);
+        set({});
     }
     void choose() override { ++choosings; }
 
-    void answer(Access access, const QString& name = {}, bool canChoose = false) {
-        set(access, name, canChoose);
+    // What the desktop says of the keys that are wanted, whose names it gives in the order of Use.
+    void answer(Access access, const Names& names = {}, bool canChoose = false) {
+        set({state().wanted, access, names, canChoose});
     }
 
     bool isGiven = true;
     bool isListening = false;
     int choosings = 0;
+
+private:
+    static Names given(Wanted wanted) {
+        return {wanted.talk ? "F8" : "", wanted.switches ? "F9" : "", wanted.switches ? "F10" : ""};
+    }
 };
 
 }  // namespace kannu::test

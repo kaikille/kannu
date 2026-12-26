@@ -58,14 +58,18 @@ protected:
     bool showsList() const { return says("Chats"); }
     // By its newest message.
     bool showsChat(const QString& name) const { return says("first in " + name); }
+    // The chat whose row has the keyboard. After its name a row says who is in the voice room.
+    QString focusedChat() const { return focused().section(". ", 0, 0); }
     // From the list, whose rows the arrow keys go through.
     void openChat(const QString& row, const QString& name) {
         ASSERT_TRUE(eventually([&] { return showsList() && says(row); }));
-        const auto isOnRow = [&] { return focused() == "Family" || focused() == longName; };
+        const auto isOnRow = [&] {
+            return focusedChat() == "Family" || focusedChat() == longName;
+        };
         for (int i = 0; i < 20 && !isOnRow(); ++i) press(Qt::Key_Tab);
         ASSERT_TRUE(isOnRow()) << "no way to the chats";
-        if (focused() != row) press(row == longName ? Qt::Key_Down : Qt::Key_Up);
-        ASSERT_EQ(focused(), row);
+        if (focusedChat() != row) press(row == longName ? Qt::Key_Down : Qt::Key_Up);
+        ASSERT_EQ(focusedChat(), row);
         EXPECT_TRUE(window->activeFocusItem()->property("visualFocus").toBool());
         press(Qt::Key_Space);
         ASSERT_TRUE(eventually([&] { return showsChat(name); }));
@@ -85,16 +89,22 @@ protected:
         voice->join(group);
         ASSERT_TRUE(eventually([&] { return voice->joinedGroupId() == group; }));
     }
+    // From another member's device in the voice room of the group.
+    void signal(const std::string& person, const CallSignal& signal,
+                const std::string& group = "hiking") {
+        GroupMessage message;
+        message.id = "signal " + std::to_string(++signals_);
+        message.senderId = person;
+        message.kind = signal.kind();
+        message.content = signal.content("00000000000000b0");
+        message.sentAt = static_cast<Timestamp>(QDateTime::currentSecsSinceEpoch());
+        service->pushEvent(GroupEvent{"alice", group, message});
+    }
     // Seven, who all share their screens.
     void letPeopleJoin() {
         for (const char* person : {"bob", "mia", "zoe", "leo", "eve", "dan", "kim"}) {
             const std::size_t before = engine->offered().size();
-            GroupMessage join;
-            join.id = join.senderId = person;
-            join.kind = CallSignal::join().kind();
-            join.content = CallSignal::join().content("00000000000000b0");
-            join.sentAt = static_cast<Timestamp>(QDateTime::currentSecsSinceEpoch());
-            service->pushEvent(GroupEvent{"alice", "hiking", join});
+            signal(person, CallSignal::join());
             ASSERT_TRUE(eventually([&] { return engine->offered().size() == before + 1; }));
             engine->reportScreen(true, engine->offered().back());
         }
@@ -128,6 +138,9 @@ protected:
     std::shared_ptr<FakeCallEngine> engine = std::make_shared<FakeCallEngine>();
     std::shared_ptr<FakeCallEngine> guestEngine = std::make_shared<FakeCallEngine>();
     std::shared_ptr<FakeGuestRelay> relay = std::make_shared<FakeGuestRelay>();
+
+private:
+    int signals_ = 0;
 };
 
 }  // namespace kannu::test
