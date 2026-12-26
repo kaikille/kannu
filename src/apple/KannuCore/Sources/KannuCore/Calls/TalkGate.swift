@@ -1,0 +1,123 @@
+import Synchronization
+
+/// What of the microphone's sound goes out to the others.
+public enum Sending: Sendable, Equatable {
+    case everything
+    /// While the person speaks, as Kannu finds it.
+    case speech
+    /// What is at least this loud, in decibels below the loudest there is.
+    case loud(Int)
+    /// While the person holds a key, and for this many milliseconds after it.
+    case whileHeld(releaseDelay: Int)
+}
+
+/// Lets the microphone's sound out to the others or puts silence in its place, by the rules under
+/// "Sending while the person speaks" in src/docs/design.md. It stands behind the echo canceller,
+/// which goes on hearing the room, and is set from any thread. One gate serves every call of the
+/// app, since a device is in one at a time.
+public final class TalkGate: Sendable {
+    public struct Reading: Sendable, Equatable {
+        /// How loud the newest sound was, in decibels below the loudest there is.
+        public let loudness: Int
+        /// Whether it went out.
+        public let isOpen: Bool
+    }
+
+    private let state = Mutex(State())
+
+    public init() {}
+
+    public func send(_ sending: Sending) {
+        state.withLock {
+            guard $0.sending != sending else { return }
+            $0.sending = sending
+            $0.forget()
+        }
+    }
+
+    public func setHeld(_ isHeld: Bool) {
+        state.withLock { $0.isHeld = isHeld }
+    }
+
+    /// Nil while no microphone is open.
+    public var reading: Reading? { state.withLock { $0.reading } }
+
+    /// What was recorded until now never goes out after this. For a mute and its end.
+    func forget() {
+        state.withLock { $0.forget() }
+    }
+
+    /// The microphone was closed.
+    func close() {
+        state.withLock {
+            $0.forget()
+            $0.finder = SpeechFinder()
+            $0.reading = nil
+        }
+    }
+
+    /// The next 10 ms of one channel, on WebRTC's thread. They are changed in place.
+    func process(_ sound: UnsafeMutableBufferPointer<Float>, rate: Int) {
+        state.withLock { $0.process(sound, rate: rate) }
+    }
+
+    private struct State {
+        /// Of 10 ms each. The gate opens this long before what it found, so all sound is late by it.
+        static let piecesBefore = 6
+        /// How long it stays open after the last that counted, that sound being as late as the rest.
+        static let piecesHeld = 60 + piecesBefore
+
+        var sending = Sending.speech
+        var isHeld = false
+        var reading: Reading?
+        var finder = SpeechFinder()
+        /// The sound held back, the oldest first.
+        var earlier: [[Float]] = []
+        var left = 0
+        var level: Float = 0
+
+        mutating func forget() {
+            earlier = []
+            left = 0
+            level = 0
+        }
+
+        mutating func process(_ sound: UnsafeMutableBufferPointer<Float>, rate: Int) {
+            let loudness = Int(SpeechFinder.loudness(UnsafeBufferPointer(sound)).rounded())
+            // Asked for every sound, so that the floor under it is known when speech is looked for.
+            let isSpeech = finder.isSpeech(UnsafeBufferPointer(sound), rate: rate, goesOn: left > 0)
+            let isOpen: Bool
+            switch sending {
+            case .everything:
+                isOpen = true
+            case .speech:
+                isOpen = open(for: isSpeech, sound)
+            case .loud(let quietest):
+                isOpen = open(for: loudness <= quietest, sound)
+            case .whileHeld(let releaseDelay):
+                // The fade is the last of them.
+                left = isHeld ? max(1, releaseDelay / 10) : max(0, left - 1)
+                isOpen = isHeld || left > 0
+            }
+            reading = Reading(loudness: loudness, isOpen: isOpen)
+            fade(sound, to: isOpen ? 1 : 0)
+        }
+
+        /// Holds this sound back, puts the one of `piecesBefore` earlier in its place, and says
+        /// whether that one goes out.
+        private mutating func open(for counts: Bool, _ sound: UnsafeMutableBufferPointer<Float>) -> Bool {
+            left = counts ? Self.piecesHeld : max(0, left - 1)
+            earlier.append(Array(sound))
+            let due = earlier.count > Self.piecesBefore ? earlier.removeFirst() : []
+            for index in sound.indices { sound[index] = index < due.count ? due[index] : 0 }
+            return left > 0
+        }
+
+        private mutating func fade(_ sound: UnsafeMutableBufferPointer<Float>, to target: Float) {
+            defer { level = target }
+            if level == 1, target == 1 { return }
+            let step = (target - level) / Float(max(sound.count, 1))
+            for index in sound.indices { sound[index] *= level + step * Float(index) }
+        }
+    }
+}

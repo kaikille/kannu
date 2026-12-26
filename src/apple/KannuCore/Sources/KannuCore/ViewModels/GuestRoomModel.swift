@@ -24,6 +24,8 @@ public final class GuestRoomModel {
         public var link: CallLinkState
         /// Whether a host silenced the device.
         public var isSilenced: Bool
+        /// How loud this device plays the other, in percent.
+        public var volume = CallChoicesModel.normalVolume
     }
 
     /// Why the device is out of a room it did not leave by itself.
@@ -74,7 +76,11 @@ public final class GuestRoomModel {
     static let maxNewLinks = 8
     static let newLinksTime: TimeInterval = 30
 
-    public private(set) var room: GuestRoom?
+    /// The sound of this device's calls, the voice room's too.
+    public let choices: CallChoicesModel
+    public private(set) var room: GuestRoom? {
+        didSet { choices.set(.guest, isJoined: room != nil) }
+    }
     public private(set) var role: Role?
     public var isJoining: Bool { joining != nil }
     public private(set) var isMuted = false
@@ -137,6 +143,8 @@ public final class GuestRoomModel {
     @ObservationIgnored private var ownKeys: Set<String> = []
     @ObservationIgnored private var ownName = ""
     @ObservationIgnored private var links: [String: Link] = [:]
+    /// By device, for this stay: a guest room shows no account, and a key lasts no longer.
+    @ObservationIgnored private var volumes: [String: Int] = [:]
     @ObservationIgnored private var names: [String: String] = [:]
     /// Devices that proved to be hosts, also when they have left since.
     @ObservationIgnored private var hosts: Set<String> = []
@@ -163,7 +171,7 @@ public final class GuestRoomModel {
     @ObservationIgnored private var settling: Task<Void, Never>?
 
     public init(
-        engine: any CallEngine = WebRTCCallEngine(options: WebRTCCallEngine.Options(screen: nil)),
+        engine: (any CallEngine)? = nil, choices: CallChoicesModel = CallChoicesModel(),
         relays: [String] = KannuConfiguration.defaultGuestRelays,
         makeTransport: (@Sendable () -> any GuestRoomTransport)? = nil,
         timing: Timing = Timing(),
@@ -172,6 +180,8 @@ public final class GuestRoomModel {
         makeID: @escaping @Sendable () -> String = CallSignal.randomID,
         makeKey: @escaping @Sendable () -> GuestKey = { GuestKey() }
     ) {
+        self.choices = choices
+        let engine = engine ?? WebRTCCallEngine(options: WebRTCCallEngine.Options(screen: nil, sound: choices.sound))
         self.engine = engine
         engineSwitch = EngineSwitch(engine)
         pauseWatch = PauseWatch(interval: timing.pauseCheck, longest: timing.maxEventAge, now: now)
@@ -513,6 +523,16 @@ public final class GuestRoomModel {
         publish()
     }
 
+    /// For this device's ears alone and for this stay. A silenced guest stays silent at any volume.
+    public func setVolume(_ percent: Int, of device: String) {
+        guard let link = links[device] else { return }
+        volumes[device] = min(max(percent, CallChoicesModel.volumes.lowerBound), CallChoicesModel.volumes.upperBound)
+        if link.state != .failed { Task { await engine.setVolume(volume(of: device), link: link.engineID) } }
+        publish()
+    }
+
+    private func volume(of device: String) -> Int { volumes[device] ?? CallChoicesModel.normalVolume }
+
     private func startOffer(to peer: String) {
         guard hasPlace(for: peer), mayOpenLink(with: peer) else { return }
         let link = Link(id: makeID(), phase: .offering)
@@ -573,6 +593,7 @@ public final class GuestRoomModel {
         Task {
             do {
                 let signal = try await describe(engine)
+                await engine.setVolume(volume(of: peer), link: link.engineID)
                 guard links[peer]?.engineID == link.engineID else { return }
                 if decisions[peer]?.on == true { await engine.setPlaying(false, link: link.engineID) }
                 try await send(signal)
@@ -638,6 +659,7 @@ public final class GuestRoomModel {
         proof = nil
         self.transport = nil
         links = [:]
+        volumes = [:]
         names = [:]
         hosts = []
         gone = []
@@ -712,7 +734,7 @@ public final class GuestRoomModel {
         participants = links.map { peer, link in
             Participant(
                 id: peer, name: names[peer], isHost: hosts.contains(peer), link: link.state,
-                isSilenced: decisions[peer]?.on == true)
+                isSilenced: decisions[peer]?.on == true, volume: volume(of: peer))
         }.sorted { ($0.name ?? "", $0.id) < ($1.name ?? "", $1.id) }
         watchHosts()
     }

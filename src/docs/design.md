@@ -416,7 +416,7 @@ Decided while building chat, the first slice. All rows: Claude, 2026-12-05.
 | MarmotKit | Release 0.21.0, pinned by checksum: its binary for each platform, its generated Swift and its privacy manifest, in the local package `KannuCore` | The way its distribution guide gives for a Swift package [11] |
 | Where MarmotKit is used | One object, `KannuClient`, behind the protocol `ChatService`. Views and view models never import MarmotKit | View models are tested against a fake, with no relay and no keychain |
 | Group events | One stream in, `groupEvents()`, and one call out, `sendGroupEvent`, both on `ChatService` | The voice room's events travel this way, and a location share's start and end. Positions do not, see [The live map](map.md). The feed's posts, comments and hides, and [statuses](status.md), go another way, since they need a token and every change of a row, see [The list and its order](feed.md#the-list-and-its-order) |
-| Storage | MarmotKit's databases under `Application Support/Kannu/marmot`, kept out of backups. The app keeps no store of its own, apart from the keys and notes of the shares this device runs and of the Stops still to be told, in the Keychain, once it has [the live map](map.md), the notes on [money](money.md), the few notes of [the feed](feed.md#what-the-feed-keeps), which hold no post but one being written or sent, and those of [changes to a group](members.md#when-a-change-does-not-go-through) | A second store drifts from the first. The database keys stay on the device, so a restored copy could not be read |
+| Storage | MarmotKit's databases under `Application Support/Kannu/marmot`, kept out of backups. The app keeps no store of its own, apart from the choices for the sound of calls, see [The Mac and iPhone build](#the-mac-and-iphone-build), the keys and notes of the shares this device runs and of the Stops still to be told, in the Keychain, once it has [the live map](map.md), the notes on [money](money.md), the few notes of [the feed](feed.md#what-the-feed-keeps), which hold no post but one being written or sent, and those of [changes to a group](members.md#when-a-change-does-not-go-through) | A second store drifts from the first. The database keys stay on the device, so a restored copy could not be read |
 | Account keys | In the system keychain, through MarmotKit, under the service `app.kannu` | MarmotKit's default on both platforms [2] |
 | Services | MarmotKit's neutral settings: none of White Noise's media, picture, ranking or recovery services. A new group is text only until Kannu names a media server | Nothing falls back to another project's servers [2] |
 | What others can see | No client name on the published KeyPackage, and no fetching of profile pictures or attachments | A client name tells every relay which app a key uses; a fetch tells a server who looks at whom |
@@ -1130,7 +1130,8 @@ Windows by its shared code. A single lost packet then costs nothing: its sound c
 
 A volume for each person, push to talk and a sound when people come and go, since 2026-12-25, on
 Linux and on Windows by its shared code, and since 2026-12-26 the volume and the sound on Android,
-which has no push to talk yet. Akira, 2026-12-24: "yes", the answer to "Shall I also add
+which has no push to talk yet, the volume on the Mac and the iPhone, and push to talk on the Mac. How
+the Mac differs is under [The Mac and iPhone build](#the-mac-and-iphone-build). Akira, 2026-12-24: "yes", the answer to "Shall I also add
 volume per person, push to talk and join and leave sounds to the voice room?" Every rule of the
 three is Claude's. None of them sends anything of its own or needs an event. The choices are one
 person's on one device, hold in every call of the app, a guest room's too, and are kept until the
@@ -1257,6 +1258,11 @@ call's events from a chat's by, such as their size and timing.
 | A change of the group | Since 2026-12-23 `Mapping` passes on what another member changed as `stateChanged`, and `localGroupCopyTerminated` and the change `group_disbanded` as `ended`. A join that waits for the member list reads it again when the group changed meanwhile | The rule on members. The list read before a change may still hold a member who is out |
 | A description from another device | Since 2026-12-23 `WebRTCCallEngine.received` checks and cleans it before WebRTC gets it, for the voice room and guest rooms alike. A second audio section makes the link fail | The rule on one audio stream |
 | Microphone | Asked for at the first join. Refused, the device does not join and says why. Since 2026-12-23 that alert has a button beside OK: on the iPhone it opens the app's page in Settings, through `UIApplication.openSettingsURLString`, and on the Mac it opens System Settings, whose way to the switch the text names: Privacy & Security, Microphone | Nobody sits in a room unheard without knowing. Claude found no address of the Mac's microphone page in Apple's documentation: the one `x-apple.systempreferences` address in the macOS 27.3 SDK, in EndpointSecurity's `ESClient.h`, opens the page for full disk access |
+| What goes out | Since 2026-12-26 `TalkGate`, which `WebRTCCallEngine` hangs behind WebRTC's processing of the microphone as `capturePostProcessingDelegate`, for the voice room and guest rooms alike. It lets each 10 ms through or puts silence in their place. With the push-to-talk key up a Mac sends silence too, as it does muted, so the others are not shown it as muted | The echo canceller goes on hearing the room. Handed to the initialiser of `LKRTCDefaultAudioProcessingModule` the delegate is dropped, seen in 150.7871.10, so it is set afterwards. Sending nothing would close the microphone, and opening it takes the start of what is said |
+| The push-to-talk key | Since 2026-12-26, on the Mac alone: Carbon's `RegisterEventHotKey`, for the picked key alone, with Shift and with Control, or for the one combination picked with Control, Option or Shift. Any key but Escape, Return and Enter, and none with Command. It is asked for while the device is in a room with push to talk on. It counts as let go when the screen locks or sleeps, when another session takes the screen, at the room's end and after 5 minutes. A key macOS refuses is said in the room's bar, and nobody hears the person meanwhile | No permission question, where watching the keyboard needs the one for input monitoring, and no other key ever reaches Kannu. The cost, as on KDE: the program in front does not get the key meanwhile, which the menu says. Lari agreed to that on 2026-12-26: "I agree with both choices", this one and [finding speech from the start](#sending-while-the-person-speaks). No mouse button can be picked |
+| Choosing devices | Since 2026-12-26, on the Mac alone, by the Linux rows Choosing devices and A chosen device that is gone: `SystemAudioDevices` lists what CoreAudio has and tells of each change, and the engine hands the pick to WebRTC's audio module by CoreAudio's own name for it. A device macOS would not take for its default is left out | WebRTC leaves those out too, such as the device Microsoft Teams installs. The iPhone picks by its audio session |
+| Volume | Since 2026-12-26 a button with the percent in each person's row, in a guest room too, which opens a slider. `CallEngine.setVolume` sets the volume of the source of the link's track | WebRTC keeps it while a host silences a guest, and gives it back after. Linux's own limit above 100 percent is not here: WebRTC's mixer limits, see [What the Linux tests showed](#what-the-linux-tests-showed) |
+| Where these choices are | Since 2026-12-26 `CallChoicesModel`, one for the app, which gives both engines one `CallSound`. Kept in the app's own settings, `UserDefaults`, under `callChoices`: push to talk, the key, the delay, the slider, the devices and each account whose volume is not 100. A start that finds no account deletes them, and signing out is to do so once these apps have it | The volumes name people, and a headset its owner. The app on a test relay keeps none, so that it leaves the normal ones alone |
 | iPhone audio | Play and record, voice chat mode, the speaker unless a headset is connected, Bluetooth hands-free allowed. Background mode `audio`, so a call goes on with the screen locked | Claude's judgement: a room people drop into is used hands-free. Not run on an iPhone |
 | Mac sandbox | Entitlements for audio input and, beside outgoing connections, for incoming ones | A link receives the other device's packets on a port it opened, and the sandbox profile allows packets in only with `network.server` (`network-server` in `/System/Library/Sandbox/Profiles/appsandbox-common.sb`). Not checked on a signed build whether a link connects without it |
 | Local network | A usage text for the local network on both platforms | Two devices at home link over the local network, which the iPhone lets an app use only after asking. From Apple's documentation of `NSLocalNetworkUsageDescription` as remembered, not read today |
@@ -1418,6 +1424,26 @@ window and one audio stream:
   and the same link then took the answer as it was made.
 - The counts and the builds are with [the guest rooms](guest-rooms.md#what-the-tests-showed).
 
+On 2026-12-26, on the M5 Mac, for what goes out, the push-to-talk key, the devices and the volume. No
+microphone and no speaker was opened:
+
+- A made-up tone in the microphone's place, from one engine to another over loopback. With the key up
+  the other played nothing and the packets went on. With it held the tone arrived, at 200 percent
+  with four times the energy, which is twice as loud, and at 0 nothing did. Silenced and heard again
+  the volume was what it had been. A mute let nothing out.
+- `SpeechFinder` on six of macOS's own voices, four in English and two in Finnish, 11 to 13 seconds
+  each, at four levels over 30 decibels, clean and with noise at -65 and -55: 0.7 percent of the
+  speech was lost on average. Of 420 starts after a pause 403 lost nothing. The worst were two voices
+  30 decibels down in noise at -55, with 19 and 23 percent lost. Made-up clicks of a keyboard opened
+  it for 0 to 6.6 percent of the time. Noise and a hum at -60 or less never did, and at -50 and -40
+  for the first 6 seconds. It takes 0.07 percent of a processor core.
+- macOS gave the key F20 without a question. The presses were events the test sent its own process.
+- The menu and a person's row were looked at in pictures drawn off the screen.
+- The unit tests passed, and both apps build.
+
+Not tried: a real microphone, a real voice, a real key press with another program in front, a change
+of device in a call, the signed app in its sandbox, and any of it on an iPhone.
+
 Not shown, since only a real phone can: whether and when iOS pauses the app in a room, what WebRTC
 reports about its links after that and how soon, a second join between two devices over a relay, and
 the page the alert's button opens. Nor did anyone see the alert or press its button on the Mac.
@@ -1435,13 +1461,14 @@ which network each device was on in the test of 2026-12-07, and which addresses 
   The Mac app sends one when it quits, since 2026-12-23, see [The chat](#the-chat).
 - Removing a member. The apps act on a removal, and no Kannu app can make one yet.
 - Ringing, notifications and CallKit.
-- Who is speaking, and a choice of microphone and speaker, on the Mac and the iPhone.
-- [Voice as in Discord](#voice-as-in-discord) on the Mac and the iPhone, and its rounds 2 and 3 on
+- Who is speaking, on the Mac and the iPhone, and a choice of microphone and speaker on the iPhone.
+- [Voice as in Discord](#voice-as-in-discord) on the Mac and the iPhone, apart from
+  [Sending while the person speaks](#sending-while-the-person-speaks), and its rounds 2 and 3 on
   Android.
 - Who is muted: on the Mac and the iPhone nothing shows it, and on the others a muted Mac, iPhone
   or guest is not shown.
-- A volume for each person and a sound when people come and go, on the Mac and the iPhone, and push
-  to talk on them and on Android.
+- A sound when people come and go, on the Mac and the iPhone, the sounds of the push-to-talk key on
+  the Mac, and push to talk on the iPhone and on Android.
 - The relay for pairs of networks that cannot connect directly.
 
 ### Voice as in Discord
@@ -1466,7 +1493,8 @@ is: a person alone in a room stays in it, nobody hears a sound at their own comi
 link comes back by itself, and the app says before a join that it leaves another room.
 
 The rules below are those of rounds 1, 2 and 3. Each is Claude's, 2026-12-26, for Linux and Windows,
-which share them. Android has those of round 1 since the same day, apart from the keys.
+which share them. Android has those of round 1 since the same day, apart from the keys. The Mac and
+the iPhone have [Sending while the person speaks](#sending-while-the-person-speaks) since that day.
 
 #### Mute and deafen
 
@@ -1607,6 +1635,19 @@ and without noise under it, and on both moved up and down in pitch: 0.4 percent 
 on average and 1.2 at most. 9 of 10 words lose 10 ms of their start or less, the worst 30. Clicks of
 a keyboard open it for up to 8 percent of the time. A steady hum passed for speech in some of the
 made-up cases, and is then sent, as before. It was not tried on other people's voices or languages.
+
+The Mac and the iPhone, since 2026-12-26: the rules are these, the 60 ms, the 0.6 seconds, the slider
+and the bar among them. That the device finds speech by itself from the start is Lari's decision too,
+2026-12-26: "I agree with both choices", the answer to whether they agree with that and with
+[the push-to-talk key](#the-mac-and-iphone-build). Claude had said to try it with a real voice first,
+and that sending everything is the safer start should it cut off words. The rest here is Claude's,
+not put to a developer.
+
+Only what finds the speech is another, since the WebRTC build for Apple's systems hands its detector
+to nobody. Kannu's own, `SpeechFinder`, takes a sound for speech when it is louder than the quietest
+of the last 5 seconds and either has a pitch from 70 to 400 Hz for 30 ms or lasts for 60 ms, which
+the click of a key does not. It reads the sound after the system's own echo cancellation and noise
+suppression. What it measured is under [What the tests showed](#what-the-tests-showed).
 
 #### Noise suppression
 

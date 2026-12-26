@@ -16,6 +16,7 @@ struct VoiceRoomBar: View {
                 Label("Voice room", systemImage: "waveform")
                     .font(.headline)
                 Spacer()
+                CallSoundButton(choices: voice.choices)
                 if isHere {
                     VoiceRoomControls(voice: voice)
                 } else {
@@ -29,13 +30,14 @@ struct VoiceRoomBar: View {
                 }
             }
             if isHere {
+                TalkingLine(choices: voice.choices, isMuted: voice.isMuted)
                 if voice.participants.isEmpty {
                     Text("Nobody else is here yet.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
                 ForEach(voice.participants) { participant in
-                    ParticipantRow(participant: participant)
+                    ParticipantRow(participant: participant) { voice.setVolume($0, of: participant.id) }
                 }
             } else {
                 if let seen = voice.seen[groupID] {
@@ -99,6 +101,7 @@ struct VoiceRoomControls: View {
 
 private struct ParticipantRow: View {
     let participant: VoiceRoomModel.Participant
+    let setVolume: @MainActor (Int) -> Void
 
     var body: some View {
         HStack {
@@ -110,6 +113,7 @@ private struct ParticipantRow: View {
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
+            VolumeButton(name: participant.displayName, volume: participant.volume, set: setVolume)
             if let link = participant.link {
                 Label(link.text, systemImage: link.symbol)
                     .font(.footnote)

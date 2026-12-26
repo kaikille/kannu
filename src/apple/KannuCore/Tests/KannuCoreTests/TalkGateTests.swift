@@ -1,0 +1,90 @@
+import Foundation
+import Testing
+
+@testable import KannuCore
+
+/// What goes out of the microphone's sound, on made-up sound.
+@Suite struct TalkGateTests {
+    private static let rate = 48000
+    private static let piece = 480
+
+    /// A made-up vowel: a pitch of 140 Hz and what stands above it.
+    private static func voice(_ at: Int) -> Float {
+        (1...12).reduce(Float(0)) { sum, part in
+            sum + 4000 / Float(part) * sin(Float((at * part * 140) % rate) * 2 * .pi / Float(rate))
+        }
+    }
+
+    /// Sends pieces of 10 ms through the gate and says how loud each came out.
+    private static func through(_ gate: TalkGate, _ pieces: Int, from start: Int = 0, _ sound: (Int) -> Float) -> [Float] {
+        (0..<pieces).map { index in
+            var samples = (0..<piece).map { sound((start + index) * piece + $0) }
+            samples.withUnsafeMutableBufferPointer { gate.process($0, rate: rate) }
+            return samples.withUnsafeBufferPointer { SpeechFinder.loudness($0) }
+        }
+    }
+
+    @Test func speechGoesOutWithItsBeginningAndTheRestIsSilence() {
+        let gate = TalkGate()
+        gate.send(.speech)
+        #expect(gate.reading == nil)
+        #expect(Self.through(gate, 100) { _ in 0 }.allSatisfy { $0 == SpeechFinder.silence })
+        // Late by 60 ms, and nothing of the first piece is missing but the fade over it.
+        let spoken = Self.through(gate, 50, Self.voice)
+        #expect(spoken.prefix(5).allSatisfy { $0 == SpeechFinder.silence })
+        #expect(spoken.dropFirst(6).allSatisfy { $0 < 40 })
+        #expect(gate.reading?.isOpen == true)
+        // It stays open for 0.6 seconds and what was held back.
+        _ = Self.through(gate, 65) { _ in 0 }
+        #expect(gate.reading?.isOpen == true)
+        _ = Self.through(gate, 2) { _ in 0 }
+        #expect(gate.reading?.isOpen == false)
+        gate.close()
+        #expect(gate.reading == nil)
+    }
+
+    @Test func aClickAndASteadyHumAreNoSpeech() {
+        let gate = TalkGate()
+        gate.send(.speech)
+        let clicks = Self.through(gate, 300) { at in at % 9600 < 700 ? (at % 2 == 0 ? 6000 : -6000) : 0 }
+        #expect(clicks.allSatisfy { $0 == SpeechFinder.silence })
+        // Taken for a voice until it has been there for a while.
+        let hum = Self.through(gate, 1000) { 900 * sin(Float($0 % 480) * 2 * .pi / 480) }
+        #expect(hum.suffix(200).allSatisfy { $0 == SpeechFinder.silence })
+    }
+
+    @Test func theSliderLetsOutWhatIsLoudEnough() {
+        let gate = TalkGate()
+        gate.send(.loud(40))
+        let noise: (Int) -> Float = { $0 % 2 == 0 ? 100 : -100 }  // 50 dB below the loudest
+        #expect(Self.through(gate, 50, noise).allSatisfy { $0 == SpeechFinder.silence })
+        #expect(gate.reading == TalkGate.Reading(loudness: 50, isOpen: false))
+        gate.send(.loud(50))
+        #expect(Self.through(gate, 50, noise).suffix(40).allSatisfy { $0 < 51 })
+        gate.send(.everything)
+        #expect(Self.through(gate, 3, noise).suffix(2).allSatisfy { $0 < 51 })
+    }
+
+    @Test(arguments: [(0, 1), (200, 20), (2000, 200)])
+    func theKeyLetsOutEverythingAndAWhileAfterIt(delay: Int, pieces: Int) {
+        let gate = TalkGate()
+        gate.send(.whileHeld(releaseDelay: delay))
+        #expect(Self.through(gate, 20, Self.voice).allSatisfy { $0 == SpeechFinder.silence })
+        gate.setHeld(true)
+        // Not late: the key says when.
+        #expect(Self.through(gate, 5, Self.voice).allSatisfy { $0 < 40 })
+        gate.setHeld(false)
+        let after = Self.through(gate, 300, Self.voice)
+        #expect(after.prefix { $0 != SpeechFinder.silence }.count == pieces)
+        #expect(after.dropFirst(pieces).allSatisfy { $0 == SpeechFinder.silence })
+    }
+
+    /// The 60 ms held back when the person mutes would else go out as they unmute.
+    @Test func whatWasSaidBeforeAMuteNeverGoesOutAfterIt() {
+        let gate = TalkGate()
+        gate.send(.speech)
+        _ = Self.through(gate, 50, Self.voice)
+        gate.forget()
+        #expect(Self.through(gate, 100) { _ in 0 }.allSatisfy { $0 == SpeechFinder.silence })
+    }
+}

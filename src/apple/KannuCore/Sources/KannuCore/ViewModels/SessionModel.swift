@@ -23,6 +23,8 @@ public final class SessionModel {
     public private(set) var service: (any ChatService)?
     /// The relays guest rooms signal through.
     public let guestRelays: [String]
+    /// What the person chose for the sound of their calls.
+    public let choices: CallChoicesModel
     /// What the app sees to its end before it quits.
     public let closing = ClosingWork()
 
@@ -33,10 +35,12 @@ public final class SessionModel {
     public init(
         setupPollInterval: Duration = .seconds(1),
         guestRelays: [String] = KannuConfiguration.defaultGuestRelays,
+        choices: CallChoicesModel = CallChoicesModel(),
         makeService: @escaping @Sendable () async throws -> any ChatService
     ) {
         self.setupPollInterval = setupPollInterval
         self.guestRelays = guestRelays
+        self.choices = choices
         self.makeService = makeService
     }
 
@@ -73,6 +77,8 @@ public final class SessionModel {
     private func showFirstAccount() async throws {
         guard let service else { return }
         guard let account = try await service.accounts().first else {
+            // What an account that is gone had chosen names people it talked with.
+            choices.forget()
             phase = .welcome
             return
         }

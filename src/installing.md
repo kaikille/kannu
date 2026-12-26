@@ -27,6 +27,8 @@ holds:
 
 - `Data/Library/Application Support/Kannu/marmot`: MarmotKit's databases, kept out of backups.
   The keys that encrypt them stay on the Mac.
+- `Data/Library/Preferences/app.kannu.mac.plist`: the choices for the sound of calls, such as the
+  push-to-talk key, the picked microphone and each person's volume, once one was changed.
 - `Data/Library/Caches/voice.log`: what the voice room sent and received, written by debug builds
   only. The same lines go to the system log under the subsystem `app.kannu`, where macOS drops
   old entries by itself.

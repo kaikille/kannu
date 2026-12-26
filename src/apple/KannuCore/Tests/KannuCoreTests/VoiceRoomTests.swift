@@ -35,6 +35,29 @@ import Testing
         #expect(await eventually { room.model.participants.map(\.link) == [.connected] })
     }
 
+    /// A volume goes by account: it holds for each device of it, and for one that comes later.
+    @Test func aPersonsVolumeReachesEveryLinkToThem() async throws {
+        let room = try await Room(joined: true)
+        room.model.choices.setVolume(60, of: "bob")
+        await room.receive(.join, from: Self.bob)
+        let link = try #require(await room.engineLink(to: Self.bob))
+        #expect(await eventually { await room.engine.volumes[link] == 60 })
+        #expect(room.model.participants.map(\.volume) == [60])
+
+        room.model.setVolume(300, of: Self.bob)
+        #expect(await eventually { await room.engine.volumes[link] == 200 })
+        #expect(room.model.participants.map(\.volume) == [200])
+
+        let phone = CallPeer(accountID: "bob", sessionID: "00000000000000b9")
+        await room.receive(.join, from: phone)
+        let other = try #require(await room.engineLink(to: phone))
+        #expect(await eventually { await room.engine.volumes[other] == 200 })
+        let carol = CallPeer(accountID: "carol", sessionID: "00000000000000c9")
+        await room.receive(.join, from: carol)
+        let third = try #require(await room.engineLink(to: carol))
+        #expect(await eventually { await room.engine.volumes[third] == 100 })
+    }
+
     @Test func theDeviceThatJoinsAnswersAnOffer() async throws {
         let room = try await Room(joined: true)
         await room.receive(.offer(to: room.me, link: "00000000000000f1", sdp: "bob's offer"), from: Self.bob)

@@ -220,6 +220,22 @@ import Testing
         #expect(device.model.ending == nil)
     }
 
+    /// A guest room shows no account, so a volume goes by device, for this stay alone.
+    @Test func aVolumeHoldsForTheStayAndIsKeptNowhere() async throws {
+        let device = try await Device()
+        let guest = Other(3, at: device.relay)
+        await guest.say(.join(name: "Guest"))
+        let link = try #require(await device.engineLink(to: guest.id))
+        #expect(await eventually { await device.engine.volumes[link] == 100 })
+        device.model.setVolume(35, of: guest.id)
+        #expect(await eventually { await device.engine.volumes[link] == 35 })
+        #expect(device.model.participants.map(\.volume) == [35])
+        #expect(device.model.choices.volume(of: guest.id) == 100)
+        device.model.setVolume(35, of: "nobody")
+        await device.model.leave()
+        #expect(device.model.participants.isEmpty)
+    }
+
     @Test func aHostSilencesAGuestAndNobodyElseDoes() async throws {
         let device = try await Device()
         let guest = Other(3, at: device.relay)

@@ -96,6 +96,10 @@ extension GuestRoomModel.Participant {
     }
 }
 
+extension TalkKey {
+    var displayName: String { code == Self.space ? name + String(localized: "Space") : name }
+}
+
 extension CallLinkState {
     var text: LocalizedStringKey {
         switch self {
