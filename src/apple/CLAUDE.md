@@ -27,8 +27,13 @@ The Swift and SwiftUI app for Mac and iPhone. The rules and specs that every app
 - `KannuCore/Sources/MarmotKit/`: MarmotKit's generated Swift, its privacy manifest and MDK's
   MIT licence, copied from a MarmotKit release. Never edited by hand: `scripts/sync-marmotkit.sh`
   replaces them.
+- `KannuCore/Sources/SpeechDetector/`: WebRTC's own speech detector, which `SpeechFinder` asks. In
+  `webrtc/` are WebRTC's files with their licences, never edited by hand:
+  `scripts/sync-speech-detector.sh` replaces them. Kannu's own are `SpeechDetector.cc`, the way to
+  it from Swift, and `stand-ins/`, for the few headers of Abseil and WebRTC that would bring in much
+  more.
 - `scripts/`: `draw-icon.swift` draws the app icon, `sync-marmotkit.sh` moves to another
-  MarmotKit release.
+  MarmotKit release, `sync-speech-detector.sh` copies WebRTC's speech detector.
 
 ## Building and testing
 
@@ -275,6 +280,13 @@ docker stop kannu-test-relay
   holds an encrypted SQLite under the same names, and a second one can switch the chat database's
   encryption off without an error.
 - WebRTC is pinned in `src/apple/KannuCore/Package.swift` by version and checksum. To move it, take
-  both from the `Package.swift` of the new release of `livekit/webrtc-xcframework`.
+  both from the `Package.swift` of the new release of `livekit/webrtc-xcframework`. Move the speech
+  detector to the commit that release is built from too: the script's first lines say where that
+  commit stands, and it goes into the script, which then copies the files:
+
+  ```bash
+  src/apple/scripts/sync-speech-detector.sh
+  ```
+
 - `swift-secp256k1` is pinned there at exactly 0.25.1, by its tag. It is the package's one
   dependency fetched as source, and `src/apple/KannuCore/Package.resolved` holds its revision.

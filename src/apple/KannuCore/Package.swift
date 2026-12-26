@@ -60,9 +60,29 @@ let package = Package(
                 .linkedFramework("SystemConfiguration", .when(platforms: [.macOS])),
             ]
         ),
+        // WebRTC's own speech detector, compiled from its source, since the framework above keeps it
+        // to itself. Everything under webrtc/ is copied by src/apple/scripts/sync-speech-detector.sh.
+        .target(
+            name: "SpeechDetector",
+            exclude: [
+                "webrtc/LICENSE", "webrtc/PATENTS", "webrtc/third_party/pffft/LICENSE",
+                "webrtc/third_party/rnnoise/COPYING",
+            ],
+            cSettings: [
+                .headerSearchPath("stand-ins"),
+                .headerSearchPath("webrtc"),
+                .define("WEBRTC_HAS_NEON"),
+                .define("NDEBUG", .when(configuration: .release)),
+                // Debug builds too, where it would otherwise take many times as long in every call.
+                .unsafeFlags(["-O2"], .when(configuration: .debug)),
+            ]
+        ),
         .target(
             name: "KannuCore",
-            dependencies: ["MarmotKit", "LiveKitWebRTC", .product(name: "P256K", package: "swift-secp256k1")]),
+            dependencies: [
+                "MarmotKit", "LiveKitWebRTC", "SpeechDetector", .product(name: "P256K", package: "swift-secp256k1"),
+            ]),
         .testTarget(name: "KannuCoreTests", dependencies: ["KannuCore"]),
-    ]
+    ],
+    cxxLanguageStandard: .cxx20
 )

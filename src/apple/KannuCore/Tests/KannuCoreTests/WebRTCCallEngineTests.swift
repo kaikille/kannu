@@ -93,6 +93,32 @@ import CoreAudio
         await bob.stop()
     }
 
+    /// That WebRTC hands the microphone's sound on in pieces the speech detector takes: any others
+    /// would leave the person silent.
+    @Test(.timeLimit(.minutes(1)))
+    func speechOpensTheGateInACall() async throws {
+        var options = Self.options
+        let at = Mutex(0)
+        options.audio = .made { samples in
+            let start = at.withLock { now in
+                defer { now += samples.count }
+                return now
+            }
+            for index in samples.indices { samples[index] = Int16(TalkGateTests.voice(start + index) / 2) }
+        }
+        let gate = options.sound.gate
+        gate.send(.speech)
+        let alice = WebRTCCallEngine(options: options)
+        let bob = WebRTCCallEngine(options: Self.options)
+        try await alice.start()
+        try await bob.start()
+        let offer = try await alice.offer(link: "to-bob")
+        try await alice.accept(answer: try await bob.answer(link: "to-alice", offer: offer), link: "to-bob")
+        #expect(await until { gate.reading?.isOpen == true })
+        await alice.stop()
+        await bob.stop()
+    }
+
     /// Made-up sound in place of the microphone's, through the gate, over a link and to the other
     /// engine, which has no audio device and plays it to nobody. What it played is told by its
     /// energy.
