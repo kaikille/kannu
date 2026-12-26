@@ -2116,6 +2116,58 @@ TEST(GuestRoomCall, pushToTalkHoldsInAGuestRoomToo) {
     EXPECT_TRUE(eventually([&] { return !choices->state().isKeyHeld; }));
 }
 
+TEST(GuestRoomCall, theChoicesForTheMicrophoneHoldInAGuestRoomToo) {
+    Device device;
+    auto choices = std::make_shared<CallChoices>();
+    choices->setSuppressesNoise(false);
+    choices->setReleaseDelay(700ms);
+    device.call->setChoices(choices);
+    EXPECT_EQ(device.engine->sending(), (CallSending{CallSending::Kind::speech, 0}));
+    EXPECT_FALSE(device.engine->suppressesNoise());
+    EXPECT_EQ(device.engine->talkingDelay(), 700ms);
+    device.engine->setOwnLoudness(30, false);
+    EXPECT_EQ(device.call->microphone(), (MicrophoneLevel{30, false}));
+    choices->setFindsSpeech(false);
+    EXPECT_EQ(device.engine->sending(), (CallSending{CallSending::Kind::loud, 50}));
+    const auto before = device.engine->chimes().size();
+    choices->setPushToTalk(true);
+    choices->press();
+    choices->release();
+    const auto chimes = device.engine->chimes();
+    ASSERT_EQ(chimes.size(), before + 2);
+    EXPECT_EQ(chimes[before], CallChime::keyDown);
+    EXPECT_EQ(chimes[before + 1], CallChime::keyUp);
+}
+
+TEST(GuestRoomCall, aTestOfTheMicrophoneSilencesTheGuestRoomToo) {
+    Device device;
+    const Other guest(3, device.relay);
+    const Other second(4, device.relay);
+    guest.say(GuestSignal::join("Guest"));
+    const auto toGuest = device.engineLink(guest.id()).value_or("");
+    device.engine->report(CallLinkState::connected, toGuest);
+    EXPECT_TRUE(eventually([&] { return device.engine->isPlaying(toGuest); }));
+    const auto sent = device.sent().size();
+    const auto chimes = device.engine->chimes().size();
+    const auto choices = device.call->choices();
+    choices->setTesting(true);
+    EXPECT_TRUE(eventually(
+        [&] { return device.engine->isMuted() && !device.engine->isPlaying(toGuest); }));
+    EXPECT_FALSE(device.state().isMuted || device.state().isDeafened);
+    EXPECT_EQ(device.sent().size(), sent);
+    device.uptime->passed += 1'000;
+    second.say(GuestSignal::join("Second"));
+    const auto toSecond = device.engineLink(second.id()).value_or("");
+    device.engine->report(CallLinkState::connected, toSecond);
+    EXPECT_TRUE(eventually([&] { return !device.engine->isPlaying(toSecond); }));
+    EXPECT_EQ(device.engine->chimes().size(), chimes);
+    choices->setTesting(false);
+    EXPECT_TRUE(eventually([&] {
+        return !device.engine->isMuted() && device.engine->isPlaying(toGuest) &&
+               device.engine->isPlaying(toSecond);
+    }));
+}
+
 TEST(GuestRoomCall, whoIsDeafenedHearsNobodyInAGuestRoomToo) {
     Device device(2, std::nullopt);
     const auto choices = device.call->choices();

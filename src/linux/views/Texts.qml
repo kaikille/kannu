@@ -153,6 +153,39 @@ QtObject {
         return ""
     }
 
+    // When the others hear this person without push to talk, in the menu that says how.
+    function whatIsSent(choices) {
+        if (choices.findsSpeech) return qsTr("The others hear you while you speak.")
+        return choices.quietest >= 100 ? qsTr("The others hear all that your microphone picks up.")
+                                       : qsTr("The others hear what is louder than this.")
+    }
+
+    // Milliseconds in whole tenths of a second.
+    function seconds(milliseconds) {
+        return qsTr("%1 s").arg((milliseconds / 1000).toLocaleString(Qt.locale(), "f", 1))
+    }
+
+    // How far the test of the microphone is, under the button that starts it.
+    function microphoneTest(microphone) {
+        switch (microphone.test) {
+        case Kannu.MicrophoneTest.Starting:
+            return qsTr("The microphone is being opened.")
+        case Kannu.MicrophoneTest.Waiting:
+            return microphone.isSilent
+                ? qsTr("Your microphone gives no sound at all. It may be switched off, or it is another one that you want.")
+                : qsTr("Say something, then pause to hear it.")
+        case Kannu.MicrophoneTest.Keeping:
+            return qsTr("Kannu listens until you pause.")
+        case Kannu.MicrophoneTest.Playing:
+            return qsTr("This is how the others hear you.")
+        }
+        if (microphone.error === Kannu.ErrorCode.MicrophoneUnavailable)
+            return qsTr("Kannu found no microphone. Connect one, then try again.")
+        if (microphone.error !== Kannu.ErrorCode.None)
+            return error(microphone.error, microphone.errorDetail)
+        return qsTr("Hear yourself as the others would. In a room, nobody hears you meanwhile, and you hear nobody.")
+    }
+
     // The keys that mute and deafen, in the menu that turns them on.
     function muteKeys(choices) {
         if (!choices.hasMuteKeys) return qsTr("In Kannu's own window, Ctrl+Shift+M mutes and Ctrl+Shift+D deafens.")

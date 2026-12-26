@@ -2,6 +2,7 @@
 
 #include <filesystem>
 #include <fstream>
+#include <thread>
 
 #include "fake_call_engine.h"
 #include "fake_chat_service.h"
@@ -9,6 +10,7 @@
 #include "fake_talk_key_source.h"
 #include "kannu/win/call_choices_model.h"
 #include "kannu/win/session_model.h"
+#include "shared_call_engine.h"
 #include "test_dispatcher.h"
 
 namespace kannu::win {
@@ -43,12 +45,14 @@ struct Desk {
     }
 
     std::shared_ptr<CallChoicesModel> model() {
-        return std::make_shared<CallChoicesModel>(dispatcher, source, file, milliseconds(5));
+        return std::make_shared<CallChoicesModel>(dispatcher, source, file, milliseconds(5), [this] {
+            return std::make_unique<kannu::test::SharedCallEngine>(testEngine);
+        });
     }
     // In a room, with push to talk on and a key.
     std::shared_ptr<CallChoicesModel> modelWithKey(const TalkKey& key = space) {
         auto picked = model();
-        picked->setInCall(true);
+        picked->setRoom([] { return MicrophoneLevel{}; });
         picked->setPushToTalk(true);
         type(key);
         EXPECT_EQ(picked->key(), key);
@@ -63,12 +67,19 @@ struct Desk {
     }
     // Runs what is due for a while in which the choices would be kept.
     void wait() {
-        const auto until = TestDispatcher::Clock::now() + milliseconds(40);
+        waitFor(milliseconds(40));
+    }
+    // Longer than two looks at the microphone.
+    void waitLong() { waitFor(milliseconds(120)); }
+    void waitFor(milliseconds time) {
+        const auto until = TestDispatcher::Clock::now() + time;
         dispatcher.eventually([&] { return TestDispatcher::Clock::now() > until; });
     }
 
     TestDispatcher dispatcher;
     std::shared_ptr<FakeTalkKeySource> source = std::make_shared<FakeTalkKeySource>();
+    // Of the tests of the microphone.
+    std::shared_ptr<FakeCallEngine> testEngine = std::make_shared<FakeCallEngine>();
     std::filesystem::path folder;
     std::filesystem::path file;
 };
@@ -101,6 +112,59 @@ TEST(CallChoicesModel, theChoicesAreKeptForTheNextRun) {
     EXPECT_TRUE(model->hasChimes());
     EXPECT_FALSE(model->isPushToTalk());
     EXPECT_EQ(model->key(), sideButton);
+}
+
+TEST(CallChoicesModel, whenAndHowTheOthersHearIsKeptForTheNextRun) {
+    Desk desk;
+    const auto choices = [](const CallChoicesModel& model) {
+        return std::tuple(model.findsSpeech(), model.quietest(), model.releaseDelay(),
+                          model.hasKeyDownSound(), model.hasKeyUpSound(), model.suppressesNoise());
+    };
+    const std::tuple untouched(true, 50, milliseconds(200), true, true, true);
+    const std::tuple chosen(false, 35, milliseconds(1200), false, false, false);
+    {
+        auto model = desk.model();
+        EXPECT_EQ(choices(*model), untouched);
+        int changes = 0;
+        model->changed.connect([&] { ++changes; });
+        const std::vector<std::function<void()>> picks{
+            [&] { model->setFindsSpeech(false); },
+            [&] { model->setQuietest(35); },
+            [&] { model->setReleaseDelay(milliseconds(1200)); },
+            [&] { model->setKeyDownSound(false); },
+            [&] { model->setKeyUpSound(false); },
+            [&] { model->setSuppressesNoise(false); },
+        };
+        for (std::size_t i = 0; i < picks.size(); ++i) {
+            picks[i]();
+            EXPECT_EQ(changes, int(i) + 1);
+        }
+        desk.wait();
+        EXPECT_EQ(changes, int(picks.size()));
+        EXPECT_EQ(choices(*model), chosen);
+    }
+    EXPECT_EQ(choices(*desk.model()), chosen);
+    // What nobody could have chosen is taken to the nearest that can be.
+    desk.write("quietest 900\nrelease-delay 90000\n");
+    EXPECT_EQ(desk.model()->quietest(), CallChoices::everything);
+    EXPECT_EQ(desk.model()->releaseDelay(), CallChoices::maxReleaseDelay);
+    desk.write("quietest much\nrelease-delay\n");
+    EXPECT_EQ(choices(*desk.model()), untouched);
+}
+
+TEST(CallChoicesModel, aTestIsNotKept) {
+    Desk desk;
+    auto model = desk.model();
+    const auto menu = model->show();
+    model->microphone()->startTest();
+    ASSERT_TRUE(desk.dispatcher.eventually(
+        [&] { return model->microphone()->test() == MicrophoneTest::Phase::waiting; }));
+    ASSERT_TRUE(model->choices()->state().isTesting);
+    desk.wait();
+    EXPECT_FALSE(std::filesystem::exists(desk.file));
+    model.reset();
+    EXPECT_EQ(desk.testEngine->stopCount(), 1);
+    EXPECT_FALSE(desk.model()->choices()->state().isTesting);
 }
 
 TEST(CallChoicesModel, aDragIsNotKeptAtEachStep) {
@@ -154,7 +218,7 @@ TEST(CallChoicesModel, pushToTalkIsNotTakenUpWithoutItsKey) {
 TEST(CallChoicesModel, pushToTalkAsksForItsFirstKey) {
     Desk desk;
     auto model = desk.model();
-    model->setInCall(true);
+    model->setRoom([] { return MicrophoneLevel{}; });
     EXPECT_FALSE(model->isPushToTalk());
     model->setPushToTalk(true);
     EXPECT_TRUE(model->isPushToTalk());
@@ -179,7 +243,7 @@ TEST(CallChoicesModel, pushToTalkGoesOffWhenNoKeyIsPicked) {
     model->setPushToTalk(true);
     EXPECT_FALSE(model->isPushToTalk());
 
-    model->setInCall(true);
+    model->setRoom([] { return MicrophoneLevel{}; });
     model->setPushToTalk(true);
     desk.type(escape);
     EXPECT_FALSE(model->isPushToTalk());
@@ -187,17 +251,189 @@ TEST(CallChoicesModel, pushToTalkGoesOffWhenNoKeyIsPicked) {
     model->stopPickingKey();
     EXPECT_FALSE(model->isPushToTalk());
     model->setPushToTalk(true);
-    model->setInCall(false);
+    model->setRoom({});
     EXPECT_FALSE(model->choices()->state().isPushToTalk);
 
     // With a key there was, Escape keeps both.
-    model->setInCall(true);
+    model->setRoom([] { return MicrophoneLevel{}; });
     model->setPushToTalk(true);
     desk.type(space);
     model->pickKey();
     desk.type(escape);
     EXPECT_TRUE(model->isPushToTalk());
     EXPECT_EQ(model->key(), space);
+}
+
+TEST(CallChoicesModel, aKeyCanBePickedBeforeAJoinWhileTheMenuIsOpen) {
+    Desk desk;
+    auto model = desk.model();
+    auto menu = model->show();
+    EXPECT_EQ(model->show(), menu);
+    model->setPushToTalk(true);
+    EXPECT_EQ(model->pickingKey(), Use::talk);
+    desk.type(space);
+    EXPECT_EQ(model->key(), space);
+    EXPECT_TRUE(model->isPushToTalk());
+    // Neither does anything before a join.
+    EXPECT_EQ(desk.source->listening, Listening::no);
+    model->setMuteKeys(true);
+    model->pickKey(Use::mute);
+    desk.type(sideButton);
+    EXPECT_EQ(model->key(Use::mute), sideButton);
+    EXPECT_FALSE(model->switchesBy(sideButton));
+    desk.type(sideButton);
+    EXPECT_FALSE(model->choices()->state().isMuted);
+
+    // The menu that closes ends a picking, and the key there was stays.
+    model->pickKey();
+    menu.reset();
+    EXPECT_TRUE(desk.dispatcher.eventually([&] { return !model->pickingKey(); }));
+    EXPECT_EQ(model->key(), space);
+    EXPECT_EQ(desk.source->listening, Listening::no);
+    model->pickKey();
+    EXPECT_FALSE(model->pickingKey().has_value());
+}
+
+TEST(CallChoicesModel, theMenuThatClosesInARoomLeavesTheKeysOn) {
+    Desk desk;
+    auto model = desk.modelWithKey();
+    auto menu = model->show();
+    menu.reset();
+    desk.wait();
+    EXPECT_EQ(desk.source->listening, Listening::toKeyboard);
+    desk.source->press(space);
+    EXPECT_TRUE(model->choices()->state().isKeyHeld);
+    // Nor does a menu that opens let go of it.
+    menu = model->show();
+    EXPECT_TRUE(model->choices()->state().isKeyHeld);
+}
+
+TEST(CallChoicesModel, theMenuThatClosesInARoomEndsThePicking) {
+    Desk desk;
+    auto model = desk.modelWithKey();
+    auto menu = model->show();
+    model->pickKey();
+    ASSERT_EQ(model->pickingKey(), Use::talk);
+    menu.reset();
+    EXPECT_TRUE(desk.dispatcher.eventually([&] { return !model->pickingKey(); }));
+    EXPECT_EQ(model->key(), space);
+    EXPECT_TRUE(model->isPushToTalk());
+}
+
+TEST(CallChoicesModel, aMenuThatOpensAsAnotherClosesGoesOn) {
+    Desk desk;
+    auto model = desk.modelWithKey();
+    auto menu = model->show();
+    menu.reset();
+    menu = model->show();
+    model->pickKey();
+    model->microphone()->startTest();
+    desk.wait();
+    EXPECT_EQ(model->pickingKey(), Use::talk);
+    EXPECT_TRUE(desk.dispatcher.eventually(
+        [&] { return model->microphone()->test() == MicrophoneTest::Phase::waiting; }));
+}
+
+TEST(MicrophoneModel, showsHowLoudItIsWhileTheMenuIsOpen) {
+    Desk desk;
+    auto choices = desk.model();
+    MicrophoneModel& microphone = *choices->microphone();
+    MicrophoneLevel level{62, false};
+    int looks = 0;
+    int tellings = 0;
+    int changes = 0;
+    microphone.levelChanged.connect([&] { ++tellings; });
+    microphone.changed.connect([&] { ++changes; });
+    const auto room = [&] {
+        ++looks;
+        return level;
+    };
+    choices->setRoom(room);
+    desk.waitLong();
+    EXPECT_EQ(looks, 0);
+    EXPECT_EQ(microphone.level(), MicrophoneLevel{});
+
+    auto menu = choices->show();
+    EXPECT_EQ(microphone.level(), (MicrophoneLevel{62, false}));
+    EXPECT_EQ(tellings, 1);
+    for (const auto& next : {MicrophoneLevel{30, true}, MicrophoneLevel{}, MicrophoneLevel{30, true}}) {
+        level = next;
+        EXPECT_TRUE(desk.dispatcher.eventually([&] { return microphone.level() == next; }));
+    }
+    EXPECT_EQ(tellings, 4);
+    choices->setRoom({});
+    EXPECT_EQ(microphone.level(), MicrophoneLevel{});
+    choices->setRoom(room);
+    EXPECT_EQ(microphone.level(), level);
+    EXPECT_EQ(changes, 0);
+
+    menu.reset();
+    EXPECT_TRUE(desk.dispatcher.eventually([&] { return microphone.level() == MicrophoneLevel{}; }));
+    looks = 0;
+    desk.waitLong();
+    EXPECT_EQ(looks, 0);
+}
+
+TEST(MicrophoneModel, showsTheTestInPlaceOfTheRoomAndEndsItWithTheMenu) {
+    using Phase = MicrophoneTest::Phase;
+    Desk desk;
+    auto choices = desk.model();
+    MicrophoneModel& microphone = *choices->microphone();
+    const auto isIn = [&](Phase phase) {
+        return desk.dispatcher.eventually([&] { return microphone.test() == phase; });
+    };
+    desk.testEngine->setOwnLoudness(44);
+    choices->setRoom([] { return MicrophoneLevel{90, false}; });
+    auto menu = choices->show();
+    EXPECT_EQ(microphone.level().loudness, 90);
+
+    microphone.startTest();
+    EXPECT_TRUE(isIn(Phase::waiting));
+    EXPECT_TRUE(desk.dispatcher.eventually(
+        [&] { return microphone.level() == MicrophoneLevel{44, true}; }));
+    desk.testEngine->setSayBack(SayBack::keeping);
+    EXPECT_TRUE(isIn(Phase::keeping));
+    desk.testEngine->setSayBack(SayBack::playing);
+    EXPECT_TRUE(isIn(Phase::playing));
+    microphone.stopTest();
+    EXPECT_TRUE(isIn(Phase::off));
+    EXPECT_EQ(microphone.level().loudness, 90);
+
+    desk.testEngine->setSayBack(SayBack::waiting);
+    microphone.startTest();
+    ASSERT_TRUE(isIn(Phase::waiting));
+    menu.reset();
+    EXPECT_TRUE(isIn(Phase::off));
+    EXPECT_FALSE(choices->choices()->state().isTesting);
+    EXPECT_EQ(desk.testEngine->stopCount(), 2);
+}
+
+TEST(MicrophoneModel, saysWhyATestDidNotStartUntilTheNextOrTheMenuCloses) {
+    using Phase = MicrophoneTest::Phase;
+    Desk desk;
+    auto choices = desk.model();
+    MicrophoneModel& microphone = *choices->microphone();
+    auto menu = choices->show();
+    desk.testEngine->setStartFailure(Error(Error::Code::microphoneUnavailable, "none"));
+    const auto hasFailed = [&] {
+        return microphone.error() == Error::Code::microphoneUnavailable;
+    };
+    microphone.startTest();
+    EXPECT_TRUE(desk.dispatcher.eventually(hasFailed));
+    EXPECT_EQ(microphone.test(), Phase::off);
+    // The same once more is news again, also when it is over before the model hears that it began.
+    microphone.startTest();
+    EXPECT_FALSE(hasFailed());
+    std::this_thread::sleep_for(milliseconds(100));
+    EXPECT_TRUE(desk.dispatcher.eventually(hasFailed));
+    menu.reset();
+    EXPECT_TRUE(desk.dispatcher.eventually([&] { return !microphone.error().has_value(); }));
+
+    menu = choices->show();
+    desk.testEngine->setStartFailure({});
+    microphone.startTest();
+    EXPECT_TRUE(desk.dispatcher.eventually([&] { return microphone.test() == Phase::waiting; }));
+    EXPECT_FALSE(microphone.error().has_value());
 }
 
 TEST(CallChoicesModel, theOthersHearAsLongAsTheKeyIsHeld) {
@@ -210,10 +446,10 @@ TEST(CallChoicesModel, theOthersHearAsLongAsTheKeyIsHeld) {
     desk.source->release(space);
     EXPECT_EQ(talking(), Talking::closed);
     desk.source->press(space);
-    model->setInCall(false);
+    model->setRoom({});
     EXPECT_EQ(talking(), Talking::closed);
 
-    model->setInCall(true);
+    model->setRoom([] { return MicrophoneLevel{}; });
     desk.source->press(space);
     ASSERT_EQ(talking(), Talking::held);
     const auto choices = model->choices();
@@ -229,7 +465,7 @@ TEST(CallChoicesModel, theKeyIsListenedToOnlyInARoomWithPushToTalkOn) {
     EXPECT_EQ(desk.source->listening, Listening::no);
     model->setPushToTalk(true);
     EXPECT_EQ(desk.source->listening, Listening::toKeyboard);
-    model->setInCall(false);
+    model->setRoom({});
     EXPECT_EQ(desk.source->listening, Listening::no);
     model->setPushToTalk(false);
     model->setPushToTalk(true);
@@ -304,7 +540,7 @@ TEST(CallChoicesModel, theKeysForMuteAndDeafenSwitchInARoomAndStayForTheNextRun)
         auto model = desk.model();
         const auto state = [&] { return model->choices()->state(); };
         // Not before the person has turned them on.
-        model->setInCall(true);
+        model->setRoom([] { return MicrophoneLevel{}; });
         model->pickKey(Use::mute);
         EXPECT_FALSE(model->pickingKey().has_value());
         model->setMuteKeys(true);
@@ -329,7 +565,7 @@ TEST(CallChoicesModel, theKeysForMuteAndDeafenSwitchInARoomAndStayForTheNextRun)
         desk.type(leftShift);
         EXPECT_FALSE(state().isDeafened);
 
-        model->setInCall(false);
+        model->setRoom({});
         EXPECT_EQ(desk.source->listening, Listening::no);
     }
     auto model = desk.model();
@@ -337,7 +573,7 @@ TEST(CallChoicesModel, theKeysForMuteAndDeafenSwitchInARoomAndStayForTheNextRun)
     EXPECT_EQ(model->key(Use::mute), sideButton);
     EXPECT_EQ(model->key(Use::deafen), leftShift);
     EXPECT_FALSE(model->key().has_value());
-    model->setInCall(true);
+    model->setRoom([] { return MicrophoneLevel{}; });
     EXPECT_EQ(desk.source->listening, Listening::toBoth);
     int changes = 0;
     model->changed.connect([&] { ++changes; });
@@ -381,7 +617,7 @@ TEST(CallChoicesModel, pickingAKeyForMuteLeavesPushToTalkOn) {
 TEST(CallChoicesModel, pushToTalkAsksForItsKeyInPlaceOfAnotherOnes) {
     Desk desk;
     auto model = desk.model();
-    model->setInCall(true);
+    model->setRoom([] { return MicrophoneLevel{}; });
     model->setMuteKeys(true);
     model->pickKey(Use::mute);
     model->setPushToTalk(true);
@@ -405,9 +641,9 @@ TEST(CallChoicesModel, itTellsWhichKeysMuteAndDeafenByThemselves) {
     EXPECT_TRUE(model->switchesBy(leftShift));
     // The one held to talk does neither.
     EXPECT_FALSE(model->switchesBy(space));
-    model->setInCall(false);
+    model->setRoom({});
     EXPECT_FALSE(model->switchesBy(sideButton));
-    model->setInCall(true);
+    model->setRoom([] { return MicrophoneLevel{}; });
     model->setMuteKeys(false);
     EXPECT_FALSE(model->switchesBy(leftShift));
 }
@@ -491,6 +727,25 @@ TEST(CallChoicesModel, eitherRoomFollowsTheKeyAndNothingListensOutside) {
     guests->leave();
     EXPECT_TRUE(
         desk.dispatcher.eventually([&] { return desk.source->listening == Listening::no; }));
+}
+
+TEST(CallChoicesModel, theMenuShowsTheMicrophoneOfTheRoomThisDeviceIsIn) {
+    Desk desk;
+    Session session(desk);
+    ASSERT_TRUE(session.isLoaded);
+    session.voiceEngine->setOwnLoudness(41);
+    session.guestEngine->setOwnLoudness(27);
+    const MicrophoneModel& microphone = *session.choices->microphone();
+    const auto shows = [&](int loudness) {
+        return desk.dispatcher.eventually([&] { return microphone.level().loudness == loudness; });
+    };
+    const auto menu = session.choices->show();
+    session.model->voiceRoom()->join("group");
+    EXPECT_TRUE(shows(41));
+    session.model->guestRooms()->make("group");
+    EXPECT_TRUE(shows(27));
+    session.model->guestRooms()->leave();
+    EXPECT_TRUE(desk.dispatcher.eventually([&] { return microphone.level() == MicrophoneLevel{}; }));
 }
 
 TEST(CallChoicesModel, signingOutForgetsTheChoices) {

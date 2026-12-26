@@ -157,8 +157,8 @@ public:
     // room at a time, so the guest rooms give way here. Setting another waits for a call that
     // runs.
     void setBeforeJoining(std::function<void(const RoomTurn&)> beforeJoining);
-    // The volumes, mute, deafening, push to talk and the chimes, followed from here on. Set before
-    // the first join, and shared with the guest rooms. A room without has choices of its own.
+    // What the person chose for their calls, followed from here on. Set before the first join, and
+    // shared with the guest rooms. A room without has choices of its own.
     void setChoices(std::shared_ptr<CallChoices> choices);
     // The choices it follows, which its mute and deafen buttons change.
     std::shared_ptr<CallChoices> choices();
@@ -170,6 +170,8 @@ public:
     void setIsOpeningGuestRoom(bool isOpening);
 
     State state();
+    // For the bar that shows how loud the microphone is, read as often as it is drawn.
+    MicrophoneLevel microphone();
     // Every change of the state. The handler runs under the room's lock: it must not call the
     // room.
     std::unique_ptr<Subscription> changes(std::function<void(const State&)> onChange);
@@ -353,8 +355,8 @@ private:
     std::map<CallPeer, Link> links_;
     std::map<CallPeer, Reached> reached_;
     // The choice that the engine was last asked to follow. The state may be ahead of it.
-    bool isMicrophoneClosed_ = false;
-    bool isDeafened_ = false;
+    // The choices as follow() last found them.
+    CallChoices::State followed_;
     bool isJoiningAgain_ = false;
     std::unique_ptr<SpeechWatch> ownSpeech_;
     std::shared_ptr<CallChoices> choices_;

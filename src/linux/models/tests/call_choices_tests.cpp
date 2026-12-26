@@ -2,6 +2,7 @@
 
 #include <QFile>
 #include <QTemporaryDir>
+#include <thread>
 
 #include "eventually.h"
 #include "fake_call_engine.h"
@@ -11,6 +12,7 @@
 #include "kannu/guest_room_call.h"
 #include "kannu/guest_rooms.h"
 #include "kannu/models/session_model.h"
+#include "shared_call_engine.h"
 
 namespace kannu::models {
 namespace {
@@ -19,23 +21,34 @@ using namespace std::chrono_literals;
 using test::eventually;
 using test::FakeTalkKey;
 using Key = KannuEnums::TalkKey;
+using Testing = KannuEnums::MicrophoneTest;
 
 struct Desk {
     std::unique_ptr<CallChoicesModel> model(std::chrono::milliseconds keepDelay = 5ms) {
         auto made = std::make_unique<FakeTalkKey>();
         key = made.get();
-        return std::make_unique<CallChoicesModel>(std::move(made), file, keepDelay);
+        return std::make_unique<CallChoicesModel>(std::move(made), file, keepDelay, [this] {
+            return std::make_unique<test::SharedCallEngine>(testEngine);
+        });
     }
 
     QTemporaryDir folder;
     const QString file = folder.filePath("Kannu/call-choices.ini");
     // Of the newest model.
     FakeTalkKey* key = nullptr;
+    // Of its tests of the microphone.
+    const std::shared_ptr<test::FakeCallEngine> testEngine =
+        std::make_shared<test::FakeCallEngine>();
 };
 
 void settle() {
     QThread::msleep(20);
     QCoreApplication::processEvents();
+}
+
+// Longer than two looks at the microphone.
+void settleLong() {
+    for (int i = 0; i < 6; ++i) settle();
 }
 
 TEST(CallChoicesModel, whatIsChosenIsKeptForTheNextStart) {
@@ -77,6 +90,38 @@ TEST(CallChoicesModel, whatIsChosenIsKeptForTheNextStart) {
     EXPECT_FALSE(desk.model()->hasMuteKeys());
 }
 
+TEST(CallChoicesModel, whenAndHowTheOthersHearIsKeptForTheNextStart) {
+    Desk desk;
+    const auto choices = [](const CallChoicesModel& model) {
+        return std::tuple(model.findsSpeech(), model.quietest(), model.releaseDelay(),
+                          model.hasKeyDownSound(), model.hasKeyUpSound(), model.suppressesNoise());
+    };
+    const std::tuple untouched(true, 50, 200, true, true, true);
+    const std::tuple chosen(false, 35, 1200, false, false, false);
+    {
+        auto model = desk.model();
+        EXPECT_EQ(choices(*model), untouched);
+        int changes = 0;
+        QObject::connect(model.get(), &CallChoicesModel::changed, [&] { ++changes; });
+        const std::vector<std::function<void()>> picks{
+            [&] { model->setFindsSpeech(false); },   [&] { model->setQuietest(35); },
+            [&] { model->setReleaseDelay(1200); },   [&] { model->setKeyDownSound(false); },
+            [&] { model->setKeyUpSound(false); },    [&] { model->setSuppressesNoise(false); },
+        };
+        for (std::size_t i = 0; i < picks.size(); ++i) {
+            picks[i]();
+            EXPECT_TRUE(eventually([&] { return changes == int(i) + 1; })) << i;
+        }
+        EXPECT_EQ(choices(*model), chosen);
+        // Nothing that the menu shows elsewhere.
+        model->setVolume("mia", 140);
+        model->choices()->setMuted(true);
+        settle();
+        EXPECT_EQ(changes, int(picks.size()));
+    }
+    EXPECT_EQ(choices(*desk.model()), chosen);
+}
+
 TEST(CallChoicesModel, aSliderOnItsWayIsWrittenOnce) {
     Desk desk;
     auto model = desk.model(1h);
@@ -93,7 +138,7 @@ TEST(CallChoicesModel, aHeldKeyIsNeitherKeptNorAReasonToWrite) {
     model->setPushToTalk(true);
     ASSERT_TRUE(eventually([&] { return QFile::exists(desk.file); }));
     ASSERT_TRUE(QFile::remove(desk.file));
-    model->setInCall(true);
+    model->setRoom([] { return MicrophoneLevel{}; });
     emit desk.key->pressed();
     settle();
     settle();
@@ -102,10 +147,120 @@ TEST(CallChoicesModel, aHeldKeyIsNeitherKeptNorAReasonToWrite) {
     EXPECT_FALSE(desk.model()->choices()->state().isKeyHeld);
 }
 
+TEST(CallChoicesModel, aTestIsNotKept) {
+    Desk desk;
+    auto model = desk.model();
+    model->microphone()->startTest();
+    ASSERT_TRUE(eventually([&] { return model->microphone()->test() == Testing::Waiting; }));
+    ASSERT_TRUE(model->choices()->state().isTesting);
+    settle();
+    settle();
+    EXPECT_FALSE(QFile::exists(desk.file));
+    model.reset();
+    EXPECT_EQ(desk.testEngine->stopCount(), 1);
+    EXPECT_FALSE(desk.model()->choices()->state().isTesting);
+}
+
+TEST(MicrophoneModel, showsHowLoudItIsWhileTheMenuIsOpen) {
+    Desk desk;
+    auto choices = desk.model();
+    MicrophoneModel& microphone = *choices->microphone();
+    MicrophoneLevel level{62, false};
+    int looks = 0;
+    choices->setRoom([&] {
+        ++looks;
+        return level;
+    });
+    settleLong();
+    EXPECT_EQ(looks, 0);
+    EXPECT_EQ(microphone.loudness(), -1);
+
+    microphone.setShown(true);
+    EXPECT_EQ(microphone.loudness(), 62);
+    EXPECT_FALSE(microphone.isSending());
+    level = {30, true};
+    EXPECT_TRUE(eventually([&] { return microphone.loudness() == 30 && microphone.isSending(); }));
+    level = {};
+    EXPECT_TRUE(eventually([&] { return microphone.loudness() == -1; }));
+    level = {30, true};
+    EXPECT_TRUE(eventually([&] { return microphone.loudness() == 30; }));
+
+    choices->setRoom({});
+    EXPECT_EQ(microphone.loudness(), -1);
+    EXPECT_FALSE(microphone.isSending());
+    choices->setRoom([&] {
+        ++looks;
+        return level;
+    });
+    EXPECT_EQ(microphone.loudness(), 30);
+    microphone.setShown(false);
+    EXPECT_EQ(microphone.loudness(), -1);
+    looks = 0;
+    settleLong();
+    EXPECT_EQ(looks, 0);
+}
+
+TEST(MicrophoneModel, showsTheTestInPlaceOfTheRoomAndEndsItWithTheMenu) {
+    Desk desk;
+    auto choices = desk.model();
+    MicrophoneModel& microphone = *choices->microphone();
+    desk.testEngine->setOwnLoudness(44);
+    choices->setRoom([] { return MicrophoneLevel{90, false}; });
+    microphone.setShown(true);
+    EXPECT_EQ(microphone.test(), Testing::Off);
+    EXPECT_EQ(microphone.loudness(), 90);
+
+    microphone.startTest();
+    EXPECT_TRUE(eventually([&] { return microphone.test() == Testing::Waiting; }));
+    EXPECT_TRUE(eventually([&] { return microphone.loudness() == 44 && microphone.isSending(); }));
+    desk.testEngine->setSayBack(SayBack::keeping);
+    EXPECT_TRUE(eventually([&] { return microphone.test() == Testing::Keeping; }));
+    desk.testEngine->setSayBack(SayBack::playing);
+    EXPECT_TRUE(eventually([&] { return microphone.test() == Testing::Playing; }));
+    microphone.stopTest();
+    EXPECT_TRUE(eventually([&] { return microphone.test() == Testing::Off; }));
+    EXPECT_EQ(microphone.loudness(), 90);
+
+    microphone.startTest();
+    ASSERT_TRUE(eventually([&] { return choices->choices()->state().isTesting; }));
+    microphone.setShown(false);
+    EXPECT_TRUE(eventually([&] {
+        return microphone.test() == Testing::Off && !choices->choices()->state().isTesting;
+    }));
+    EXPECT_EQ(desk.testEngine->stopCount(), 2);
+}
+
+TEST(MicrophoneModel, saysWhyATestDidNotStartUntilTheNextOrTheMenuCloses) {
+    Desk desk;
+    auto choices = desk.model();
+    MicrophoneModel& microphone = *choices->microphone();
+    microphone.setShown(true);
+    desk.testEngine->setStartFailure(Error(Error::Code::microphoneUnavailable, "none"));
+    const auto hasFailed = [&] {
+        return microphone.error() == KannuEnums::ErrorCode::MicrophoneUnavailable;
+    };
+    microphone.startTest();
+    EXPECT_TRUE(eventually(hasFailed));
+    EXPECT_EQ(microphone.test(), Testing::Off);
+    // The same once more is news again, also when it is over before the model hears that it began.
+    microphone.startTest();
+    EXPECT_FALSE(hasFailed());
+    std::this_thread::sleep_for(100ms);
+    EXPECT_TRUE(eventually(hasFailed));
+    microphone.setShown(false);
+    EXPECT_EQ(microphone.error(), KannuEnums::ErrorCode::None);
+
+    microphone.setShown(true);
+    desk.testEngine->setStartFailure({});
+    microphone.startTest();
+    EXPECT_TRUE(eventually([&] { return microphone.test() == Testing::Waiting; }));
+    EXPECT_EQ(microphone.error(), KannuEnums::ErrorCode::None);
+}
+
 TEST(CallChoicesModel, theKeyIsListenedForOnlyWhereACallCanUseIt) {
     Desk desk;
     auto model = desk.model();
-    model->setInCall(true);
+    model->setRoom([] { return MicrophoneLevel{}; });
     EXPECT_FALSE(desk.key->isListening);
     model->setPushToTalk(true);
     ASSERT_TRUE(eventually([&] { return desk.key->isListening; }));
@@ -119,12 +274,12 @@ TEST(CallChoicesModel, theKeyIsListenedForOnlyWhereACallCanUseIt) {
 
     // A key that is down as the person leaves tells no more of its end.
     emit desk.key->pressed();
-    model->setInCall(false);
+    model->setRoom({});
     EXPECT_FALSE(desk.key->isListening);
     EXPECT_FALSE(model->choices()->state().isKeyHeld);
     EXPECT_EQ(model->key(), Key::Off);
 
-    model->setInCall(true);
+    model->setRoom([] { return MicrophoneLevel{}; });
     EXPECT_TRUE(desk.key->isListening);
     model->setPushToTalk(false);
     EXPECT_TRUE(eventually([&] { return !desk.key->isListening; }));
@@ -135,7 +290,7 @@ TEST(CallChoicesModel, whatTheDesktopSaysOfTheKeyIsShown) {
     auto model = desk.model();
     desk.key->isGiven = false;
     model->setPushToTalk(true);
-    model->setInCall(true);
+    model->setRoom([] { return MicrophoneLevel{}; });
     EXPECT_TRUE(eventually([&] { return model->key() == Key::Asking; }));
     int changes = 0;
     QObject::connect(model.get(), &CallChoicesModel::keyChanged, [&] { ++changes; });
@@ -157,7 +312,7 @@ TEST(CallChoicesModel, theKeysForMuteAndDeafenWorkOnlyWhereACallCanUseThem) {
     EXPECT_TRUE(model->hasMuteKeys());
     EXPECT_FALSE(desk.key->isListening);
     EXPECT_EQ(model->muteKey(), Key::Off);
-    model->setInCall(true);
+    model->setRoom([] { return MicrophoneLevel{}; });
     ASSERT_TRUE(desk.key->isListening);
     EXPECT_EQ(model->muteKey(), Key::Ready);
     EXPECT_EQ(model->muteKeyName(), "F9");
@@ -186,7 +341,7 @@ TEST(CallChoicesModel, theKeysForMuteAndDeafenWorkOnlyWhereACallCanUseThem) {
     EXPECT_TRUE(eventually([&] { return model->key() == Key::Off; }));
     EXPECT_FALSE(model->choices()->state().isKeyHeld);
     EXPECT_EQ(model->muteKey(), Key::Ready);
-    model->setInCall(false);
+    model->setRoom({});
     EXPECT_FALSE(desk.key->isListening);
 }
 
@@ -203,13 +358,19 @@ TEST(CallChoicesModel, bothRoomsOfTheSessionFollowIt) {
     model->choices()->setDeafened(true);
     model->setVolume("mia", 60);
     ASSERT_TRUE(eventually([&] { return QFile::exists(desk.file); }));
+    auto voiceEngine = std::make_shared<test::FakeCallEngine>();
+    auto guestEngine = std::make_shared<test::FakeCallEngine>();
+    voiceEngine->setOwnLoudness(41);
+    guestEngine->setOwnLoudness(42);
+    MicrophoneModel& microphone = *model->microphone();
+    microphone.setShown(true);
     SessionModel session(
-        [service] { return service; }, 5ms, [] { return std::make_shared<test::FakeCallEngine>(); },
-        [relay](const Account& account, std::shared_ptr<ChatService> chats,
-                std::shared_ptr<VoiceRoom> voice) {
-            auto call = std::make_shared<GuestRoomCall>(
-                std::make_shared<test::FakeCallEngine>(),
-                [relay] { return std::make_shared<test::FakeGuestRoomTransport>(relay); });
+        [service] { return service; }, 5ms, [&] { return voiceEngine; },
+        [&](const Account& account, std::shared_ptr<ChatService> chats,
+            std::shared_ptr<VoiceRoom> voice) {
+            auto call = std::make_shared<GuestRoomCall>(guestEngine, [relay] {
+                return std::make_shared<test::FakeGuestRoomTransport>(relay);
+            });
             return std::make_shared<GuestRooms>(account, std::move(chats), std::move(call),
                                                 std::move(voice));
         },
@@ -218,6 +379,7 @@ TEST(CallChoicesModel, bothRoomsOfTheSessionFollowIt) {
     session.load();
     ASSERT_TRUE(eventually([&] { return session.phase() == KannuEnums::Phase::Ready; }));
     EXPECT_FALSE(desk.key->isListening);
+    EXPECT_EQ(microphone.loudness(), -1);
 
     EXPECT_TRUE(eventually([&] {
         return session.voiceRoom()->isDeafened() && session.guestRooms()->isDeafened();
@@ -238,8 +400,10 @@ TEST(CallChoicesModel, bothRoomsOfTheSessionFollowIt) {
     EXPECT_TRUE(eventually([&] {
         return session.voiceRoom()->talking() == KannuEnums::Talking::Held;
     }));
+    EXPECT_EQ(microphone.loudness(), 41);
     session.voiceRoom()->leave();
     ASSERT_TRUE(eventually([&] { return !desk.key->isListening; }));
+    EXPECT_EQ(microphone.loudness(), -1);
 
     session.guestRooms()->make("group");
     ASSERT_TRUE(eventually([&] { return desk.key->isListening; }));
@@ -250,6 +414,7 @@ TEST(CallChoicesModel, bothRoomsOfTheSessionFollowIt) {
     EXPECT_TRUE(eventually([&] {
         return session.guestRooms()->talking() == KannuEnums::Talking::Held;
     }));
+    EXPECT_EQ(microphone.loudness(), 42);
 
     session.voiceRoom()->setDeafened(true);
     session.signOut();

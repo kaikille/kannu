@@ -28,4 +28,11 @@ inline webrtc::scoped_refptr<webrtc::AudioProcessing> soundProcessing(
         .Build(environment);
 }
 
+// WebRTC turns it on as it takes the processing over, and leaves it alone from then on.
+inline void suppressNoise(webrtc::AudioProcessing& processing, bool isOn) {
+    auto config = processing.GetConfig();
+    config.noise_suppression.enabled = isOn;
+    processing.ApplyConfig(config);
+}
+
 }  // namespace kannu_webrtc

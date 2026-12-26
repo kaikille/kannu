@@ -35,34 +35,16 @@ RowLayout {
             wrapMode: Text.Wrap
             font.bold: true
         }
-        RowLayout {
-            Slider {
-                id: slider
+        LabelledSlider {
+            id: slider
 
-                Layout.fillWidth: true
-                to: 200
-                stepSize: 5
-                snapMode: Slider.SnapAlways
-                Accessible.name: qsTr("Volume of %1").arg(control.person)
-                onMoved: control.picked(Math.round(value))
-
-                Binding on value {
-                    when: !slider.pressed
-                    value: control.volume
-                    restoreMode: Binding.RestoreNone
-                }
-            }
-            Label {
-                Layout.minimumWidth: widest.width
-                text: qsTr("%1 %").arg(Math.round(slider.value))
-                horizontalAlignment: Text.AlignRight
-
-                TextMetrics {
-                    id: widest
-
-                    text: qsTr("%1 %").arg(200)
-                }
-            }
+            Layout.fillWidth: true
+            name: qsTr("Volume of %1").arg(control.person)
+            to: 200
+            stepSize: 5
+            chosen: control.volume
+            label: value => qsTr("%1 %").arg(value)
+            onPicked: percent => control.picked(percent)
         }
         Label {
             Layout.fillWidth: true
@@ -76,7 +58,7 @@ RowLayout {
             enabled: control.volume !== 100
             onClicked: {
                 // It takes no keyboard itself once the volume is 100.
-                slider.forceActiveFocus(focusReason)
+                slider.takeKeyboard(focusReason)
                 control.picked(100)
             }
         }

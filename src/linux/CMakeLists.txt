@@ -133,6 +133,7 @@ add_library(kannu_core STATIC
   core/src/mapping.cpp
   core/src/message_history.cpp
   core/src/message_text.cpp
+  core/src/microphone_test.cpp
   core/src/picture_zoom.cpp
   core/src/portal_screen_source.cpp
   core/src/voice_room.cpp
@@ -168,6 +169,7 @@ if(KANNU_BUILD_APP)
     models/src/conversation_model.cpp
     models/src/group_models.cpp
     models/src/guest_rooms_model.cpp
+    models/src/microphone_model.cpp
     models/src/portal_talk_key.cpp
     models/src/relay_guest_room_transport.cpp
     models/src/rows.cpp
@@ -185,6 +187,7 @@ if(KANNU_BUILD_APP)
     models/include/kannu/models/enums.h
     models/include/kannu/models/group_models.h
     models/include/kannu/models/guest_rooms_model.h
+    models/include/kannu/models/microphone_model.h
     models/include/kannu/models/portal_talk_key.h
     models/include/kannu/models/relay_guest_room_transport.h
     models/include/kannu/models/room_calls.h
@@ -248,6 +251,9 @@ if(KANNU_BUILD_APP)
       views/AudioDevicesButton.qml
       views/AudioDeviceChoice.qml
       views/CallChoiceSwitches.qml
+      views/LabelledSlider.qml
+      views/MicrophoneBar.qml
+      views/MicrophoneTestRow.qml
       views/MissingDevices.qml
       views/ScreenWindow.qml
       views/SharedScreen.qml
@@ -313,6 +319,7 @@ if(KANNU_BUILD_TESTS)
     core/tests/mapping_tests.cpp
     core/tests/message_history_tests.cpp
     core/tests/message_text_tests.cpp
+    core/tests/microphone_test_tests.cpp
     core/tests/relay_proof_tests.cpp
     core/tests/screen_place_tests.cpp
     core/tests/voice_room_tests.cpp)
@@ -371,6 +378,7 @@ if(KANNU_BUILD_TESTS)
       views/tests/connection_line_tests.cpp
       views/tests/conversation_view_tests.cpp
       views/tests/leaving_button_tests.cpp
+      views/tests/microphone_menu_tests.cpp
       views/tests/mute_and_deafen_tests.cpp
       views/tests/narrow_layout_tests.cpp
       views/tests/push_to_talk_tests.cpp
@@ -385,14 +393,14 @@ if(KANNU_BUILD_TESTS)
       kannu_viewsplugin kannu_testing GTest::gtest Qt6::Quick Qt6::QuickControls2 Qt6::Test
       Qt6::Widgets)
     target_include_directories(kannu_views_tests PRIVATE models/tests)
-    gtest_discover_tests(kannu_views_tests TEST_FILTER "-*Button.*:VoiceRoomBar.*:VolumeControl.*:PushToTalk.*:MuteAndDeafen.*:RoomPeople.*:SignOutView.*:NarrowLayout.*:ConversationView.*:MessageLinksInView.*:ConnectionLine.*:Closing.*:Watching.*"
+    gtest_discover_tests(kannu_views_tests TEST_FILTER "-*Button.*:VoiceRoomBar.*:VolumeControl.*:PushToTalk.*:MicrophoneMenu.*:MuteAndDeafen.*:RoomPeople.*:SignOutView.*:NarrowLayout.*:ConversationView.*:MessageLinksInView.*:ConnectionLine.*:Closing.*:Watching.*"
       PROPERTIES ENVIRONMENT "${_no_keyring};QT_QPA_PLATFORM=offscreen" TIMEOUT 120)
     set(_styles Fusion)
     if(EXISTS "${QT6_INSTALL_PREFIX}/${QT6_INSTALL_QML}/org/kde/desktop/qmldir")
       list(APPEND _styles org.kde.desktop)
     endif()
     foreach(_style ${_styles})
-      gtest_discover_tests(kannu_views_tests TEST_FILTER "*Button.*:VoiceRoomBar.*:VolumeControl.*:PushToTalk.*:MuteAndDeafen.*:RoomPeople.*:SignOutView.*:NarrowLayout.*:ConversationView.*:MessageLinksInView.*:ConnectionLine.*:Closing.*:Watching.*"
+      gtest_discover_tests(kannu_views_tests TEST_FILTER "*Button.*:VoiceRoomBar.*:VolumeControl.*:PushToTalk.*:MicrophoneMenu.*:MuteAndDeafen.*:RoomPeople.*:SignOutView.*:NarrowLayout.*:ConversationView.*:MessageLinksInView.*:ConnectionLine.*:Closing.*:Watching.*"
         TEST_PREFIX "${_style}/" TEST_LIST "kannu_views_tests_${_style}"
         PROPERTIES ENVIRONMENT
           "${_no_keyring};QT_QPA_PLATFORM=offscreen;QT_QUICK_CONTROLS_STYLE=${_style}"

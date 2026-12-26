@@ -1534,6 +1534,58 @@ TEST(CallChoices, holdsWhatIsChosenAndTellsOfChangesAlone) {
     EXPECT_EQ(choices.state(), CallChoices::State{});
 }
 
+TEST(CallChoices, whatGoesOutFollowsTheKeyOrTheSensitivity) {
+    using Kind = CallSending::Kind;
+    CallChoices choices;
+    EXPECT_EQ(choices.state().sending(), (CallSending{Kind::speech, 0}));
+    choices.setFindsSpeech(false);
+    EXPECT_EQ(choices.state().sending(), (CallSending{Kind::loud, 50}));
+    choices.setQuietest(3);
+    EXPECT_EQ(choices.state().sending(), (CallSending{Kind::loud, 20}));
+    choices.setQuietest(99);
+    EXPECT_EQ(choices.state().sending(), (CallSending{Kind::loud, 99}));
+    choices.setQuietest(1000);
+    EXPECT_EQ(choices.state().sending(), CallSending{});
+    choices.setQuietest(40);
+    choices.setPushToTalk(true);
+    EXPECT_EQ(choices.state().sending(), CallSending{});
+    choices.setPushToTalk(false);
+    choices.setFindsSpeech(true);
+    EXPECT_EQ(choices.state().sending(), (CallSending{Kind::speech, 0}));
+
+    choices.setReleaseDelay(-5ms);
+    EXPECT_EQ(choices.state().releaseDelay, 0ms);
+    choices.setReleaseDelay(1h);
+    EXPECT_EQ(choices.state().releaseDelay, 2s);
+    // What a file or a setting said is no more than what a person can pick.
+    CallChoices::State kept;
+    kept.quietest = 7;
+    kept.releaseDelay = 9s;
+    kept.isTesting = true;
+    kept = CallChoices(kept).state();
+    EXPECT_EQ(kept.quietest, 20);
+    EXPECT_EQ(kept.releaseDelay, 2s);
+    EXPECT_FALSE(kept.isTesting);
+}
+
+TEST(CallChoices, aTestClosesTheCallAndIsNoMute) {
+    CallChoices choices;
+    choices.setTesting(true);
+    EXPECT_TRUE(choices.state().isMicrophoneClosed());
+    EXPECT_TRUE(choices.state().isSilenced());
+    EXPECT_EQ(choices.state().talking(), Talking::closed);
+    EXPECT_FALSE(choices.state().isMuted || choices.state().isDeafened);
+    // The button still does what it says.
+    choices.switchMute();
+    EXPECT_TRUE(choices.state().isMuted);
+    choices.switchMute();
+    EXPECT_FALSE(choices.state().isMuted);
+    choices.forget();
+    EXPECT_TRUE(choices.state().isTesting);
+    choices.setTesting(false);
+    EXPECT_EQ(choices.state(), CallChoices::State{});
+}
+
 // The table under "Mute and deafen" in design.md.
 TEST(CallChoices, muteAndDeafenAreTwoButtonsOverOneMicrophone) {
     CallChoices choices;
@@ -1634,6 +1686,108 @@ TEST(VoiceRoom, pushToTalkIsClosedUntilTheKeyIsHeld) {
     choices->release();
     EXPECT_FALSE(room.engine->isTalking());
     EXPECT_EQ(room.model->state().talking, Talking::closed);
+}
+
+TEST(VoiceRoom, theKeyIsHeardByWhoPressesIt) {
+    Room room;
+    auto choices = std::make_shared<CallChoices>();
+    room.model->setChoices(choices);
+    auto sounds = [&, seen = room.engine->chimes().size()]() mutable {
+        auto all = room.engine->chimes();
+        all.erase(all.begin(), all.begin() + static_cast<std::ptrdiff_t>(seen));
+        seen += all.size();
+        return all;
+    };
+    using Sounds = std::vector<CallChime>;
+    choices->press();
+    choices->setPushToTalk(true);
+    EXPECT_EQ(sounds(), Sounds{});
+    choices->press();
+    choices->press();
+    EXPECT_EQ(sounds(), Sounds{CallChime::keyDown});
+    choices->release();
+    choices->release();
+    EXPECT_EQ(sounds(), Sounds{CallChime::keyUp});
+    choices->setKeyDownSound(false);
+    choices->press();
+    choices->release();
+    EXPECT_EQ(sounds(), Sounds{CallChime::keyUp});
+    choices->setKeyUpSound(false);
+    choices->setKeyDownSound(true);
+    choices->press();
+    choices->release();
+    EXPECT_EQ(sounds(), Sounds{CallChime::keyDown});
+    choices->setKeyUpSound(true);
+    choices->setMuted(true);
+    choices->press();
+    choices->release();
+    EXPECT_EQ(sounds(), Sounds{});
+    choices->setMuted(false);
+    choices->press();
+    sounds();
+    choices->setPushToTalk(false);
+    EXPECT_EQ(sounds(), Sounds{});
+}
+
+TEST(VoiceRoom, theEngineIsToldWhatTheMicrophoneSends) {
+    Room room;
+    auto choices = std::make_shared<CallChoices>();
+    choices->setSuppressesNoise(false);
+    choices->setReleaseDelay(700ms);
+    room.model->setChoices(choices);
+    using Kind = CallSending::Kind;
+    EXPECT_EQ(room.engine->sending(), (CallSending{Kind::speech, 0}));
+    EXPECT_FALSE(room.engine->suppressesNoise());
+    EXPECT_EQ(room.engine->talkingDelay(), 700ms);
+    choices->setFindsSpeech(false);
+    choices->setSuppressesNoise(true);
+    choices->setReleaseDelay(0ms);
+    EXPECT_EQ(room.engine->sending(), (CallSending{Kind::loud, 50}));
+    EXPECT_TRUE(room.engine->suppressesNoise());
+    EXPECT_EQ(room.engine->talkingDelay(), 0ms);
+}
+
+TEST(VoiceRoom, theOwnMarkShowsOnlyWhatGoesOut) {
+    Room room;
+    room.connect(bob);
+    room.engine->setOwnLoudness(20, false);
+    EXPECT_EQ(room.model->microphone(), (MicrophoneLevel{20, false}));
+    room.look();
+    EXPECT_FALSE(room.model->state().isSpeaking);
+    room.engine->setOwnLoudness(20, true);
+    EXPECT_TRUE(eventually([&] { return room.model->state().isSpeaking; }));
+    room.engine->setOwnLoudness(20, false);
+    EXPECT_TRUE(eventually([&] { return !room.model->state().isSpeaking; }));
+}
+
+TEST(VoiceRoom, aTestOfTheMicrophoneSilencesTheRoomAndTellsNobody) {
+    Room room;
+    const auto choices = room.model->choices();
+    const auto toBob = room.connect(bob);
+    room.engine->setOwnLoudness(20);
+    EXPECT_TRUE(eventually([&] { return room.model->state().isSpeaking; }));
+    const auto sent = room.service->sentEvents().size();
+    const auto chimes = room.engine->chimes().size();
+    choices->setTesting(true);
+    EXPECT_TRUE(eventually(
+        [&] { return room.engine->isMuted() && !room.engine->isPlaying(toBob); }));
+    EXPECT_FALSE(room.model->state().isMuted || room.model->state().isDeafened);
+    EXPECT_FALSE(room.model->state().isSpeaking);
+    room.uptime->passed += 1'000;
+    const auto toCarol = room.connect(carol);
+    EXPECT_TRUE(eventually([&] { return !room.engine->isPlaying(toCarol); }));
+    EXPECT_EQ(room.engine->chimes().size(), chimes);
+    choices->setTesting(false);
+    EXPECT_TRUE(eventually([&] {
+        return !room.engine->isMuted() && room.engine->isPlaying(toBob) &&
+               room.engine->isPlaying(toCarol);
+    }));
+    // Longer than a switch of the hearing takes to be told.
+    std::this_thread::sleep_for(50ms);
+    for (const auto& event : room.service->sentEvents())
+        if (const auto parsed = CallSignal::parse(event.kind, event.content))
+            EXPECT_NE(parsed->signal.type, CallSignal::Type::here);
+    EXPECT_GT(room.service->sentEvents().size(), sent);
 }
 
 TEST(VoiceRoom, aMuteWinsOverThePushToTalkKey) {

@@ -81,10 +81,14 @@ public:
     void setMuted(bool muted) override;
     void setPlaying(bool playing, const std::string& link) override;
     void setVolume(int percent, const std::string& link) override;
-    void setTalking(bool isTalking) override;
+    void setTalking(bool isTalking, std::chrono::milliseconds delay) override;
+    void setSending(const CallSending& sending) override;
+    void setNoiseSuppression(bool isOn) override;
     void play(CallChime chime) override;
     std::optional<CallSound> sound(const std::string& link) override;
-    std::optional<int> ownLoudness() override;
+    MicrophoneLevel microphone() override;
+    void sayBack(const std::string& link) override;
+    SayBack sayBackState() override;
     std::string offer(const std::string& link) override;
     std::string answer(const std::string& link, const std::string& offer) override;
     void accept(const std::string& answer, const std::string& link) override;

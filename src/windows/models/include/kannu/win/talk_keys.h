@@ -77,8 +77,14 @@ public:
     const std::optional<TalkKey>& key(Use use) const { return of(use).key; }
     // One key has one use: it leaves the one it had.
     void setKey(Use use, std::optional<TalkKey> key);
-    // While this device is in a room that the key can do something in.
-    void setWanted(Use use, bool isWanted);
+    enum class Wanted {
+        no,
+        // It can be picked, and does nothing yet.
+        toPick,
+        // This device is in a room that the key does something in.
+        inRoom,
+    };
+    void setWanted(Use use, Wanted wanted);
     bool isHeld(Use use) const { return of(use).isHeld; }
 
     // Takes the next key that is pressed and released for that use, while it is wanted. The key
@@ -95,7 +101,7 @@ public:
 private:
     struct Slot {
         std::optional<TalkKey> key;
-        bool isWanted = false;
+        Wanted wanted = Wanted::no;
         bool isHeld = false;
         // What the source finds the held key by.
         int heldId = 0;

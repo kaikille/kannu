@@ -394,10 +394,13 @@ void SessionModel::enter(const Account& account) {
 }
 
 void SessionModel::followCall() {
-    const auto isIn = [](const auto& rooms) { return rooms && !rooms->joinedGroupId().empty(); };
-    const bool isInCall = isIn(voiceRoom_) || isIn(guestRooms_);
-    if (audioDevices_) audioDevices_->setInCall(isInCall);
-    if (callChoices_) callChoices_->setInCall(isInCall);
+    std::function<MicrophoneLevel()> microphone;
+    if (voiceRoom_ && !voiceRoom_->joinedGroupId().empty())
+        microphone = [room = voiceRoom_->room()] { return room->microphone(); };
+    else if (guestRooms_ && !guestRooms_->joinedGroupId().empty())
+        microphone = [room = guestRooms_->rooms()->room()] { return room->microphone(); };
+    if (audioDevices_) audioDevices_->setInCall(bool(microphone));
+    if (callChoices_) callChoices_->setRoom(std::move(microphone));
 }
 
 void SessionModel::forgetCallSettings() {

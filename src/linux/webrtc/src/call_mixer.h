@@ -21,10 +21,12 @@
 #include "modules/audio_mixer/audio_mixer_impl.h"
 #include "modules/audio_processing/agc2/limiter.h"
 #include "modules/audio_processing/logging/apm_data_dumper.h"
+#include "say_back.h"
 
 namespace kannu_webrtc {
 
-// WebRTC's mixer with room above what a sound was sent at, and the chimes among the links' sounds.
+// WebRTC's mixer with room above what a sound was sent at, and the chimes and what a test of the
+// microphone plays back among the links' sounds.
 // WebRTC cuts off what a volume above 1 lifts over the loudest there is, which is heard as a
 // crackle. So every sound comes in at 1 / headroom of its volume, and is brought back up here, in
 // front of a limiter.
@@ -32,11 +34,11 @@ class CallMixer : public webrtc::AudioMixer {
 public:
     static constexpr int headroom = 2;
 
-    explicit CallMixer(std::shared_ptr<Chimes> chimes)
-        : chimes_(std::move(chimes)), mixer_(webrtc::AudioMixerImpl::Create()) {
-        mixer_->AddSource(&chimes_);
+    CallMixer(std::shared_ptr<Chimes> chimes, std::shared_ptr<SayBack> sayBack)
+        : own_(std::move(chimes), std::move(sayBack)), mixer_(webrtc::AudioMixerImpl::Create()) {
+        mixer_->AddSource(&own_);
     }
-    ~CallMixer() override { mixer_->RemoveSource(&chimes_); }
+    ~CallMixer() override { mixer_->RemoveSource(&own_); }
 
     bool AddSource(Source* source) override { return mixer_->AddSource(source); }
     void RemoveSource(Source* source) override { mixer_->RemoveSource(source); }
@@ -60,34 +62,41 @@ public:
     }
 
 private:
-    class ChimeSource final : public Source {
+    // The sounds of this device's own, of one channel. One source for both, so that WebRTC passes
+    // over the mix while neither sounds.
+    class OwnSource final : public Source {
     public:
-        explicit ChimeSource(std::shared_ptr<Chimes> chimes) : chimes_(std::move(chimes)) {}
+        OwnSource(std::shared_ptr<Chimes> chimes, std::shared_ptr<SayBack> sayBack)
+            : chimes_(std::move(chimes)), sayBack_(std::move(sayBack)) {}
 
         AudioFrameInfo GetAudioFrameWithInfo(int rate, webrtc::AudioFrame* sound) override {
             const size_t length = size_t(rate / 100);
-            float samples[maxLength];
-            const bool isSounding =
-                length <= maxLength && chimes_->read(samples, length, rate, loudest / headroom);
+            float chime[maxLength] = {};
+            float said[maxLength] = {};
+            const bool fits = length <= maxLength;
+            const bool hasChime = fits && chimes_->read(chime, length, rate, chimeLoudest);
+            const bool hasSaid = fits && sayBack_->read(said, length, rate);
             sound->UpdateFrame(0, nullptr, length, rate, webrtc::AudioFrame::kNormalSpeech,
                                webrtc::AudioFrame::kVadActive, 1);
-            if (!isSounding) return AudioFrameInfo::kMuted;
-            std::transform(samples, samples + length, sound->mutable_data(),
-                           [](float sample) { return webrtc::FloatS16ToS16(sample); });
+            if (!hasChime && !hasSaid) return AudioFrameInfo::kMuted;
+            int16_t* mixed = sound->mutable_data();
+            for (size_t i = 0; i < length; ++i)
+                mixed[i] = webrtc::FloatS16ToS16((chime[i] + said[i]) / headroom);
             return AudioFrameInfo::kNormal;
         }
         int Ssrc() const override { return -1; }
         int PreferredSampleRate() const override { return 48000; }
 
     private:
-        static constexpr size_t maxLength = 480;
         // A seventh of the loudest there is, about as loud as speech.
-        static constexpr float loudest = 4700;
+        static constexpr float chimeLoudest = 4700;
+        static constexpr size_t maxLength = 480;
 
         const std::shared_ptr<Chimes> chimes_;
+        const std::shared_ptr<SayBack> sayBack_;
     };
 
-    ChimeSource chimes_;
+    OwnSource own_;
     const webrtc::scoped_refptr<webrtc::AudioMixerImpl> mixer_;
     size_t length_ = 480;
     webrtc::ApmDataDumper unused_{0};

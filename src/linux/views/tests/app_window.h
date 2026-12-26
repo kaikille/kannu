@@ -14,10 +14,12 @@
 #include <algorithm>
 
 #include "eventually.h"
+#include "fake_call_engine.h"
 #include "fake_chat_service.h"
 #include "fake_talk_key.h"
 #include "kannu/models/call_choices_model.h"
 #include "kannu/models/session_model.h"
+#include "shared_call_engine.h"
 
 namespace kannu::test {
 
@@ -138,8 +140,12 @@ protected:
     std::shared_ptr<FakeChatService> service = std::make_shared<FakeChatService>();
     QTemporaryDir folder;
     FakeTalkKey* const talkKey = new FakeTalkKey();
-    models::CallChoicesModel choices{std::unique_ptr<models::TalkKey>(talkKey),
-                                     folder.filePath("call-choices.ini")};
+    // Of the tests of the microphone.
+    const std::shared_ptr<FakeCallEngine> testEngine = std::make_shared<FakeCallEngine>();
+    models::CallChoicesModel choices{
+        std::unique_ptr<models::TalkKey>(talkKey), folder.filePath("call-choices.ini"),
+        std::chrono::milliseconds(500),
+        [this] { return std::make_unique<SharedCallEngine>(testEngine); }};
     std::unique_ptr<models::SessionModel> session;
     QQmlEngine qml;
     std::unique_ptr<QObject> object;

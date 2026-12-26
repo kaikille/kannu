@@ -93,6 +93,11 @@ Q_ENUM_NS(RoomConnection)
 enum class TalkKey { Off, Asking, Ready, None, Unavailable };
 Q_ENUM_NS(TalkKey)
 
+// The test of the microphone: it does not run, the microphone is being opened, the person has not
+// spoken yet, what they say is kept, or they hear it.
+enum class MicrophoneTest { Off, Starting, Waiting, Keeping, Playing };
+Q_ENUM_NS(MicrophoneTest)
+
 // Whose secret key the clipboard holds: of the account that is signed in or was signed out last,
 // or of one signed out of earlier.
 enum class CopiedKey { None, ThisAccount, EarlierAccount };

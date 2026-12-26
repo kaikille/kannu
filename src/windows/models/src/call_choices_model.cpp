@@ -3,6 +3,7 @@
 #include <fstream>
 #include <sstream>
 #include <system_error>
+#include <tuple>
 
 namespace kannu::win {
 
@@ -11,11 +12,28 @@ namespace {
 // What a key's line in the file begins with, in the order of Use.
 constexpr std::array keyLines{"key", "mute-key", "deafen-key"};
 
+// The lines of what is on at first and was turned off.
+constexpr std::pair<const char*, bool CallChoices::State::*> offLines[]{
+    {"no-chimes", &CallChoices::State::hasChimes},
+    {"no-key-down-sound", &CallChoices::State::hasKeyDownSound},
+    {"no-key-up-sound", &CallChoices::State::hasKeyUpSound},
+    {"finds-no-speech", &CallChoices::State::findsSpeech},
+    {"no-noise-suppression", &CallChoices::State::suppressesNoise},
+};
+
+// What the menu shows, all of which changed tells of.
+auto inTheMenu(const CallChoices::State& state) {
+    return std::tuple(state.isPushToTalk, state.hasChimes, state.findsSpeech, state.quietest,
+                      state.releaseDelay, state.hasKeyDownSound, state.hasKeyUpSound,
+                      state.suppressesNoise);
+}
+
 }  // namespace
 
 CallChoicesModel::CallChoicesModel(Dispatcher& dispatcher, std::shared_ptr<TalkKeySource> keys,
                                    std::filesystem::path file,
-                                   std::chrono::milliseconds keepDelay)
+                                   std::chrono::milliseconds keepDelay,
+                                   MicrophoneTest::MakeEngine makeTestEngine)
     : ViewModel(dispatcher),
       file_(std::move(file)),
       keepDelay_(keepDelay),
@@ -23,7 +41,10 @@ CallChoicesModel::CallChoicesModel(Dispatcher& dispatcher, std::shared_ptr<TalkK
       choices_(std::make_shared<CallChoices>(kept_.choices)),
       state_(choices_->state()),
       hasMuteKeys_(kept_.hasMuteKeys),
-      keys_(dispatcher, std::move(keys)) {
+      keys_(dispatcher, std::move(keys)),
+      microphone_(makeTestEngine ? std::make_shared<MicrophoneModel>(
+                                       dispatcher, std::move(makeTestEngine), choices_)
+                                 : nullptr) {
     // The one held to talk last, since a key the file has twice stays with the last.
     for (std::size_t i = TalkKeys::uses.size(); i-- > 0;)
         keys_.setKey(TalkKeys::uses[i], kept_.keys[i]);
@@ -50,10 +71,14 @@ CallChoicesModel::Kept CallChoicesModel::read(const std::filesystem::path& file)
         std::string of;
         int number = 0;
         words >> choice;
+        for (const auto& [offLine, isOn] : offLines)
+            if (choice == offLine) kept.choices.*isOn = false;
         if (choice == "push-to-talk") {
             kept.choices.isPushToTalk = true;
-        } else if (choice == "no-chimes") {
-            kept.choices.hasChimes = false;
+        } else if (choice == "quietest") {
+            if (words >> number) kept.choices.quietest = number;
+        } else if (choice == "release-delay") {
+            if (words >> number) kept.choices.releaseDelay = std::chrono::milliseconds(number);
         } else if (choice == "muted") {
             kept.choices.isMuted = true;
         } else if (choice == "deafened") {
@@ -83,14 +108,19 @@ void CallChoicesModel::keepSoon() {
 void CallChoicesModel::keep() {
     // Not state_, which hears of a mute only later.
     Kept now{choices_->state(), hasMuteKeys_, {}};
-    now.choices.isKeyHeld = false;
+    now.choices.isKeyHeld = now.choices.isTesting = false;
     for (std::size_t i = 0; i < now.keys.size(); ++i) now.keys[i] = key(TalkKeys::uses[i]);
     if (now == kept_) return;
     kept_ = std::move(now);
     if (file_.empty()) return;
     std::ofstream stream(file_, std::ios::binary | std::ios::trunc);
     if (kept_.choices.isPushToTalk) stream << "push-to-talk\n";
-    if (!kept_.choices.hasChimes) stream << "no-chimes\n";
+    for (const auto& [line, isOn] : offLines)
+        if (!(kept_.choices.*isOn)) stream << line << '\n';
+    if (const CallChoices::State first; kept_.choices.quietest != first.quietest)
+        stream << "quietest " << kept_.choices.quietest << '\n';
+    if (const CallChoices::State first; kept_.choices.releaseDelay != first.releaseDelay)
+        stream << "release-delay " << kept_.choices.releaseDelay.count() << '\n';
     if (kept_.choices.isMuted) stream << "muted\n";
     if (kept_.choices.isDeafened) stream << "deafened\n";
     if (kept_.hasMuteKeys) stream << "mute-keys\n";
@@ -104,22 +134,43 @@ void CallChoicesModel::keep() {
 }
 
 void CallChoicesModel::setVolume(const std::string& accountId, int percent) {
-    choices_->setVolume(accountId, percent);
-    install();
+    choose([&](CallChoices& choices) { choices.setVolume(accountId, percent); });
 }
 
 void CallChoicesModel::setChimes(bool areOn) {
-    choices_->setChimes(areOn);
-    install();
+    choose([&](CallChoices& choices) { choices.setChimes(areOn); });
+}
+
+void CallChoicesModel::setReleaseDelay(std::chrono::milliseconds delay) {
+    choose([&](CallChoices& choices) { choices.setReleaseDelay(delay); });
+}
+
+void CallChoicesModel::setKeyDownSound(bool isOn) {
+    choose([&](CallChoices& choices) { choices.setKeyDownSound(isOn); });
+}
+
+void CallChoicesModel::setKeyUpSound(bool isOn) {
+    choose([&](CallChoices& choices) { choices.setKeyUpSound(isOn); });
+}
+
+void CallChoicesModel::setFindsSpeech(bool finds) {
+    choose([&](CallChoices& choices) { choices.setFindsSpeech(finds); });
+}
+
+void CallChoicesModel::setQuietest(int quietest) {
+    choose([&](CallChoices& choices) { choices.setQuietest(quietest); });
+}
+
+void CallChoicesModel::setSuppressesNoise(bool suppresses) {
+    choose([&](CallChoices& choices) { choices.setSuppressesNoise(suppresses); });
 }
 
 void CallChoicesModel::setPushToTalk(bool isOn) {
     if (isOn == isPushToTalk()) return;
-    choices_->setPushToTalk(isOn);
-    install();
+    choose([&](CallChoices& choices) { choices.setPushToTalk(isOn); });
     if (!isOn || key()) return;
     pickKey();
-    // Outside a room there is nothing to pick with.
+    // Outside a room with the menu closed there is nothing to pick with.
     if (pickingKey() != Use::talk) setPushToTalk(false);
 }
 
@@ -133,8 +184,28 @@ bool CallChoicesModel::switchesBy(const TalkKey& key) const {
     return isInCall_ && hasMuteKeys_ && (key == keys_.key(Use::mute) || key == keys_.key(Use::deafen));
 }
 
-void CallChoicesModel::setInCall(bool isInCall) {
+void CallChoicesModel::setRoom(std::function<MicrophoneLevel()> microphone) {
+    const bool isInCall = bool(microphone);
+    if (microphone_) microphone_->setRoom(std::move(microphone));
     if (std::exchange(isInCall_, isInCall) != isInCall) install();
+}
+
+std::shared_ptr<void> CallChoicesModel::show() {
+    if (auto shown = shown_.lock()) return shown;
+    const std::shared_ptr<void> shown(new char, [this, post = poster()](char* mark) {
+        delete mark;
+        post([this] {
+            // Another menu may have opened since.
+            if (isShown()) return;
+            keys_.stopPicking();
+            if (microphone_) microphone_->setShown(false);
+            install();
+        });
+    });
+    shown_ = shown;
+    if (microphone_) microphone_->setShown(true);
+    install();
+    return shown;
 }
 
 void CallChoicesModel::forget() {
@@ -149,11 +220,13 @@ void CallChoicesModel::forget() {
 
 void CallChoicesModel::install() {
     const auto before = std::exchange(state_, choices_->state());
-    keys_.setWanted(Use::talk, isInCall_ && state_.isPushToTalk);
-    for (const auto use : {Use::mute, Use::deafen}) keys_.setWanted(use, isInCall_ && hasMuteKeys_);
+    using Wanted = TalkKeys::Wanted;
+    const auto wanted = isInCall_ ? Wanted::inRoom : isShown() ? Wanted::toPick : Wanted::no;
+    keys_.setWanted(Use::talk, state_.isPushToTalk ? wanted : Wanted::no);
+    for (const auto use : {Use::mute, Use::deafen})
+        keys_.setWanted(use, hasMuteKeys_ ? wanted : Wanted::no);
     keepSoon();
-    if (state_.isPushToTalk != before.isPushToTalk || state_.hasChimes != before.hasChimes)
-        changed();
+    if (inTheMenu(state_) != inTheMenu(before)) changed();
 }
 
 void CallChoicesModel::keyChanged() {

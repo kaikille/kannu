@@ -3,8 +3,8 @@ import QtQuick
 import QtQuick.Layouts
 import Kannu.Models
 
-// Opens the choice of a microphone and a speaker, of push to talk, of the keys and of the sounds of
-// people who come and go, for every room of the app.
+// Opens the choice of a microphone and a speaker, of when the others hear this person, of the keys
+// and of the sounds, for every room of the app, and the test of the microphone.
 PopupButton {
     id: button
 
@@ -17,8 +17,13 @@ PopupButton {
     hint: replaced || text
     icon.name: "audio-headset-symbolic"
     icon.color: replaced !== "" ? "#f67400" : "transparent"
-    onIsOpenChanged: devices.isShown = isOpen
-    Component.onDestruction: if (isOpen) devices.isShown = false
+    onIsOpenChanged: show(isOpen)
+    Component.onDestruction: if (isOpen) show(false)
+
+    function show(isShown) {
+        devices.isShown = isShown
+        if (choices?.microphone) choices.microphone.isShown = isShown
+    }
 
     AudioDeviceChoice {
         Layout.fillWidth: true

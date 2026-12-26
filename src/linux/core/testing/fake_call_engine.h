@@ -1,5 +1,6 @@
 #pragma once
 
+#include <chrono>
 #include <functional>
 #include <map>
 #include <memory>
@@ -78,9 +79,14 @@ public:
         std::lock_guard lock(mutex_);
         arrives_[link] = {packets, signs};
     }
-    void setOwnLoudness(std::optional<int> loudness) {
+    // What this device's own microphone hears, all of which goes out unless told otherwise.
+    void setOwnLoudness(std::optional<int> loudness, bool isSending = true) {
         std::lock_guard lock(mutex_);
-        ownLoudness_ = loudness;
+        microphone_ = {loudness, isSending};
+    }
+    void setSayBack(SayBack state) {
+        std::lock_guard lock(mutex_);
+        sayBackState_ = state;
     }
     // How often a sound was looked at, this device's own included.
     int looks() { return locked(looks_); }
@@ -113,6 +119,11 @@ public:
         return found == volumes_.end() ? 100 : found->second;
     }
     bool isTalking() { return locked(isTalking_); }
+    // How long after the last setTalking(false) sound still goes out.
+    std::chrono::milliseconds talkingDelay() { return locked(talkingDelay_); }
+    CallSending sending() { return locked(sending_); }
+    bool suppressesNoise() { return locked(suppressesNoise_); }
+    std::vector<std::string> saidBack() { return locked(saidBack_); }
     std::vector<CallChime> chimes() { return locked(chimes_); }
     std::vector<std::string> offered() { return locked(offered_); }
     std::vector<std::pair<std::string, std::string>> answered() { return locked(answered_); }
@@ -147,9 +158,18 @@ public:
         std::lock_guard lock(mutex_);
         volumes_[link] = percent;
     }
-    void setTalking(bool isTalking) override {
+    void setTalking(bool isTalking, std::chrono::milliseconds delay) override {
         std::lock_guard lock(mutex_);
         isTalking_ = isTalking;
+        talkingDelay_ = delay;
+    }
+    void setSending(const CallSending& sending) override {
+        std::lock_guard lock(mutex_);
+        sending_ = sending;
+    }
+    void setNoiseSuppression(bool isOn) override {
+        std::lock_guard lock(mutex_);
+        suppressesNoise_ = isOn;
     }
     void play(CallChime chime) override {
         std::lock_guard lock(mutex_);
@@ -165,11 +185,16 @@ public:
         found->second.signs += signs;
         return found->second;
     }
-    std::optional<int> ownLoudness() override {
+    MicrophoneLevel microphone() override {
         std::lock_guard lock(mutex_);
         ++looks_;
-        return ownLoudness_;
+        return microphone_;
     }
+    void sayBack(const std::string& link) override {
+        std::lock_guard lock(mutex_);
+        saidBack_.push_back(link);
+    }
+    SayBack sayBackState() override { return locked(sayBackState_); }
     std::string offer(const std::string& link) override {
         std::lock_guard lock(mutex_);
         offered_.push_back(link);
@@ -251,10 +276,15 @@ private:
     std::map<std::string, bool> playing_;
     std::map<std::string, int> volumes_;
     bool isTalking_ = true;
+    std::chrono::milliseconds talkingDelay_{};
+    CallSending sending_;
+    bool suppressesNoise_ = true;
     std::vector<CallChime> chimes_;
     std::map<std::string, CallSound> sounds_;
     std::map<std::string, std::pair<bool, bool>> arrives_;
-    std::optional<int> ownLoudness_;
+    MicrophoneLevel microphone_;
+    std::vector<std::string> saidBack_;
+    SayBack sayBackState_ = SayBack::waiting;
     int looks_ = 0;
     std::vector<std::string> offered_;
     std::vector<std::pair<std::string, std::string>> answered_;

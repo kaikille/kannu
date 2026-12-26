@@ -1,13 +1,16 @@
 #pragma once
 
 #include <algorithm>
+#include <chrono>
 #include <functional>
 #include <map>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <utility>
 
+#include "kannu/call_engine.h"
 #include "kannu/chat_service.h"
 #include "kannu/listeners.h"
 
@@ -30,6 +33,11 @@ class CallChoices {
 public:
     static constexpr int normalVolume = 100;
     static constexpr int maxVolume = 200;
+    // Of State::quietest: the least a person can pick, and the most, with which all sound goes out.
+    static constexpr int loudest = 20;
+    static constexpr int everything = 100;
+    static constexpr int firstQuietest = 50;
+    static constexpr std::chrono::milliseconds maxReleaseDelay{2000};
 
     struct State {
         // How loud each account is played, in percent, without those at normalVolume.
@@ -44,15 +52,42 @@ public:
         bool isMuted = false;
         // Whether they hear nobody and nobody hears them, whatever isMuted says.
         bool isDeafened = false;
+        // Without push to talk: whether the device finds speech by itself, or sends what is at
+        // least as loud as quietest, in decibels below the loudest there is.
+        bool findsSpeech = true;
+        int quietest = firstQuietest;
+        // How long the others go on hearing this device after the key is let go.
+        std::chrono::milliseconds releaseDelay{200};
+        // Whether a short sound says that the key went down, and that it came up.
+        bool hasKeyDownSound = true;
+        bool hasKeyUpSound = true;
+        bool suppressesNoise = true;
+        // Whether the person tests their microphone: until they are done nobody in a call hears
+        // them, and they hear nobody. Never kept, and told to nobody.
+        bool isTesting = false;
 
         int volume(const std::string& accountId) const {
             const auto found = volumes.find(accountId);
             return found == volumes.end() ? normalVolume : found->second;
         }
 
-        bool isMicrophoneClosed() const { return isMuted || isDeafened; }
+        // Whether the microphone of a call is closed, and whether the call plays nobody.
+        bool isMicrophoneClosed() const { return isMuted || isDeafened || isTesting; }
+        bool isSilenced() const { return isDeafened || isTesting; }
         // Whether push to talk lets sound through, whatever the mute.
         bool isKeyOpen() const { return !isPushToTalk || isKeyHeld; }
+        // What goes out while it does.
+        CallSending sending() const {
+            if (isPushToTalk || (!findsSpeech && quietest >= everything)) return {};
+            if (findsSpeech) return {CallSending::Kind::speech, 0};
+            return {CallSending::Kind::loud, quietest};
+        }
+        // The sound of the key, had the choices been like before until now.
+        std::optional<CallChime> keySound(const State& before) const {
+            if (!isPushToTalk || isMicrophoneClosed() || isKeyHeld == before.isKeyHeld) return {};
+            if (isKeyHeld) return hasKeyDownSound ? std::optional(CallChime::keyDown) : std::nullopt;
+            return hasKeyUpSound ? std::optional(CallChime::keyUp) : std::nullopt;
+        }
         Talking talking() const {
             if (isMicrophoneClosed() || !isKeyOpen()) return Talking::closed;
             return isPushToTalk ? Talking::held : Talking::open;
@@ -61,10 +96,12 @@ public:
         bool operator==(const State&) const = default;
     };
 
-    // From what the app kept, a held key left out.
+    // From what the app kept, a held key and a test left out.
     CallChoices() : CallChoices(State{}) {}
     explicit CallChoices(State kept) : state_(kept) {
-        state_.isKeyHeld = false;
+        state_.isKeyHeld = state_.isTesting = false;
+        state_.quietest = within(kept.quietest);
+        state_.releaseDelay = within(kept.releaseDelay);
         state_.volumes.clear();
         for (const auto& [accountId, percent] : kept.volumes) put(accountId, percent);
     }
@@ -96,7 +133,7 @@ public:
     }
     // What the keys do, by how it stands at that moment.
     void switchMute() {
-        change([&] { mute(!state_.isMicrophoneClosed()); });
+        change([&] { mute(!(state_.isMuted || state_.isDeafened)); });
     }
     void switchDeafen() {
         change([&] { state_.isDeafened = !state_.isDeafened; });
@@ -109,9 +146,37 @@ public:
     void release() {
         change([&] { state_.isKeyHeld = false; });
     }
-    // Goes back to how it all was at first, as at a sign-out.
+    void setFindsSpeech(bool finds) {
+        change([&] { state_.findsSpeech = finds; });
+    }
+    // Beyond loudest and everything it counts as the nearer of them.
+    void setQuietest(int quietest) {
+        change([&] { state_.quietest = within(quietest); });
+    }
+    // Less than nothing counts as nothing, and more than maxReleaseDelay as that.
+    void setReleaseDelay(std::chrono::milliseconds delay) {
+        change([&] { state_.releaseDelay = within(delay); });
+    }
+    void setKeyDownSound(bool isOn) {
+        change([&] { state_.hasKeyDownSound = isOn; });
+    }
+    void setKeyUpSound(bool isOn) {
+        change([&] { state_.hasKeyUpSound = isOn; });
+    }
+    void setSuppressesNoise(bool suppresses) {
+        change([&] { state_.suppressesNoise = suppresses; });
+    }
+    // For the test of the microphone, as it begins and ends.
+    void setTesting(bool isTesting) {
+        change([&] { state_.isTesting = isTesting; });
+    }
+    // Goes back to how it all was at first, as at a sign-out. A test goes on until it ends.
     void forget() {
-        change([&] { state_ = {}; });
+        change([&] {
+            const bool isTesting = state_.isTesting;
+            state_ = {};
+            state_.isTesting = isTesting;
+        });
     }
 
     // Every change, on the thread that made it.
@@ -120,6 +185,11 @@ public:
     }
 
 private:
+    static int within(int quietest) { return std::clamp(quietest, loudest, everything); }
+    static std::chrono::milliseconds within(std::chrono::milliseconds delay) {
+        return std::clamp(delay, std::chrono::milliseconds(0), maxReleaseDelay);
+    }
+
     void mute(bool isMuted) {
         state_.isMuted = isMuted;
         if (!isMuted) state_.isDeafened = false;

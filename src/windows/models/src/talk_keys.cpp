@@ -51,17 +51,15 @@ void TalkKeys::give(Use use, std::optional<TalkKey> key) {
     of(use).key = key;
 }
 
-void TalkKeys::setWanted(Use use, bool isWanted) {
-    if (std::exchange(of(use).isWanted, isWanted) == isWanted) return;
-    if (!isWanted) {
-        setHeld(use, false);
-        if (picking_ == use) stopPicking();
-    }
+void TalkKeys::setWanted(Use use, Wanted wanted) {
+    if (std::exchange(of(use).wanted, wanted) == wanted) return;
+    if (wanted != Wanted::inRoom) setHeld(use, false);
+    if (wanted == Wanted::no && picking_ == use) stopPicking();
     listen();
 }
 
 void TalkKeys::pick(Use use) {
-    if (!of(use).isWanted || picking_ == use) return;
+    if (of(use).wanted == Wanted::no || picking_ == use) return;
     picking_ = use;
     pressed_.reset();
     letGo();
@@ -79,7 +77,7 @@ void TalkKeys::stopPicking() {
 void TalkKeys::turned(const TalkKeySource::Turn& turn) {
     if (picking_) return pickBy(turn);
     for (const auto use : uses) {
-        if (!of(use).isWanted || turn.key != of(use).key) continue;
+        if (of(use).wanted != Wanted::inRoom || turn.key != of(use).key) continue;
         of(use).heldId = turn.id;
         return setHeld(use, turn.isDown);
     }
@@ -93,7 +91,7 @@ void TalkKeys::pickBy(const TalkKeySource::Turn& turn) {
     if (key == TalkKey{TalkKey::Device::keyboard, escape} && !turn.isDown) return stopPicking();
     if (!key.canBePicked()) return;
     const auto& talk = of(Use::talk);
-    if (picking_ != Use::talk && talk.isWanted && talk.key == key) return;
+    if (picking_ != Use::talk && talk.wanted != Wanted::no && talk.key == key) return;
     if (turn.isDown) {
         pressed_ = key;
     } else if (key == pressed_) {
@@ -130,7 +128,7 @@ void TalkKeys::listen() {
     using Listening = TalkKeySource::Listening;
     const auto hears = [this](TalkKey::Device device) {
         return std::ranges::any_of(slots_, [&](const Slot& slot) {
-            return slot.isWanted && slot.key && slot.key->device == device;
+            return slot.wanted == Wanted::inRoom && slot.key && slot.key->device == device;
         });
     };
     auto listening = Listening::no;

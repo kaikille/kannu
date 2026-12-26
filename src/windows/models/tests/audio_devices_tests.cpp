@@ -207,13 +207,13 @@ TEST(AudioDevicesModel, aPickThatDidNotOpenIsNamed) {
     Desk desk;
     auto model = desk.modelWithHeadset();
     model->choose(Kind::microphone, {});
-    model->devices()->report(model->devices()->state(), {"", ""});
+    model->devices()->report(&desk, model->devices()->state(), {"", ""});
     ASSERT_TRUE(desk.dispatcher.eventually(
         [&] { return model->refused(Kind::speaker) == headphones.name; }));
     EXPECT_EQ(model->refused(Kind::microphone), "");
     EXPECT_EQ(model->missing(Kind::speaker), "");
     EXPECT_FALSE(model->options(Kind::speaker).back().isMissing);
-    model->devices()->report(model->devices()->state(), {});
+    model->devices()->report(&desk, model->devices()->state(), {});
     EXPECT_TRUE(desk.dispatcher.eventually([&] { return model->refused(Kind::speaker).empty(); }));
 }
 

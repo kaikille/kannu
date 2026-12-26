@@ -1,6 +1,7 @@
-// What the engine does to a call's sound between WebRTC and the devices: the push-to-talk gate,
-// the time over a pause, the volume of each person and the chimes. A program without GoogleTest,
-// whose build uses another C++ library.
+// What the engine does to a call's sound between WebRTC and the devices: the gate of push to talk
+// and of what is speech, the time over a pause, the volume of each person, the chimes and what a
+// test of the microphone plays back. A program without GoogleTest, whose build uses another C++
+// library.
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -18,6 +19,8 @@
 #include "call_mixer.h"
 #include "chimes.h"
 #include "pause_clock.h"
+#include "say_back.h"
+#include "speech_finder.h"
 #include "talk_gate.h"
 
 // WebRTC lets a class of this name alone make a packet outside it. Its own needs GoogleMock.
@@ -66,13 +69,14 @@ std::unique_ptr<webrtc::AudioFrame> steady(int16_t level, size_t channels = 1) {
 
 // Whether this 10 ms piece is let through, rises, falls or is silent.
 struct Gated {
-    std::shared_ptr<std::atomic<bool>> isTalking = std::make_shared<std::atomic<bool>>(false);
+    std::shared_ptr<GateChoices> choices = std::make_shared<GateChoices>();
     std::shared_ptr<PauseClock::Pauses> pauses = std::make_shared<PauseClock::Pauses>(0);
-    TalkGate gate{isTalking, pauses};
+    TalkGate gate{choices, pauses};
     std::unique_ptr<webrtc::AudioFrame> last;
     size_t channels = 1;
 
     Gated() {
+        choices->isTalking = false;
         gate.SetSink([this](std::unique_ptr<webrtc::AudioFrame> sound) { last = std::move(sound); });
     }
 
@@ -101,26 +105,231 @@ struct Gated {
 void theGateOpensAtOnceAndClosesAfterTheLastSyllable() {
     Gated gated;
     EXPECT(gated.pieces(5) == "-----");
-    *gated.isTalking = true;
+    gated.choices->isTalking = true;
     EXPECT(gated.pieces(5) == "/####");
-    *gated.isTalking = false;
+    gated.choices->isTalking = false;
     EXPECT(gated.pieces(30) == std::string(18, '#') + "\\_" + std::string(10, '-'));
     EXPECT(*gated.pauses == 1);
     // A key let go and held again in that time is one stretch.
     gated.channels = 2;
-    *gated.isTalking = true;
+    gated.choices->isTalking = true;
     EXPECT(gated.pieces(2) == "/#");
-    *gated.isTalking = false;
+    gated.choices->isTalking = false;
     EXPECT(gated.pieces(10) == "##########");
-    *gated.isTalking = true;
+    gated.choices->isTalking = true;
     EXPECT(gated.pieces(3) == "###");
-    *gated.isTalking = false;
+    gated.choices->isTalking = false;
     EXPECT(gated.pieces(19) == std::string(18, '#') + "\\");
-    *gated.isTalking = true;
+    gated.choices->isTalking = true;
     EXPECT(gated.pieces(2) == "/#");
     EXPECT(*gated.pauses == 1);
+    // The person's own delay, from none to one longer than a word.
+    for (const auto& [delay, open] : std::vector<std::pair<int, int>>{{0, 0}, {10, 0}, {500, 48}}) {
+        gated.choices->millisecondsAfterKey = delay;
+        gated.choices->isTalking = true;
+        EXPECT(gated.pieces(2).ends_with("#"));
+        gated.choices->isTalking = false;
+        EXPECT(gated.pieces(open + 4) == std::string(size_t(open), '#') + "\\_--");
+    }
     gated.gate.SetSink(nullptr);
     gated.gate.Process(steady(1000));
+}
+
+// A steady tone, a sum of decibels below the loudest there is.
+std::vector<int16_t> tone(int below, int pieces, double pitch = 440) {
+    std::vector<int16_t> out(samples * size_t(pieces));
+    // The loudness of a sine is 3 dB below its peak.
+    const double peak = 32767 * std::pow(10, (3 - below) / 20.0);
+    for (size_t i = 0; i < out.size(); ++i)
+        out[i] = int16_t(std::lround(peak * std::sin(2 * M_PI * pitch * double(i) / rate)));
+    return out;
+}
+
+// A voice made of the pulses of its cords through the three resonances of a vowel, four syllables
+// a second whose vowel and pitch change.
+std::vector<int16_t> voice(int pieces, int below = 25) {
+    static constexpr double vowels[][3] = {
+        {730, 1090, 2440}, {270, 2290, 3010}, {530, 1840, 2480}, {300, 870, 2240}};
+    std::vector<double> made(samples * size_t(pieces));
+    double phase = 0;
+    double past[3][2] = {};
+    for (size_t i = 0; i < made.size(); ++i) {
+        const double at = double(i) / rate;
+        const int syllable = int(at * 4);
+        const double part = at * 4 - syllable;
+        phase += (110 + 25 * std::sin(2 * M_PI * 1.3 * at) - 15 * part) / rate;
+        double sound = phase >= 1 ? 1 : 0;
+        if (phase >= 1) phase -= 1;
+        for (int k = 0; k < 3; ++k) {
+            const double width = std::exp(-M_PI * (80 + 40 * k) / rate);
+            const double middle = 2 * width *
+                                  std::cos(2 * M_PI * vowels[syllable % 4][k] / rate);
+            const double out = sound + middle * past[k][0] - width * width * past[k][1];
+            past[k][1] = past[k][0];
+            past[k][0] = out;
+            sound = out * (1 - width);
+        }
+        made[i] = sound * std::pow(std::sin(M_PI * std::min(1.0, part / 0.85)), 0.5);
+    }
+    double all = 0;
+    for (const double sample : made) all += sample * sample;
+    const double loudness = 32768 * std::pow(10, -below / 20.0) /
+                            std::sqrt(all / double(made.size()));
+    std::vector<int16_t> out;
+    for (const double sample : made)
+        out.push_back(int16_t(std::clamp(sample * loudness, -32768.0, 32767.0)));
+    return out;
+}
+
+std::vector<int16_t> noise(int below, int pieces) {
+    std::vector<int16_t> out(samples * size_t(pieces));
+    uint32_t state = 1;
+    const double peak = std::sqrt(3) * 32768 * std::pow(10, -below / 20.0);
+    for (auto& sample : out) {
+        state = state * 1664525 + 1013904223;
+        sample = int16_t(peak * (state / 2147483648.0 - 1));
+    }
+    return out;
+}
+
+Sound pieceOf(const std::vector<int16_t>& sound, size_t index) {
+    return {std::span(sound).subspan(index * samples, samples), 1, rate};
+}
+
+void speechIsFoundAndNoiseIsNot() {
+    const auto found = [](const std::vector<int16_t>& sound, bool goesOn = false) {
+        SpeechFinder finder;
+        int pieces = 0;
+        for (size_t i = 0; i < sound.size() / samples; ++i)
+            pieces += finder.isSpeech(pieceOf(sound, i), goesOn);
+        return pieces;
+    };
+    for (const int below : {20, 35, 50}) {
+        const int pieces = found(voice(200, below));
+        std::printf("a voice at -%d dB: speech in %d of 200 pieces\n", below, pieces);
+        EXPECT(pieces > 100);
+        // What goes on needs less certainty than what begins.
+        EXPECT(found(voice(200, below), true) > pieces);
+    }
+    EXPECT(found(std::vector<int16_t>(samples * 200)) == 0);
+    EXPECT(found(noise(30, 200)) < 10);
+    SpeechFinder finder;
+    EXPECT(finder.loudness(pieceOf(tone(40, 1, 400), 0)) == 40);
+    EXPECT(finder.loudness(pieceOf(std::vector<int16_t>(samples), 0)) == 127);
+}
+
+// What the gate makes of each 10 ms: # as they were 60 ms before, / and \\ rising and falling, 0
+// silence of an open gate and _ of a closed one, - none.
+struct Voiced {
+    std::shared_ptr<GateChoices> choices = std::make_shared<GateChoices>();
+    std::shared_ptr<PauseClock::Pauses> pauses = std::make_shared<PauseClock::Pauses>(0);
+    TalkGate gate{choices, pauses};
+    std::unique_ptr<webrtc::AudioFrame> last;
+    std::vector<int16_t> given;
+
+    Voiced() {
+        gate.SetSink([this](std::unique_ptr<webrtc::AudioFrame> sound) { last = std::move(sound); });
+    }
+
+    std::string pieces(const std::vector<int16_t>& sound, size_t late = 6) {
+        std::string out;
+        for (size_t i = 0; i < sound.size() / samples; ++i) {
+            const auto piece = pieceOf(sound, i).samples;
+            given.insert(given.end(), piece.begin(), piece.end());
+            auto frame = std::make_unique<webrtc::AudioFrame>();
+            frame->UpdateFrame(0, piece.data(), samples, rate, webrtc::AudioFrame::kNormalSpeech,
+                               webrtc::AudioFrame::kVadActive, 1);
+            last = nullptr;
+            gate.Process(std::move(frame));
+            out += !last                              ? '-'
+                   : last->muted() && !choices->isOpen ? '_'
+                                                       : made((late + 1) * samples);
+            if (last && out.back() != '0')
+                EXPECT(choices->isOpen == (out.back() == '#' || out.back() == '/'));
+        }
+        return out;
+    }
+
+    // Of the piece this far before the end of what was given.
+    char made(size_t before) const {
+        if (last->muted() || std::all_of(last->data(), last->data() + samples, [](int16_t s) { return s == 0; }))
+            return '0';
+        if (given.size() < before) return '?';
+        const size_t from = given.size() - before;
+        const auto same = [&](size_t at) { return std::abs(last->data()[at] - given[from + at]) < 2; };
+        bool all = true;
+        for (size_t i = 0; i < samples; ++i) all &= same(i);
+        if (all) return '#';
+        double first = 0, second = 0, firstGiven = 0, secondGiven = 0;
+        for (size_t i = 0; i < samples; ++i) {
+            (i < samples / 2 ? first : second) += std::abs(last->data()[i]);
+            (i < samples / 2 ? firstGiven : secondGiven) += std::abs(given[from + i]);
+        }
+        return first < firstGiven / 2 ? '/' : second < secondGiven / 2 ? '\\' : '?';
+    }
+};
+
+void onlyWhatIsLoudEnoughGoesOut() {
+    Voiced voiced;
+    voiced.choices->sending = KANNU_CALL_SEND_LOUD;
+    voiced.choices->quietest = 40;
+    // The packets go on, with silence in them, so nobody counts a pause.
+    EXPECT(voiced.pieces(tone(50, 20)) == std::string(20, '_'));
+    // From 60 ms before the first loud piece.
+    EXPECT(voiced.pieces(tone(30, 10)) == "/#########");
+    // To 0.6 s after the last.
+    EXPECT(voiced.pieces(tone(50, 80)) == std::string(65, '#') + "\\" + std::string(14, '_'));
+    EXPECT(*voiced.pauses == 0);
+    // As loud as the slider says is loud enough.
+    voiced.choices->quietest = 50;
+    EXPECT(voiced.pieces(tone(50, 3)) == "/##");
+    voiced.choices->quietest = 49;
+    voiced.pieces(tone(50, 80));
+    EXPECT(voiced.pieces(tone(50, 3)) == "___");
+}
+
+void allGoesOutAtOnceWhereNothingIsLookedFor() {
+    Voiced voiced;
+    EXPECT(voiced.pieces(tone(60, 5), 0) == "/####");
+}
+
+void onlySpeechGoesOut() {
+    Voiced voiced;
+    voiced.choices->sending = KANNU_CALL_SEND_SPEECH;
+    EXPECT(voiced.pieces(noise(35, 100)) == std::string(100, '_'));
+    const auto spoken = voiced.pieces(voice(300));
+    const auto first = spoken.find('/');
+    std::printf("speech goes out from %zu ms on\n", first * 10);
+    EXPECT(first < 40);
+    // One stretch, over the gaps between syllables.
+    EXPECT(spoken.find_first_not_of("#0", first + 1) == std::string::npos);
+    const auto after = voiced.pieces(std::vector<int16_t>(samples * 100));
+    EXPECT(after.ends_with(std::string(20, '_')));
+}
+
+void nothingFromBeforeAMuteGoesOutAfterIt() {
+    Voiced voiced;
+    voiced.choices->sending = KANNU_CALL_SEND_LOUD;
+    voiced.choices->quietest = 40;
+    EXPECT(voiced.pieces(tone(30, 10)).ends_with("###"));
+    ++voiced.choices->mutes;
+    // A muted track hands on silence.
+    EXPECT(voiced.pieces(std::vector<int16_t>(samples * 3)) == "0__");
+    // Its start is what was recorded since: silence for 60 ms, then the tone.
+    EXPECT(voiced.pieces(tone(30, 12)) == "000000######");
+    voiced.choices->sending = KANNU_CALL_SEND_ALL;
+    EXPECT(voiced.pieces(tone(30, 3), 0) == "###");
+}
+
+void theKeyAndTheVoiceBothClose() {
+    Voiced voiced;
+    voiced.choices->sending = KANNU_CALL_SEND_LOUD;
+    voiced.choices->quietest = 40;
+    voiced.choices->isTalking = false;
+    // Without the key there is no packet, however loud.
+    EXPECT(voiced.pieces(tone(30, 10)) == "----------");
+    voiced.choices->isTalking = true;
+    EXPECT(voiced.pieces(tone(30, 5)) == "/####");
 }
 
 // The clock of the pause tests.
@@ -227,7 +436,8 @@ void aVolumeAboveTheSentOneDoesNotCrackle() {
         Tone tone;
         tone.amplitude = 32767 * std::pow(10, sent / 20);
         tone.volume = percent / (100.0 * CallMixer::headroom);
-        const auto mixer = webrtc::make_ref_counted<CallMixer>(std::make_shared<Chimes>());
+        const auto mixer = webrtc::make_ref_counted<CallMixer>(std::make_shared<Chimes>(),
+                                                                    std::make_shared<SayBack>());
         mixer->AddSource(&tone);
         const auto heard = hear(*mixer, tone.pitch, percent == 200 ? 2 : 1);
         mixer->RemoveSource(&tone);
@@ -276,7 +486,7 @@ void aChimeRisesWhenSomeoneCameAndFallsWhenSomeoneWent() {
         chimes.play(chime, at);
         EXPECT(chimes.isSounding(at));
         const auto sound = read(chimes, at);
-        EXPECT(sound.size() == size_t(rate * Chimes::length.count() / 1000));
+        EXPECT(sound.size() == size_t(rate * Chimes::lengthOf(KANNU_CALL_CHIME_CAME).count() / 1000));
         EXPECT(!chimes.isSounding(at));
         const double first = pitchOf(sound, 0, 4800);
         const double second = pitchOf(sound, 6000, 13000);
@@ -300,7 +510,7 @@ void chimesWaitForEachOtherButNotForASpeaker() {
     chimes.play(KANNU_CALL_CHIME_CAME, at);
     float piece[samples];
     EXPECT(chimes.read(piece, samples, rate, 1, at));
-    constexpr size_t one = size_t(rate * Chimes::length.count() / 1000);
+    constexpr size_t one = size_t(rate * Chimes::lengthOf(KANNU_CALL_CHIME_CAME).count() / 1000);
     // One of the kind that sounds is one with it.
     chimes.play(KANNU_CALL_CHIME_CAME, at);
     EXPECT(read(chimes, at).size() + samples == one);
@@ -321,9 +531,130 @@ void chimesWaitForEachOtherButNotForASpeaker() {
     EXPECT(chimes.isSounding(at) && !chimes.isSounding(at + milliseconds(500)));
 }
 
+void theKeyHasASoundOfItsOwnEachWay() {
+    float peaks[2] = {};
+    double pitches[2] = {};
+    for (const bool isDown : {true, false}) {
+        Chimes chimes;
+        auto at = Chimes::Clock::now();
+        chimes.play(isDown ? KANNU_CALL_CHIME_KEY_DOWN : KANNU_CALL_CHIME_KEY_UP, at);
+        const auto sound = read(chimes, at);
+        EXPECT(sound.size() == rate * 80 / 1000);
+        pitches[isDown] = pitchOf(sound, 0, sound.size());
+        for (const float sample : sound) peaks[isDown] = std::max(peaks[isDown], std::abs(sample));
+        EXPECT(std::abs(sound.back()) < 0.01);
+    }
+    EXPECT(pitches[true] > pitches[false] + 100);
+    // Quieter than the sounds of people who come and go.
+    EXPECT(peaks[true] < 0.5 && peaks[false] < 0.5 && peaks[true] > 0.3 && peaks[false] > 0.3);
+}
+
+// Hands a sound to a SayBack as it would arrive, and takes what a speaker plays meanwhile.
+struct Tested {
+    SayBack back;
+    std::vector<int16_t> given;
+    std::vector<int16_t> played;
+    // The state after each 10 ms: w, k or p.
+    std::string states;
+
+    void hear(const std::vector<int16_t>& sound, bool hasSpeaker = true) {
+        for (size_t i = 0; i < sound.size() / samples; ++i) {
+            back.hear(pieceOf(sound, i));
+            float piece[samples];
+            if (hasSpeaker && back.read(piece, samples, rate))
+                for (const float sample : piece) played.push_back(int16_t(sample));
+            states += back.state() == KANNU_CALL_SAY_BACK_WAITING   ? 'w'
+                      : back.state() == KANNU_CALL_SAY_BACK_KEEPING ? 'k'
+                                                                    : 'p';
+        }
+        given.insert(given.end(), sound.begin(), sound.end());
+    }
+    // Where in what was given the played sound begins, in pieces.
+    int playedFrom() const {
+        const auto found = std::search(given.begin(), given.end(), played.begin(), played.end());
+        return found == given.end() || played.empty() ? -1 : int(found - given.begin()) / int(samples);
+    }
+};
+
+void whatIsSaidIsPlayedOnceThePersonPaused() {
+    Tested tested;
+    tested.hear(noise(70, 100));
+    EXPECT(tested.states == std::string(100, 'w') && tested.played.empty());
+    tested.hear(voice(200));
+    const auto begins = tested.states.find('k');
+    std::printf("a said word is kept from %d ms after it began\n", (int(begins) - 100) * 10);
+    EXPECT(begins < 120 && tested.states.ends_with('k') && tested.played.empty());
+    tested.hear(noise(70, 600));
+    // A second after the last word it plays, from half a second before the first one.
+    const auto plays = tested.states.find('p');
+    EXPECT(plays >= 380 && plays <= 400);
+    EXPECT(tested.playedFrom() == int(begins) - 50);
+    EXPECT(tested.states.find('w', plays) - plays + 1 == tested.played.size() / samples);
+    // What was kept but for most of the pause.
+    EXPECT(tested.played.size() / samples == plays - begins + 1 + 50 - 70);
+    // Then it waits again.
+    EXPECT(tested.states.ends_with("www"));
+    tested.hear(voice(200));
+    EXPECT(tested.states.ends_with('k'));
+}
+
+void whatThePlayedSoundLeavesInTheRoomIsNotKept() {
+    Tested tested;
+    tested.hear(tone(30, 100));
+    tested.hear(std::vector<int16_t>(samples * 120));
+    EXPECT(tested.states.ends_with('p'));
+    const auto rest = tested.states.size();
+    tested.hear(tone(30, 1000));
+    const auto waits = tested.states.find('w', rest);
+    // Deaf while it plays, and for half a second after.
+    EXPECT(waits != std::string::npos && tested.states.find('k', waits) == waits + 51);
+}
+
+void aLongSpeechIsPlayedAfterTenSeconds() {
+    Tested tested;
+    tested.hear(voice(1100));
+    EXPECT(tested.states.find('p') >= 940 && tested.states.find('p') <= 1005);
+    EXPECT(tested.back.state() == KANNU_CALL_SAY_BACK_PLAYING);
+}
+
+void withoutASpeakerItWaitsAgain() {
+    Tested tested;
+    tested.hear(tone(30, 50), false);
+    tested.hear(std::vector<int16_t>(samples * 120), false);
+    EXPECT(tested.states.ends_with('p'));
+    tested.hear(std::vector<int16_t>(samples * 201), false);
+    EXPECT(tested.states.ends_with('w'));
+    tested.hear(tone(30, 50));
+    EXPECT(tested.states.ends_with('k'));
+    tested.back.end();
+    EXPECT(tested.back.state() == KANNU_CALL_SAY_BACK_WAITING);
+    tested.hear(std::vector<int16_t>(samples * 300));
+    EXPECT(tested.states.ends_with(std::string(300, 'w')) && tested.played.empty());
+}
+
+void whatWasSaidIsInWhatTheSpeakerPlaysAsLoudAsItCame() {
+    const auto back = std::make_shared<SayBack>();
+    const auto mixer = webrtc::make_ref_counted<CallMixer>(std::make_shared<Chimes>(), back);
+    const auto said = tone(20, 100);
+    for (size_t i = 0; i < 100; ++i) back->hear(pieceOf(said, i));
+    const std::vector<int16_t> pause(samples);
+    webrtc::AudioFrame sound;
+    int peak = 0;
+    for (int i = 0; i < 120; ++i) back->hear(pieceOf(pause, 0));
+    EXPECT(back->state() == KANNU_CALL_SAY_BACK_PLAYING);
+    for (int i = 0; i < 50; ++i) {
+        mixer->Mix(2, &sound);
+        for (size_t k = 0; k < 2 * sound.samples_per_channel(); ++k)
+            peak = std::max(peak, std::abs(int(sound.data()[k])));
+    }
+    const int came = *std::max_element(said.begin(), said.end());
+    std::printf("said at %d, played at %d\n", came, peak);
+    EXPECT(std::abs(peak - came) < came / 50);
+}
+
 void aChimeIsInWhatTheSpeakerPlays() {
     const auto chimes = std::make_shared<Chimes>();
-    const auto mixer = webrtc::make_ref_counted<CallMixer>(chimes);
+    const auto mixer = webrtc::make_ref_counted<CallMixer>(chimes, std::make_shared<SayBack>());
     webrtc::AudioFrame sound;
     mixer->Mix(1, &sound);
     EXPECT(sound.muted());
@@ -347,11 +678,23 @@ void aChimeIsInWhatTheSpeakerPlays() {
 
 int main() {
     theGateOpensAtOnceAndClosesAfterTheLastSyllable();
+    speechIsFoundAndNoiseIsNot();
+    allGoesOutAtOnceWhereNothingIsLookedFor();
+    onlyWhatIsLoudEnoughGoesOut();
+    onlySpeechGoesOut();
+    nothingFromBeforeAMuteGoesOutAfterIt();
+    theKeyAndTheVoiceBothClose();
     theTimeGoesOnOverAPause();
     aVolumeAboveTheSentOneDoesNotCrackle();
     aChimeRisesWhenSomeoneCameAndFallsWhenSomeoneWent();
     chimesWaitForEachOtherButNotForASpeaker();
+    theKeyHasASoundOfItsOwnEachWay();
     aChimeIsInWhatTheSpeakerPlays();
+    whatIsSaidIsPlayedOnceThePersonPaused();
+    whatThePlayedSoundLeavesInTheRoomIsNotKept();
+    aLongSpeechIsPlayedAfterTenSeconds();
+    withoutASpeakerItWaitsAgain();
+    whatWasSaidIsInWhatTheSpeakerPlaysAsLoudAsItCame();
     std::printf("%d failed\n", failures);
     return failures == 0 ? 0 : 1;
 }

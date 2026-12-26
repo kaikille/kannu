@@ -62,7 +62,7 @@ class SessionModel final : public ViewModel {
     Q_PROPERTY(kannu::models::ConnectionModel* connection READ connection NOTIFY phaseChanged)
     // The microphone and the speaker of both kinds of room. Null where the app gave none.
     Q_PROPERTY(kannu::models::AudioDevicesModel* audioDevices READ audioDevices CONSTANT)
-    // The volumes, push to talk and the sounds of both kinds of room. Null where the app gave none.
+    // The person's choices for the sound of both kinds of room. Null where the app gave none.
     Q_PROPERTY(kannu::models::CallChoicesModel* callChoices READ callChoices CONSTANT)
 
 public:

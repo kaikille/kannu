@@ -139,12 +139,12 @@ TEST(AudioDevicesModel, aPickThatDidNotOpenIsNamed) {
     ASSERT_TRUE(eventually([&] { return model->speakers().size() == 3; }));
     model->chooseSpeaker("alsa_output.usb");
     ASSERT_TRUE(eventually([&] { return model->speaker() == "alsa_output.usb"; }));
-    model->devices()->report(model->devices()->state(), {"", ""});
+    model->devices()->report(&desk, model->devices()->state(), {"", ""});
     ASSERT_TRUE(eventually([&] { return model->refusedSpeaker() == "Headset"; }));
     EXPECT_EQ(model->refusedMicrophone(), "");
     EXPECT_EQ(model->missingSpeaker(), "");
     EXPECT_FALSE(model->speakers().last().toMap().value("isMissing").toBool());
-    model->devices()->report(model->devices()->state(), {});
+    model->devices()->report(&desk, model->devices()->state(), {});
     EXPECT_TRUE(eventually([&] { return model->refusedSpeaker().isEmpty(); }));
 }
 

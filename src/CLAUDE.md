@@ -60,16 +60,19 @@ docs are given from the root.
     and speaker each time WebRTC opens one, `stream_watch.h`, which tells it when a side last ran,
     `pulse_devices.cc`, which asks PulseAudio for their stable names, `own_loudness.h`, which
     measures the sound the device sends, `sound_processing.h`, which sets how late an echo is still
-    found, `talk_gate.h` and `pause_clock.h` for the push-to-talk key and the time a pause takes,
-    `call_mixer.h`, which plays each person at their volume with the sounds of `chimes.h`, and the
-    silent audio device the tests use; `tests/` the rules of `chosen_devices.h`, that measure, that
-    processing, that sound, what reaches the VP8 encoder and what a share gives each watcher's
-    encoder, in programs without GoogleTest.
+    found and turns noise suppression on and off, `speech_finder.h`, which tells speech from other
+    sound, `talk_gate.h` with when a person's sound goes out, by that or by the push-to-talk key,
+    `pause_clock.h` for the time a pause takes, `say_back.h`, which plays a person their own words
+    in the test of the microphone, `call_mixer.h`, which plays each person at their volume with the
+    sounds of `chimes.h`, and the silent audio device the tests use; `tests/` the rules of
+    `chosen_devices.h`, that measure, that processing, that sound, what reaches the VP8 encoder and
+    what a share gives each watcher's encoder, in programs without GoogleTest.
   - `core/`: `kannu_core`, everything that is not a view. `include/kannu/` holds the models,
     `ChatService` and `KannuClient`, the one class that calls Marmot C, `CallEngine` and
     `WebRTCCallEngine`, the classes that call `libkannu_webrtc.so` with `PortalScreenSource` behind
     `ScreenSource`, `AudioDevices` with the picked microphone and speaker and the rules for one that
-    is gone, `CallChoices` with mute, deafen, the volumes, push to talk and the sounds,
+    is gone, `CallChoices` with mute, deafen, the volumes, push to talk, when speech goes out, noise
+    suppression and the sounds, `MicrophoneTest`, which runs an engine linked to itself,
     `message_text.h` with the links in a message's text and the rows that begin a day, `CallSignal`
     and `VoiceRoom` with the room's rules, `room_connection.h` with how a call is in one word,
     `screen_place.h` and `PictureZoom` with where a watched screen is shown and which part of it; a
@@ -86,7 +89,8 @@ docs are given from the root.
     open and lets nothing back.
   - `models/`: `kannu_models`, the QML module `Kannu.Models`, one QObject view model per screen
     over `ChatService`, giving typed values only, `VoiceRoomModel` with its `ScreenFeed` and
-    `GuestRoomsModel` among them, `CallChoicesModel`, which keeps `CallChoices` in a file,
+    `GuestRoomsModel` among them, `CallChoicesModel`, which keeps `CallChoices` in a file, its
+    `MicrophoneModel` with how loud the microphone is and its test,
     `PortalTalkKey`, which asks the desktop for the push-to-talk key and those that mute and deafen,
     and `RelayGuestRoomTransport`, which talks to a guest room's relays over Qt WebSockets.
     `sign_out_models.h` holds the question before signing out, which also checks the key to use in
@@ -128,8 +132,9 @@ docs are given from the root.
     Qt, giving typed values only, `VoiceRoomModel` over the library's `VoiceRoom`, with the
     `ScreenFeed` of the watched screen, and `GuestRoomsModel` among them, `AudioDevicesModel` with
     the picked microphone and speaker, kept in a file beside the storage, `CallChoicesModel` with
-    mute, deafen, the volumes, push to talk and the sounds, kept the same way, and `TalkKeys` with
-    the keys for a game, whose events the app's `RawTalkKeySource` gives it;
+    mute, deafen, the volumes, push to talk, when speech goes out, noise suppression and the sounds,
+    kept the same way, its `MicrophoneModel` with how loud the microphone is and its test, and
+    `TalkKeys` with the keys for a game, whose events the app's `RawTalkKeySource` gives it;
     `include/kannu/win/view_model.h` holds the `Dispatcher` they run their work through, `rows.h`
     the lists that report which rows changed and the steps from one order of rows to another, and
     `room_calls.h` counts the calls to a room that are on their way, which a closing app waits for.
@@ -140,7 +145,8 @@ docs are given from the root.
     `packages.config`, `Package.appxmanifest`, the MSIX package's manifest, and the views, built in
     C++ with no XAML page: `window.cpp` the window, which wires in the real `KannuClient` and
     `WebRTCCallEngine`, one `*-view.cpp` per screen, `voice-room-bar.cpp` the voice room's bar and
-    controls, `guest-room-bar.cpp` a guest room's, `room-people.cpp` the people of a room under its
+    controls, `microphone-choices.cpp` the part of its menu on when the others hear the person,
+    `guest-room-bar.cpp` a guest room's, `room-people.cpp` the people of a room under its
     chat in the list, `shared-screen.cpp` a watched screen, `screen-window.cpp` its own window,
     `screen-capture.cpp` what this device shares, `sign-out-views.cpp` what signing out shows,
     `dialogs.cpp` the dialogs, `texts.cpp` the words for every typed value, `ui.cpp` what the views

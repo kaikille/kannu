@@ -239,6 +239,7 @@ WebRTCCallEngine::~WebRTCCallEngine() {
     deviceChanges_.reset();
     if (endShare()) screen_->stop();
     worker_.reset();
+    if (audioDevices_) audioDevices_->ended(this);
     std::lock_guard lock(listeners_->engineMutex);
     listeners_->engine = nullptr;
 }
@@ -263,7 +264,7 @@ void WebRTCCallEngine::stop() {
     endPick();
     if (!audioDevices_) return;
     std::lock_guard lock(devicesMutex_);
-    audioDevices_->report(audioDevices_->state(), {});
+    audioDevices_->ended(this);
 }
 
 void WebRTCCallEngine::setMuted(bool muted) {
@@ -278,14 +279,38 @@ void WebRTCCallEngine::setVolume(int percent, const std::string& link) {
     kannu_call_engine_set_volume(handle_->engine, link.c_str(), percent);
 }
 
-void WebRTCCallEngine::setTalking(bool isTalking) {
-    kannu_call_engine_set_talking(handle_->engine, isTalking ? 1 : 0);
+void WebRTCCallEngine::setTalking(bool isTalking, std::chrono::milliseconds delay) {
+    kannu_call_engine_set_talking(handle_->engine, isTalking ? 1 : 0,
+                                  static_cast<std::uint32_t>(delay.count()));
+}
+
+void WebRTCCallEngine::setSending(const CallSending& sending) {
+    const auto kind = [&] {
+        switch (sending.kind) {
+            case CallSending::Kind::speech: return KANNU_CALL_SEND_SPEECH;
+            case CallSending::Kind::loud: return KANNU_CALL_SEND_LOUD;
+            case CallSending::Kind::all: break;
+        }
+        return KANNU_CALL_SEND_ALL;
+    }();
+    kannu_call_engine_set_sending(handle_->engine, kind, sending.quietest);
+}
+
+void WebRTCCallEngine::setNoiseSuppression(bool isOn) {
+    kannu_call_engine_set_noise_suppression(handle_->engine, isOn ? 1 : 0);
 }
 
 void WebRTCCallEngine::play(CallChime chime) {
-    kannu_call_engine_play_chime(handle_->engine, chime == CallChime::came
-                                                      ? KANNU_CALL_CHIME_CAME
-                                                      : KANNU_CALL_CHIME_WENT);
+    const auto kind = [&] {
+        switch (chime) {
+            case CallChime::went: return KANNU_CALL_CHIME_WENT;
+            case CallChime::keyDown: return KANNU_CALL_CHIME_KEY_DOWN;
+            case CallChime::keyUp: return KANNU_CALL_CHIME_KEY_UP;
+            case CallChime::came: break;
+        }
+        return KANNU_CALL_CHIME_CAME;
+    }();
+    kannu_call_engine_play_chime(handle_->engine, kind);
 }
 
 std::optional<CallSound> WebRTCCallEngine::sound(const std::string& link) {
@@ -297,10 +322,23 @@ std::optional<CallSound> WebRTCCallEngine::sound(const std::string& link) {
     return sound;
 }
 
-std::optional<int> WebRTCCallEngine::ownLoudness() {
+MicrophoneLevel WebRTCCallEngine::microphone() {
     const int loudness = kannu_call_engine_own_loudness(handle_->engine);
-    if (loudness < 0) return std::nullopt;
-    return loudness;
+    if (loudness < 0) return {};
+    return {loudness, kannu_call_engine_is_sending(handle_->engine) != 0};
+}
+
+void WebRTCCallEngine::sayBack(const std::string& link) {
+    check([&](char**) { return kannu_call_engine_say_back(handle_->engine, link.c_str()); });
+}
+
+SayBack WebRTCCallEngine::sayBackState() {
+    switch (kannu_call_engine_say_back_state(handle_->engine)) {
+        case KANNU_CALL_SAY_BACK_KEEPING: return SayBack::keeping;
+        case KANNU_CALL_SAY_BACK_PLAYING: return SayBack::playing;
+        case KANNU_CALL_SAY_BACK_WAITING: break;
+    }
+    return SayBack::waiting;
 }
 
 std::string WebRTCCallEngine::offer(const std::string& link) {
@@ -345,7 +383,7 @@ void WebRTCCallEngine::useDevices() {
         std::lock_guard starting(mutex_);
         if (!isStarted_) return;
     }
-    audioDevices_->report(state, usedDevices());
+    audioDevices_->report(this, state, usedDevices());
 }
 
 WebRTCCallEngine::UsedDevices WebRTCCallEngine::usedDevices() {

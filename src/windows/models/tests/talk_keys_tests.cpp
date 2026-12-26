@@ -15,6 +15,7 @@ using test::TestDispatcher;
 using Device = TalkKey::Device;
 using Listening = TalkKeySource::Listening;
 using Use = TalkKeys::Use;
+using Wanted = TalkKeys::Wanted;
 
 const TalkKey space{Device::keyboard, 0x39};
 const TalkKey leftShift{Device::keyboard, 0x2A};
@@ -27,7 +28,7 @@ const TalkKey sideButton{Device::mouse, 4};
 struct Desk {
     explicit Desk(std::optional<TalkKey> key = space, bool isWanted = true) {
         keys.setKey(Use::talk, key);
-        keys.setWanted(Use::talk, isWanted);
+        keys.setWanted(Use::talk, isWanted ? Wanted::inRoom : Wanted::no);
         keys.heldChanged.connect([this](Use use) {
             use == Use::talk ? turns.push_back(keys.isHeld(use)) : switches.push_back(use);
         });
@@ -84,14 +85,38 @@ TEST(TalkKeys, otherKeysHeldWithItChangeNothing) {
 TEST(TalkKeys, itListensOnlyWhileItIsWantedAndHasAKey) {
     Desk desk(space, false);
     EXPECT_TRUE(desk.source->asked.empty());
-    desk.keys.setWanted(Use::talk, true);
+    desk.keys.setWanted(Use::talk, Wanted::inRoom);
     EXPECT_EQ(desk.source->listening, Listening::toKeyboard);
     desk.keys.setKey(Use::talk, sideButton);
     EXPECT_EQ(desk.source->listening, Listening::toMouse);
     desk.keys.setKey(Use::talk, std::nullopt);
     EXPECT_EQ(desk.source->listening, Listening::no);
     desk.keys.setKey(Use::talk, space);
-    desk.keys.setWanted(Use::talk, false);
+    desk.keys.setWanted(Use::talk, Wanted::no);
+    EXPECT_EQ(desk.source->listening, Listening::no);
+}
+
+TEST(TalkKeys, outsideARoomItListensOnlyToPick) {
+    Desk desk(space, false);
+    desk.keys.setWanted(Use::talk, Wanted::toPick);
+    EXPECT_EQ(desk.source->listening, Listening::no);
+    desk.keys.pick(Use::talk);
+    EXPECT_NE(desk.source->listening, Listening::no);
+    desk.source->press(sideButton);
+    desk.source->release(sideButton);
+    EXPECT_EQ(desk.keys.key(Use::talk), sideButton);
+    EXPECT_EQ(desk.source->listening, Listening::no);
+    // One that was on its way.
+    desk.source->turned({sideButton, true});
+    EXPECT_FALSE(desk.keys.isHeld(Use::talk));
+
+    desk.keys.setWanted(Use::talk, Wanted::inRoom);
+    EXPECT_EQ(desk.source->listening, Listening::toMouse);
+    desk.source->press(sideButton);
+    EXPECT_TRUE(desk.keys.isHeld(Use::talk));
+    // The room is left with the menu open.
+    desk.keys.setWanted(Use::talk, Wanted::toPick);
+    EXPECT_FALSE(desk.keys.isHeld(Use::talk));
     EXPECT_EQ(desk.source->listening, Listening::no);
 }
 
@@ -101,7 +126,7 @@ TEST(TalkKeys, itStopsListeningAsItGoes) {
     {
         TalkKeys keys(dispatcher, source);
         keys.setKey(Use::talk, space);
-        keys.setWanted(Use::talk, true);
+        keys.setWanted(Use::talk, Wanted::inRoom);
     }
     EXPECT_EQ(source->listening, Listening::no);
     source->turned({space, true});
@@ -110,7 +135,7 @@ TEST(TalkKeys, itStopsListeningAsItGoes) {
 TEST(TalkKeys, leavingTheRoomLetsGo) {
     Desk desk;
     desk.source->press(space);
-    desk.keys.setWanted(Use::talk, false);
+    desk.keys.setWanted(Use::talk, Wanted::no);
     EXPECT_FALSE(desk.keys.isHeld(Use::talk));
     // One that was on its way.
     desk.source->turned({space, true});
@@ -222,7 +247,7 @@ TEST(TalkKeys, pickingEndsWithTheRoomAndNeedsOne) {
     desk.source->press(space);
     desk.keys.pick(Use::talk);
     EXPECT_FALSE(desk.keys.isHeld(Use::talk));
-    desk.keys.setWanted(Use::talk, false);
+    desk.keys.setWanted(Use::talk, Wanted::no);
     EXPECT_FALSE(desk.keys.picking().has_value());
     EXPECT_EQ(desk.source->listening, Listening::no);
     desk.keys.pick(Use::talk);
@@ -233,8 +258,8 @@ TEST(TalkKeys, pickingEndsWithTheRoomAndNeedsOne) {
 // All three keys, on two devices.
 struct ThreeKeys : Desk {
     ThreeKeys() {
-        keys.setWanted(Use::mute, true);
-        keys.setWanted(Use::deafen, true);
+        keys.setWanted(Use::mute, Wanted::inRoom);
+        keys.setWanted(Use::deafen, Wanted::inRoom);
         keys.setKey(Use::mute, sideButton);
         keys.setKey(Use::deafen, leftShift);
     }
@@ -270,17 +295,17 @@ TEST(TalkKeys, aKeyWhoseReleaseWentUnseenCountsAgainAtTheNextPress) {
 TEST(TalkKeys, itListensToTheDevicesOfTheKeysThatAreWanted) {
     ThreeKeys desk;
     EXPECT_EQ(desk.source->listening, Listening::toBoth);
-    desk.keys.setWanted(Use::mute, false);
+    desk.keys.setWanted(Use::mute, Wanted::no);
     EXPECT_EQ(desk.source->listening, Listening::toKeyboard);
-    desk.keys.setWanted(Use::talk, false);
+    desk.keys.setWanted(Use::talk, Wanted::no);
     EXPECT_EQ(desk.source->listening, Listening::toKeyboard);
     desk.source->press(space);
     desk.source->press(sideButton);
     EXPECT_TRUE(desk.turns.empty());
     EXPECT_TRUE(desk.switches.empty());
-    desk.keys.setWanted(Use::deafen, false);
+    desk.keys.setWanted(Use::deafen, Wanted::no);
     EXPECT_EQ(desk.source->listening, Listening::no);
-    desk.keys.setWanted(Use::mute, true);
+    desk.keys.setWanted(Use::mute, Wanted::inRoom);
     EXPECT_EQ(desk.source->listening, Listening::toMouse);
 }
 
@@ -311,7 +336,7 @@ TEST(TalkKeys, theKeyHeldToTalkIsNotTakenWhileItIsWanted) {
     desk.source->release(space);
     EXPECT_EQ(desk.keys.picking(), Use::mute);
     EXPECT_EQ(desk.keys.key(Use::talk), space);
-    desk.keys.setWanted(Use::talk, false);
+    desk.keys.setWanted(Use::talk, Wanted::no);
     desk.source->press(space);
     desk.source->release(space);
     EXPECT_EQ(desk.keys.key(Use::mute), space);
@@ -339,9 +364,9 @@ TEST(TalkKeys, pickingGoesOverToTheUseAskedForLast) {
     EXPECT_EQ(desk.keys.picking(), Use::deafen);
     EXPECT_EQ(desk.keys.key(Use::mute), sideButton);
     // The end of another's use does not end it.
-    desk.keys.setWanted(Use::mute, false);
+    desk.keys.setWanted(Use::mute, Wanted::no);
     EXPECT_EQ(desk.keys.picking(), Use::deafen);
-    desk.keys.setWanted(Use::deafen, false);
+    desk.keys.setWanted(Use::deafen, Wanted::no);
     EXPECT_FALSE(desk.keys.picking().has_value());
 }
 

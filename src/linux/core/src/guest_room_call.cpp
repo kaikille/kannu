@@ -122,11 +122,14 @@ std::shared_ptr<CallChoices> GuestRoomCall::choices() {
 void GuestRoomCall::follow() {
     std::lock_guard lock(mutex_);
     const auto chosen = choices_->state();
-    engine_->setTalking(chosen.isKeyOpen());
-    const bool isClosed = chosen.isMicrophoneClosed();
-    if (std::exchange(isMicrophoneClosed_, isClosed) != isClosed)
+    const auto before = std::exchange(followed_, chosen);
+    engine_->setTalking(chosen.isKeyOpen(), chosen.releaseDelay);
+    engine_->setSending(chosen.sending());
+    engine_->setNoiseSuppression(chosen.suppressesNoise);
+    if (const auto sound = chosen.keySound(before)) engine_->play(*sound);
+    if (chosen.isMicrophoneClosed() != before.isMicrophoneClosed())
         tasks_->spawn([this] { syncMicrophone(); });
-    if (std::exchange(isDeafened_, chosen.isDeafened) != chosen.isDeafened)
+    if (chosen.isSilenced() != before.isSilenced())
         for (const auto& [peer, link] : links_)
             tasks_->spawn([this, peer = peer] { syncPlaying(peer); });
     publish();
@@ -135,6 +138,10 @@ void GuestRoomCall::follow() {
 void GuestRoomCall::syncMicrophone() {
     std::lock_guard syncing(mutingMutex_);
     engine_->setMuted(choices()->state().isMicrophoneClosed());
+}
+
+MicrophoneLevel GuestRoomCall::microphone() {
+    return engine_->microphone();
 }
 
 GuestRoomCall::State GuestRoomCall::state() {
@@ -609,7 +616,7 @@ void GuestRoomCall::syncPlaying(const std::string& peer) {
         auto found = links_.find(peer);
         if (found == links_.end()) return;
         engineId = found->second.engineId;
-        isPlayed = !isSilenced(peer) && !choices_->state().isDeafened;
+        isPlayed = !isSilenced(peer) && !choices_->state().isSilenced();
     }
     engine_->setPlaying(isPlayed, engineId);
 }
@@ -794,7 +801,7 @@ void GuestRoomCall::part(const std::string& peer) {
 
 void GuestRoomCall::play(std::optional<CallChime> chime) {
     const auto chosen = choices_->state();
-    if (chime && chosen.hasChimes && !chosen.isDeafened) engine_->play(*chime);
+    if (chime && chosen.hasChimes && !chosen.isSilenced()) engine_->play(*chime);
 }
 
 bool GuestRoomCall::look() {

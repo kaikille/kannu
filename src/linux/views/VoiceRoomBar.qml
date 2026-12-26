@@ -68,6 +68,15 @@ ToolBar {
                     isDeafened: bar.voice.isDeafened
                     onPicked: deafened => bar.voice.setDeafened(deafened)
                 }
+                Loader {
+                    active: bar.isOut && bar.devices !== null
+                    visible: active
+
+                    sourceComponent: AudioDevicesButton {
+                        devices: bar.devices
+                        choices: bar.choices
+                    }
+                }
                 LeavingButton {
                     visible: !bar.isHere
                     guests: bar.guests

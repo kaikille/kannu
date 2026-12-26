@@ -26,6 +26,7 @@
 #include "eventually.h"
 #include "fake_audio_device_source.h"
 #include "fake_call_engine.h"
+#include "shared_call_engine.h"
 #include "fake_chat_service.h"
 #include "fake_guest_room_transport.h"
 #include "fake_talk_key.h"
@@ -350,6 +351,19 @@ void click(QQuickWindow& window, const char* button) {
         std::fprintf(stderr, "no %s to click\n", button);
 }
 
+// The open menu or window over the others, scrolled as far as it goes.
+void scrollToEnd(QQuickWindow& window) {
+    settle();
+    QQuickItem* popup = findView(window, "QQuickPopupItem");
+    QQuickItem* view = popup ? findView(popup, "QQuickFlickable") : nullptr;
+    if (!view) {
+        std::fprintf(stderr, "nothing open to scroll\n");
+        return;
+    }
+    view->setProperty("contentY", std::max(0.0, view->property("contentHeight").toDouble() -
+                                                    view->height()));
+}
+
 // What has the keyboard is scrolled into sight.
 void focus(QQuickItem* in, const QString& button) {
     if (!in->isVisible()) return;
@@ -418,8 +432,12 @@ struct VoiceSample {
     kannu::models::AudioDevicesModel devices{sound, settings.filePath("settings.ini"),
                                              std::chrono::milliseconds(50)};
     test::FakeTalkKey* const key = new test::FakeTalkKey();
-    kannu::models::CallChoicesModel choices{std::unique_ptr<kannu::models::TalkKey>(key),
-                                            settings.filePath("call-choices.ini")};
+    // Of the tests of the microphone.
+    std::shared_ptr<test::FakeCallEngine> testEngine = std::make_shared<test::FakeCallEngine>();
+    kannu::models::CallChoicesModel choices{
+        std::unique_ptr<kannu::models::TalkKey>(key), settings.filePath("call-choices.ini"),
+        std::chrono::milliseconds(500),
+        [this] { return std::make_unique<test::SharedCallEngine>(testEngine); }};
     std::unique_ptr<SessionModel> model;
 
 private:
@@ -624,6 +642,64 @@ int main(int argc, char* argv[]) {
         sample.choices.setMuteKeys(true);
         sample.key->answer(kannu::models::TalkKey::Access::ready, {"F8", "F9", "F10"}, true);
         shots.window("voice-room-keys-menu", properties, openMenu);
+    }
+    {
+        // When the others hear, and the test of the microphone: before a join, while speech is
+        // found, with a loudness that the person set and nobody speaking, with a key, and through
+        // the test.
+        VoiceSample sample;
+        const QVariantMap properties{{"session", QVariant::fromValue(sample.model.get())}};
+        auto* microphone = sample.choices.microphone();
+        const auto openMenu = [](QQuickWindow& window) {
+            pick(window, "hiking");
+            click(window, "AudioDevicesButton");
+        };
+        // With the end of the menu in sight.
+        const auto openEnd = [&](QQuickWindow& window) {
+            openMenu(window);
+            scrollToEnd(window);
+        };
+        shots.window("microphone-before-a-join", properties, openEnd);
+        auto* voice = sample.model->voiceRoom();
+        voice->join("hiking");
+        eventually([&] { return voice->joinedGroupId() == "hiking"; });
+        sample.join("mia");
+        sample.engine->setOwnLoudness(31);
+        shots.window("microphone-speech", properties, openEnd);
+        sample.choices.setFindsSpeech(false);
+        sample.engine->setOwnLoudness(64, false);
+        shots.window("microphone-slider", properties, openEnd);
+        sample.choices.setQuietest(100);
+        sample.engine->setOwnLoudness(64);
+        shots.window("microphone-slider-everything", properties, openEnd);
+        sample.pushToTalk();
+        shots.window("microphone-push-to-talk", properties, openMenu);
+        sample.choices.setPushToTalk(false);
+        sample.choices.setFindsSpeech(true);
+        sample.testEngine->setOwnLoudness(38);
+        const auto test = [&](const char* name, SayBack state) {
+            sample.testEngine->setSayBack(state);
+            shots.window(name, properties, [&](QQuickWindow& window) {
+                openMenu(window);
+                microphone->startTest();
+                eventually([&] {
+                    return microphone->test() ==
+                           KannuEnums::MicrophoneTest(int(state) +
+                                                      int(KannuEnums::MicrophoneTest::Waiting));
+                });
+                scrollToEnd(window);
+            });
+        };
+        test("microphone-test-waiting", SayBack::waiting);
+        test("microphone-test-keeping", SayBack::keeping);
+        test("microphone-test-playing", SayBack::playing);
+        sample.testEngine->setStartFailure(Error(Error::Code::microphoneUnavailable, "none"));
+        shots.window("microphone-test-none", properties, [&](QQuickWindow& window) {
+            openMenu(window);
+            microphone->startTest();
+            eventually([&] { return microphone->error() != KannuEnums::ErrorCode::None; });
+            scrollToEnd(window);
+        });
     }
     {
         // In the family's room alone, looking at it.

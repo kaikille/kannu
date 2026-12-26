@@ -1,4 +1,4 @@
-// How much of an echo is left after WebRTC's processing. A program without GoogleTest, whose
+// How much of an echo and of steady noise is left after WebRTC's processing. A program without GoogleTest, whose
 // build uses another C++ library.
 #include "sound_processing.h"
 
@@ -54,10 +54,33 @@ double fall(int late) {
     return decibels(before) - decibels(after);
 }
 
+// By how many decibels steady noise fell in the last 2 of 6 seconds.
+double fallOfNoise(bool isSuppressed) {
+    const auto processing =
+        soundProcessing(webrtc::CreateEnvironment(), std::make_shared<OwnLoudness>());
+    suppressNoise(*processing, isSuppressed);
+    std::mt19937 random(1);
+    std::normal_distribution<double> noise(0, 300);
+    const webrtc::StreamConfig config(rate, 1);
+    double before = 0, after = 0;
+    std::vector<int16_t> sound(samples);
+    for (int piece = 0; piece < 600; ++piece) {
+        for (int16_t& one : sound) one = int16_t(noise(random));
+        const bool counts = piece >= 400;
+        for (const int16_t one : sound) before += counts ? double(one) * one : 0;
+        processing->ProcessStream(sound.data(), config, config, sound.data());
+        for (const int16_t one : sound) after += counts ? double(one) * one : 0;
+    }
+    return decibels(before) - decibels(after);
+}
+
 }  // namespace
 
 int main() {
     int failures = 0;
+    const double suppressed = fallOfNoise(true), left = fallOfNoise(false);
+    std::printf("noise fell by %.0f dB, and by %.0f with that switched off\n", suppressed, left);
+    if (suppressed < 8 || left > 1) ++failures;
     for (const int late : {20, 250, 600, 1800}) {
         const double fell = fall(late);
         std::printf("an echo %d ms late fell by %.0f dB\n", late, fell);

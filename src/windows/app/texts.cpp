@@ -447,6 +447,46 @@ hstring talkKeyChoice(const CallChoicesModel& choices, CallChoicesModel::Use use
     return key ? L"Key for " + what + L": " + talkKey(*key) : L"Pick a key for " + what;
 }
 
+hstring whatIsSent(const CallChoicesModel& choices) {
+    if (choices.findsSpeech()) return L"The others hear you while you speak.";
+    return choices.quietest() >= CallChoices::everything
+               ? L"The others hear all that your microphone picks up."
+               : L"The others hear what is louder than this.";
+}
+
+hstring decibels(int decibels) { return to_hstring(decibels) + L" dB"; }
+
+hstring seconds(std::chrono::milliseconds time) {
+    wchar_t point[4]{};
+    GetLocaleInfoEx(LOCALE_NAME_USER_DEFAULT, LOCALE_SDECIMAL, point, 4);
+    const int tenths = static_cast<int>(time.count() / 100);
+    return to_hstring(tenths / 10) + point + to_hstring(tenths % 10) + L" s";
+}
+
+hstring microphoneTest(kannu::win::MicrophoneModel::Phase phase, bool isSilent,
+                       const std::optional<Error::Code>& problem, const std::string& detail) {
+    using Phase = kannu::win::MicrophoneModel::Phase;
+    switch (phase) {
+    case Phase::starting:
+        return L"The microphone is being opened.";
+    case Phase::waiting:
+        return isSilent ? L"Your microphone gives no sound at all. It may be switched off, or it "
+                          L"is another one that you want."
+                        : L"Say something, then pause to hear it.";
+    case Phase::keeping:
+        return L"Kannu listens until you pause.";
+    case Phase::playing:
+        return L"This is how the others hear you.";
+    case Phase::off:
+        break;
+    }
+    if (problem == Error::Code::microphoneUnavailable)
+        return L"Kannu found no microphone. Connect one, then try again.";
+    if (problem) return error(*problem, detail);
+    return L"Hear yourself as the others would. In a room, nobody hears you meanwhile, and you "
+           L"hear nobody.";
+}
+
 hstring pushToTalk(Talking talking, bool isMuted, bool isDeafened,
                    const CallChoicesModel& choices) {
     if (talking == Talking::held) return L"The others hear you";

@@ -50,6 +50,7 @@
 #include "rtc_base/network_constants.h"
 #include "rtc_base/ssl_adapter.h"
 #include "rtc_base/thread.h"
+#include "say_back.h"
 #include "screen.h"
 #include "silent_audio_device.h"
 #include "sound_processing.h"
@@ -301,6 +302,30 @@ private:
     bool closed_ = false;
 };
 
+// Hands the sound that arrives on a link to a SayBack.
+class ArrivingSound final : public webrtc::AudioTrackSinkInterface {
+public:
+    ArrivingSound(webrtc::scoped_refptr<webrtc::AudioTrackInterface> track,
+                  std::shared_ptr<kannu_webrtc::SayBack> sayBack)
+        : track_(std::move(track)), sayBack_(std::move(sayBack)) {
+        track_->AddSink(this);
+    }
+    ~ArrivingSound() override {
+        track_->RemoveSink(this);
+        sayBack_->end();
+    }
+
+    void OnData(const void* samples, int bits, int rate, size_t channels,
+                size_t length) override {
+        if (bits != 16) return;
+        sayBack_->hear({{static_cast<const int16_t*>(samples), length * channels}, channels, rate});
+    }
+
+private:
+    const webrtc::scoped_refptr<webrtc::AudioTrackInterface> track_;
+    const std::shared_ptr<kannu_webrtc::SayBack> sayBack_;
+};
+
 struct Link {
     // The video section: where this device's screen goes out and the other's comes in.
     struct Screen {
@@ -314,8 +339,10 @@ struct Link {
     webrtc::Thread* worker = nullptr;
     // Set once, under the engine's mutex.
     std::optional<Screen> screen;
+    std::unique_ptr<ArrivingSound> saidBack;
 
     ~Link() {
+        saidBack.reset();
         if (screen) {
             if (screen->track)
                 worker->BlockingCall([&] { screen->track->RemoveSink(screen->renderer.get()); });
@@ -437,8 +464,8 @@ struct KannuCallEngine {
     std::mutex shareMutex;
     KannuCallShareQuality quality = KANNU_CALL_SHARE_NORMAL;
     KannuCallSharePriority priority = KANNU_CALL_SHARE_MOVEMENT;
-    // Held while the microphone is muted or unmuted, so that two calls do not mix. Taken before
-    // mutex.
+    // Held while the microphone is muted or unmuted and while the noise suppression is switched, so
+    // that two calls do not mix. Taken before mutex.
     std::mutex muteMutex;
     // Held while the last link's devices are closed and while a link is added, whose devices open
     // after that. Taken before mutex.
@@ -450,6 +477,9 @@ struct KannuCallEngine {
     webrtc::scoped_refptr<webrtc::AudioTrackInterface> track;
     std::map<std::string, std::shared_ptr<Link>> links;
     std::shared_ptr<Share> share;
+    // Null with the silent audio device.
+    webrtc::scoped_refptr<webrtc::AudioProcessing> processing;
+    bool suppressesNoise = true;
     // Used and released on the worker thread.
     webrtc::scoped_refptr<kannu_webrtc::ChosenDevices> module;
 
@@ -458,14 +488,18 @@ struct KannuCallEngine {
         std::make_shared<kannu_webrtc::DevicePicks>();
     const std::shared_ptr<kannu_webrtc::OwnLoudness> ownLoudness =
         std::make_shared<kannu_webrtc::OwnLoudness>();
-    const std::shared_ptr<std::atomic<bool>> isTalking = std::make_shared<std::atomic<bool>>(true);
+    const std::shared_ptr<kannu_webrtc::GateChoices> gate =
+        std::make_shared<kannu_webrtc::GateChoices>();
     const std::shared_ptr<kannu_webrtc::PauseClock::Pauses> pauses =
         std::make_shared<kannu_webrtc::PauseClock::Pauses>(0);
     const std::shared_ptr<kannu_webrtc::Chimes> chimes = std::make_shared<kannu_webrtc::Chimes>();
+    const std::shared_ptr<kannu_webrtc::SayBack> saying = std::make_shared<kannu_webrtc::SayBack>();
 
     KannuCallStatus start(char** error);
     void stop();
     void setMuted(bool muted);
+    void setNoiseSuppression(bool isOn);
+    KannuCallStatus sayBack(const std::string& id);
     KannuCallStatus setPlaying(const std::string& id, bool playing);
     KannuCallStatus setVolume(const std::string& id, int percent);
     KannuCallStatus isPlaying(const std::string& id, int* playing);
@@ -532,10 +566,8 @@ KannuCallStatus KannuCallEngine::start(char** error) {
     });
     if (!device) return failed(error, "WebRTC started no audio device module");
 
-    // Echo cancellation and the rest for a microphone; silence needs none.
-    webrtc::scoped_refptr<webrtc::AudioProcessing> processing;
-    if (audio == KANNU_CALL_AUDIO_DEVICES)
-        processing = kannu_webrtc::soundProcessing(environment, ownLoudness);
+    // WebRTC makes one of its own when it gets none.
+    const auto processing = kannu_webrtc::soundProcessing(environment, ownLoudness);
 
     auto made = webrtc::CreatePeerConnectionFactory(
         network.get(), worker.get(), signaling.get(), device,
@@ -544,10 +576,11 @@ KannuCallStatus KannuCallEngine::start(char** error) {
             webrtc::VideoEncoderFactoryTemplate<kannu_webrtc::Vp8EncoderAdapter>>(),
         std::make_unique<
             webrtc::VideoDecoderFactoryTemplate<webrtc::LibvpxVp8DecoderTemplateAdapter>>(),
-        webrtc::make_ref_counted<kannu_webrtc::CallMixer>(chimes), processing,
-        std::make_unique<kannu_webrtc::TalkGate>(isTalking, pauses),
+        webrtc::make_ref_counted<kannu_webrtc::CallMixer>(chimes, saying), processing,
+        std::make_unique<kannu_webrtc::TalkGate>(gate, pauses),
         std::make_unique<WebRTCSettings>());
     if (!made) return failed(error, "WebRTC made no peer connection factory");
+    if (processing) kannu_webrtc::suppressNoise(*processing, suppressesNoise);
 
     if (audio == KANNU_CALL_AUDIO_DEVICES &&
         worker->BlockingCall([&] { return device->RecordingDevices(); }) <= 0)
@@ -567,6 +600,7 @@ KannuCallStatus KannuCallEngine::start(char** error) {
     track = made->CreateAudioTrack("audio", source.get());
     factory = made;
     module = device;
+    this->processing = processing;
     return KANNU_CALL_OK;
 }
 
@@ -583,6 +617,7 @@ void KannuCallEngine::stop() {
         track = nullptr;
         released = std::move(factory);
         device = std::move(module);
+        processing = nullptr;
     }
     closing.clear();
     ended.reset();
@@ -634,8 +669,22 @@ void KannuCallEngine::setMuted(bool muted) {
         device->setMuted(muted);
         device = nullptr;
     });
-    if (muted) ++*pauses;
+    if (muted) {
+        ++*pauses;
+        ++gate->mutes;
+    }
     if (!muted) track->set_enabled(true);
+}
+
+void KannuCallEngine::setNoiseSuppression(bool isOn) {
+    std::lock_guard muting(muteMutex);
+    webrtc::scoped_refptr<webrtc::AudioProcessing> processing;
+    {
+        std::lock_guard lock(mutex);
+        suppressesNoise = isOn;
+        processing = this->processing;
+    }
+    if (processing) kannu_webrtc::suppressNoise(*processing, isOn);
 }
 
 namespace {
@@ -717,6 +766,26 @@ KannuCallStatus KannuCallEngine::setPlaying(const std::string& id, bool playing)
     auto track = incomingAudio(*link);
     if (!track) return KANNU_CALL_FAILED;
     track->set_enabled(playing);
+    return KANNU_CALL_OK;
+}
+
+KannuCallStatus KannuCallEngine::sayBack(const std::string& id) {
+    std::shared_ptr<Link> link;
+    {
+        std::lock_guard lock(mutex);
+        if (auto found = links.find(id); found != links.end()) link = found->second;
+    }
+    if (!link) return KANNU_CALL_NO_SUCH_LINK;
+    const auto track = incomingAudio(*link);
+    if (!track || track->kind() != webrtc::MediaStreamTrackInterface::kAudioKind)
+        return KANNU_CALL_FAILED;
+    track->set_enabled(false);
+    auto arriving = std::make_unique<ArrivingSound>(
+        webrtc::scoped_refptr<webrtc::AudioTrackInterface>(
+            static_cast<webrtc::AudioTrackInterface*>(track.get())),
+        saying);
+    std::lock_guard lock(mutex);
+    std::swap(link->saidBack, arriving);
     return KANNU_CALL_OK;
 }
 
@@ -1241,8 +1310,33 @@ KANNU_EXPORT KannuCallStatus kannu_call_engine_set_volume(KannuCallEngine* engin
     return engine->setVolume(link, percent);
 }
 
-KANNU_EXPORT void kannu_call_engine_set_talking(KannuCallEngine* engine, int talking) {
-    *engine->isTalking = talking != 0;
+KANNU_EXPORT void kannu_call_engine_set_talking(KannuCallEngine* engine, int talking,
+                                                uint32_t delay_ms) {
+    engine->gate->millisecondsAfterKey = int(std::min<uint32_t>(delay_ms, 10000));
+    engine->gate->isTalking = talking != 0;
+}
+
+KANNU_EXPORT void kannu_call_engine_set_sending(KannuCallEngine* engine, KannuCallSending sending,
+                                                int quietest) {
+    engine->gate->quietest = quietest;
+    engine->gate->sending = sending;
+}
+
+KANNU_EXPORT int kannu_call_engine_is_sending(KannuCallEngine* engine) {
+    return engine->gate->isOpen ? 1 : 0;
+}
+
+KANNU_EXPORT void kannu_call_engine_set_noise_suppression(KannuCallEngine* engine, int on) {
+    engine->setNoiseSuppression(on != 0);
+}
+
+KANNU_EXPORT KannuCallStatus kannu_call_engine_say_back(KannuCallEngine* engine,
+                                                        const char* link) {
+    return engine->sayBack(link);
+}
+
+KANNU_EXPORT KannuCallSayBack kannu_call_engine_say_back_state(KannuCallEngine* engine) {
+    return engine->saying->state();
 }
 
 KANNU_EXPORT void kannu_call_engine_play_chime(KannuCallEngine* engine, KannuCallChime chime) {

@@ -53,7 +53,27 @@ typedef enum {
 typedef enum {
     KANNU_CALL_CHIME_CAME = 0,
     KANNU_CALL_CHIME_WENT = 1,
+    /* Of the push-to-talk key. */
+    KANNU_CALL_CHIME_KEY_DOWN = 2,
+    KANNU_CALL_CHIME_KEY_UP = 3,
 } KannuCallChime;
+
+/* What of the microphone's sound goes out. */
+typedef enum {
+    KANNU_CALL_SEND_ALL = 0,
+    /* Speech, as the engine finds it. */
+    KANNU_CALL_SEND_SPEECH = 1,
+    /* What is at least so loud. */
+    KANNU_CALL_SEND_LOUD = 2,
+} KannuCallSending;
+
+/* What a link that is said back does. */
+typedef enum {
+    /* For the person to say something. */
+    KANNU_CALL_SAY_BACK_WAITING = 0,
+    KANNU_CALL_SAY_BACK_KEEPING = 1,
+    KANNU_CALL_SAY_BACK_PLAYING = 2,
+} KannuCallSayBack;
 
 typedef struct {
     KannuCallAudio audio;
@@ -129,11 +149,23 @@ KANNU_CALL_API
 KannuCallStatus kannu_call_engine_set_volume(KannuCallEngine* engine, const char* link,
                                             int percent);
 /* Whether what the microphone records goes out, as it does at first. While not, the microphone
- * stays open and no sound packet is sent, from 200 ms after the call on. Muted, it is closed
+ * stays open and no sound packet is sent, from delay_ms after the call on. Muted, it is closed
  * whatever this says. Holds from one start to the next, before the first too, and waits for
  * nothing. */
 KANNU_CALL_API
-void kannu_call_engine_set_talking(KannuCallEngine* engine, int talking);
+void kannu_call_engine_set_talking(KannuCallEngine* engine, int talking, uint32_t delay_ms);
+/* What of it goes out while talking: everything at first. In the place of the rest go packets of
+ * silence, and all sound goes out 60 ms later than with KANNU_CALL_SEND_ALL. quietest is for
+ * KANNU_CALL_SEND_LOUD, in decibels below the loudest there is. Holds and waits as the above. */
+KANNU_CALL_API
+void kannu_call_engine_set_sending(KannuCallEngine* engine, KannuCallSending sending,
+                                   int quietest);
+/* Whether the newest sound of the microphone went out as it was. */
+KANNU_CALL_API
+int kannu_call_engine_is_sending(KannuCallEngine* engine);
+/* Whether steady noise is taken out of the microphone's sound, as at first. Holds as the above. */
+KANNU_CALL_API
+void kannu_call_engine_set_noise_suppression(KannuCallEngine* engine, int on);
 /* Plays a chime through the speaker, to this person alone: the echo canceller knows of it, and it
  * goes out on no link. It plays to its end when the last link closes meanwhile, and not at all
  * where no speaker is open. Two of a kind at once are one. Waits for nothing. */
@@ -180,6 +212,13 @@ KannuCallStatus kannu_call_engine_sound(KannuCallEngine* engine, const char* lin
  * microphone is closed, and always with the silent audio device. */
 KANNU_CALL_API
 int kannu_call_engine_own_loudness(KannuCallEngine* engine);
+
+/* For a link of this device to itself, whose own sound is stopped: what arrives on it is kept from
+ * the person's first word on, and played to them once they paused. One link at a time. */
+KANNU_CALL_API
+KannuCallStatus kannu_call_engine_say_back(KannuCallEngine* engine, const char* link);
+KANNU_CALL_API
+KannuCallSayBack kannu_call_engine_say_back_state(KannuCallEngine* engine);
 
 typedef enum {
     KANNU_CALL_MICROPHONE = 0,

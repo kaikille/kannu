@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <functional>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -97,14 +98,16 @@ public:
             auto& side = kind == Kind::microphone ? state_.microphone : state_.speaker;
             side.chosen = std::move(device);
             side.isRefused = false;
+            for (auto& [engine, refused] : refused_)
+                (kind == Kind::microphone ? refused.microphone : refused.speaker) = false;
             if (hasRead_) settle(side);
         }
         listeners_->deliver(state());
     }
 
-    // For the engine of a call, with the state it followed and what it runs since, and once the
-    // call ended.
-    void report(const State& followed, const Used& used) {
+    // For an engine, with the state it followed and what it runs since. A call and a test of the
+    // microphone can run at once, each with an engine of its own.
+    void report(const void* engine, const State& followed, const Used& used) {
         {
             std::lock_guard lock(mutex_);
             const State before = state_;
@@ -113,9 +116,22 @@ public:
                 return runs && runs->empty() && !side.used().empty() &&
                        side.used() == followed.used();
             };
-            state_.microphone.isRefused =
-                isRefused(state_.microphone, followed.microphone, used.microphone);
-            state_.speaker.isRefused = isRefused(state_.speaker, followed.speaker, used.speaker);
+            refused_[engine] = {
+                isRefused(state_.microphone, followed.microphone, used.microphone),
+                isRefused(state_.speaker, followed.speaker, used.speaker),
+            };
+            tellRefused();
+            if (state_ == before) return;
+        }
+        listeners_->deliver(state());
+    }
+    // For an engine that stopped.
+    void ended(const void* engine) {
+        {
+            std::lock_guard lock(mutex_);
+            const State before = state_;
+            refused_.erase(engine);
+            tellRefused();
             if (state_ == before) return;
         }
         listeners_->deliver(state());
@@ -142,6 +158,19 @@ public:
     }
 
 private:
+    struct Refused {
+        bool microphone = false;
+        bool speaker = false;
+    };
+
+    void tellRefused() {
+        state_.microphone.isRefused = state_.speaker.isRefused = false;
+        for (const auto& [engine, refused] : refused_) {
+            state_.microphone.isRefused = state_.microphone.isRefused || refused.microphone;
+            state_.speaker.isRefused = state_.speaker.isRefused || refused.speaker;
+        }
+    }
+
     static void settle(Side& side) {
         const auto found =
             std::find_if(side.present.begin(), side.present.end(),
@@ -156,6 +185,7 @@ private:
     const std::shared_ptr<Listeners<State>> listeners_ = std::make_shared<Listeners<State>>();
     std::mutex mutex_;
     State state_;
+    std::map<const void*, Refused> refused_;
     bool hasRead_ = false;
 };
 

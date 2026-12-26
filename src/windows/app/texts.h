@@ -62,6 +62,15 @@ winrt::hstring talkKey(const kannu::win::TalkKey& key);
 // The same on the button that picks another one, which asks for it while it is being picked.
 winrt::hstring talkKeyChoice(const kannu::win::CallChoicesModel& choices,
                              kannu::win::CallChoicesModel::Use use);
+// When the others hear the person without push to talk, and what the sliders for it stand at.
+winrt::hstring whatIsSent(const kannu::win::CallChoicesModel& choices);
+winrt::hstring decibels(int decibels);
+// In whole tenths of a second.
+winrt::hstring seconds(std::chrono::milliseconds time);
+// How far the test of the microphone is, under the button that starts it.
+winrt::hstring microphoneTest(kannu::win::MicrophoneModel::Phase phase, bool isSilent,
+                              const std::optional<Error::Code>& problem,
+                              const std::string& detail);
 // Whether the others hear the person at this device while push to talk is on.
 winrt::hstring pushToTalk(Talking talking, bool isMuted, bool isDeafened,
                           const kannu::win::CallChoicesModel& choices);

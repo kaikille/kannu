@@ -1082,7 +1082,7 @@ and 0.8 seconds is under [What the Linux tests showed](#what-the-linux-tests-sho
 
 Who is muted, since 2026-12-24, Claude's, on Linux and Windows, which share the rules. No event
 says it either. A muted device on Linux or Windows sends no sound packet, and an open microphone
-sends 50 a second, in a silent room too. So:
+sends 50 a second, in a silent room and while its person does not speak too. So:
 
 - A person is shown as muted once the looks have found no new sound packet on their connected link
   for a second, and something else of the link arrived meanwhile: a check of the connection, a
@@ -1143,15 +1143,19 @@ The volume of a person:
 
 Push to talk:
 
-- A choice beside mute, off at first. Off, the microphone is open, as before. On, the others hear
-  the person only while they hold a key they picked.
+- A choice, off at first. Off, the device sends while the person speaks, see [Sending while the
+  person speaks](#sending-while-the-person-speaks). On, the others hear the person only while they
+  hold a key they picked, and everything the microphone records then.
 - With the key up the device sends no sound packet, so Linux and Windows show the person as muted
   to the others, which is true.
 - The microphone stays open while the key is up, and what it records goes nowhere. The system shows
   it as in use, so the app says it in words. Closing it as a mute does would cut the start of what a
   person says, by what the opening took on 2026-12-23, see below.
-- What is said in the 0.2 seconds after the key is let go still goes out, so that no last syllable
-  is cut.
+- What is said in a time after the key is let go still goes out, so that no last syllable is cut:
+  0.2 seconds at first, and from 0 to 2 by a slider, as Discord's release delay [72].
+- A short note plays as the key goes down and a lower one as it comes up, to the person alone, each
+  with a switch, both on at first, as in Discord [73]. None while they are muted or deafened, and
+  none with nobody else in the room, where no speaker is open.
 - Mute wins over the key: a muted person is not heard, held or not, and the microphone is closed.
 - The app shows which of three it is. Open: heard all the time. Held: heard as long as the key is
   down. Closed: not heard, muted or with the key up.
@@ -1426,8 +1430,7 @@ which network each device was on in the test of 2026-12-07, and which addresses 
 - Removing a member. The apps act on a removal, and no Kannu app can make one yet.
 - Ringing, notifications and CallKit.
 - Who is speaking, and a choice of microphone and speaker, on the Mac, the iPhone and Android.
-- [Voice as in Discord](#voice-as-in-discord), round 1 on the Mac, the iPhone and Android, and rounds
-  2 to 4 everywhere.
+- [Voice as in Discord](#voice-as-in-discord) on the Mac, the iPhone and Android.
 - Who is muted: on the Mac, the iPhone and Android nothing shows it, and on Linux and Windows a
   muted Mac, iPhone, Android phone or guest is not shown.
 - A volume for each person, push to talk and a sound when people come and go, on the Mac, the iPhone
@@ -1455,7 +1458,7 @@ speak, and an alert when someone starts sharing. Where Discord's pages say nothi
 is: a person alone in a room stays in it, nobody hears a sound at their own coming or going, a lost
 link comes back by itself, and the app says before a join that it leaves another room.
 
-The rules below are those of rounds 1 and 2. Each is Claude's, 2026-12-26, for Linux and Windows,
+The rules below are those of rounds 1, 2 and 3. Each is Claude's, 2026-12-26, for Linux and Windows,
 which share them.
 
 #### Mute and deafen
@@ -1571,6 +1574,69 @@ What goes on a link stays as [Screen sharing](#screen-sharing) has it.
   through Qt.
 - Zoom works the same in all three places, and starts whole in each.
 - The keys that mute and deafen in Kannu's window work in the picture's too.
+
+#### Sending while the person speaks
+
+Without push to talk a device sends the microphone's sound only while the person speaks, as Discord's
+voice activity does [72]. Before, everything the microphone recorded went out.
+
+- At first the device finds speech by itself, as Discord's "Automatically determine input
+  sensitivity" does. WebRTC's own detector reads each 10 ms of what the echo canceller, the noise
+  suppression and the gain control left. Speech begins with one of more than 80 percent certainty,
+  and lasts while they stay above 50, and for 0.6 seconds after the last such.
+- With that choice off, everything as loud as a slider says goes out, and what follows within 0.6
+  seconds. The slider goes from 20 to 100 decibels below the loudest there is and stands at 50 at
+  first. At 100 all sound goes out, also the quietest: for music, or a voice the detector misses.
+- What goes out is 60 ms late, so that the start of the first word is in it. Discord names 200 ms for
+  its own. With push to talk, and with everything sent, nothing is held back.
+- In between the device sends packets of silence, 50 a second. So the others do not take the person
+  for muted, and a phone or a guest needs to know nothing of it.
+- The person's own mark for speaking shows only while their sound goes out.
+- Beside the slider a bar shows how loud the microphone is, by the same measure, and whether the
+  sound goes out. It moves while the device is in a room or a test runs. The microphone is never
+  opened for the bar alone.
+
+Measured on 2026-12-26, on one recorded voice of 11 seconds at four levels, 40 decibels apart, with
+and without noise under it, and on both moved up and down in pitch: 0.4 percent of the speech is lost
+on average and 1.2 at most. 9 of 10 words lose 10 ms of their start or less, the worst 30. Clicks of
+a keyboard open it for up to 8 percent of the time. A steady hum passed for speech in some of the
+made-up cases, and is then sent, as before. It was not tried on other people's voices or languages.
+
+#### Noise suppression
+
+WebRTC takes steady noise out of what the microphone records, as it did before, and a switch turns
+that off, on at first, as Discord's does [74]. It holds from the next 10 ms on. WebRTC's is not
+Discord's Krisp, and leaves more of a keyboard or of another voice.
+
+#### Testing the microphone
+
+- A button starts a test, in a room or not, as Discord's "Let's Check" does [75]. The person says
+  something, pauses, and one second later hears it as the others would: after all that WebRTC does to
+  the sound, after the rule for what goes out, and through the codec. Then the next sentence.
+- Played back while the person still speaks, the echo canceller took 6 to 36 percent of the speech
+  for an echo in a measurement of 2026-12-26, and without it a speaker howls. So it comes after a
+  pause. Discord's page does not say which it does.
+- A sentence is kept from half a second before it, for 10 seconds at most, in memory alone. What is
+  said while it plays is not kept. Nothing leaves the device: the test is two links of its own to
+  itself, on the loopback addresses.
+- With push to talk on, the test takes the key as held.
+- In a room nobody there hears the person during a test, and they hear nobody. The others see them as
+  muted. Afterwards it is as it was before.
+- A test uses the chosen microphone and speaker, and goes over to others as they are picked.
+- When the microphone gives nothing but digital silence for 3 seconds, or cannot be opened, the test
+  says so.
+- It ends with the button, when its menu is closed, and after 5 minutes at the latest.
+
+The menu for the microphone, the speaker, push to talk and all of this opens beside the voice room's
+buttons, also before a join, so that a person can try it all alone.
+
+Tried on 2026-12-26 in the Windows 11 virtual machine, whose microphone is silent, with a second
+device in the room that counted what came from Windows in 3 seconds: 269 packets with nobody
+speaking, none while a test ran and 269 after it. With push to talk none came with the key up, 259
+with it held in another program's window, and none once the 1.5 seconds of the slider were over. The
+test said that the microphone gives no sound. The choices were there after a restart, and in a low
+window the wheel and the keyboard reached the menu's end. Not tried: a real microphone on either
+platform, and the sounds of the key, by ear.
 
 ## Screen sharing
 
@@ -3627,3 +3693,7 @@ cannot connect directly, store releases, and what [The voice room](#the-voice-ro
 69. https://github.com/hoytech/strfry/tree/1.1.3
 70. https://support.discord.com/hc/en-us/articles/217083547-How-do-I-add-different-Keybinds
 71. https://support.discord.com/hc/en-us/articles/225977308--Windows-Discord-Hotkeys
+72. https://support.discord.com/hc/en-us/articles/211376518-Voice-Input-Modes-101-Push-to-Talk-Voice-Activated
+73. https://support.discord.com/hc/en-us/articles/209813978-How-do-I-enable-disable-Push-to-talk-activation-noise
+74. https://support.discord.com/hc/en-us/articles/360040843952-Krisp-FAQ
+75. https://support.discord.com/hc/en-us/articles/360020641332-Mic-Testing

@@ -117,8 +117,17 @@ std::shared_ptr<kannu::win::SessionModel> makeSession(
             return makeGuestRooms(account, std::move(service), std::move(voice), devices);
         },
         std::move(model),
-        std::make_shared<kannu::win::CallChoicesModel>(dispatcher, std::move(talkKeys),
-                                                       fileBesideStorage(".call-choices")));
+        std::make_shared<kannu::win::CallChoicesModel>(
+            dispatcher, std::move(talkKeys), fileBesideStorage(".call-choices"),
+            std::chrono::milliseconds(500), [devices] {
+                // For a test of the microphone, whose links stay on this computer.
+                kannu::WebRTCCallEngine::Options options;
+                options.screen = nullptr;
+                options.stunServers.clear();
+                options.loopbackOnly = true;
+                options.audioDevices = devices;
+                return std::make_unique<kannu::WebRTCCallEngine>(options);
+            }));
 }
 
 }  // namespace

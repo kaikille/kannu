@@ -4,23 +4,37 @@
 #include <QTimer>
 
 #include <chrono>
+#include <functional>
 #include <memory>
 
 #include "kannu/call_choices.h"
+#include "kannu/models/microphone_model.h"
 #include "kannu/models/talk_key.h"
 #include "kannu/models/view_model.h"
 
 namespace kannu::models {
 
-// How loud each person is, mute and deafen, push to talk, the desktop's keys for these and the sounds
-// of people who come and go, for every call of the app. All but the keys is kept in a settings file.
-// The rules are kannu_core's CallChoices.
+// How loud each person is, mute and deafen, when the others hear this one, the desktop's keys for
+// these and the sounds of a call, for every call of the app. All but the keys is kept in a settings
+// file. The rules are kannu_core's CallChoices.
 class CallChoicesModel final : public ViewModel {
     Q_OBJECT
     QML_ELEMENT
     QML_UNCREATABLE("The app makes it")
     Q_PROPERTY(bool isPushToTalk READ isPushToTalk NOTIFY changed)
     Q_PROPERTY(bool hasChimes READ hasChimes NOTIFY changed)
+    // Without push to talk: whether speech is found by itself, or all is sent that is no more than
+    // quietest decibels below the loudest there is.
+    Q_PROPERTY(bool findsSpeech READ findsSpeech NOTIFY changed)
+    Q_PROPERTY(int quietest READ quietest NOTIFY changed)
+    // How many milliseconds of sound still go out after the key is let go.
+    Q_PROPERTY(int releaseDelay READ releaseDelay NOTIFY changed)
+    // Whether a sound says that the key went down, and that it came up.
+    Q_PROPERTY(bool hasKeyDownSound READ hasKeyDownSound NOTIFY changed)
+    Q_PROPERTY(bool hasKeyUpSound READ hasKeyUpSound NOTIFY changed)
+    Q_PROPERTY(bool suppressesNoise READ suppressesNoise NOTIFY changed)
+    // Null where the app gave no engine for its test.
+    Q_PROPERTY(kannu::models::MicrophoneModel* microphone READ microphone CONSTANT)
     Q_PROPERTY(KannuEnums::TalkKey key READ key NOTIFY keyChanged)
     // What the desktop calls the key, such as F8. Empty unless it is ready.
     Q_PROPERTY(QString keyName READ keyName NOTIFY keyChanged)
@@ -34,10 +48,11 @@ class CallChoicesModel final : public ViewModel {
     Q_PROPERTY(bool canChooseKey READ canChooseKey NOTIFY keyChanged)
 
 public:
-    // The file is written keepDelay after the last change.
+    // The file is written keepDelay after the last change. makeTestEngine is for the test of the
+    // microphone.
     CallChoicesModel(std::unique_ptr<TalkKey> key, const QString& settingsFile,
                      std::chrono::milliseconds keepDelay = std::chrono::milliseconds(500),
-                     QObject* parent = nullptr);
+                     MicrophoneTest::MakeEngine makeTestEngine = {}, QObject* parent = nullptr);
     ~CallChoicesModel() override;
 
     // For the rooms, which follow them.
@@ -45,6 +60,13 @@ public:
 
     bool isPushToTalk() const { return state_.isPushToTalk; }
     bool hasChimes() const { return state_.hasChimes; }
+    bool findsSpeech() const { return state_.findsSpeech; }
+    int quietest() const { return state_.quietest; }
+    int releaseDelay() const { return int(state_.releaseDelay.count()); }
+    bool hasKeyDownSound() const { return state_.hasKeyDownSound; }
+    bool hasKeyUpSound() const { return state_.hasKeyUpSound; }
+    bool suppressesNoise() const { return state_.suppressesNoise; }
+    MicrophoneModel* microphone() const { return microphone_; }
     KannuEnums::TalkKey key() const { return access(TalkKey::Use::talk); }
     QString keyName() const { return key_->name(TalkKey::Use::talk); }
     bool hasMuteKeys() const { return hasMuteKeys_; }
@@ -56,12 +78,23 @@ public:
 
     Q_INVOKABLE void setPushToTalk(bool isOn) { choices_->setPushToTalk(isOn); }
     Q_INVOKABLE void setChimes(bool areOn) { choices_->setChimes(areOn); }
+    Q_INVOKABLE void setFindsSpeech(bool finds) { choices_->setFindsSpeech(finds); }
+    Q_INVOKABLE void setQuietest(int quietest) { choices_->setQuietest(quietest); }
+    Q_INVOKABLE void setReleaseDelay(int delay) {
+        choices_->setReleaseDelay(std::chrono::milliseconds(delay));
+    }
+    Q_INVOKABLE void setKeyDownSound(bool isOn) { choices_->setKeyDownSound(isOn); }
+    Q_INVOKABLE void setKeyUpSound(bool isOn) { choices_->setKeyUpSound(isOn); }
+    Q_INVOKABLE void setSuppressesNoise(bool suppresses) {
+        choices_->setSuppressesNoise(suppresses);
+    }
     Q_INVOKABLE void setMuteKeys(bool areOn);
     // Of an account, in percent.
     Q_INVOKABLE void setVolume(const QString& accountId, int percent);
     // Opens the desktop's own settings for the keys.
     Q_INVOKABLE void chooseKey() { key_->choose(); }
-    void setInCall(bool isInCall);
+    // microphone is of the room this device is in, and empty in none.
+    void setRoom(std::function<MicrophoneLevel()> microphone);
     // Goes back to how it all was at first and deletes the settings file, which names the people
     // this person talks with.
     void forget();
@@ -88,6 +121,7 @@ private:
     bool hasMuteKeys_;
     std::unique_ptr<Subscription> changes_;
     const std::unique_ptr<TalkKey> key_;
+    MicrophoneModel* const microphone_;
     QTimer keeping_;
     bool isInCall_ = false;
 };

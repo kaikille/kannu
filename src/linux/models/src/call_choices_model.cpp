@@ -4,6 +4,7 @@
 #include <QFile>
 #include <QFileInfo>
 
+#include <tuple>
 #include <utility>
 
 #include "background.h"
@@ -17,6 +18,12 @@ namespace {
 
 const QString pushToTalkKey = QStringLiteral("push-to-talk");
 const QString chimesKey = QStringLiteral("sounds");
+const QString findsSpeechKey = QStringLiteral("finds-speech");
+const QString quietestKey = QStringLiteral("quietest");
+const QString releaseDelayKey = QStringLiteral("release-delay");
+const QString keyDownSoundKey = QStringLiteral("key-down-sound");
+const QString keyUpSoundKey = QStringLiteral("key-up-sound");
+const QString suppressesNoiseKey = QStringLiteral("noise-suppression");
 const QString mutedKey = QStringLiteral("muted");
 const QString deafenedKey = QStringLiteral("deafened");
 const QString muteKeysKey = QStringLiteral("mute-keys");
@@ -26,6 +33,13 @@ CallChoices::State read(QSettings& settings) {
     CallChoices::State state;
     state.isPushToTalk = settings.value(pushToTalkKey, state.isPushToTalk).toBool();
     state.hasChimes = settings.value(chimesKey, state.hasChimes).toBool();
+    state.findsSpeech = settings.value(findsSpeechKey, state.findsSpeech).toBool();
+    state.quietest = settings.value(quietestKey, state.quietest).toInt();
+    state.releaseDelay = std::chrono::milliseconds(
+        settings.value(releaseDelayKey, qlonglong(state.releaseDelay.count())).toLongLong());
+    state.hasKeyDownSound = settings.value(keyDownSoundKey, state.hasKeyDownSound).toBool();
+    state.hasKeyUpSound = settings.value(keyUpSoundKey, state.hasKeyUpSound).toBool();
+    state.suppressesNoise = settings.value(suppressesNoiseKey, state.suppressesNoise).toBool();
     state.isMuted = settings.value(mutedKey, state.isMuted).toBool();
     state.isDeafened = settings.value(deafenedKey, state.isDeafened).toBool();
     settings.beginGroup(volumesGroup);
@@ -36,10 +50,18 @@ CallChoices::State read(QSettings& settings) {
     return state;
 }
 
+// What the menu shows, all of which changed tells of.
+auto inTheMenu(const CallChoices::State& state) {
+    return std::tuple(state.isPushToTalk, state.hasChimes, state.findsSpeech, state.quietest,
+                      state.releaseDelay, state.hasKeyDownSound, state.hasKeyUpSound,
+                      state.suppressesNoise);
+}
+
 }  // namespace
 
 CallChoicesModel::CallChoicesModel(std::unique_ptr<TalkKey> key, const QString& settingsFile,
-                                   std::chrono::milliseconds keepDelay, QObject* parent)
+                                   std::chrono::milliseconds keepDelay,
+                                   MicrophoneTest::MakeEngine makeTestEngine, QObject* parent)
     : ViewModel(parent),
       settings_(settingsFile, QSettings::IniFormat),
       kept_(read(settings_)),
@@ -47,7 +69,9 @@ CallChoicesModel::CallChoicesModel(std::unique_ptr<TalkKey> key, const QString& 
       choices_(std::make_shared<CallChoices>(kept_)),
       state_(choices_->state()),
       hasMuteKeys_(keptMuteKeys_),
-      key_(std::move(key)) {
+      key_(std::move(key)),
+      microphone_(makeTestEngine ? new MicrophoneModel(std::move(makeTestEngine), choices_, {}, this)
+                                 : nullptr) {
     keeping_.setSingleShot(true);
     keeping_.setInterval(keepDelay);
     connect(&keeping_, &QTimer::timeout, this, &CallChoicesModel::keep);
@@ -80,8 +104,9 @@ void CallChoicesModel::setMuteKeys(bool areOn) {
     emit changed();
 }
 
-void CallChoicesModel::setInCall(bool isInCall) {
-    isInCall_ = isInCall;
+void CallChoicesModel::setRoom(std::function<MicrophoneLevel()> microphone) {
+    isInCall_ = bool(microphone);
+    if (microphone_) microphone_->setRoom(std::move(microphone));
     follow();
 }
 
@@ -111,13 +136,12 @@ void CallChoicesModel::install(const CallChoices::State& state) {
     const CallChoices::State before = std::exchange(state_, state);
     keeping_.start();
     if (state.isPushToTalk != before.isPushToTalk) follow();
-    if (state.isPushToTalk != before.isPushToTalk || state.hasChimes != before.hasChimes)
-        emit changed();
+    if (inTheMenu(state) != inTheMenu(before)) emit changed();
 }
 
 void CallChoicesModel::keep() {
     CallChoices::State now = state_;
-    now.isKeyHeld = false;
+    now.isKeyHeld = now.isTesting = false;
     if (now == kept_ && hasMuteKeys_ == keptMuteKeys_) return;
     kept_ = now;
     keptMuteKeys_ = hasMuteKeys_;
@@ -127,6 +151,12 @@ void CallChoicesModel::keep() {
         (void)QFile(file.filePath()).open(QFile::NewOnly, QFile::ReadOwner | QFile::WriteOwner);
     settings_.setValue(pushToTalkKey, now.isPushToTalk);
     settings_.setValue(chimesKey, now.hasChimes);
+    settings_.setValue(findsSpeechKey, now.findsSpeech);
+    settings_.setValue(quietestKey, now.quietest);
+    settings_.setValue(releaseDelayKey, qlonglong(now.releaseDelay.count()));
+    settings_.setValue(keyDownSoundKey, now.hasKeyDownSound);
+    settings_.setValue(keyUpSoundKey, now.hasKeyUpSound);
+    settings_.setValue(suppressesNoiseKey, now.suppressesNoise);
     settings_.setValue(mutedKey, now.isMuted);
     settings_.setValue(deafenedKey, now.isDeafened);
     settings_.setValue(muteKeysKey, hasMuteKeys_);

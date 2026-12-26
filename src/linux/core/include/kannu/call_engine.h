@@ -1,5 +1,6 @@
 #pragma once
 
+#include <chrono>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -51,7 +52,37 @@ struct CallSound {
 };
 
 // The short sounds a call plays to the person at this device alone.
-enum class CallChime { came, went };
+enum class CallChime { came, went, keyDown, keyUp };
+
+// What a device sends of its microphone's sound while the person is not muted.
+struct CallSending {
+    enum class Kind {
+        all,
+        // While the engine finds speech in it.
+        speech,
+        // While it is at least as loud as quietest.
+        loud,
+    };
+
+    Kind kind = Kind::all;
+    // In the numbers of CallSound::loudness.
+    int quietest = 0;
+
+    bool operator==(const CallSending&) const = default;
+};
+
+// What the microphone hears at this moment.
+struct MicrophoneLevel {
+    // In the numbers of CallSound. Empty while the microphone is closed.
+    std::optional<int> loudness;
+    // Whether it goes out, by CallSending and the push-to-talk key.
+    bool isSending = false;
+
+    bool operator==(const MicrophoneLevel&) const = default;
+};
+
+// How far a link that says back is.
+enum class SayBack { waiting, keeping, playing };
 
 // What this device sends of its screen. The person picks both, before or during a share.
 struct ShareSettings {
@@ -95,9 +126,18 @@ public:
         (void)link;
     }
     // Whether the others hear what the microphone records, as at first. While they do not, it
-    // stays open and nothing goes out; muted, it is closed all the same. Holds from one start to
-    // the next, before the first too. Does not block.
-    virtual void setTalking(bool isTalking) { (void)isTalking; }
+    // stays open and nothing goes out from delay on; muted, it is closed all the same. Holds from
+    // one start to the next, before the first too. Does not block.
+    virtual void setTalking(bool isTalking, std::chrono::milliseconds delay) {
+        (void)isTalking;
+        (void)delay;
+    }
+    // What of it they hear, everything at first. Silence goes out in the place of the rest. Holds
+    // and does not block, as setTalking.
+    virtual void setSending(const CallSending& sending) { (void)sending; }
+    // Whether steady noise is taken out of the microphone's sound, as at first. Holds and does not
+    // block, as setTalking.
+    virtual void setNoiseSuppression(bool isOn) { (void)isOn; }
     // Plays a chime through the speaker of the call, or nothing where none is open. It ends also
     // when the last link closes meanwhile. Does not block.
     virtual void play(CallChime chime) { (void)chime; }
@@ -108,9 +148,13 @@ public:
         (void)link;
         return std::nullopt;
     }
-    // How loud this device's own sound goes out, in the numbers of CallSound. Empty while its
-    // microphone is closed.
-    virtual std::optional<int> ownLoudness() { return std::nullopt; }
+    // What this device's own microphone hears. Does not block.
+    virtual MicrophoneLevel microphone() { return {}; }
+
+    // For a link of this device to itself, whose own sound is stopped: what arrives on it is played
+    // once the person paused, sentence by sentence. One link at a time.
+    virtual void sayBack(const std::string& link) { (void)link; }
+    virtual SayBack sayBackState() { return SayBack::waiting; }
 
     // Opens a link and returns its offer, complete with this device's network candidates.
     virtual std::string offer(const std::string& link) = 0;

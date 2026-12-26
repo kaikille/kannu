@@ -31,6 +31,12 @@ public:
     virtual void setCanJoinRoom(bool canJoinRoom) = 0;
 };
 
+// A part of a menu, which follows what it shows while the menu is open.
+class MenuPart : public View {
+public:
+    virtual void setOpen(bool isOpen) = 0;
+};
+
 std::shared_ptr<View> welcomeView(std::shared_ptr<kannu::win::SessionModel> session);
 std::shared_ptr<View> signInView(std::shared_ptr<kannu::win::SignInModel> model);
 // What signing out could not do, and that the clipboard alone holds the secret key, until it is
@@ -76,10 +82,14 @@ std::shared_ptr<View> guestRoomControls(
     std::shared_ptr<kannu::win::GuestRoomsModel> guests,
     std::shared_ptr<kannu::win::AudioDevicesModel> devices = {},
     std::shared_ptr<kannu::win::CallChoicesModel> choices = {});
-// The microphones and the speakers to pick from, push to talk, the keys for mute and deafen and the
-// chimes, for the controls of a room.
+// The microphones and the speakers to pick from, the choices for the microphone and the chimes, for
+// the controls of a room or, before a join, beside Join.
 std::shared_ptr<View> audioDevicesButton(std::shared_ptr<kannu::win::AudioDevicesModel> devices,
-                                         std::shared_ptr<kannu::win::CallChoicesModel> choices);
+                                         std::shared_ptr<kannu::win::CallChoicesModel> choices,
+                                         bool isBeforeJoin = false);
+// When the others hear this person, noise suppression, the test of the microphone, and the keys for
+// mute and deafen, for the menu of that button.
+std::shared_ptr<MenuPart> microphoneChoices(std::shared_ptr<kannu::win::CallChoicesModel> choices);
 // Says in the bar of a room which device the system's default stands in for, and has a screen
 // reader read it as that changes.
 void showReplacedDevices(const winrt::Microsoft::UI::Xaml::Controls::TextBlock& line,

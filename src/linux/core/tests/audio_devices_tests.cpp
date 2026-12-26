@@ -133,26 +133,42 @@ TEST(AudioDevices, aPickThatDidNotOpenInACallIsRefusedUntilItOpensOrTheCallEnds)
         return std::pair(state.microphone.isRefused, state.speaker.isRefused);
     };
     // Nothing runs yet, then the default does in the microphone's place.
-    devices.report(followed, {{}, headsetOut.id});
+    const int call = 0, test = 0;
+    devices.report(&call, followed, {{}, headsetOut.id});
     EXPECT_EQ(refused(), std::pair(false, false));
     EXPECT_EQ(heard, 0);
-    devices.report(followed, {"", headsetOut.id});
+    devices.report(&call, followed, {"", headsetOut.id});
     EXPECT_EQ(refused(), std::pair(true, false));
     EXPECT_EQ(devices.state().microphone.used(), headsetIn.id);
     EXPECT_EQ(heard, 1);
     devices.refresh();
     EXPECT_EQ(refused(), std::pair(true, false));
-    devices.report(devices.state(), {headsetIn.id, headsetOut.id});
+    devices.report(&call, devices.state(), {headsetIn.id, headsetOut.id});
     EXPECT_EQ(refused(), std::pair(false, false));
-    devices.report(followed, {headsetIn.id, ""});
+    devices.report(&call, followed, {headsetIn.id, ""});
     EXPECT_EQ(refused(), std::pair(false, true));
-    devices.report(followed, {});
+    devices.report(&call, followed, {});
+    EXPECT_EQ(refused(), std::pair(false, false));
+
+    // A call whose microphone is closed runs none while a test of it does. Neither speaks for the
+    // other.
+    devices.report(&test, followed, {"", headsetOut.id});
+    heard = 0;
+    devices.report(&call, followed, {{}, ""});
+    EXPECT_EQ(refused(), std::pair(true, true));
+    EXPECT_EQ(heard, 1);
+    devices.report(&test, followed, {"", headsetOut.id});
+    devices.report(&call, followed, {{}, ""});
+    EXPECT_EQ(heard, 1);
+    devices.ended(&test);
+    EXPECT_EQ(refused(), std::pair(false, true));
+    devices.ended(&call);
     EXPECT_EQ(refused(), std::pair(false, false));
 
     // One that is gone is missing and not refused, and the default opens where it is the pick.
     source->plug(withoutHeadset);
     devices.refresh();
-    devices.report(devices.state(), {"", ""});
+    devices.report(&call, devices.state(), {"", ""});
     EXPECT_EQ(refused(), std::pair(false, false));
     // What ran before the pick says nothing about it.
     source->plug(withHeadset);
@@ -160,12 +176,15 @@ TEST(AudioDevices, aPickThatDidNotOpenInACallIsRefusedUntilItOpensOrTheCallEnds)
     devices.choose(Kind::microphone, {});
     const auto before = devices.state();
     devices.choose(Kind::microphone, headsetIn);
-    devices.report(before, {"", headsetOut.id});
+    devices.report(&call, before, {"", headsetOut.id});
     EXPECT_EQ(refused(), std::pair(false, false));
-    devices.report(devices.state(), {"", headsetOut.id});
+    devices.report(&call, devices.state(), {"", headsetOut.id});
     EXPECT_EQ(refused(), std::pair(true, false));
     devices.choose(Kind::microphone, builtIn);
     EXPECT_EQ(refused(), std::pair(false, false));
+    // Nor does the old refusal come back as another engine reports.
+    devices.report(&test, devices.state(), {{}, ""});
+    EXPECT_EQ(refused(), std::pair(false, true));
 }
 
 TEST(AudioDevices, everyPickAndEveryReadingIsHeard) {

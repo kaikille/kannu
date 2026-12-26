@@ -112,19 +112,21 @@ std::shared_ptr<CallChoices> VoiceRoom::choices() {
 void VoiceRoom::follow() {
     std::lock_guard lock(mutex_);
     const auto chosen = choices_->state();
-    engine_->setTalking(chosen.isKeyOpen());
+    const auto before = std::exchange(followed_, chosen);
+    engine_->setTalking(chosen.isKeyOpen(), chosen.releaseDelay);
+    engine_->setSending(chosen.sending());
+    engine_->setNoiseSuppression(chosen.suppressesNoise);
+    if (const auto sound = chosen.keySound(before)) engine_->play(*sound);
     if (chosen.talking() == Talking::closed) {
         state_.isSpeaking = false;
         ownSpeech_.reset();
     }
-    const bool isClosed = chosen.isMicrophoneClosed();
-    if (std::exchange(isMicrophoneClosed_, isClosed) != isClosed)
+    if (chosen.isMicrophoneClosed() != before.isMicrophoneClosed())
         tasks_->spawn([this] { syncMicrophone(); });
-    if (std::exchange(isDeafened_, chosen.isDeafened) != chosen.isDeafened) {
+    if (chosen.isSilenced() != before.isSilenced())
         for (const auto& [peer, link] : links_)
             tasks_->spawn([this, peer = peer] { syncPlaying(peer); });
-        oweHere();
-    }
+    if (chosen.isDeafened != before.isDeafened) oweHere();
     for (auto& [peer, link] : links_) {
         const int volume = chosen.volume(peer.accountId);
         if (std::exchange(link.volume, volume) != volume)
@@ -150,20 +152,24 @@ void VoiceRoom::syncVolume(const CallPeer& peer) {
 void VoiceRoom::syncPlaying(const CallPeer& peer) {
     std::lock_guard syncing(playingMutex_);
     std::string engineId;
-    bool isDeafened = false;
+    bool isSilenced = false;
     {
         std::lock_guard lock(mutex_);
         const auto found = links_.find(peer);
         if (found == links_.end()) return;
         engineId = found->second.engineId;
-        isDeafened = choices_->state().isDeafened;
+        isSilenced = choices_->state().isSilenced();
     }
-    engine_->setPlaying(!isDeafened, engineId);
+    engine_->setPlaying(!isSilenced, engineId);
 }
 
 void VoiceRoom::syncMicrophone() {
     std::lock_guard syncing(mutingMutex_);
     engine_->setMuted(choices()->state().isMicrophoneClosed());
+}
+
+MicrophoneLevel VoiceRoom::microphone() {
+    return engine_->microphone();
 }
 
 VoiceRoom::State VoiceRoom::state() {
@@ -707,7 +713,7 @@ void VoiceRoom::part(const CallPeer& peer) {
 
 void VoiceRoom::play(std::optional<CallChime> chime) {
     const auto chosen = choices_->state();
-    if (chime && chosen.hasChimes && !chosen.isDeafened) engine_->play(*chime);
+    if (chime && chosen.hasChimes && !chosen.isSilenced()) engine_->play(*chime);
 }
 
 void VoiceRoom::watchLinks(const std::string& session) {
@@ -873,7 +879,7 @@ void VoiceRoom::lookAtSounds(const std::string& session) {
             if (link.sound) sounds.emplace(link.engineId, std::nullopt);
     }
     for (auto& [engineId, sound] : sounds) sound = engine_->sound(engineId);
-    const auto own = sounds.empty() ? std::nullopt : engine_->ownLoudness();
+    const auto own = sounds.empty() ? MicrophoneLevel{} : engine_->microphone();
 
     std::lock_guard lock(mutex_);
     if (session_ != session) return;
@@ -890,7 +896,7 @@ void VoiceRoom::lookAtSounds(const std::string& session) {
     }
     if (state_.talking != Talking::closed) {
         if (!ownSpeech_) ownSpeech_ = std::make_unique<SpeechWatch>(looksIn(timing_.speechHolds));
-        ownSpeech_->look(own);
+        ownSpeech_->look(own.isSending ? own.loudness : std::nullopt);
         const bool isSpeaking = ownSpeech_->isSpeaking();
         hasChanged = std::exchange(state_.isSpeaking, isSpeaking) != isSpeaking || hasChanged;
     }

@@ -55,7 +55,16 @@ int main(int argc, char* argv[]) {
             .withCtrl = QCoreApplication::translate("main", "Push to talk while Ctrl is held"),
             .mute = QCoreApplication::translate("main", "Mute and unmute"),
             .deafen = QCoreApplication::translate("main", "Deafen and hear again")}),
-        settings + "/call-choices.ini");
+        settings + "/call-choices.ini", std::chrono::milliseconds(500),
+        [devices = audioDevices.devices()] {
+            // For a test of the microphone, whose links stay on this computer.
+            kannu::WebRTCCallEngine::Options options;
+            options.screen = nullptr;
+            options.stunServers.clear();
+            options.loopbackOnly = true;
+            options.audioDevices = devices;
+            return std::make_unique<kannu::WebRTCCallEngine>(options);
+        });
     kannu::models::SessionModel session(
         [relay] {
             return std::make_shared<kannu::KannuClient>(kannu::Configuration::standard(relay));

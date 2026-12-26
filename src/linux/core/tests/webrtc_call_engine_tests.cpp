@@ -27,6 +27,7 @@
 #include "fake_audio_device_source.h"
 #include "fake_chat_service.h"
 #include "generated_screen_source.h"
+#include "kannu/microphone_test.h"
 #include "kannu/voice_room.h"
 #include "kannu/webrtc_call_engine.h"
 
@@ -1022,7 +1023,7 @@ TEST(WebRTCCallEngine, aDeviceThatIsNotTalkingSendsNothingWithItsMicrophoneOpen)
     WebRTCCallEngine alice(testOptions());
     WebRTCCallEngine bob(testOptions());
     using Used = WebRTCCallEngine::UsedDevices;
-    alice.setTalking(false);
+    alice.setTalking(false, 200ms);
     for (const bool startsAgain : {false, true}) {
         SCOPED_TRACE(startsAgain);
         alice.start();
@@ -1033,27 +1034,166 @@ TEST(WebRTCCallEngine, aDeviceThatIsNotTalkingSendsNothingWithItsMicrophoneOpen)
         EXPECT_EQ(heard().packets, 0u);
         EXPECT_EQ(alice.usedDevices(), Used("", ""));
 
-        alice.setTalking(true);
+        alice.setTalking(true, 200ms);
         EXPECT_TRUE(until([&] { return heard().packets > 20; }));
-        alice.setTalking(false);
+        alice.setTalking(false, 200ms);
         std::this_thread::sleep_for(400ms);
         const auto before = heard();
         EXPECT_TRUE(until([&] { return heard().signs > before.signs + 3; }));
         EXPECT_EQ(heard().packets, before.packets);
 
+        // As long as the person chose, the others go on hearing what follows the key.
+        alice.setTalking(true, 1200ms);
+        EXPECT_TRUE(until([&] { return heard().packets > before.packets + 20; }));
+        alice.setTalking(false, 1200ms);
+        std::this_thread::sleep_for(700ms);
+        const auto late = heard().packets;
+        EXPECT_TRUE(until([&] { return heard().packets > late + 5; }));
+        std::this_thread::sleep_for(700ms);
+        const auto after = heard();
+        EXPECT_TRUE(until([&] { return heard().signs > after.signs + 3; }));
+        EXPECT_EQ(heard().packets, after.packets);
+
         // Muted, the key opens nothing.
         alice.setMuted(true);
-        alice.setTalking(true);
+        alice.setTalking(true, 200ms);
         std::this_thread::sleep_for(300ms);
-        EXPECT_EQ(heard().packets, before.packets);
+        EXPECT_EQ(heard().packets, after.packets);
         EXPECT_EQ(alice.usedDevices(), Used(std::nullopt, ""));
-        alice.setTalking(false);
+        alice.setTalking(false, 200ms);
         alice.setMuted(false);
         std::this_thread::sleep_for(300ms);
-        EXPECT_EQ(heard().packets, before.packets);
+        EXPECT_EQ(heard().packets, after.packets);
         alice.stop();
         bob.stop();
     }
+}
+
+// What the others hear between the words is silence and no mute.
+TEST(WebRTCCallEngine, whatIsTooQuietGoesOutAsSilence) {
+    WebRTCCallEngine alice(testOptions());
+    WebRTCCallEngine bob(testOptions());
+    alice.start();
+    bob.start();
+    link(alice, "to-bob", bob, "to-alice");
+    const auto heard = [&] { return bob.sound("to-alice").value_or(CallSound{}); };
+    const auto isHumHeard = [&] {
+        const int loudness = heard().loudness.value_or(127);
+        return loudness > 20 && loudness < 80;
+    };
+    const auto isSilenceHeard = [&] { return heard().loudness == 127; };
+    EXPECT_TRUE(until(isHumHeard));
+
+    using Kind = CallSending::Kind;
+    alice.setSending({Kind::loud, 20});
+    EXPECT_TRUE(until(isSilenceHeard));
+    const auto before = heard().packets;
+    std::this_thread::sleep_for(500ms);
+    EXPECT_GE(heard().packets, before + 15);
+    EXPECT_TRUE(isSilenceHeard());
+    // What the bar beside the slider shows goes on.
+    EXPECT_FALSE(alice.microphone().isSending);
+    EXPECT_LT(alice.microphone().loudness.value_or(127), 80);
+    alice.setSending({Kind::loud, 80});
+    EXPECT_TRUE(until(isHumHeard));
+    alice.setSending({Kind::loud, 20});
+    EXPECT_TRUE(until(isSilenceHeard));
+    alice.setSending({});
+    EXPECT_TRUE(until(isHumHeard));
+    alice.stop();
+    bob.stop();
+}
+
+// Sound goes out 60 ms after it was recorded, so some is still held at a mute. Without it a link
+// begins with silence again, which the look every millisecond finds among the first packets.
+TEST(WebRTCCallEngine, nothingFromBeforeAMuteIsHeardAfterIt) {
+    WebRTCCallEngine alice(testOptions());
+    WebRTCCallEngine bob(testOptions());
+    alice.setSending({CallSending::Kind::loud, 80});
+    alice.start();
+    bob.start();
+    link(alice, "to-bob", bob, "to-alice");
+    const auto heard = [&] { return bob.sound("to-alice").value_or(CallSound{}); };
+    int beginsWithSilence = 0;
+    for (int i = 0; i < 5; ++i) {
+        EXPECT_TRUE(until([&] { return heard().loudness.value_or(127) < 80; }));
+        alice.setMuted(true);
+        std::this_thread::sleep_for(200ms);
+        const auto muted = heard().packets;
+        alice.setMuted(false);
+        CallSound now;
+        bool isSilent = false;
+        while (!isSilent && now.packets < muted + 4) {
+            std::this_thread::sleep_for(1ms);
+            now = heard();
+            isSilent = now.packets > muted && now.loudness == 127;
+        }
+        beginsWithSilence += isSilent;
+    }
+    EXPECT_GE(beginsWithSilence, 3);
+    alice.stop();
+    bob.stop();
+}
+
+// The hum never changes, so it counts as noise.
+TEST(WebRTCCallEngine, noiseIsSuppressedUnlessThePersonSwitchedItOff) {
+    WebRTCCallEngine alice(testOptions());
+    WebRTCCallEngine bob(testOptions());
+    const auto loudness = [&] {
+        return bob.sound("to-alice").value_or(CallSound{}).loudness.value_or(-1);
+    };
+    const auto isLoud = [&] { return loudness() > 0 && loudness() < 28; };
+    const auto isSuppressed = [&] { return loudness() > 38 && loudness() < 100; };
+    for (const bool isOnAtFirst : {true, false}) {
+        SCOPED_TRACE(isOnAtFirst);
+        alice.setNoiseSuppression(isOnAtFirst);
+        alice.start();
+        bob.start();
+        link(alice, "to-bob", bob, "to-alice");
+        for (const int switches : {0, 1, 2}) {
+            SCOPED_TRACE(switches);
+            const bool isOn = isOnAtFirst == (switches != 1);
+            if (switches > 0) alice.setNoiseSuppression(isOn);
+            // The first second of a link is as loud with it as without.
+            std::this_thread::sleep_for(1500ms);
+            EXPECT_TRUE(until([&] { return isOn ? isSuppressed() : isLoud(); }));
+        }
+        alice.stop();
+        bob.stop();
+    }
+}
+
+// A device linked to itself, as the test of the microphone does it.
+TEST(WebRTCCallEngine, aMicrophoneTestKeepsAndPlaysWhatWasSaid) {
+    const auto choices = std::make_shared<CallChoices>();
+    choices->setFindsSpeech(false);
+    WebRTCCallEngine* engine = nullptr;
+    MicrophoneTest test(
+        [&] {
+            auto made = std::make_unique<WebRTCCallEngine>(testOptions());
+            engine = made.get();
+            return made;
+        },
+        choices);
+    using Phase = MicrophoneTest::Phase;
+    const auto is = [&](Phase phase) {
+        return until([&] { return test.state().phase == phase; });
+    };
+    test.start();
+    // The hum is louder than the slider asks for, and as loud as speech.
+    EXPECT_TRUE(is(Phase::keeping));
+    std::this_thread::sleep_for(500ms);
+    const auto played = [&] {
+        return engine->audioCounters("microphone-test-in").value_or(
+            WebRTCCallEngine::AudioCounters{}).played;
+    };
+    EXPECT_EQ(played(), 0);
+    choices->setQuietest(20);
+    EXPECT_TRUE(is(Phase::playing));
+    EXPECT_TRUE(is(Phase::waiting));
+    EXPECT_EQ(engine->openLinks().size(), 2u);
+    test.stop();
+    EXPECT_TRUE(until([&] { return !choices->state().isTesting; }));
 }
 
 // The last other person goes, and their link with them.
@@ -1108,7 +1248,7 @@ TEST(WebRTCCallEngine, aMutedDeviceOpensNoMicrophone) {
     carol.stop();
 }
 
-// The silent device hums 30 dB below the loudest, and is sent at 29 to 65.
+// The silent device hums 30 dB below the loudest, and is sent at 23 to 65.
 TEST(WebRTCCallEngine, aLinksSoundSaysHowLoudItWasSent) {
     WebRTCCallEngine alice(testOptions());
     WebRTCCallEngine bob(testOptions());
@@ -1121,10 +1261,12 @@ TEST(WebRTCCallEngine, aLinksSoundSaysHowLoudItWasSent) {
         heard = bob.sound("to-alice").value_or(CallSound{});
         return heard.packets > 20 && heard.loudness;
     }));
-    EXPECT_GE(heard.loudness.value_or(-1), 25);
+    EXPECT_GE(heard.loudness.value_or(-1), 20);
     EXPECT_LE(heard.loudness.value_or(-1), 80);
-    // It has no microphone to measure.
-    EXPECT_EQ(alice.ownLoudness(), std::nullopt);
+    const auto own = alice.microphone();
+    EXPECT_TRUE(own.isSending);
+    EXPECT_GE(own.loudness.value_or(-1), 20);
+    EXPECT_LE(own.loudness.value_or(-1), 80);
     alice.stop();
     bob.stop();
     EXPECT_EQ(bob.sound("to-alice"), std::nullopt);
@@ -1383,10 +1525,10 @@ TEST(WebRTCCallEngine, aPauseInTheSoundIsNoDelayForTheOtherEnd) {
     for (const bool byKey : {true, false}) {
         SCOPED_TRACE(byKey);
         EXPECT_TRUE(until([&] { return packets() > 20; }));
-        byKey ? alice.setTalking(false) : alice.setMuted(true);
+        byKey ? alice.setTalking(false, 200ms) : alice.setMuted(true);
         std::this_thread::sleep_for(1200ms);
         const auto before = packets();
-        byKey ? alice.setTalking(true) : alice.setMuted(false);
+        byKey ? alice.setTalking(true, 200ms) : alice.setMuted(false);
         EXPECT_TRUE(until([&] { return packets() > before + 20; }));
         EXPECT_LT(between.longestDelay(0), 400ms);
     }

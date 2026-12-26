@@ -127,6 +127,7 @@ add_library(kannu_core STATIC
   ${_core}/src/mapping.cpp
   ${_core}/src/message_history.cpp
   ${_core}/src/message_text.cpp
+  ${_core}/src/microphone_test.cpp
   ${_core}/src/picture_zoom.cpp
   ${_core}/src/voice_room.cpp
   ${_core}/src/webrtc_call_engine.cpp
@@ -146,6 +147,7 @@ add_library(kannu_win_models STATIC
   models/src/chat_models.cpp
   models/src/group_models.cpp
   models/src/guest_rooms_model.cpp
+  models/src/microphone_model.cpp
   models/src/relay_guest_room_transport.cpp
   models/src/screen_feed.cpp
   models/src/session_model.cpp
@@ -266,6 +268,7 @@ if(KANNU_BUILD_TESTS)
     ${_tests}/mapping_tests.cpp
     ${_tests}/message_history_tests.cpp
     ${_tests}/message_text_tests.cpp
+    ${_tests}/microphone_test_tests.cpp
     ${_tests}/relay_proof_tests.cpp
     ${_tests}/screen_place_tests.cpp
     ${_tests}/voice_room_tests.cpp)

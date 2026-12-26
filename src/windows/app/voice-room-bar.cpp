@@ -133,10 +133,12 @@ private:
     controls::Border root_;
     controls::InfoBar error_{nullptr};
     std::shared_ptr<View> controls_;
-    // Outside the room: Join and, while this device is in no room at all, mute and deafen.
+    // Outside the room: Join and, while this device is in no room at all, mute, deafen and the
+    // devices.
     controls::StackPanel outside_;
     controls::StackPanel muting_;
     MuteButtons mute_{muteButtons(voice_)};
+    std::shared_ptr<View> devicesBeforeJoin_;
     controls::Button join_{nullptr};
     controls::TextBlock replaced_{nullptr};
     TalkingLine talking_;
@@ -175,6 +177,10 @@ void VoiceRoomBar::build() {
         row.Spacing(8);
     }
     mute_.addTo(muting_);
+    if (devices_) {
+        devicesBeforeJoin_ = audioDevicesButton(devices_, choices_, true);
+        muting_.Children().Append(devicesBeforeJoin_->element());
+    }
     outside_.Children().Append(muting_);
     outside_.Children().Append(join_);
     panel.Children().Append(titleRow(

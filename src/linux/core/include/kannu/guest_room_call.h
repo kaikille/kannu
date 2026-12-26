@@ -147,13 +147,15 @@ public:
     // Called with the room and the reason whenever ending is set, on a thread of the room's own
     // and without its lock, so it may call the room.
     void setOnEnding(std::function<void(const GuestRoom&, Ending)> onEnding);
-    // Mute, deafening, push to talk and the chimes, followed from here on. Set before the first
-    // join, and shared with the voice room.
+    // What the person chose for their calls, followed from here on. Set before the first join, and
+    // shared with the voice room.
     void setChoices(std::shared_ptr<CallChoices> choices);
     // The choices it follows, which its mute and deafen buttons change.
     std::shared_ptr<CallChoices> choices();
 
     State state();
+    // For the bar that shows how loud the microphone is, read as often as it is drawn.
+    MicrophoneLevel microphone();
     // Every change of the state. The handler runs under the room's lock: it must not call the
     // room.
     std::unique_ptr<Subscription> changes(std::function<void(const State&)> onChange);
@@ -349,8 +351,8 @@ private:
     std::map<std::string, int> volumes_;
     std::shared_ptr<CallChoices> choices_;
     // The choice that the engine was last asked to follow. The state may be ahead of it.
-    bool isMicrophoneClosed_ = false;
-    bool isDeafened_ = false;
+    // The choices as follow() last found them.
+    CallChoices::State followed_;
     const std::unique_ptr<Chimes<std::string>> chimes_;
     std::set<std::string> hosts_;
     // The hosts among them that are in the room: heard from, and neither gone nor lost with a link
