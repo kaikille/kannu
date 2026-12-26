@@ -17,12 +17,13 @@ Akira decides what Kannu does, and the docs quote their words. What needs a yes 
 | --- | --- |
 | Publishing the guests' page, `src/guest-page/publish.sh`, which changes what every guest gets | Akira's, before each publish |
 | Publishing the specs' pages, `src/spec-pages/publish.sh`, which changes what others see | Akira's, before each publish |
-| The guests' page test in Chrome, with `KANNU_PAGE_BROWSER` | Akira's, before the run |
+| The guests' page test in Chrome, with `KANNU_PAGE_BROWSER` | That of the person whose computer it runs on, before the run: Akira, 2026-12-26, "Yes, their own yes" |
 | Starting an app, which opens a window and in a voice room the microphone | Only when asked to |
 | Giving out a Windows test installer | None once its tests in Windows have passed: Akira, 2026-12-24, "yes always". A trial installer is never given out |
 
-Not decided: whether someone else who runs a session can say yes in Akira's place. Until Akira says
-so, the yes is Akira's.
+The answer on the test in Chrome was to "Should the Chrome test need a yes only from the person whose
+computer it runs on?". Nobody else says yes to the two publishes in Akira's place, whoever runs the
+session: Claude's reading of the same answer, since the option it took kept publishing Akira's.
 
 - No test opens a window, the microphone, the machine's keyring or a permission question. Each
   app's own file, see [Layout](#layout), says how its tests keep to that.

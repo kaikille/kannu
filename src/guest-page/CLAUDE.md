@@ -24,8 +24,8 @@ in [src/linux/CLAUDE.md](../linux/CLAUDE.md) and needs `node` on the `PATH`.
 With `KANNU_PAGE_BROWSER` naming Chrome, the same test runs the page in headless Chrome instead,
 served from 127.0.0.1, with Chrome's fake microphone, no STUN server and a profile deleted after
 the run, and checks the link and its sound too. `KANNU_PAGE_SHOTS` names a folder for the two
-screens at 1440 by 730, `entry.png` and `room.png`. Chrome starts a program of its own, so a
-session asks Akira before this run:
+screens at 1440 by 730, `entry.png` and `room.png`. Chrome starts a program of its own, so
+before this run a session asks the person whose computer it runs on:
 
 ```bash
 docker run -d --rm --init --name kannu-test-relay \
