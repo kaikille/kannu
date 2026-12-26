@@ -1,7 +1,7 @@
 # Development
 
-What a person does by hand once. The commands that generate the project, build and test are in
-[src/CLAUDE.md](../CLAUDE.md).
+What a person does by hand once. The commands that generate the project, build and test are in each
+app's own `CLAUDE.md`, which [src/CLAUDE.md](../CLAUDE.md#layout) lists.
 
 ## Tools
 
@@ -123,7 +123,7 @@ printf '%s\n' "TEAM_ID_HERE" > src/apple/.team-id && \
 `xcrun devicectl list devices` prints the iPhone's identifier.
 
 - The Mac app signs with the Apple Development certificate in the login keychain. The signed build
-  and install commands are in [src/CLAUDE.md](../CLAUDE.md).
+  and install commands are in [src/apple/CLAUDE.md](../apple/CLAUDE.md).
 - The iPhone app signs through the team's App Store Connect key, the one Mismeet uses (Akira,
   2026-12-05: "Yes, use the key"): Xcode has no Apple Account signed in. `src/apple/.asc-key`,
   git-ignored, holds the key file's path and the issuer id, as Mismeet's `ios/.asc-key` does.

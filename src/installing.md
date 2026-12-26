@@ -2,9 +2,11 @@
 
 What installing Kannu puts where on a Mac and an iPhone, on Linux and on Windows, what it changes
 and how each part comes out again. A coding agent such as Claude Code can install or remove it from
-this page, in a clone of this repository. There is no release yet: the apps are built from the clone
-and installed with the commands in [src/CLAUDE.md](CLAUDE.md), the Apple apps signed as
-[src/docs/development.md](docs/development.md) sets up. Paths in the clone are given from its root.
+this page, in a clone of this repository. The one thing given out so far is a test version for
+[Windows](#on-windows). The other apps are built from the clone and installed with the commands in
+[src/apple/CLAUDE.md](apple/CLAUDE.md) and [src/linux/CLAUDE.md](linux/CLAUDE.md), the Apple apps
+signed as [src/docs/development.md](docs/development.md) sets up. Paths in the clone are given from
+its root.
 [Linux](#on-linux) and [Windows](#on-windows) have sections of their own.
 
 ## What goes where
@@ -14,7 +16,7 @@ and installed with the commands in [src/CLAUDE.md](CLAUDE.md), the Apple apps si
 | The Mac app | `/Applications/Kannu.app`, bundle identifier `app.kannu.mac`, 136 MB with the WebRTC framework inside | the signed Mac build, `src/apple/build/Build/Products/Debug/Kannu.app`, copied with `ditto` |
 | The iPhone app | the iPhone, bundle identifier `app.kannu.ios` | the signed iPhone build, `src/apple/build/Build/Products/Debug-iphoneos/Kannu.app`, installed with `xcrun devicectl` |
 | The signing setup | `src/apple/.team-id`, `src/apple/.device-id` and `src/apple/.asc-key`, git-ignored | written by hand, as `src/docs/development.md` says |
-| The build | `src/apple/Kannu.xcodeproj`, `src/apple/build` and `src/apple/KannuCore/.build`, git-ignored, about 10 GB together after the builds and tests in `src/CLAUDE.md` | XcodeGen, Xcode and `swift test` |
+| The build | `src/apple/Kannu.xcodeproj`, `src/apple/build` and `src/apple/KannuCore/.build`, git-ignored, about 10 GB together after the builds and tests in `src/apple/CLAUDE.md` | XcodeGen, Xcode and `swift test` |
 | Downloaded frameworks | `~/Library/Caches/org.swift.swiftpm/artifacts`, one file per archive: WebRTC 687 MB, MarmotKit for iPhone 81 MB and for Mac 41 MB | Swift Package Manager, at the first resolve |
 
 ## What the Mac app keeps
@@ -98,7 +100,7 @@ again when a build needs them.
 ## On Linux
 
 Built and installed on Akira's CachyOS desktop on 2026-12-13, under `~/.local`, the prefix the
-install build is configured with in [src/CLAUDE.md](CLAUDE.md). Installing needs no root.
+install build is configured with in [src/linux/CLAUDE.md](linux/CLAUDE.md). Installing needs no root.
 `src/linux/build-release/install_manifest.txt` lists every file the last install wrote.
 
 | What | Where | From |
@@ -149,10 +151,11 @@ good once its key is deleted.
 
 One file, `Kannu-windows-test-installer-<date>-<commit>.exe`, installs the test version for the
 Windows user who runs it, with no administrator's question. It is under Assets on the
-[releases page](https://github.com/kaikille/kannu/releases), and [src/CLAUDE.md](CLAUDE.md) says how
-it is made. `Kannu.exe` alone does not run, since it loads other files from its folder. Nobody signs
-the installer, so Windows says "Windows protected your PC" when it was downloaded, and More info,
-then Run anyway, starts it. Its window can take half a minute to show.
+[releases page](https://github.com/kaikille/kannu/releases), and
+[src/windows/CLAUDE.md](windows/CLAUDE.md) says how it is made. `Kannu.exe` alone does not run,
+since it loads other files from its folder. Nobody signs the installer, so Windows says "Windows
+protected your PC" when it was downloaded, and More info, then Run anyway, starts it. Its window can
+take half a minute to show.
 
 | What | Where | From |
 | --- | --- | --- |

@@ -14,7 +14,7 @@ end. People outside the group join a guest room's call from the guests' page,
 | Windows | C++ and WinUI 3 | chat, the voice room, screen sharing and guest rooms, tried in a virtual machine: [test installer](https://github.com/kaikille/kannu/releases) |
 | Android | Kotlin and Compose | chat, the voice room and watching a shared screen, tried in an emulator |
 
-[Design](src/docs/design.md), [building](src/CLAUDE.md), [setup](src/docs/development.md) and
+[Design](src/docs/design.md), [building](src/CLAUDE.md#layout), [setup](src/docs/development.md) and
 [installing](src/installing.md). Code AGPL-3.0-or-later with exceptions for
 [app stores](LICENSE-APP-STORE-EXCEPTION) and
 [Microsoft's libraries](LICENSE-WINDOWS-EXCEPTION), the rest CC BY-SA 4.0.
