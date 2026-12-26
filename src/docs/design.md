@@ -1261,6 +1261,8 @@ call's events from a chat's by, such as their size and timing.
 | A description from another device | Since 2026-12-23 `WebRTCCallEngine.received` checks and cleans it before WebRTC gets it, for the voice room and guest rooms alike. A second audio section makes the link fail | The rule on one audio stream |
 | Microphone | Asked for at the first join. Refused, the device does not join and says why. Since 2026-12-23 that alert has a button beside OK: on the iPhone it opens the app's page in Settings, through `UIApplication.openSettingsURLString`, and on the Mac it opens System Settings, whose way to the switch the text names: Privacy & Security, Microphone | Nobody sits in a room unheard without knowing. Claude found no address of the Mac's microphone page in Apple's documentation: the one `x-apple.systempreferences` address in the macOS 27.3 SDK, in EndpointSecurity's `ESClient.h`, opens the page for full disk access |
 | What goes out | Since 2026-12-26 `TalkGate`, which `WebRTCCallEngine` hangs behind WebRTC's processing of the microphone as `capturePostProcessingDelegate`, for the voice room and guest rooms alike. It lets each 10 ms through or puts silence in their place. With the push-to-talk key up a Mac sends silence too, so the others are not shown it as muted | The echo canceller goes on hearing the room. Handed to the initialiser of `LKRTCDefaultAudioProcessingModule` the delegate is dropped, seen in 150.7871.10, so it is set afterwards. Sending nothing would close the microphone, and opening it takes the start of what is said |
+| Sounds of the app's own | Not built: the sounds when people come and go, those of the push-to-talk key, and what a test of the microphone plays back. They are to be added in `renderPreProcessingDelegate` of the module that has `TalkGate`, set after the initialiser too. The close of the last link waits until a sound under way has ended | WebRTC calls it with each 10 ms it is about to play, plays what the delegate leaves there, and gives the same to its own echo canceller [66][67]. Once the last link is closed it asks for no more, so the sound for the last one who goes would be cut. Claude, 2026-12-26, see [What the tests showed](#what-the-tests-showed) |
+| Noise suppression as a choice | Not built. `setAudioProcessingOptions` of the microphone's track, with the noise suppression off and the rest on `automatic` | The system does its echo cancellation and its noise suppression in one, and WebRTC refuses the one without the other. See [Noise suppression](#noise-suppression). Claude, 2026-12-26 |
 | The push-to-talk key | Since 2026-12-26, on the Mac alone: Carbon's `RegisterEventHotKey`, for the picked key alone, with Shift and with Control, or for the one combination picked with Control, Option or Shift. Any key but Escape, Return and Enter, and none with Command. It is asked for while the device is in a room with push to talk on. It counts as let go when the screen locks or sleeps, when another session takes the screen, at the room's end and after 5 minutes. A key macOS refuses is said in the room's bar, and nobody hears the person meanwhile | No permission question, where watching the keyboard needs the one for input monitoring, and no other key ever reaches Kannu. The cost, as on KDE: the program in front does not get the key meanwhile, which the menu says. Lari agreed to that on 2026-12-26: "I agree with both choices", this one and [finding speech from the start](#sending-while-the-person-speaks). No mouse button can be picked |
 | The keys for mute and deafen | Since 2026-12-26, on the Mac alone, by [Keys for mute and deafen](#keys-for-mute-and-deafen) and asked for as the push-to-talk key is, with what macOS refuses said beside each. Each has a button beside it that takes it away, where Windows has one switch for both. In Kannu itself ⇧⌘M mutes and ⇧⌘D deafens, from the menu Call | Shift and Command are what Mac apps use where Windows' have Ctrl and Shift, and a menu's shortcut works under an open sheet or popover too. Lari, 2026-12-26: "yes, shortcuts are fine", the answer to "Are ⇧⌘M for mute and ⇧⌘D for deafen fine with you". The button is Claude's, not put to a developer |
 | Choosing devices | Since 2026-12-26, on the Mac alone, by the Linux rows Choosing devices and A chosen device that is gone: `SystemAudioDevices` lists what CoreAudio has and tells of each change, and the engine hands the pick to WebRTC's audio module by CoreAudio's own name for it. A device macOS would not take for its default is left out | WebRTC leaves those out too, such as the device Microsoft Teams installs. The iPhone picks by its audio session |
@@ -1476,6 +1478,25 @@ Not tried: any of it in the running app, the shortcuts and holding one among the
 microphone, a network that drops, a call with another platform, a real key press with a game in
 front, and any of it on an iPhone.
 
+Later on 2026-12-26, on an M3 Pro Mac, trials for what the Mac lacks beside Linux and Windows. Two
+small programs of their own, not kept, linked two ends in one process over loopback, with WebRTC
+150.7871.10 and no audio device:
+
+- `renderPreProcessingDelegate`, set after the initialiser, was called 100 times a second, at 48000 Hz
+  with one channel, and got the other end's sound. From 0.3 seconds after the only link was closed it
+  was not called again. That a sound added there is played was read in WebRTC's source [66][67] and
+  not measured, since without a device nothing gives out what is played.
+- With the noise suppression off and the rest on `automatic`, WebRTC took the option during the call,
+  and named its own echo cancellation and gain control as the ones at work in place of the system's.
+  With all of it on `automatic` again it named the system's. The system's echo cancellation without its
+  noise suppression was refused. After the last change the microphone's sound still reached the place
+  of `TalkGate`.
+- A renderer on the other end's track went on getting its sound, as loud as before, while the track was
+  switched off and nothing of it was played. A test of the microphone needs that.
+
+Not tried: a real microphone or speaker, the system's own processing at work, and two audio engines in
+one app, which a test of the microphone during a call would need.
+
 Not shown, since only a real phone can: whether and when iOS pauses the app in a room, what WebRTC
 reports about its links after that and how soon, a second join between two devices over a relay, and
 the page the alert's button opens. Nor did anyone see the alert or press its button on the Mac.
@@ -1683,8 +1704,14 @@ suppression. What it measured is under [What the tests showed](#what-the-tests-s
 #### Noise suppression
 
 WebRTC takes steady noise out of what the microphone records, as it did before, and a switch turns
-that off, on at first, as Discord's does [64]. It holds from the next 10 ms on. WebRTC's is not
-Discord's Krisp, and leaves more of a keyboard or of another voice.
+that off, on at first, as Discord's does [64]. On Linux and Windows it holds from the next 10 ms on.
+WebRTC's is not Discord's Krisp, and leaves more of a keyboard or of another voice.
+
+The Mac and the iPhone have no switch yet, and there it does more. Their noise suppression is the
+system's, which comes with the system's echo cancellation or not at all. With the switch off WebRTC's
+own echo cancellation and gain control take over from the system's, as a trial of 2026-12-26 showed.
+WebRTC then makes its audio engine anew, by its source [68], so a short gap in the call's sound is to
+be expected. Not tried: that gap, and how well WebRTC's echo cancellation does on a Mac's own speakers.
 
 #### Testing the microphone
 
@@ -1862,8 +1889,8 @@ encoders listed differ from those there are. Each gets a test, which a new WebRT
 ### Video format and quality
 
 Akira's words are under [Decisions](#decisions). What follows is Claude's reading of them,
-2026-12-23. The Linux and the Windows app send VP8 alone since that day, and the Linux app has the
-three qualities. The rest is not built yet:
+2026-12-23. The Linux and the Windows app send VP8 alone since that day, and both have the three
+qualities, Windows since 2026-12-26. The rest is not built yet:
 
 - **VP8 is what every app can send and show**, so any two devices agree on it. The Linux and Windows
   apps drop their H.264, which OpenH264 encoded and FFmpeg decoded, and with it the question of a
@@ -2004,6 +2031,7 @@ a second agent. Nothing here is in the app yet, and the plan is Claude's.
 | Busy encoder | Since 2026-12-23 every link asks WebRTC to keep both the picture rate and the size, `maintainFramerateAndResolution`, as Linux does for sharp text | Claude's choice. The app has no choice between text and movement, and WebRTC treats its picture as a screen's: it keeps the size and would send fewer pictures. That this helps on a Mac is not shown, see the tests |
 | Poor connection | Since 2026-12-23 `WebRTC-Pacer-DrainQueue` is off for the whole process, set before the first call engine makes its WebRTC factory | As on Linux: a page sent in a burst takes the voice's packets with it. Measured on the Mac, see the tests |
 | Codec | H.264 offered first, VP8 second, each with the entries that resend and protect its packets. VP9, AV1 and H.265 are left out | Both devices encode and decode H.264 in hardware. VP8 is for a platform whose WebRTC has no H.264. Fewer codecs keep the session description small. [Which format goes which way](#which-format-goes-which-way) rests on this order and leaves it as it is |
+| Movement or sharpness | Not built: every link keeps the rate and the size, as under Busy encoder | The headers of this WebRTC build have no content hint, by which Linux and Windows tell it which of the two a share is. For movement WebRTC takes the picture for no screen's and keeps the rate [69][70], which here `degradationPreference` and a source made with `forScreenCast: false` might do. Read in the source and not tried. Claude, 2026-12-26 |
 | What the picker allows | One display, one app or one window. The whole display stays on offer: Akira, 2026-12-10, "Yes, keep it", when asked "Should the Mac's sharing picker keep offering the whole display?". Changing the content from the menu bar while sharing is switched off | A full-screen game or the whole desktop is shared as a display. The running capture is not moved to new content |
 | Drawing | The call engine hands the decoded pictures on as pixel buffers, and a view of the app draws them with `AVSampleBufferDisplayLayer` | WebRTC stays in the one file that imports it |
 | Which screen | The first sharing device in the room's list | Choosing between two shares is not built |
@@ -3079,8 +3107,6 @@ cannot connect directly, store releases, and what [The voice room](#the-voice-ro
 - Which relay serves network pairs that cannot connect directly, such as a phone on mobile data
   [4], and how a group names it. Not checked: whether Akira's iPhone on mobile data reaches the
   Mac directly.
-- Not checked on a device: screen capture on the Mac feeding a WebRTC video track. The code is
-  written, see [Screen sharing](#screen-sharing).
 - Four questions on what the map shows, and the yes to the repository for the file of places, see
   [The map's open questions](map.md#the-maps-open-questions).
 - How Linux and Windows draw a map that is saved on the device, see
@@ -3167,3 +3193,8 @@ cannot connect directly, store releases, and what [The voice room](#the-voice-ro
 63. https://support.discord.com/hc/en-us/articles/209813978-How-do-I-enable-disable-Push-to-talk-activation-noise
 64. https://support.discord.com/hc/en-us/articles/360040843952-Krisp-FAQ
 65. https://support.discord.com/hc/en-us/articles/360020641332-Mic-Testing
+66. https://github.com/webrtc-sdk/webrtc/blob/45da21b2e48019b9b7c4ef158e73aad7cfb7793e/modules/audio_processing/audio_processing_impl.cc
+67. https://github.com/webrtc-sdk/webrtc/blob/45da21b2e48019b9b7c4ef158e73aad7cfb7793e/audio/audio_transport_impl.cc
+68. https://github.com/webrtc-sdk/webrtc/blob/45da21b2e48019b9b7c4ef158e73aad7cfb7793e/modules/audio_device/audio_engine_device.h
+69. https://github.com/webrtc-sdk/webrtc/blob/45da21b2e48019b9b7c4ef158e73aad7cfb7793e/pc/rtp_sender.cc
+70. https://github.com/webrtc-sdk/webrtc/blob/45da21b2e48019b9b7c4ef158e73aad7cfb7793e/media/engine/webrtc_video_engine.cc
