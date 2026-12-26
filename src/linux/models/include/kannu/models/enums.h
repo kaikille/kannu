@@ -74,6 +74,10 @@ Q_ENUM_NS(ShareQuality)
 enum class SharePriority { Movement, Sharpness };
 Q_ENUM_NS(SharePriority)
 
+// Where the watched screen is shown.
+enum class ScreenPlace { Room, OwnWindow, FullScreen };
+Q_ENUM_NS(ScreenPlace)
+
 // Whether the others in a room hear this device: whatever the microphone records, as long as the
 // push-to-talk key is held, or not at all.
 enum class Talking { Open, Held, Closed };

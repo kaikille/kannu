@@ -665,7 +665,10 @@ int main(int argc, char* argv[]) {
             toLeo);
         sample.engine->reportScreen(true, toLeo);
         voice->startScreenShare();
-        eventually([&] { return voice->showsScreen() && voice->isSharingScreen(); });
+        eventually([&] {
+            voice->watchScreen("leo", leoSession);
+            return voice->isWatching() && voice->isSharingScreen();
+        });
         shots.window("voice-room-screen", {{"session", QVariant::fromValue(sample.model.get())}},
                      [](QQuickWindow& window) { pick(window, "hiking"); });
         shots.window("voice-room-share-settings",
@@ -674,10 +677,8 @@ int main(int argc, char* argv[]) {
                          pick(window, "hiking");
                          click(window, "ShareSettingsButton");
                      });
-        // Mia shares too, and Leo's screen is picked and zoomed into.
+        // Mia shares too, and Leo's screen is zoomed into.
         sample.engine->reportScreen(true, toMia);
-        eventually([&] { return voice->canPickScreen(); });
-        voice->showScreen("leo", leoSession);
         shots.window("voice-room-screen-zoomed",
                      {{"session", QVariant::fromValue(sample.model.get())}},
                      [](QQuickWindow& window) {
@@ -687,6 +688,15 @@ int main(int argc, char* argv[]) {
                                                  : nullptr)
                              zoom->zoomBy(3, {200, 100});
                      });
+        voice->showScreenInOwnWindow();
+        shots.window("voice-room-screen-elsewhere",
+                     {{"session", QVariant::fromValue(sample.model.get())}},
+                     [](QQuickWindow& window) { pick(window, "hiking"); });
+        shots.view("SharedScreen", "screen-in-its-own-window",
+                   {{"voice", QVariant::fromValue(voice)}}, {960, 540}, [](QQuickWindow& window) {
+                       findView(window, "SharedScreen")->forceActiveFocus(Qt::TabFocusReason);
+                   });
+        voice->showScreenInRoom();
     }
     {
         VoiceSample sample;
@@ -788,7 +798,12 @@ int main(int argc, char* argv[]) {
             sample.engine->reportScreen(true, link);
         }
         voice->startScreenShare();
-        eventually([&] { return voice->canPickScreen() && voice->isSharingScreen(); });
+        eventually([&] {
+            const auto& first = voice->participantRows().rows().front().id;
+            voice->watchScreen(QString::fromStdString(first.accountId),
+                               QString::fromStdString(first.sessionId));
+            return voice->isWatching() && voice->isSharingScreen();
+        });
         shots.window("full-voice-room-screens", properties,
                      [](QQuickWindow& window) { pick(window, "hiking"); });
         shots.window("full-voice-room-devices", properties, [](QQuickWindow& window) {

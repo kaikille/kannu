@@ -9,6 +9,8 @@
 namespace kannu::models {
 
 static_assert(int(KannuEnums::ShareQuality::Higher) == int(ShareSettings::Quality::higher));
+static_assert(int(KannuEnums::ScreenPlace::OwnWindow) == int(ScreenPlace::Place::ownWindow));
+static_assert(int(KannuEnums::ScreenPlace::FullScreen) == int(ScreenPlace::Place::fullScreen));
 static_assert(int(KannuEnums::SharePriority::Sharpness) ==
               int(ShareSettings::Priority::sharpness));
 static_assert(int(KannuEnums::RoomConnection::Incomplete) == int(RoomConnection::incomplete));
@@ -41,8 +43,8 @@ QVariant ParticipantRows::data(const QModelIndex& index, int role) const {
         return QVariant::fromValue(linkState(participant.link));
     case IsSharingScreen:
         return participant.isSharingScreen;
-    case IsShown:
-        return participant.isShown;
+    case IsWatched:
+        return participant.isWatched;
     case IsConnectingAgain:
         return participant.isConnectingAgain;
     case IsSpeaking:
@@ -64,7 +66,7 @@ QHash<int, QByteArray> ParticipantRows::roleNames() const {
             {IsOwnAccount, "isOwnAccount"},
             {Link, "link"},
             {IsSharingScreen, "isSharingScreen"},
-            {IsShown, "isShown"},
+            {IsWatched, "isWatched"},
             {IsConnectingAgain, "isConnectingAgain"},
             {IsSpeaking, "isSpeaking"},
             {IsMuted, "isMuted"},
@@ -214,8 +216,26 @@ void VoiceRoomModel::setSharePriority(KannuEnums::SharePriority priority) {
     room_->setShareSettings(settings);
 }
 
-void VoiceRoomModel::showScreen(const QString& accountId, const QString& sessionId) {
-    room_->showScreen({accountId.toStdString(), sessionId.toStdString()});
+void VoiceRoomModel::watchScreen(const QString& accountId, const QString& sessionId) {
+    room_->watchScreen({accountId.toStdString(), sessionId.toStdString()});
+}
+
+void VoiceRoomModel::move(void (ScreenPlace::*how)()) {
+    const auto before = place_.now();
+    (place_.*how)();
+    if (place_.now() != before) emit screenPlaceChanged();
+}
+
+void VoiceRoomModel::showScreenInRoom() {
+    move(&ScreenPlace::bringBack);
+}
+
+void VoiceRoomModel::showScreenInOwnWindow() {
+    if (isWatching()) move(&ScreenPlace::moveOut);
+}
+
+void VoiceRoomModel::switchFullScreen() {
+    if (isWatching()) move(&ScreenPlace::switchFullScreen);
 }
 
 void VoiceRoomModel::install(const VoiceRoom::State& state) {
@@ -261,36 +281,35 @@ void VoiceRoomModel::install(const VoiceRoom::State& state) {
         shareSettings_ = state.shareSettings;
         emit shareSettingsChanged();
     }
-    if (state.shownScreen != shownScreen_) {
-        const bool showed = shownScreen_.has_value();
-        shownScreen_ = state.shownScreen;
-        screen_.show(shownScreen_ ? ScreenFeed::Reader([room = room_, peer = *shownScreen_](
-                                                           auto onFrame) {
+    const bool watched = isWatching();
+    const bool wasOn = isWatchedScreenOn_;
+    // A screen that comes back does so on another link, so its pictures are asked for anew.
+    if (state.watchedScreen != watchedScreen_ || state.isWatchedScreenOn != isWatchedScreenOn_) {
+        watchedScreen_ = state.watchedScreen;
+        isWatchedScreenOn_ = state.isWatchedScreenOn;
+        screen_.show(isWatchedScreenOn_ ? ScreenFeed::Reader([room = room_, peer = *watchedScreen_](
+                                                                 auto onFrame) {
             return room->screenFrames(peer, std::move(onFrame));
         })
-                                  : ScreenFeed::Reader());
-        if (showed != shownScreen_.has_value()) emit showsScreenChanged();
+                                        : ScreenFeed::Reader());
     }
     participants_.replace(state.participants);
     if (const QVariantList others = names(state.participants); others != others_) {
         others_ = others;
         emit othersChanged();
     }
-    QVariantMap shown;
+    QVariantMap whose;
     for (const auto& participant : state.participants)
-        if (participant.isShown)
-            shown = {{"name", QString::fromStdString(participant.name.value_or(""))},
+        if (participant.isWatched)
+            whose = {{"name", QString::fromStdString(participant.name.value_or(""))},
                      {"isOwnAccount", participant.isOwnAccount}};
-    if (shown != shownParticipant_) {
-        shownParticipant_ = shown;
-        emit shownParticipantChanged();
+    if (whose != watchedParticipant_) {
+        watchedParticipant_ = whose;
+        emit watchedParticipantChanged();
     }
-    const bool canPick = std::count_if(state.participants.begin(), state.participants.end(),
-                                       [](const auto& each) { return each.isSharingScreen; }) > 1;
-    if (canPick != canPickScreen_) {
-        canPickScreen_ = canPick;
-        emit canPickScreenChanged();
-    }
+    if (wasOn != isWatchedScreenOn_) emit isWatchedScreenOnChanged();
+    if (watched != isWatching()) emit isWatchingChanged();
+    if (!isWatching()) move(&ScreenPlace::bringBack);
     QVariantMap seen;
     for (const auto& [groupId, participants] : state.seen)
         seen.insert(QString::fromStdString(groupId), names(participants));

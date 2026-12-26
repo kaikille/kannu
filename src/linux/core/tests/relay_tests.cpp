@@ -136,14 +136,17 @@ void voiceRoom(KannuClient& alice, KannuClient& bob, const Account& aliceAccount
 
     aliceRoom.startScreenShare();
     EXPECT_TRUE(aliceRoom.state().isSharingScreen);
-    waitUntil("Bob's device shows Alice's screen", [&] {
-        const auto shown = bobRoom.state().shownScreen;
-        return shown && shown->accountId == aliceAccount.id;
+    waitUntil("Bob's device sees that Alice shares", [&] {
+        const auto participants = bobRoom.state().participants;
+        return participants.size() == 1 && participants.front().isSharingScreen;
     });
-    log.stage("Alice shares a screen and Bob's device shows it");
+    EXPECT_FALSE(bobRoom.state().watchedScreen);
+    bobRoom.watchScreen(bobRoom.state().participants.front().id);
+    EXPECT_TRUE(bobRoom.state().watchedScreen && bobRoom.state().isWatchedScreenOn);
+    log.stage("Alice shares a screen and Bob watches it");
     aliceRoom.stopScreenShare();
-    waitUntil("Alice's screen goes off at Bob's device",
-              [&] { return !bobRoom.state().shownScreen; });
+    waitUntil("Bob no longer watches once Alice stopped",
+              [&] { return !bobRoom.state().watchedScreen; });
     log.stage("Alice stopped sharing and the screen went off at Bob's device");
 
     bobRoom.choices()->setDeafened(true);

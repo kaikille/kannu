@@ -93,7 +93,7 @@
     </ClCompile>
     <Link>
       <SubSystem>Windows</SubSystem>
-      <AdditionalDependencies>comctl32.lib;wtsapi32.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>comctl32.lib;d3d11.lib;wtsapi32.lib;%(AdditionalDependencies)</AdditionalDependencies>
       <EnableCOMDATFolding>true</EnableCOMDATFolding>
       <OptimizeReferences>true</OptimizeReferences>
     </Link>
@@ -125,6 +125,8 @@
     </ClInclude>
     <ClInclude Include="dispatcher.h" />
     <ClInclude Include="room-people.h" />
+    <ClInclude Include="screen-capture.h" />
+    <ClInclude Include="screen-window.h" />
     <ClInclude Include="talk-key-source.h" />
     <ClInclude Include="texts.h" />
     <ClInclude Include="ui.h" />
@@ -145,6 +147,10 @@
     <ClCompile Include="dispatcher.cpp" />
     <ClCompile Include="guest-room-bar.cpp" />
     <ClCompile Include="room-people.cpp" />
+    <ClCompile Include="screen-capture.cpp" />
+    <ClCompile Include="screen-window.cpp" />
+    <ClCompile Include="share-settings-button.cpp" />
+    <ClCompile Include="shared-screen.cpp" />
     <ClCompile Include="sign-in-view.cpp" />
     <ClCompile Include="sign-out-views.cpp" />
     <ClCompile Include="talk-key-source.cpp" />

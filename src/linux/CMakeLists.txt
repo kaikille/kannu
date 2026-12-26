@@ -133,6 +133,7 @@ add_library(kannu_core STATIC
   core/src/mapping.cpp
   core/src/message_history.cpp
   core/src/message_text.cpp
+  core/src/picture_zoom.cpp
   core/src/portal_screen_source.cpp
   core/src/voice_room.cpp
   core/src/webrtc_call_engine.cpp
@@ -248,6 +249,7 @@ if(KANNU_BUILD_APP)
       views/AudioDeviceChoice.qml
       views/CallChoiceSwitches.qml
       views/MissingDevices.qml
+      views/ScreenWindow.qml
       views/SharedScreen.qml
       views/GuestRoomBar.qml
       views/GuestRoomControls.qml
@@ -312,6 +314,7 @@ if(KANNU_BUILD_TESTS)
     core/tests/message_history_tests.cpp
     core/tests/message_text_tests.cpp
     core/tests/relay_proof_tests.cpp
+    core/tests/screen_place_tests.cpp
     core/tests/voice_room_tests.cpp)
   target_include_directories(kannu_core_tests PRIVATE core/src core/tests)
   target_link_libraries(kannu_core_tests PRIVATE kannu_core kannu_testing marmot_c
@@ -376,19 +379,20 @@ if(KANNU_BUILD_TESTS)
       views/tests/shared_screen_tests.cpp
       views/tests/sign_out_view_tests.cpp
       views/tests/voice_room_bar_tests.cpp
-      views/tests/volume_control_tests.cpp)
+      views/tests/volume_control_tests.cpp
+      views/tests/watching_tests.cpp)
     target_link_libraries(kannu_views_tests PRIVATE kannu_models kannu_modelsplugin kannu_views
       kannu_viewsplugin kannu_testing GTest::gtest Qt6::Quick Qt6::QuickControls2 Qt6::Test
       Qt6::Widgets)
     target_include_directories(kannu_views_tests PRIVATE models/tests)
-    gtest_discover_tests(kannu_views_tests TEST_FILTER "-*Button.*:VoiceRoomBar.*:VolumeControl.*:PushToTalk.*:MuteAndDeafen.*:RoomPeople.*:SignOutView.*:NarrowLayout.*:ConversationView.*:MessageLinksInView.*:ConnectionLine.*:Closing.*"
+    gtest_discover_tests(kannu_views_tests TEST_FILTER "-*Button.*:VoiceRoomBar.*:VolumeControl.*:PushToTalk.*:MuteAndDeafen.*:RoomPeople.*:SignOutView.*:NarrowLayout.*:ConversationView.*:MessageLinksInView.*:ConnectionLine.*:Closing.*:Watching.*"
       PROPERTIES ENVIRONMENT "${_no_keyring};QT_QPA_PLATFORM=offscreen" TIMEOUT 120)
     set(_styles Fusion)
     if(EXISTS "${QT6_INSTALL_PREFIX}/${QT6_INSTALL_QML}/org/kde/desktop/qmldir")
       list(APPEND _styles org.kde.desktop)
     endif()
     foreach(_style ${_styles})
-      gtest_discover_tests(kannu_views_tests TEST_FILTER "*Button.*:VoiceRoomBar.*:VolumeControl.*:PushToTalk.*:MuteAndDeafen.*:RoomPeople.*:SignOutView.*:NarrowLayout.*:ConversationView.*:MessageLinksInView.*:ConnectionLine.*:Closing.*"
+      gtest_discover_tests(kannu_views_tests TEST_FILTER "*Button.*:VoiceRoomBar.*:VolumeControl.*:PushToTalk.*:MuteAndDeafen.*:RoomPeople.*:SignOutView.*:NarrowLayout.*:ConversationView.*:MessageLinksInView.*:ConnectionLine.*:Closing.*:Watching.*"
         TEST_PREFIX "${_style}/" TEST_LIST "kannu_views_tests_${_style}"
         PROPERTIES ENVIRONMENT
           "${_no_keyring};QT_QPA_PLATFORM=offscreen;QT_QUICK_CONTROLS_STYLE=${_style}"

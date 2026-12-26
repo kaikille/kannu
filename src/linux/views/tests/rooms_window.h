@@ -2,6 +2,8 @@
 
 #include <QDateTime>
 
+#include <algorithm>
+
 #include "app_window.h"
 #include "fake_call_engine.h"
 #include "fake_guest_room_transport.h"
@@ -108,7 +110,20 @@ protected:
             ASSERT_TRUE(eventually([&] { return engine->offered().size() == before + 1; }));
             engine->reportScreen(true, engine->offered().back());
         }
-        ASSERT_TRUE(eventually([&] { return session->voiceRoom()->showsScreen(); }));
+        ASSERT_TRUE(eventually([&] {
+            const auto& rows = session->voiceRoom()->participantRows().rows();
+            return rows.size() == 7 && std::all_of(rows.begin(), rows.end(), [](const auto& row) {
+                       return row.isSharingScreen;
+                   });
+        }));
+    }
+    void watch(const std::string& person) {
+        auto* voice = session->voiceRoom();
+        for (const auto& row : voice->participantRows().rows())
+            if (row.id.accountId == person)
+                voice->watchScreen(QString::fromStdString(person),
+                                   QString::fromStdString(row.id.sessionId));
+        ASSERT_TRUE(eventually([&] { return voice->isWatching(); }));
     }
 
     // Makes a guest room in the group, with a guest of each name.

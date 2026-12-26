@@ -31,6 +31,8 @@ ApplicationWindow {
     property int closeAnywayAfter: 60000
 
     onClosing: close => {
+        // Its own window would stay until the room is left.
+        session.voiceRoom?.showScreenInRoom()
         if (isSigningOut) {
             close.accepted = false
             closesAfterSignOut = true
@@ -82,6 +84,15 @@ ApplicationWindow {
                 return chats
             }
             return loading
+        }
+    }
+
+    Loader {
+        active: (window.session.voiceRoom?.screenPlace ?? Kannu.ScreenPlace.Room)
+                !== Kannu.ScreenPlace.Room
+
+        sourceComponent: ScreenWindow {
+            voice: window.session.voiceRoom
         }
     }
 

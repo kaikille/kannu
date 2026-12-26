@@ -72,17 +72,20 @@ protected:
         for (QQuickItem* child : item->childItems()) names += marks(child);
         return names;
     }
-    // The button that shows a person's screen, null while there is none to see.
-    QQuickItem* showing(const QString& name) const { return showing(bar.get(), name); }
-    static QQuickItem* showing(QQuickItem* item, const QString& name) {
-        if (item->inherits("QQuickRadioButton") && item->isVisible() &&
-            heard(item) == "Show the screen of " + name)
+    // The button that watches a person's screen and stops it, null while there is none to see.
+    QQuickItem* watching(const QString& name) const { return watching(bar.get(), name); }
+    static QQuickItem* watching(QQuickItem* item, const QString& name) {
+        if (item->inherits("QQuickButton") && item->isVisible() &&
+            (heard(item) == "Watch the screen of " + name ||
+             heard(item) == "Stop watching the screen of " + name))
             return item;
         for (QQuickItem* child : item->childItems())
-            if (QQuickItem* found = showing(child, name)) return found;
+            if (QQuickItem* found = watching(child, name)) return found;
         return nullptr;
     }
-    static bool isChecked(QQuickItem* button) { return button->property("checked").toBool(); }
+    static bool isWatched(QQuickItem* button) {
+        return button->property("text").toString() == "Stop watching";
+    }
     // Whether something a person can press has the keyboard, and not only the pane around it.
     bool holdsKeyboard() const {
         QQuickItem* at = window.activeFocusItem();
@@ -90,7 +93,7 @@ protected:
     }
     // Whether the button of that name is whole in the part of the list that is shown.
     bool isInSight(const QString& name) const {
-        QQuickItem* button = showing(name);
+        QQuickItem* button = watching(name);
         QQuickItem* view = button;
         while (view && !view->inherits("QQuickFlickable")) view = view->parentItem();
         if (!view) return false;
@@ -173,48 +176,64 @@ TEST_F(VoiceRoomBar, aMutedPersonIsCalledMuted) {
 TEST_F(VoiceRoomBar, theKeyboardStaysOnAPersonAsOthersJoin) {
     share("mia");
     share("zoe");
-    ASSERT_TRUE(eventually([&] { return showing("Mia") && showing("Zoe"); }));
-    EXPECT_TRUE(isChecked(showing("Mia")));
-    QQuickItem* zoe = showing("Zoe");
+    ASSERT_TRUE(eventually([&] { return watching("Mia") && watching("Zoe"); }));
+    EXPECT_FALSE(isWatched(watching("Mia")));
+    QQuickItem* zoe = watching("Zoe");
     zoe->forceActiveFocus(Qt::TabFocusReason);
     share("bob");
-    ASSERT_TRUE(eventually([&] { return showing("Bob") != nullptr; }));
+    ASSERT_TRUE(eventually([&] { return watching("Bob") != nullptr; }));
     EXPECT_TRUE(zoe->hasActiveFocus());
 
     QTest::keyClick(&window, Qt::Key_Space);
-    EXPECT_TRUE(eventually([&] { return isChecked(zoe); }));
-    EXPECT_FALSE(isChecked(showing("Mia")));
-    EXPECT_FALSE(isChecked(showing("Bob")));
+    EXPECT_TRUE(eventually([&] { return isWatched(zoe); }));
+    EXPECT_FALSE(isWatched(watching("Mia")));
+    EXPECT_FALSE(isWatched(watching("Bob")));
+    EXPECT_TRUE(zoe->hasActiveFocus());
+    QTest::keyClick(&window, Qt::Key_Space);
+    EXPECT_TRUE(eventually([&] { return !isWatched(zoe); }));
+    EXPECT_FALSE(voice.isWatching());
 }
 
-TEST_F(VoiceRoomBar, aClickThatComesTooLateLeavesTheShownScreenPicked) {
+TEST_F(VoiceRoomBar, aClickThatComesTooLateChangesNothing) {
     share("mia");
     const std::string zoes = share("zoe");
     share("bob");
-    ASSERT_TRUE(eventually([&] { return showing("Bob") && showing("Zoe"); }));
-    ASSERT_TRUE(isChecked(showing("Bob")));
-    QQuickItem* zoe = showing("Zoe");
+    ASSERT_TRUE(eventually([&] { return watching("Bob") && watching("Zoe"); }));
+    watch("bob");
+    ASSERT_TRUE(eventually([&] { return isWatched(watching("Bob")); }));
+    QQuickItem* zoe = watching("Zoe");
     // The room hears that the share ended before the view does.
     engine->reportScreen(false, zoes);
     QTest::mouseClick(&window, Qt::LeftButton, {},
                       zoe->mapToScene({zoe->width() / 2, zoe->height() / 2}).toPoint());
-    ASSERT_TRUE(eventually([&] { return showing("Zoe") == nullptr; }));
-    EXPECT_FALSE(isChecked(zoe));
-    EXPECT_TRUE(isChecked(showing("Bob")));
+    ASSERT_TRUE(eventually([&] { return watching("Zoe") == nullptr; }));
+    EXPECT_FALSE(isWatched(zoe));
+    EXPECT_TRUE(isWatched(watching("Bob")));
+}
+
+TEST_F(VoiceRoomBar, aWatchCanBeEndedWhileNoPictureComes) {
+    const std::string mias = share("mia");
+    ASSERT_TRUE(eventually([&] { return watching("Mia") != nullptr; }));
+    watch("mia");
+    ASSERT_TRUE(eventually([&] { return isWatched(watching("Mia")); }));
+    engine->reportScreen(false, mias);
+    ASSERT_TRUE(eventually([&] { return !voice.isWatchedScreenOn(); }));
+    ASSERT_NE(watching("Mia"), nullptr);
+    EXPECT_TRUE(isWatched(watching("Mia")));
 }
 
 TEST_F(VoiceRoomBar, theKeyboardGoesOnWhenItsButtonOrItsPersonGoes) {
     const std::string mias = share("mia");
     share("zoe");
-    ASSERT_TRUE(eventually([&] { return showing("Mia") && showing("Zoe"); }));
-    showing("Zoe")->forceActiveFocus(Qt::TabFocusReason);
+    ASSERT_TRUE(eventually([&] { return watching("Mia") && watching("Zoe"); }));
+    watching("Mia")->forceActiveFocus(Qt::TabFocusReason);
     engine->reportScreen(false, mias);
-    ASSERT_TRUE(eventually([&] { return showing("Zoe") == nullptr; }));
+    ASSERT_TRUE(eventually([&] { return watching("Mia") == nullptr; }));
     EXPECT_TRUE(eventually([&] { return holdsKeyboard(); }));
 
     engine->reportScreen(true, mias);
-    ASSERT_TRUE(eventually([&] { return showing("Mia") && showing("Zoe"); }));
-    showing("Zoe")->forceActiveFocus(Qt::TabFocusReason);
+    ASSERT_TRUE(eventually([&] { return watching("Mia") && watching("Zoe"); }));
+    watching("Zoe")->forceActiveFocus(Qt::TabFocusReason);
     signal("zoe", CallSignal::leave());
     ASSERT_TRUE(eventually([&] { return voice.participants()->count() == 1; }));
     EXPECT_TRUE(eventually([&] { return holdsKeyboard(); }));
@@ -280,31 +299,31 @@ TEST_F(VoiceRoomBar, aFullRoomIsScrolledToWhatHasTheKeyboard) {
     }
     service->setMembers(members, "group");
     for (int i = 0; i < 4; ++i) share(members[i + 1]);
-    ASSERT_TRUE(eventually([&] { return showing(shown[3]) != nullptr; }));
+    ASSERT_TRUE(eventually([&] { return watching(shown[3]) != nullptr; }));
     const qreal four = bar->height();
     for (int i = 4; i < 8; ++i) share(members[i + 1]);
-    ASSERT_TRUE(eventually([&] { return showing(shown[7]) != nullptr; }));
+    ASSERT_TRUE(eventually([&] { return watching(shown[7]) != nullptr; }));
     EXPECT_TRUE(eventually([&] { return bar->height() > four; }));
     EXPECT_LT(bar->height(), four * 1.4);
 
     EXPECT_TRUE(isInSight(shown[0]));
     EXPECT_FALSE(isInSight(shown[7]));
-    showing(shown[7])->forceActiveFocus(Qt::TabFocusReason);
+    watching(shown[7])->forceActiveFocus(Qt::TabFocusReason);
     EXPECT_TRUE(eventually([&] { return isInSight(shown[7]); }));
-    showing(shown[0])->forceActiveFocus(Qt::TabFocusReason);
+    watching(shown[0])->forceActiveFocus(Qt::TabFocusReason);
     EXPECT_TRUE(eventually([&] { return isInSight(shown[0]); }));
 }
 
 TEST_F(VoiceRoomBar, theRowWithTheKeyboardStaysInSightAsOthersJoinAboveIt) {
     service->setMembers({"alice", "bob", "dan", "eve", "kim", "mia", "zoe"}, "group");
     for (const char* id : {"dan", "eve", "kim", "mia", "zoe"}) share(id);
-    ASSERT_TRUE(eventually([&] { return showing("Zoe") != nullptr; }));
-    showing("Zoe")->forceActiveFocus(Qt::TabFocusReason);
+    ASSERT_TRUE(eventually([&] { return watching("Zoe") != nullptr; }));
+    watching("Zoe")->forceActiveFocus(Qt::TabFocusReason);
     ASSERT_TRUE(eventually([&] { return isInSight("Zoe"); }));
     share("bob");
-    ASSERT_TRUE(eventually([&] { return showing("Bob") != nullptr; }));
+    ASSERT_TRUE(eventually([&] { return watching("Bob") != nullptr; }));
     EXPECT_TRUE(eventually([&] { return isInSight("Zoe"); }));
-    EXPECT_TRUE(showing("Zoe")->hasActiveFocus());
+    EXPECT_TRUE(watching("Zoe")->hasActiveFocus());
 }
 
 }  // namespace

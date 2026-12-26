@@ -54,6 +54,8 @@ public:
         ending,
         // The person closes the picker.
         nothingPicked,
+        // The person never decides.
+        waiting,
     };
 
     static constexpr int defaultWidth = 640;
@@ -68,10 +70,14 @@ public:
     bool start(std::function<void(const ScreenPicture&)> onPicture,
                std::function<void()> onEnded) override {
         halt();
-        std::lock_guard lock(mutex_);
+        std::unique_lock lock(mutex_);
         ++startCount_;
         if (script_ == Script::nothingPicked) return false;
         isStopping_ = false;
+        if (script_ == Script::waiting) {
+            stopped_.wait(lock, [this] { return isStopping_; });
+            return false;
+        }
         thread_ = std::thread([this, onPicture = std::move(onPicture),
                                onEnded = std::move(onEnded)] { draw(onPicture, onEnded); });
         return true;

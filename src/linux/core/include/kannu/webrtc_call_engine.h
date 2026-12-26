@@ -1,6 +1,7 @@
 #pragma once
 
 #include <chrono>
+#include <condition_variable>
 #include <cstdint>
 #include <map>
 #include <memory>
@@ -135,6 +136,7 @@ private:
 
     void useDevices();
     bool endShare();
+    void endPick();
     void sourceEnded(const std::shared_ptr<Share>& share);
 
     const std::shared_ptr<ScreenSource> screen_;
@@ -144,6 +146,7 @@ private:
     std::set<std::string> open_;
     bool isStarted_ = false;
     bool isPicking_ = false;
+    std::condition_variable pickEnded_;
     // Counts the engine's stops, so a pick that outlived the call is not shared.
     int generation_ = 0;
     std::shared_ptr<Share> share_;

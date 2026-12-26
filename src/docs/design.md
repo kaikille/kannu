@@ -1455,7 +1455,8 @@ speak, and an alert when someone starts sharing. Where Discord's pages say nothi
 is: a person alone in a room stays in it, nobody hears a sound at their own coming or going, a lost
 link comes back by itself, and the app says before a join that it leaves another room.
 
-The rules below are round 1's. Each is Claude's, 2026-12-26, for Linux and Windows, which share them.
+The rules below are those of rounds 1 and 2. Each is Claude's, 2026-12-26, for Linux and Windows,
+which share them.
 
 #### Mute and deafen
 
@@ -1538,12 +1539,47 @@ these that is true of any device in the room:
 
 It says so in a guest room too.
 
+#### Watching a screen
+
+What goes on a link stays as [Screen sharing](#screen-sharing) has it.
+
+- Watching is a choice, as Discord's "Watch Stream" is. No shared screen opens by itself. The row of
+  a device that shares has the button "Watch screen", which is also how the others see that it
+  shares. While its screen is watched the button says "Stop watching".
+- One screen is shown at a time. "Watch screen" on another row changes to it, in the place where the
+  first one was shown.
+- When the watched share ends, its picture goes, and no other opens in its place. A share that the
+  same device starts later has to be watched anew. So does one the person comes back to after
+  leaving the room.
+- Pictures that stop are not yet the end: a picture's way may be cut for a moment, and nothing on the
+  link tells that from a share that ended. The device goes on watching for 10 seconds without
+  pictures, and as long as the other device is being connected again.
+- A picture of a screen nobody watches here is not decoded for a view. It still arrives, since
+  nothing tells the sharer who watches: each device in the room costs the sharer an encoding and an
+  upload, watched or not. Open: a word of the watcher's on the link itself, which every app and the
+  guests' page would have to learn.
+- The picture is shown in the room, in a window of its own or on the full screen. Buttons on the
+  picture change between them, and a double click goes to the full screen and back. Escape leaves the
+  full screen, which goes back to where the picture was.
+- While the picture is not in the room, a line there says where it is, with the button "Show it
+  here". Closing its window brings it back too. The window closes when the watching ends, and stays
+  as another chat is opened.
+- The buttons on the picture come with the pointer or the keyboard and go 3 seconds after the last of
+  either. On the full screen the pointer goes with them.
+- In a window of its own the picture can stay on top of other windows: on Windows by a button on it,
+  on Linux from the desktop's own menu of the window, since under Wayland no app can ask for it
+  through Qt.
+- Zoom works the same in all three places, and starts whole in each.
+- The keys that mute and deafen in Kannu's window work in the picture's too.
+
 ## Screen sharing
 
 Built for Mac and iPhone on 2026-12-08: the Mac shares, both show a shared screen. Built for
 Linux on 2026-12-13: it shares and shows, see [Screen sharing on Linux](#screen-sharing-on-linux).
+Built for Windows on 2026-12-26: it shares and shows, see
+[Screen sharing on Windows](#screen-sharing-on-windows).
 Every rule and row in this section: Claude, 2026-12-08, apart from those that name another day.
-Android and Windows implement the same rules.
+Android implements the same rules.
 
 A device in a voice room can show its screen to the other devices there. The pictures travel on
 the room's links, so they are encrypted and authenticated as the sound is. No event announces a
@@ -1959,9 +1995,9 @@ keeps them. What its tests showed is under
 | Movement or text | Since 2026-12-23 the person who shares picks what the picture keeps when the computer or a link is too slow for both: smooth movement, which every app starts with, sends smaller pictures; sharp text sends fewer. It is WebRTC's content hint of the track, `kFluid` or `kText`, changed while the share runs with no new offer. Each link's encoder gets the picture at the size it asks for itself, so a slow link makes only its own picture smaller. A link that allows about 100 kbit/s or less may keep a large picture that comes slowly: WebRTC sent it 30 kbit/s, about one picture in three seconds, and asked for no smaller one within a minute in 2 of 19 runs at 100 kbit/s, measured with the engine's tests on 2026-12-23 on the CachyOS desktop at a load of 18 to 32. At 200, 300 and 400 kbit/s it asked within 7.3 seconds in all 24, at a load of 20 to 28 | A game or a video needs the one, a page or code the other, and no source tells which is shared. WebRTC's own source gives every encoder the smallest size any of them asks for. Claude, 2026-12-23 |
 | Where the two are picked | A button beside the one that shares, shown while this device shares. Both choices hold for later shares and rooms until Kannu quits, and are not written down | A choice made for one game would surprise in the next day's meeting. Claude, 2026-12-23 |
 | Codec | Since 2026-12-23 VP8 alone, encoded and decoded by libvpx, with its rtx, red and ulpfec entries. An offer that names H.264 first, as the Mac's does, is answered with VP8. Until then H.264 through OpenH264 came first. Not built yet, Claude, 2026-12-23: after VP8, the format of the computer's card, with the mark when Linux cannot show it, and AV1 once it is measured | [Video format and quality](#video-format-and-quality), [Which format goes which way](#which-format-goes-which-way) |
-| Drawing | The engine hands each decoded picture of a link a view watches across the C API as a plain buffer of 4 bytes a pixel, `KannuCallPicture`, and none of a link nobody watches. `ScreenFeed` in `kannu_models` keeps the newest as a `QImage`, with at most one hand-over to the UI thread queued, and `ScreenView`, a `QQuickItem` in C++ in `kannu_views`, draws it with a scene graph image node, where `ScreenZoom` puts it, on black in a band 16:9 of the width and at most 360 pixels high under the voice room's bar | No new dependency. An image node draws under both the GPU renderer and the software one the pictures of the views use; an image provider would reload by address for every picture |
-| Which screen | Until the person picks, the first sharing device in the room's list, as on the Mac. Since 2026-12-23, with more than one device sharing, each of their rows has the choice "Show screen", with the shown one marked. The picked screen stays shown while that device's share goes on, whoever else starts or stops. Once it ends, or the link closes, the pick is over and the first sharing device is shown again, also when the picked device shares again later. With one device sharing, its row says "Sharing a screen" and there is nothing to pick. A pick is this device's own and no other device learns of it | Which screen a device shows is its own choice, by the rules above. A pick that outlived its share would take the screen from someone who shares now. Claude, 2026-12-23 |
-| Zoom | Since 2026-12-23. A shown screen starts whole, fitted and centred. It can be drawn up to 8 times that size, and the band it is drawn in keeps its size. The mouse wheel and a touchpad's pinch zoom around the pointer, a wheel's notch by a quarter. Dragging with the mouse and scrolling with two fingers on a touchpad move it. Over a whole picture, which cannot move, two fingers scroll the room's bars where those scroll. With the keyboard on the picture, which a click or Tab puts there, plus and minus zoom around the middle, the arrow keys move it by an eighth of the band, and 0 shows the whole picture. While it is zoomed, a "Whole picture" button in its corner does the same as 0. An edge of the picture never comes further in than the band's edge, or than the middle leaves it when the picture is narrower than the band. A zoom holds while that screen is shown, also when the picture or the window changes size, and another screen starts whole | A screen of 1920 by 1080 pixels is drawn in a band at most 360 high, where small text cannot be read. 8 times that is a little under 3 of the band's pixels for each of the picture's. The sum is `ScreenZoom` in `kannu_models`, which the tests hold to this row. Claude, 2026-12-23 |
+| Drawing | The engine hands each decoded picture of a link a view watches across the C API as a plain buffer of 4 bytes a pixel, `KannuCallPicture`, and none of a link nobody watches. `ScreenFeed` in `kannu_models` keeps the newest as a `QImage`, with at most one hand-over to the UI thread queued, and `ScreenView`, a `QQuickItem` in C++ in `kannu_views`, draws it with a scene graph image node, where `ScreenZoom` puts it, on black: in a band 16:9 of the width and at most 360 pixels high under the voice room's bar, or since 2026-12-26 over all of a second window, `ScreenWindow.qml` | No new dependency. An image node draws under both the GPU renderer and the software one the pictures of the views use; an image provider would reload by address for every picture |
+| Which screen | Since 2026-12-26 the one the person picks with "Watch screen", see [Watching a screen](#watching-a-screen), and none before. From 2026-12-23 until then the first sharing device was shown unasked | Which screen a device shows is its own choice, by the rules above. Akira, 2026-12-25: "also kannu should follow how discord is made per at least the voice features" |
+| Zoom | Since 2026-12-23. A shown screen starts whole, fitted and centred. It can be drawn up to 8 times that size, and the band it is drawn in keeps its size. The mouse wheel and a touchpad's pinch zoom around the pointer, a wheel's notch by a quarter. Dragging with the mouse and scrolling with two fingers on a touchpad move it. Over a whole picture, which cannot move, two fingers scroll the room's bars where those scroll. With the keyboard on the picture, which a click or Tab puts there, plus and minus zoom around the middle, the arrow keys move it by an eighth of the band, and 0 shows the whole picture. While it is zoomed, a "Whole picture" button in its corner does the same as 0. An edge of the picture never comes further in than the band's edge, or than the middle leaves it when the picture is narrower than the band. A zoom holds while that screen is shown, also when the picture or the window changes size, and another screen starts whole | A screen of 1920 by 1080 pixels is drawn in a band at most 360 high, where small text cannot be read. 8 times that is a little under 3 of the band's pixels for each of the picture's. The sum is `PictureZoom` in `kannu_core` since 2026-12-26, which Windows shares, and the tests hold it to this row. Claude, 2026-12-23 |
 | Picker closed | The view says "Nothing is shared: no screen or window was chosen." A desktop without a Wayland session or whose portal fails gets "This desktop does not let Kannu share a screen." | The Mac's picker closes quietly; the person who closed this one learns that nothing went out |
 | End of a share | When the portal closes its session, as when the person stops the share from the desktop, or the stream fails, which a capture tried every second shows, the share ends and the room shows it as over | The rules above: a share that ended by itself sends nothing more |
 | Tests | `GeneratedScreenSource` in `core/testing/` draws the Mac's test pictures in place of the screen | A test never captures the screen and never brings up the picker |
@@ -1974,6 +2010,42 @@ with nothing chosen, the pointer in the pictures, a screen or another app's wind
 share stopped from the desktop's own controls, a share between Linux and the Mac, and whether a
 share with the picker's "without asking next time" left ticked, as KDE offers it, skips the
 picker the next time and for how long.
+
+### Screen sharing on Windows
+
+Every row: Claude, 2026-12-26. What a link carries, the three qualities, movement or text and how a
+still screen is sent are the shared code's, as [Screen sharing on Linux](#screen-sharing-on-linux)
+has them.
+
+| Part | Decision | Why |
+| --- | --- | --- |
+| What is shared | What the person picks in Windows' own picker, `GraphicsCapturePicker`: a screen or a window. The whole screen stays on offer | Kannu never lists windows itself, as on Linux and the Mac |
+| Capture | `CapturedScreenSource` in `src/windows/app`: Windows.Graphics.Capture with a `Direct3D11CaptureFramePool` on a thread of its own, behind the same `ScreenSource` as the desktop's portal on Linux. It takes the newest picture, at most as many a second as the chosen quality sends, copies it out of the graphics card and hands it to the engine. Without a graphics card Windows' own software one does it. The pointer is in the pictures | The picker gives its choice to this interface alone. WebRTC's `WgcCapturerWin` takes a window or a screen that the app has listed itself |
+| Windows' own border | Stays around what is shared | It tells the person what the others see. An app can only ask to leave it out from Windows 11 on |
+| A window that changes size | The next picture has the new size | The pictures of the first size would cut a larger window |
+| End of a share | When the shared window closes, or the graphics card goes, the share ends and the room shows it as over | The rules above |
+| Picker closed | As on Linux: "Nothing is shared: no screen or window was chosen." | |
+| Leaving while the picker is up | It takes the picker down, and nothing is shared. No call of Windows' ends it, so Kannu asks the picker's own window to close | It stood on after the room was left, and Kannu ran on behind it |
+| Drawing | The engine's pictures go through `ScreenFeed` in `src/windows/models`, which keeps the newest, into a `WriteableBitmap` that a transform puts where `PictureZoom` says, on black, in a band as on Linux or over all of a second window | No new dependency, and the pictures come at most 60 a second |
+| Tests | The rules of watching and the feed run on Linux too. The picker, the capture and the views have none and were tried in a Windows VM, see below | A test never captures the screen and never brings up the picker |
+
+Not built on Windows: the sound of what is shared, and encoding on the graphics card.
+
+Tried on 2026-12-26 in a Windows 11 VM without a graphics card, against a second device in a program
+with no window:
+
+- Sharing: a window reached the other device in its colours, also one that never changes, and at its
+  new size once it had one. So did the whole screen. The room said that nothing is shared after a
+  picker closed with nothing chosen, and showed the share as over once the shared window closed.
+  Leaving the room took the picker down. Kannu's window did not close while the picker was up, and
+  closed within 1 second while it shared.
+- Watching: in the room, zoomed with keys, wheel and drag, in its own window, full screen from both
+  and back, two shares one at a time, a share that ended, a narrow and a low window, dark and a
+  contrast theme. A screen of 1920 by 1080 held Kannu at 160 MB over 3 minutes, and took about a
+  third of one processor.
+
+Not tried: a PC with a graphics card, a game, two screens, Windows 10, and a share between Windows
+and an app of another platform.
 
 ## The Linux app
 
@@ -2832,7 +2904,8 @@ i said", the answer to "Shall I build screen sharing in the Windows app next?", 
 and the voice room were built and tested, then "does linux and windows voice connection work
 already?". Claude's reading: what comes next on Windows is a voice room between Linux and
 Windows shown to work, then guest rooms, the second part of "cs2 games first then guest access
-second", and screen sharing after both.
+second", and screen sharing after both. It came on 2026-12-26 as round 2 of
+[Voice as in Discord](#voice-as-in-discord).
 
 Linux, Windows and Android are built side by side: Akira, 2026-12-23, on the CachyOS desktop,
 "we should continue working on kannu linux and windows version here. probably also android at the
@@ -2979,8 +3052,9 @@ cannot connect directly, store releases, and what [The voice room](#the-voice-ro
   secrets through `wipe`, which is `SecureZeroMemory` on Windows and `explicit_bzero`
   elsewhere, keeps its storage root on Windows in `kannu` under `LOCALAPPDATA`, where it sets
   no mode bits, and takes a guest room's PBKDF2, SHA-256 and AES-GCM from Windows' own CNG in
-  `guest_crypto_windows.cpp` and from OpenSSL elsewhere. The engine has no screen capture on
-  Windows yet, so there `WebRTCCallEngine` shares nothing by default. After the change the
+  `guest_crypto_windows.cpp` and from OpenSSL elsewhere. The engine has no screen capture of its
+  own on Windows, so there `WebRTCCallEngine` shares what the app's source gives it, since
+  2026-12-26. After the change the
   Linux tests passed, 173 of 173, and the 13 files a Windows build takes compiled for Windows
   with the clang 23.1.8 of the image `mstorsjo/llvm-mingw:20261215`, syntax only. The guest
   relays' WebSocket is Qt's, in `kannu_models`, so the Windows app brings its own. Windows 11
@@ -3051,8 +3125,8 @@ cannot connect directly, store releases, and what [The voice room](#the-voice-ro
   another C runtime. `webrtc.lib` defines what `call_engine.cc` calls, such as
   `CreatePeerConnectionFactory`, `CreateAudioDeviceModule` and libvpx's VP8. It has
   Windows' window and screen capture through Windows.Graphics.Capture and DXGI, as
-  `WgcCapturerWin` and `ScreenCapturerWinDirectx`, which would take the place of the Linux
-  app's desktop portal. The engine compiles against it with MSVC 19.52, and its tests link
+  `WgcCapturerWin` and `ScreenCapturerWinDirectx`, which the app does not use, see
+  [Screen sharing on Windows](#screen-sharing-on-windows). The engine compiles against it with MSVC 19.52, and its tests link
   engines over loopback on Windows, on 2026-12-16. libsecp256k1 0.7.1 documents a build with
   Visual Studio 2022 [43], and builds with Visual Studio 2026 too.
 
@@ -3134,8 +3208,8 @@ cannot connect directly, store releases, and what [The voice room](#the-voice-ro
     where 150 of the 153 tests ran and 3 were skipped, and the app compiled at warning level 4
     with no warning. Not checked: a real microphone and speakers on Windows, since no test
     opens them. A member's side of guest rooms is built since 2026-12-23, see
-    [Guest rooms on Windows](guest-rooms.md#guest-rooms-on-windows). Not built on Windows: sharing a
-    screen or watching one, see [Order of work](#order-of-work).
+    [Guest rooms on Windows](guest-rooms.md#guest-rooms-on-windows), and sharing and watching a
+    screen since 2026-12-26, see [Screen sharing on Windows](#screen-sharing-on-windows).
   - First started on 2026-12-17, at Akira's "Yes, start it", in the container, on the desktop
     of its signed-in user: the window showed the welcome screen, with the app's icon in its
     title bar and on the taskbar, and the app made `%LOCALAPPDATA%\kannu\marmot`, ran a

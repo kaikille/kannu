@@ -35,6 +35,13 @@ winrt::hstring link(CallLinkState state);
 // deafened.
 winrt::hstring link(const VoiceRoom::Participant& participant);
 winrt::hstring participant(const VoiceRoom::Participant& participant);
+winrt::hstring participant(const kannu::win::VoiceRoomModel::Watched& watched);
+// The name of the watched screen, and of the view while none is.
+winrt::hstring screenOf(const std::optional<kannu::win::VoiceRoomModel::Watched>& watched);
+// That a person's screen is shown outside the room.
+winrt::hstring shownElsewhere(ScreenPlace::Place place, const winrt::hstring& person);
+winrt::hstring shareQuality(ShareSettings::Quality quality);
+winrt::hstring sharePriority(ShareSettings::Priority priority);
 // A device in a guest room, by the name it gave.
 winrt::hstring guest(const GuestRoomCall::Participant& participant);
 // Who a device saw in a room it is not in.

@@ -2,23 +2,37 @@ import QtQuick
 import QtQuick.Controls
 import Kannu.Models
 
-// The screen a device in the room shares, under the voice room's bar. ScreenZoom says where the
-// picture lies; what reaches it from the pointer and the keyboard is here.
+// The screen the person watches: under the voice room's bar, in a window of its own or on the full
+// screen. ScreenZoom says where the picture lies; what reaches it from the pointer and the keyboard
+// is here.
 Rectangle {
     id: shared
 
     required property VoiceRoomModel voice
+    readonly property bool isFullScreen: voice.screenPlace === Kannu.ScreenPlace.FullScreen
+    readonly property string name: voice.isWatching
+                                   ? qsTr("Screen of %1").arg(Texts.participant(
+                                                                  voice.watchedParticipant.name,
+                                                                  voice.watchedParticipant.isOwnAccount))
+                                   : qsTr("Shared screen")
+    // Whether the buttons show: for a moment after the pointer or a key was used, and as long as
+    // the keyboard is on one.
+    property bool isAwake: false
+
+    function wake() {
+        isAwake = true
+        sleep.restart()
+    }
 
     color: "black"
     activeFocusOnTab: true
     Accessible.role: Accessible.Graphic
-    Accessible.name: voice.showsScreen
-                     ? qsTr("Screen of %1").arg(Texts.participant(voice.shownParticipant.name,
-                                                                  voice.shownParticipant.isOwnAccount))
-                     : qsTr("Shared screen")
+    Accessible.name: name
     Accessible.description: qsTr("Plus and minus zoom, the arrow keys move the picture and 0 shows all of it.")
 
+    onActiveFocusChanged: if (activeFocus) wake()
     Keys.onPressed: event => {
+        wake()
         switch (event.key) {
         case Qt.Key_Plus:
         case Qt.Key_Equal:
@@ -48,6 +62,19 @@ Rectangle {
         event.accepted = true
     }
 
+    Timer {
+        id: sleep
+
+        interval: 3000
+        onTriggered: shared.isAwake = false
+    }
+    HoverHandler {
+        // The point changes with every picture, also while the pointer rests.
+        readonly property point position: point.position
+
+        onPositionChanged: shared.wake()
+    }
+
     ScreenZoom {
         id: zoom
 
@@ -60,14 +87,25 @@ Rectangle {
         feed: shared.voice.screen
         pictureRect: zoom.pictureRect
     }
+    Label {
+        anchors.centerIn: parent
+        width: Math.min(implicitWidth, parent.width - 24)
+        visible: !shared.voice.isWatchedScreenOn
+        text: qsTr("No picture comes right now.")
+        color: "white"
+        horizontalAlignment: Text.AlignHCenter
+        wrapMode: Text.Wrap
+    }
 
     TapHandler {
         onPressedChanged: if (pressed) shared.forceActiveFocus(Qt.MouseFocusReason)
+        onDoubleTapped: shared.voice.switchFullScreen()
     }
     DragHandler {
+        id: dragging
+
         target: null
         enabled: zoom.isZoomed
-        cursorShape: Qt.ClosedHandCursor
         onTranslationChanged: delta => zoom.moveBy(Qt.point(delta.x, delta.y))
     }
     // Its translation is no use: Qt 6.12 counts a touchpad's from the window's corner.
@@ -81,7 +119,13 @@ Rectangle {
     MouseArea {
         anchors.fill: parent
         acceptedButtons: Qt.NoButton
+        // Its own arrow would lie over the shape that a handler sets.
+        cursorShape: {
+            if (dragging.active) return Qt.ClosedHandCursor
+            return shared.isFullScreen && !shared.isAwake ? Qt.BlankCursor : Qt.ArrowCursor
+        }
         onWheel: event => {
+            shared.wake()
             if (event.phase === Qt.NoScrollPhase && event.device.type !== PointerDevice.TouchPad)
                 zoom.turnWheel(event.angleDelta.y, Qt.point(event.x, event.y))
             else if (zoom.isZoomed)
@@ -98,17 +142,56 @@ Rectangle {
         border.width: 2
         border.color: shared.palette.highlight
     }
-    Button {
+    Row {
         anchors.top: parent.top
         anchors.right: parent.right
         anchors.margins: 8
-        visible: zoom.isZoomed
-        text: qsTr("Whole picture")
-        icon.name: "zoom-fit-best"
-        // It hides, and the keyboard would stay on it.
-        onClicked: {
-            shared.forceActiveFocus(Qt.OtherFocusReason)
-            zoom.showWhole()
+        spacing: 4
+        visible: shared.isAwake || whole.activeFocus || full.activeFocus || own.activeFocus
+
+        Button {
+            id: whole
+
+            visible: zoom.isZoomed
+            text: qsTr("Whole picture")
+            icon.name: "zoom-fit-best"
+            // It hides, and the keyboard would stay on it.
+            onClicked: {
+                shared.forceActiveFocus(Qt.OtherFocusReason)
+                zoom.showWhole()
+            }
+        }
+        Button {
+            id: own
+
+            visible: !shared.isFullScreen
+            text: shared.voice.screenPlace === Kannu.ScreenPlace.Room ? qsTr("Show in its own window")
+                                                                      : qsTr("Show in the room")
+            display: AbstractButton.IconOnly
+            icon.name: shared.voice.screenPlace === Kannu.ScreenPlace.Room ? "window-new"
+                                                                           : "window-restore-pip"
+            ToolTip.visible: hovered
+            ToolTip.text: text
+            onClicked: {
+                if (shared.voice.screenPlace === Kannu.ScreenPlace.Room)
+                    shared.voice.showScreenInOwnWindow()
+                else
+                    shared.voice.showScreenInRoom()
+            }
+        }
+        Button {
+            id: full
+
+            text: shared.isFullScreen ? qsTr("Leave the full screen") : qsTr("Full screen")
+            display: AbstractButton.IconOnly
+            icon.name: shared.isFullScreen ? "view-restore" : "view-fullscreen"
+            ToolTip.visible: hovered
+            ToolTip.text: text
+            // The keyboard would hold the buttons on the full screen.
+            onClicked: {
+                shared.forceActiveFocus(Qt.OtherFocusReason)
+                shared.voice.switchFullScreen()
+            }
         }
     }
 }

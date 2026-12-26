@@ -289,7 +289,8 @@ KannuCallStatus kannu_call_portal_start(KannuCallPortal* portal, char** error);
  * ones. */
 KANNU_CALL_API
 void kannu_call_portal_set_rate(KannuCallPortal* portal, uint32_t pictures_per_second);
-/* Ends the capture and closes the portal's session. No callback runs after it returns. */
+/* Ends the capture and closes the portal's session. No callback runs after it returns. A start that
+ * waits for the person on another thread returns KANNU_CALL_NOTHING_PICKED. */
 KANNU_CALL_API
 void kannu_call_portal_stop(KannuCallPortal* portal);
 KANNU_CALL_API

@@ -12,6 +12,43 @@ using winrt::box_value;
 using winrt::hstring;
 using winrt::Windows::Foundation::IInspectable;
 
+HWND prepareWindow(const xaml::Window& window, SIZE size, SIZE least, HWND beside) {
+    HWND hwnd = nullptr;
+    winrt::check_hresult(window.as<::IWindowNative>()->get_WindowHandle(&hwnd));
+    const auto icon = [](int side) {
+        return reinterpret_cast<LPARAM>(LoadImageW(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(1),
+                                                   IMAGE_ICON, side, side, LR_DEFAULTCOLOR));
+    };
+    static const LPARAM bigIcon = icon(GetSystemMetrics(SM_CXICON));
+    static const LPARAM smallIcon = icon(GetSystemMetrics(SM_CXSMICON));
+    SendMessageW(hwnd, WM_SETICON, ICON_BIG, bigIcon);
+    SendMessageW(hwnd, WM_SETICON, ICON_SMALL, smallIcon);
+
+    const auto shown = window.AppWindow();
+    MONITORINFO display{};
+    display.cbSize = sizeof display;
+    const bool isBeside =
+        beside && GetMonitorInfoW(MonitorFromWindow(beside, MONITOR_DEFAULTTONEAREST), &display);
+    const RECT& room = display.rcWork;
+    // There first, since the scale is that of the display it is on.
+    if (isBeside) shown.Move({room.left, room.top});
+    const auto scaled = [hwnd](LONG side) { return MulDiv(side, GetDpiForWindow(hwnd), 96); };
+    const winrt::Windows::Graphics::SizeInt32 made{scaled(size.cx), scaled(size.cy)};
+    shown.Resize(made);
+    if (isBeside)
+        shown.Move({room.left + (room.right - room.left - made.Width) / 2,
+                    room.top + (room.bottom - room.top - made.Height) / 2});
+    // Light also in Windows' dark mode unless told otherwise.
+    shown.TitleBar().PreferredTheme(
+        winrt::Microsoft::UI::Windowing::TitleBarTheme::UseDefaultAppMode);
+    if (const auto presenter =
+            shown.Presenter().try_as<winrt::Microsoft::UI::Windowing::OverlappedPresenter>()) {
+        presenter.PreferredMinimumWidth(scaled(least.cx));
+        presenter.PreferredMinimumHeight(scaled(least.cy));
+    }
+    return hwnd;
+}
+
 xaml::Style style(const wchar_t* key) {
     return xaml::Application::Current().Resources().Lookup(box_value(key)).as<xaml::Style>();
 }
@@ -188,7 +225,7 @@ controls::Button button(const hstring& text, bool accent) {
     return button;
 }
 
-void showIcon(const controls::Button& button, const wchar_t* glyph, bool warns,
+void showIcon(const controls::Primitives::ButtonBase& button, const wchar_t* glyph, bool warns,
               const hstring& tip, const hstring& name) {
     controls::FontIcon icon;
     icon.Glyph(glyph);

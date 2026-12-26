@@ -680,6 +680,7 @@ TEST_F(NarrowLayout, theNewestMessageStaysInViewAsARoomGrows) {
     session->voiceRoom()->startScreenShare();
     ASSERT_TRUE(eventually([&] { return session->voiceRoom()->isSharingScreen(); }));
     letPeopleJoin();
+    watch("bob");
     EXPECT_TRUE(eventually(isInView));
 
     for (int i = 0; i < 10; ++i) window->resize(360, 640 - 20 * i);
@@ -692,6 +693,7 @@ TEST_F(NarrowLayout, theRoomScrollsToWhatHasTheKeyboardAndNoFurther) {
         open(size);
         joinRoom("hiking");
         letPeopleJoin();
+        watch("bob");
         openChat(longName, "hiking");
         expectAllToShowAsTheyGetTheKeyboard();
         object.reset();
@@ -710,6 +712,7 @@ TEST_F(NarrowLayout, twoFingersOnAWholePictureScrollTheRoom) {
     open({360, 400});
     joinRoom("hiking");
     letPeopleJoin();
+    watch("bob");
     engine->sendPicture({640, 320, std::make_shared<std::vector<std::uint8_t>>(640 * 320 * 4)},
                         engine->offered().front());
     openChat(longName, "hiking");
@@ -796,10 +799,9 @@ TEST_F(NarrowLayout, everythingFitsAndTheMessagesStayInView) {
     open({360, 400});
     joinRoom("hiking");
     letPeopleJoin();
+    watch("bob");
     session->voiceRoom()->startScreenShare();
-    ASSERT_TRUE(eventually([&] {
-        return session->voiceRoom()->showsScreen() && session->voiceRoom()->isSharingScreen();
-    }));
+    ASSERT_TRUE(eventually([&] { return session->voiceRoom()->isSharingScreen(); }));
 
     const auto expectAllToFit = [&](const char* where) {
         QCoreApplication::processEvents();

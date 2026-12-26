@@ -307,9 +307,49 @@ hstring link(const VoiceRoom::Participant& participant) {
     return link(*participant.link);
 }
 
+namespace {
+
+hstring person(const std::optional<std::string>& name, bool isOwnAccount) {
+    if (isOwnAccount) return L"You, on another device";
+    return present(name) ? text(*name) : hstring(L"A member");
+}
+
+}  // namespace
+
 hstring participant(const VoiceRoom::Participant& participant) {
-    if (participant.isOwnAccount) return L"You, on another device";
-    return present(participant.name) ? text(*participant.name) : hstring(L"A member");
+    return person(participant.name, participant.isOwnAccount);
+}
+
+hstring participant(const kannu::win::VoiceRoomModel::Watched& watched) {
+    return person(watched.name, watched.isOwnAccount);
+}
+
+hstring screenOf(const std::optional<kannu::win::VoiceRoomModel::Watched>& watched) {
+    return watched ? L"Screen of " + participant(*watched) : hstring(L"Shared screen");
+}
+
+hstring shownElsewhere(ScreenPlace::Place place, const hstring& person) {
+    return L"The screen of " + person +
+           (place == ScreenPlace::Place::fullScreen ? L" is shown on the full screen."
+                                                    : L" is shown in its own window.");
+}
+
+hstring shareQuality(ShareSettings::Quality quality) {
+    switch (quality) {
+    case ShareSettings::Quality::lighter:
+        return L"Lighter: a smaller picture, for a game or a slow computer";
+    case ShareSettings::Quality::normal:
+        return L"Normal";
+    case ShareSettings::Quality::higher:
+        break;
+    }
+    return L"Higher: smoother, and heavier for this computer";
+}
+
+hstring sharePriority(ShareSettings::Priority priority) {
+    return priority == ShareSettings::Priority::movement
+               ? L"Smooth movement, for a game or a video"
+               : L"Sharp text, for a page or code";
 }
 
 hstring guest(const GuestRoomCall::Participant& participant) {

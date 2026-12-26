@@ -367,11 +367,18 @@ void VoiceRoom::setShareSettings(const ShareSettings& settings) {
     });
 }
 
-void VoiceRoom::showScreen(const CallPeer& peer) {
+void VoiceRoom::watchScreen(const CallPeer& peer) {
     std::lock_guard lock(mutex_);
     const auto found = links_.find(peer);
     if (found == links_.end() || !found->second.screenIsOn) return;
-    pickedScreen_ = peer;
+    watchedScreen_ = peer;
+    publish();
+}
+
+void VoiceRoom::stopWatching() {
+    std::lock_guard lock(mutex_);
+    if (!watchedScreen_) return;
+    endWatch();
     publish();
 }
 
@@ -616,6 +623,8 @@ void VoiceRoom::apply(const CallLinkUpdate& update) {
         !std::exchange(found->second.hasConnected, true)) {
         reached_[found->first].connectedAt = pauses_->now();
         play(chimes_->connected(found->first, pauses_->now()));
+        // Its pictures take a moment to come.
+        if (watchedScreen_ == found->first && !found->second.screenIsOn) holdWatch();
     }
     note("link to " + shortId(found->first.accountId) + " is " + stateName(update.state));
     publish();
@@ -635,8 +644,25 @@ void VoiceRoom::apply(const CallScreenUpdate& update) {
     if (found == links_.end() || (found->second.state == CallLinkState::failed && update.isOn))
         return;
     found->second.screenIsOn = update.isOn;
+    if (watchedScreen_ == found->first && !update.isOn) holdWatch();
     note("screen of " + shortId(found->first.accountId) + " is " + (update.isOn ? "on" : "off"));
     publish();
+}
+
+void VoiceRoom::holdWatch() {
+    isWatchHeld_ = true;
+    tasks_->after(timing_.watchHolds, [this, hold = ++watchHold_] {
+        std::lock_guard lock(mutex_);
+        if (hold != watchHold_) return;
+        isWatchHeld_ = false;
+        publish();
+    });
+}
+
+void VoiceRoom::endWatch() {
+    watchedScreen_.reset();
+    isWatchHeld_ = false;
+    ++watchHold_;
 }
 
 void VoiceRoom::fail(const std::string& engineId) {
@@ -1017,16 +1043,15 @@ void VoiceRoom::publish() {
              (link.state == CallLinkState::failed && reached->second.due));
     }
     std::sort(participants.begin(), participants.end(), inOrder);
-    const auto sharing = [&](const CallPeer& peer) {
-        auto found = links_.find(peer);
-        return found != links_.end() && found->second.screenIsOn;
-    };
-    if (pickedScreen_ && !sharing(*pickedScreen_)) pickedScreen_.reset();
-    state_.shownScreen = pickedScreen_;
-    for (auto& each : participants) {
-        if (!state_.shownScreen && each.isSharingScreen) state_.shownScreen = each.id;
-        each.isShown = state_.shownScreen == each.id;
-    }
+    const auto watched = std::find_if(participants.begin(), participants.end(),
+                                      [&](const auto& each) { return each.id == watchedScreen_; });
+    state_.isWatchedScreenOn = watched != participants.end() && watched->isSharingScreen;
+    if (watched != participants.end() &&
+        (watched->isSharingScreen || watched->isConnectingAgain || isWatchHeld_))
+        watched->isWatched = true;
+    else if (watchedScreen_)
+        endWatch();
+    state_.watchedScreen = watchedScreen_;
     std::map<std::string, std::vector<Participant>> seen;
     for (const auto& [groupId, peers] : hints_) {
         if (peers.empty()) continue;

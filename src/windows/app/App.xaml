@@ -52,6 +52,25 @@
                 <Setter Property="HorizontalAlignment" Value="Left" />
                 <Setter Property="VerticalAlignment" Value="Center" />
             </Style>
+            <!-- A shared screen lies on black in every theme, and what says that none comes is white
+                 on it. -->
+            <Style x:Key="KannuScreenStyle" TargetType="Grid">
+                <Setter Property="Background" Value="Black" />
+            </Style>
+            <Style x:Key="KannuOnScreenTextStyle" TargetType="TextBlock" BasedOn="{StaticResource BodyTextBlockStyle}">
+                <Setter Property="Foreground" Value="White" />
+            </Style>
+            <!-- Under the buttons that lie on a picture of any colour. -->
+            <Style x:Key="KannuOnScreenStyle" TargetType="Border">
+                <Setter Property="Background" Value="{ThemeResource SolidBackgroundFillColorBaseBrush}" />
+                <Setter Property="BorderBrush" Value="{ThemeResource SurfaceStrokeColorFlyoutBrush}" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="CornerRadius" Value="8" />
+                <Setter Property="Padding" Value="4" />
+            </Style>
+            <Style x:Key="KannuSharingIconStyle" TargetType="FontIcon">
+                <Setter Property="Foreground" Value="{ThemeResource SystemFillColorSuccessBrush}" />
+            </Style>
             <Style x:Key="KannuCardStyle" TargetType="Border">
                 <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}" />
                 <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />

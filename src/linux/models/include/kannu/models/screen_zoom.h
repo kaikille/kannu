@@ -6,10 +6,13 @@
 #include <QSizeF>
 #include <QtQml/qqmlregistration.h>
 
+#include <functional>
+
+#include "kannu/picture_zoom.h"
+
 namespace kannu::models {
 
-// Where a view draws a shared screen's picture: whole, fitted and centred, until the person
-// zooms into it. A picture whose size becomes empty, as between two screens, ends the zoom.
+// kannu_core's PictureZoom for a view.
 class ScreenZoom : public QObject {
     Q_OBJECT
     QML_ELEMENT
@@ -20,17 +23,16 @@ class ScreenZoom : public QObject {
     Q_PROPERTY(bool isZoomed READ isZoomed NOTIFY isZoomedChanged)
 
 public:
-    static constexpr qreal maxLevel = 8;
+    static constexpr qreal maxLevel = PictureZoom::maxLevel;
 
     explicit ScreenZoom(QObject* parent = nullptr);
 
-    QSizeF viewSize() const { return viewSize_; }
+    QSizeF viewSize() const { return {zoom_.viewSize().width, zoom_.viewSize().height}; }
     void setViewSize(const QSizeF& size);
-    QSizeF pictureSize() const { return pictureSize_; }
+    QSizeF pictureSize() const { return {zoom_.pictureSize().width, zoom_.pictureSize().height}; }
     void setPictureSize(const QSizeF& size);
-    QRectF pictureRect() const { return pictureRect_; }
-    // A pinch back to the whole picture seldom ends at 1 exactly.
-    bool isZoomed() const { return level_ > 1.01; }
+    QRectF pictureRect() const;
+    bool isZoomed() const { return zoom_.isZoomed(); }
 
     // Keeps what is under the point where it is.
     Q_INVOKABLE void zoomBy(qreal factor, const QPointF& at);
@@ -55,16 +57,10 @@ signals:
     void isZoomedChanged();
 
 private:
-    QPointF middle() const;
-    void place(qreal level, const QPointF& centre);
+    // Tells what a change of the zoom changed for the view.
+    void change(const std::function<void()>& how);
 
-    QSizeF viewSize_;
-    QSizeF pictureSize_;
-    // How many times the fitted size the picture is drawn at.
-    qreal level_ = 1;
-    // The point of the picture in the middle of the view, both sides of the picture being 1.
-    QPointF centre_{0.5, 0.5};
-    QRectF pictureRect_;
+    PictureZoom zoom_;
 };
 
 }  // namespace kannu::models

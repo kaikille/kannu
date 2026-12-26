@@ -9,9 +9,11 @@
 #include <array>
 #include <atomic>
 #include <chrono>
+#include <condition_variable>
 #include <cstdio>
 #include <fstream>
 #include <functional>
+#include <future>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -623,6 +625,75 @@ TEST(WebRTCCallEngine, nothingPickedSharesNothing) {
     EXPECT_EQ(source->startCount(), 1);
     EXPECT_EQ(source->stopCount(), 0);
     alice.stop();
+}
+
+// Kannu would otherwise stay open for as long as the picker does.
+TEST(WebRTCCallEngine, leavingTakesThePickerDown) {
+    auto source = std::make_shared<test::GeneratedScreenSource>(Script::waiting);
+    WebRTCCallEngine alice(testOptions(source));
+    for (const bool isUp : {true, false}) {
+        alice.start();
+        const int before = source->startCount();
+        auto shared = std::async(std::launch::async, [&] { return alice.startScreenShare(); });
+        // Also in the moment before the picker is up.
+        if (isUp) EXPECT_TRUE(until([&] { return source->startCount() == before + 1; }));
+        auto left = std::async(std::launch::async, [&] { alice.stop(); });
+        const bool isOver = left.wait_for(5s) == std::future_status::ready &&
+                            shared.wait_for(5s) == std::future_status::ready;
+        EXPECT_TRUE(isOver);
+        if (!isOver) source->stop();
+        // Nobody closed it, so nothing says so.
+        EXPECT_FALSE(shared.get());
+    }
+}
+
+// The first stop comes before there is a picker to take down.
+TEST(WebRTCCallEngine, leavingTakesDownAPickerThatComesUpLate) {
+    class LatePicker final : public ScreenSource {
+    public:
+        bool start(std::function<void(const ScreenPicture&)>, std::function<void()>) override {
+            std::unique_lock lock(mutex_);
+            isAsked_ = true;
+            const int before = stops_;
+            changed_.wait(lock, [&] { return stops_ >= before + 2; });
+            hasGone_ = true;
+            return false;
+        }
+        void stop() override {
+            {
+                std::lock_guard lock(mutex_);
+                ++stops_;
+            }
+            changed_.notify_all();
+        }
+        void setRate(int) override {}
+        bool isAsked() {
+            std::lock_guard lock(mutex_);
+            return isAsked_;
+        }
+        bool hasGone() {
+            std::lock_guard lock(mutex_);
+            return hasGone_;
+        }
+
+    private:
+        std::mutex mutex_;
+        std::condition_variable changed_;
+        bool isAsked_ = false;
+        bool hasGone_ = false;
+        int stops_ = 0;
+    };
+    auto picker = std::make_shared<LatePicker>();
+    WebRTCCallEngine alice(testOptions(picker));
+    alice.start();
+    auto shared = std::async(std::launch::async, [&] { return alice.startScreenShare(); });
+    EXPECT_TRUE(until([&] { return picker->isAsked(); }));
+    auto left = std::async(std::launch::async, [&] { alice.stop(); });
+    EXPECT_EQ(left.wait_for(5s), std::future_status::ready);
+    EXPECT_TRUE(picker->hasGone());
+    picker->stop();
+    picker->stop();
+    EXPECT_FALSE(shared.get());
 }
 
 // A screen larger than 1920 pixels on its longer side goes out smaller, in proportion.

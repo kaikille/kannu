@@ -28,13 +28,16 @@ public:
     xaml::UIElement element() const override { return root_; }
 
 private:
-    void render() { mute_.show(voice_->isMuted(), voice_->isDeafened()); }
+    void render();
 
     std::shared_ptr<VoiceRoomModel> voice_;
     controls::StackPanel root_;
     SpeakingMark speaking_{L"You are speaking"};
     MuteButtons mute_{muteButtons(voice_)};
     std::shared_ptr<View> devices_;
+    controls::Button share_;
+    std::optional<bool> isShownSharing_;
+    std::shared_ptr<View> shareSettings_;
     Connection changed_;
     Connection speakingChanged_;
 };
@@ -50,6 +53,15 @@ void VoiceRoomControls::build(std::shared_ptr<AudioDevicesModel> devices,
         devices_ = audioDevicesButton(std::move(devices), std::move(choices));
         root_.Children().Append(devices_->element());
     }
+    share_.Click(weakly(*this, [](VoiceRoomControls& self) {
+        if (self.voice_->isSharingScreen())
+            self.voice_->stopScreenShare();
+        else
+            self.voice_->startScreenShare();
+    }));
+    root_.Children().Append(share_);
+    shareSettings_ = shareSettingsButton(voice_);
+    root_.Children().Append(shareSettings_->element());
     auto leave = button(L"Leave");
     leave.Click(weakly(*this, [](VoiceRoomControls& self) { self.voice_->leave(); }));
     root_.Children().Append(leave);
@@ -62,6 +74,17 @@ void VoiceRoomControls::build(std::shared_ptr<AudioDevicesModel> devices,
                                   }));
     speaking_.show(voice_->isSpeaking());
     render();
+}
+
+void VoiceRoomControls::render() {
+    mute_.show(voice_->isMuted(), voice_->isDeafened());
+    share_.Visibility(visible(voice_->canShareScreen()));
+    const bool isSharing = voice_->isSharingScreen();
+    shareSettings_->element().Visibility(visible(isSharing));
+    if (std::exchange(isShownSharing_, isSharing) == isSharing) return;
+    showIcon(share_, L"\xE7F4", false, isSharing ? L"Stop sharing" : L"Share screen");
+    if (isSharing)
+        share_.Content().as<controls::FontIcon>().Style(style(L"KannuSharingIconStyle"));
 }
 
 // The group's voice room, above its messages, as VoiceRoomBar.qml on Linux.
@@ -89,7 +112,7 @@ private:
         controls::Grid line;
         controls::TextBlock name{nullptr};
         SpeakingMark speaking{L"Speaking"};
-        controls::TextBlock sharing{nullptr};
+        controls::Button watch{nullptr};
         controls::TextBlock link{nullptr};
         std::optional<VolumeSlider> volume;
     };
@@ -120,6 +143,9 @@ private:
     controls::TextBlock alone_{nullptr};
     controls::StackPanel participants_;
     std::vector<Row> rows_;
+    // Where the watched screen is while it is not in the room.
+    controls::Grid outOfRoom_;
+    controls::TextBlock whereShown_{nullptr};
     controls::TextBlock seen_{nullptr};
     controls::TextBlock elsewhere_{nullptr};
     Connection changed_;
@@ -164,6 +190,19 @@ void VoiceRoomBar::build() {
     panel.Children().Append(alone_);
     participants_.Spacing(2);
     panel.Children().Append(participants_);
+    outOfRoom_.ColumnSpacing(8);
+    outOfRoom_.ColumnDefinitions().Append(
+        column(xaml::GridLengthHelper::FromValueAndType(1, xaml::GridUnitType::Star)));
+    outOfRoom_.ColumnDefinitions().Append(column(xaml::GridLengthHelper::Auto()));
+    whereShown_ = caption(L"");
+    whereShown_.TextWrapping(xaml::TextWrapping::Wrap);
+    whereShown_.VerticalAlignment(xaml::VerticalAlignment::Center);
+    outOfRoom_.Children().Append(whereShown_);
+    auto bringBack = button(L"Show it here");
+    bringBack.Click(weakly(*this, [](VoiceRoomBar& self) { self.voice_->showScreenInRoom(); }));
+    controls::Grid::SetColumn(bringBack, 1);
+    outOfRoom_.Children().Append(bringBack);
+    panel.Children().Append(outOfRoom_);
     seen_ = caption(L"");
     seen_.TextWrapping(xaml::TextWrapping::Wrap);
     panel.Children().Append(seen_);
@@ -205,6 +244,11 @@ void VoiceRoomBar::render() {
     if (!seen.empty()) seen_.Text(texts::inTheRoom(seen));
     const bool inVoice = !voice_->joinedGroupId().empty();
     const bool inGuests = guests_ && !guests_->joinedGroupId().empty();
+    const auto place = voice_->screenPlace();
+    const auto& watched = voice_->watched();
+    const bool isOutOfRoom = here && watched && place != ScreenPlace::Place::room;
+    outOfRoom_.Visibility(visible(isOutOfRoom));
+    if (isOutOfRoom) whereShown_.Text(texts::shownElsewhere(place, texts::participant(*watched)));
     muting_.Visibility(visible(!inVoice && !inGuests));
     mute_.show(voice_->isMuted(), voice_->isDeafened());
     elsewhere_.Visibility(visible(!here && (inVoice || inGuests)));
@@ -255,11 +299,21 @@ VoiceRoomBar::Row VoiceRoomBar::makeRow(const std::string& id) {
     for (int i = 0; i < 2; ++i)
         row.line.ColumnDefinitions().Append(column(xaml::GridLengthHelper::Auto()));
     row.name = label(L"");
-    row.sharing = caption(L"Sharing a screen");
+    row.watch = button(L"");
+    row.watch.Click(weakly(*this, [id](VoiceRoomBar& self) {
+        for (const auto& row : self.rows_) {
+            if (row.id != id || !row.shown) continue;
+            if (row.shown->isWatched) return self.voice_->stopWatching();
+            // A copy, since the row changes as the room answers.
+            const auto peer = row.shown->id;
+            return self.voice_->watchScreen(peer);
+        }
+    }));
     row.link = caption(L"");
     row.line.Children().Append(nameWithMark(row.name, row.speaking));
     int32_t place = 1;
-    for (const auto& each : {row.sharing, row.link}) {
+    for (const xaml::FrameworkElement& each :
+         std::initializer_list<xaml::FrameworkElement>{row.watch, row.link}) {
         each.VerticalAlignment(xaml::VerticalAlignment::Center);
         // Not the grid's spacing, which stays around a column whose text is hidden.
         each.Margin(xaml::ThicknessHelper::FromLengths(8, 0, 0, 0));
@@ -283,7 +337,12 @@ void VoiceRoomBar::fillRow(Row& row, const VoiceRoom::Participant& participant) 
     row.name.Text(name);
     if (row.volume) row.volume->show(choices_->volume(participant.id.accountId), name);
     row.speaking.show(participant.isSpeaking);
-    row.sharing.Visibility(visible(participant.isSharingScreen));
+    row.watch.Visibility(visible(participant.isSharingScreen || participant.isWatched));
+    row.watch.Content(
+        winrt::box_value(participant.isWatched ? L"Stop watching" : L"Watch screen"));
+    xaml::Automation::AutomationProperties::SetName(
+        row.watch, (participant.isWatched ? L"Stop watching the screen of "
+                                          : L"Watch the screen of ") + name);
     row.link.Visibility(visible(participant.link.has_value()));
     row.link.Text(texts::link(participant));
     row.link.Style(style(participant.link == CallLinkState::failed && !participant.isConnectingAgain

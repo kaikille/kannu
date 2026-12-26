@@ -266,20 +266,26 @@ TEST(VoiceRoomModel, aPickerClosedWithNothingChosenSaysSo) {
         [&] { return room.model.error() == KannuEnums::ErrorCode::ScreenUnavailable; }));
 }
 
-TEST(VoiceRoomModel, aSharedScreenIsShownWithItsPictures) {
+TEST(VoiceRoomModel, aWatchedScreenIsShownWithItsPictures) {
     Room room;
     room.model.join(group);
     ASSERT_TRUE(eventually([&] { return room.model.joinedGroupId() == group; }));
     push(*room.service, CallSignal::join(), "mia", "00000000000000b0");
     ASSERT_TRUE(eventually([&] { return room.engine->offered().size() == 1; }));
     const std::string toMia = room.engine->offered().front();
-    EXPECT_FALSE(room.model.showsScreen());
-
+    const auto isWatching = shown(room.model, &VoiceRoomModel::isWatching,
+                                  &VoiceRoomModel::isWatchingChanged);
+    const auto isOn = shown(room.model, &VoiceRoomModel::isWatchedScreenOn,
+                            &VoiceRoomModel::isWatchedScreenOnChanged);
     room.engine->reportScreen(true, toMia);
-    ASSERT_TRUE(eventually([&] { return room.model.showsScreen(); }));
-    EXPECT_TRUE(
-        room.model.participants()->index(0).data(ParticipantRows::IsSharingScreen).toBool());
-    // Nothing is read before a view watches.
+    ASSERT_TRUE(eventually([&] {
+        return room.model.participants()->index(0).data(ParticipantRows::IsSharingScreen).toBool();
+    }));
+    EXPECT_FALSE(room.model.isWatching());
+
+    room.model.watchScreen("mia", "00000000000000b0");
+    ASSERT_TRUE(eventually([&] { return *isWatching && *isOn; }));
+    // Nothing is read before a view draws it.
     EXPECT_EQ(room.engine->pictureReaders(toMia), 0);
     ScreenFeed* screen = room.model.screen();
     screen->watch();
@@ -300,14 +306,23 @@ TEST(VoiceRoomModel, aSharedScreenIsShownWithItsPictures) {
     screen->watch();
     EXPECT_TRUE(eventually([&] { return !screen->picture().isNull(); }));
 
+    // Pictures that stop may come back, and are then asked for anew.
     room.engine->reportScreen(false, toMia);
-    EXPECT_TRUE(eventually([&] { return !room.model.showsScreen(); }));
+    EXPECT_TRUE(eventually([&] { return !*isOn; }));
+    EXPECT_TRUE(*isWatching);
+    EXPECT_TRUE(screen->picture().isNull());
+    EXPECT_EQ(room.engine->pictureReaders(toMia), 0);
+    room.engine->reportScreen(true, toMia);
+    EXPECT_TRUE(eventually([&] { return *isOn && !screen->picture().isNull(); }));
+
+    room.model.stopWatching();
+    EXPECT_TRUE(eventually([&] { return !*isWatching && !*isOn; }));
     EXPECT_TRUE(screen->picture().isNull());
     EXPECT_EQ(room.engine->pictureReaders(toMia), 0);
     screen->unwatch();
 }
 
-TEST(VoiceRoomModel, withMoreThanOneShareTheShownScreenIsPicked) {
+TEST(VoiceRoomModel, watchingAnotherScreenTakesTheFirstOnesPlace) {
     Room room;
     room.service->setMembers({"alice", "mia", "noa"}, group);
     room.model.join(group);
@@ -319,49 +334,78 @@ TEST(VoiceRoomModel, withMoreThanOneShareTheShownScreenIsPicked) {
     const std::string toMia = room.engine->offered().front();
     const std::string toNoa = room.engine->offered().back();
     ASSERT_TRUE(eventually([&] { return room.model.participants()->count() == 2; }));
-    const auto isShown = [&](int row) {
-        return room.model.participants()->index(row).data(ParticipantRows::IsShown).toBool();
+    const auto isWatched = [&](int row) {
+        return room.model.participants()->index(row).data(ParticipantRows::IsWatched).toBool();
     };
+    const auto whose = shown(room.model, &VoiceRoomModel::watchedParticipant,
+                             &VoiceRoomModel::watchedParticipantChanged);
     ScreenFeed* screen = room.model.screen();
     screen->watch();
-    EXPECT_TRUE(room.model.shownParticipant().isEmpty());
-    int changes = 0;
-    QObject::connect(&room.model, &VoiceRoomModel::shownParticipantChanged, [&] { ++changes; });
 
     room.engine->reportScreen(true, toMia);
-    ASSERT_TRUE(eventually([&] { return room.model.showsScreen(); }));
-    EXPECT_EQ(room.model.shownParticipant(),
-              (QVariantMap{{"name", "Mia"}, {"isOwnAccount", false}}));
-    EXPECT_FALSE(room.model.canPickScreen());
-    EXPECT_TRUE(isShown(0));
+    room.engine->reportScreen(true, toNoa);
+    room.model.watchScreen("mia", "00000000000000b0");
+    ASSERT_TRUE(eventually([&] { return isWatched(0); }));
+    EXPECT_EQ(*whose, (QVariantMap{{"name", "Mia"}, {"isOwnAccount", false}}));
+    EXPECT_FALSE(isWatched(1));
     room.engine->sendPicture(
         {32, 16, std::make_shared<std::vector<std::uint8_t>>(32 * 16 * 4, 0xff)}, toMia);
     ASSERT_TRUE(eventually([&] { return screen->pictureSize() == QSizeF(32, 16); }));
 
-    room.engine->reportScreen(true, toNoa);
-    ASSERT_TRUE(eventually([&] { return room.model.canPickScreen(); }));
-    EXPECT_TRUE(isShown(0));
     // The picture goes at once, so nothing of one screen is taken for the next.
     int sizes = 0;
     QObject::connect(screen, &ScreenFeed::pictureSizeChanged, [&] { ++sizes; });
-    room.model.showScreen("noa", "00000000000000c0");
-    ASSERT_TRUE(eventually([&] { return isShown(1); }));
-    EXPECT_FALSE(isShown(0));
-    EXPECT_EQ(room.model.shownParticipant().value("name").toString(), "Noa");
-    EXPECT_EQ(changes, 2);
+    room.model.watchScreen("noa", "00000000000000c0");
+    ASSERT_TRUE(eventually([&] { return isWatched(1); }));
+    EXPECT_FALSE(isWatched(0));
+    EXPECT_EQ(whose->value("name").toString(), "Noa");
     EXPECT_TRUE(screen->pictureSize().isEmpty());
     EXPECT_EQ(sizes, 1);
     EXPECT_EQ(room.engine->pictureReaders(toMia), 0);
     EXPECT_EQ(room.engine->pictureReaders(toNoa), 1);
 
-    room.engine->reportScreen(false, toNoa);
-    ASSERT_TRUE(eventually([&] { return !room.model.canPickScreen(); }));
-    EXPECT_TRUE(isShown(0));
-    EXPECT_TRUE(room.model.showsScreen());
-    room.engine->reportScreen(false, toMia);
-    EXPECT_TRUE(eventually([&] { return !room.model.showsScreen(); }));
-    EXPECT_TRUE(room.model.shownParticipant().isEmpty());
+    room.model.stopWatching();
+    ASSERT_TRUE(eventually([&] { return !isWatched(1); }));
+    EXPECT_TRUE(whose->isEmpty());
     screen->unwatch();
+}
+
+TEST(VoiceRoomModel, theWatchedScreenIsMovedAndTheNextOneStartsInTheRoom) {
+    using Place = KannuEnums::ScreenPlace;
+    Room room;
+    int moves = 0;
+    QObject::connect(&room.model, &VoiceRoomModel::screenPlaceChanged, [&] { ++moves; });
+    // With no screen there is none to move.
+    room.model.showScreenInOwnWindow();
+    room.model.switchFullScreen();
+    EXPECT_EQ(room.model.screenPlace(), Place::Room);
+
+    room.model.join(group);
+    ASSERT_TRUE(eventually([&] { return room.model.joinedGroupId() == group; }));
+    push(*room.service, CallSignal::join(), "mia", "00000000000000b0");
+    ASSERT_TRUE(eventually([&] { return room.engine->offered().size() == 1; }));
+    const std::string toMia = room.engine->offered().front();
+    room.engine->reportScreen(true, toMia);
+    room.model.watchScreen("mia", "00000000000000b0");
+    ASSERT_TRUE(eventually([&] { return room.model.isWatching(); }));
+    EXPECT_EQ(moves, 0);
+    room.model.showScreenInOwnWindow();
+    EXPECT_EQ(room.model.screenPlace(), Place::OwnWindow);
+    EXPECT_EQ(moves, 1);
+    room.model.showScreenInOwnWindow();
+    EXPECT_EQ(moves, 1);
+    room.model.switchFullScreen();
+    EXPECT_EQ(room.model.screenPlace(), Place::FullScreen);
+    room.model.switchFullScreen();
+    EXPECT_EQ(room.model.screenPlace(), Place::OwnWindow);
+
+    // It stays where it is without pictures, and goes with the watching.
+    room.engine->reportScreen(false, toMia);
+    ASSERT_TRUE(eventually([&] { return !room.model.isWatchedScreenOn(); }));
+    EXPECT_EQ(room.model.screenPlace(), Place::OwnWindow);
+    room.model.stopWatching();
+    ASSERT_TRUE(eventually([&] { return !room.model.isWatching(); }));
+    EXPECT_EQ(room.model.screenPlace(), Place::Room);
 }
 
 TEST(VoiceRoomModel, theRoomLeavesWhenTheModelGoes) {

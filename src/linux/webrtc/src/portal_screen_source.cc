@@ -60,7 +60,7 @@ private:
     bool probeFailed();
     static gboolean probeEnd(gpointer self);
 
-    // Guards answer_, detail_, hasEnded_ and rate_.
+    // Guards answer_, detail_, hasEnded_, rate_ and the making of thread_.
     std::mutex mutex_;
     std::condition_variable answeredCondition_;
     Answer answer_ = Answer::none;
@@ -121,13 +121,13 @@ KannuCallStatus KannuCallPortal::start(char** error) {
         if (error) *error = copied("the desktop is not a Wayland session");
         return KANNU_CALL_NO_SCREEN;
     }
-    if (!thread_.joinable()) {
-        mainContext_ = g_main_context_new();
-        loop_ = g_main_loop_new(mainContext_, FALSE);
-        thread_ = std::thread([this] { run(); });
-    }
     {
         std::lock_guard lock(mutex_);
+        if (!thread_.joinable()) {
+            mainContext_ = g_main_context_new();
+            loop_ = g_main_loop_new(mainContext_, FALSE);
+            thread_ = std::thread([this] { run(); });
+        }
         answer_ = Answer::none;
         detail_.clear();
         hasEnded_ = false;
@@ -149,7 +149,12 @@ KannuCallStatus KannuCallPortal::start(char** error) {
 }
 
 void KannuCallPortal::stop() {
-    if (thread_.joinable()) onThread([this] { teardown(); });
+    {
+        // Another thread's start may be making it.
+        std::lock_guard lock(mutex_);
+        if (!thread_.joinable()) return;
+    }
+    onThread([this] { teardown(); });
 }
 
 void KannuCallPortal::setRate(uint32_t rate) {

@@ -25,11 +25,12 @@ public:
     virtual ~ScreenSource() = default;
 
     // Lets the person pick what to share and starts capturing it. False when they picked
-    // nothing. Throws Error::Code::screenUnavailable. Pictures come on threads of the source's
+    // nothing or a stop came first. Throws Error::Code::screenUnavailable. Pictures come on threads of the source's
     // own, and onEnded once when the capture ends by itself.
     virtual bool start(std::function<void(const ScreenPicture&)> onPicture,
                        std::function<void()> onEnded) = 0;
-    // Ends the capture. No handler runs after it returns; never called from one.
+    // Ends the capture, and takes down the picker of a start that waits for the person. No handler
+    // runs after it returns; never called from one.
     virtual void stop() = 0;
     // The most pictures a second to capture, 30 until set, for the capture that runs and for
     // later ones. From any thread, also while the person picks.

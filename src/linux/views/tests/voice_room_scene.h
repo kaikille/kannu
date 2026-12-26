@@ -32,6 +32,16 @@ protected:
         EXPECT_TRUE(eventually([&] { return engine->offered().size() == before + 1; }));
         return engine->offered().back();
     }
+    // Once the member's device shares its screen.
+    void watch(const std::string& accountId) {
+        EXPECT_TRUE(eventually([&] {
+            for (const auto& row : voice.participantRows().rows())
+                if (row.id.accountId == accountId && row.isSharingScreen)
+                    voice.watchScreen(QString::fromStdString(accountId),
+                                      QString::fromStdString(row.id.sessionId));
+            return voice.isWatching();
+        }));
+    }
     void signal(const std::string& accountId, const CallSignal& signal) {
         GroupMessage message;
         message.id = "signal-" + std::to_string(++signals_);

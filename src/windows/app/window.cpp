@@ -18,14 +18,12 @@
 #include "kannu/webrtc_call_engine.h"
 #include "kannu/win/relay_guest_room_transport.h"
 #include "kannu/win/win_http_relay_socket.h"
+#include "screen-capture.h"
 #include "texts.h"
 
 namespace kannu::app {
 
 namespace {
-
-// The window's size in pixels at the scale of the screen it opens on.
-int scaled(HWND window, int size) { return MulDiv(size, GetDpiForWindow(window), 96); }
 
 void bringToFront(HWND window) {
     if (IsIconic(window)) ShowWindow(window, SW_RESTORE);
@@ -72,11 +70,14 @@ std::filesystem::path fileBesideStorage(const char* ending) {
     }
 }
 
+// Without a screen, nothing of this computer can be shared in the engine's calls.
 std::shared_ptr<kannu::WebRTCCallEngine> makeEngine(
-    std::shared_ptr<kannu::AudioDevices> devices) {
+    std::shared_ptr<kannu::AudioDevices> devices,
+    std::shared_ptr<kannu::ScreenSource> screen = {}) {
     kannu::WebRTCCallEngine::Options options;
     if (!testRelay().empty()) options.stunServers.clear();
     options.audioDevices = std::move(devices);
+    options.screen = std::move(screen);
     return std::make_shared<kannu::WebRTCCallEngine>(options);
 }
 
@@ -94,7 +95,8 @@ std::shared_ptr<kannu::GuestRooms> makeGuestRooms(const kannu::Account& account,
 }
 
 std::shared_ptr<kannu::win::SessionModel> makeSession(
-    kannu::win::Dispatcher& dispatcher, std::shared_ptr<kannu::win::TalkKeySource> talkKeys) {
+    kannu::win::Dispatcher& dispatcher, std::shared_ptr<kannu::win::TalkKeySource> talkKeys,
+    std::function<HWND()> window) {
     auto model = std::make_shared<kannu::win::AudioDevicesModel>(
         dispatcher, std::make_shared<kannu::WebRTCAudioDeviceSource>(),
         fileBesideStorage(".audio-devices"));
@@ -105,7 +107,11 @@ std::shared_ptr<kannu::win::SessionModel> makeSession(
             return std::make_shared<kannu::KannuClient>(
                 kannu::Configuration::standard(testRelay()));
         },
-        kannu::win::SessionTiming{}, [devices] { return makeEngine(devices); },
+        kannu::win::SessionTiming{},
+        [devices, window = std::move(window),
+         queue = winrt::Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread()] {
+            return makeEngine(devices, std::make_shared<CapturedScreenSource>(queue, window));
+        },
         [devices](const kannu::Account& account, std::shared_ptr<kannu::ChatService> service,
                   std::shared_ptr<kannu::VoiceRoom> voice) {
             return makeGuestRooms(account, std::move(service), std::move(voice), devices);
@@ -119,18 +125,12 @@ std::shared_ptr<kannu::win::SessionModel> makeSession(
 
 MainWindow::MainWindow(kannu::win::Dispatcher& dispatcher)
     : dispatcher_(dispatcher),
-      session_(makeSession(dispatcher, talkKeys_)) {
+      session_(makeSession(dispatcher, talkKeys_, [this] { return hwnd_; })) {
     window_.Title(L"Kannu");
     window_.SystemBackdrop(xaml::Media::MicaBackdrop());
 
-    HWND hwnd = nullptr;
-    winrt::check_hresult(window_.as<::IWindowNative>()->get_WindowHandle(&hwnd));
-    const auto icon = [&](int size) {
-        return reinterpret_cast<LPARAM>(LoadImageW(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(1),
-                                                   IMAGE_ICON, size, size, LR_DEFAULTCOLOR));
-    };
-    SendMessageW(hwnd, WM_SETICON, ICON_BIG, icon(GetSystemMetrics(SM_CXICON)));
-    SendMessageW(hwnd, WM_SETICON, ICON_SMALL, icon(GetSystemMetrics(SM_CXSMICON)));
+    hwnd_ = prepareWindow(window_, {960, 640}, {640, 400});
+    const HWND hwnd = hwnd_;
     SetPropW(hwnd, windowMark, reinterpret_cast<HANDLE>(1));
     talkKeys_->setWindow(hwnd);
     SetWindowSubclass(hwnd, onMessage, 0, reinterpret_cast<DWORD_PTR>(this));
@@ -140,15 +140,6 @@ MainWindow::MainWindow(kannu::win::Dispatcher& dispatcher)
     display_ = RegisterPowerSettingNotification(hwnd, &GUID_SESSION_DISPLAY_STATUS,
                                                 DEVICE_NOTIFY_WINDOW_HANDLE);
     WTSRegisterSessionNotification(hwnd, NOTIFY_FOR_THIS_SESSION);
-    window_.AppWindow().Resize({scaled(hwnd, 960), scaled(hwnd, 640)});
-    // Light also in Windows' dark mode unless told otherwise.
-    window_.AppWindow().TitleBar().PreferredTheme(
-        winrt::Microsoft::UI::Windowing::TitleBarTheme::UseDefaultAppMode);
-    if (const auto presenter =
-            window_.AppWindow().Presenter().try_as<winrt::Microsoft::UI::Windowing::OverlappedPresenter>()) {
-        presenter.PreferredMinimumWidth(scaled(hwnd, 640));
-        presenter.PreferredMinimumHeight(scaled(hwnd, 400));
-    }
 
     controls::RowDefinition errorRow;
     errorRow.Height(xaml::GridLengthHelper::Auto());
@@ -168,6 +159,8 @@ MainWindow::MainWindow(kannu::win::Dispatcher& dispatcher)
         [this, hwnd](auto&&,
                      winrt::Microsoft::UI::Windowing::AppWindowClosingEventArgs const& args) {
             if (isLeaving_) return args.Cancel(true);
+            // Its window would keep Kannu open without this one.
+            if (voice_) voice_->showScreenInRoom();
             if (session_->closeOnceSignedOut()) {
                 // It may have been closed from the taskbar, and now says why it stays.
                 bringToFront(hwnd);
@@ -282,7 +275,9 @@ void MainWindow::leaveBeforeWindowsEnds(HWND hwnd) {
 }
 
 void MainWindow::close() {
-    if (!std::exchange(isClosed_, true)) window_.Close();
+    if (std::exchange(isClosed_, true)) return;
+    screenWindow_.reset();
+    window_.Close();
 }
 
 void MainWindow::show(xaml::UIElement content) { host_.Child(std::move(content)); }
@@ -324,12 +319,33 @@ void MainWindow::showUnavailable() {
     show(panel);
 }
 
+void MainWindow::followScreen() {
+    if (session_->voiceRoom() == voice_) return;
+    voice_ = session_->voiceRoom();
+    screenChanged_ = voice_ ? Connection(voice_, voice_->changed, [this] { renderScreenWindow(); })
+                            : Connection();
+    renderScreenWindow();
+}
+
+void MainWindow::renderScreenWindow() {
+    const bool isApart = voice_ && voice_->watched() &&
+                         voice_->screenPlace() != ScreenPlace::Place::room && !isClosed_;
+    if (isApart) {
+        if (!screenWindow_) screenWindow_ = ScreenWindow::open(voice_, hwnd_);
+    } else if (screenWindow_) {
+        // Windows would bring up whichever window lies under it.
+        if (screenWindow_->isInFront() && !IsIconic(hwnd_)) SetForegroundWindow(hwnd_);
+        screenWindow_.reset();
+    }
+}
+
 void MainWindow::render() {
     // A Kannu that is open keeps the storage for as long as it runs, so its window is what
     // whoever started this one is after.
     if (session_->isWaitingForStorage() && showRunning()) return close();
     if (session_->isReadyToClose()) return close();
     showError(error_, *session_);
+    followScreen();
     const bool saysCopied = session_->isKeyOnlyCopied() ||
                             (session_->phase() == kannu::win::Phase::signingOut &&
                              (session_->isClosing() || session_->isSignOutSlow()));

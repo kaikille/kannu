@@ -113,7 +113,8 @@ Page {
                         width * 9 / 16, 360,
                         Math.max(140, rooms.space - voiceBar.implicitHeight
                                       - guestBar.implicitHeight))
-                    active: page.session.voiceRoom !== null && page.session.voiceRoom.showsScreen
+                    active: page.session.voiceRoom !== null && page.session.voiceRoom.isWatching
+                            && page.session.voiceRoom.screenPlace === Kannu.ScreenPlace.Room
                             && page.session.voiceRoom.joinedGroupId === page.model.groupId
                     visible: active
 

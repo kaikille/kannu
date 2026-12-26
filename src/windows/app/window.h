@@ -1,6 +1,7 @@
 #pragma once
 
 #include "kannu/win/session_model.h"
+#include "screen-window.h"
 #include "talk-key-source.h"
 #include "ui.h"
 #include "views.h"
@@ -25,6 +26,8 @@ private:
     void leaveBeforeWindowsEnds(HWND hwnd);
     void updateSight(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam);
     void render();
+    void followScreen();
+    void renderScreenWindow();
     void showWaiting();
     void showUnavailable();
     void show(xaml::UIElement content);
@@ -32,6 +35,7 @@ private:
 
     kannu::win::Dispatcher& dispatcher_;
     xaml::Window window_;
+    HWND hwnd_ = nullptr;
     controls::Grid root_;
     controls::Border host_;
     controls::InfoBar error_{nullptr};
@@ -55,6 +59,10 @@ private:
     };
     std::optional<Shown> shown_;
     std::shared_ptr<View> view_;
+    // The voice room, whose watched screen may be shown outside this window.
+    std::shared_ptr<kannu::win::VoiceRoomModel> voice_;
+    Connection screenChanged_;
+    std::shared_ptr<ScreenWindow> screenWindow_;
     std::shared_ptr<WindowSight> sight_ = std::make_shared<WindowSight>();
     HPOWERNOTIFY display_ = nullptr;
     HHOOK keys_ = nullptr;

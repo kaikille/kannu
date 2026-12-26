@@ -1,5 +1,6 @@
 #include "kannu/webrtc_call_engine.h"
 
+#include <chrono>
 #include <condition_variable>
 #include <cstring>
 #include <deque>
@@ -259,6 +260,7 @@ void WebRTCCallEngine::stop() {
     const bool wasSharing = endShare();
     kannu_call_engine_stop(handle_->engine);
     if (wasSharing) screen_->stop();
+    endPick();
     if (!audioDevices_) return;
     std::lock_guard lock(devicesMutex_);
     audioDevices_->report(audioDevices_->state(), {});
@@ -405,6 +407,7 @@ bool WebRTCCallEngine::startScreenShare() {
         callEnded = generation != generation_;
         if (!callEnded && picked && !failure) share_ = share;
     }
+    pickEnded_.notify_all();
     if (callEnded) {
         if (picked) screen_->stop();
         return false;
@@ -447,6 +450,18 @@ void WebRTCCallEngine::setShareSettings(const ShareSettings& settings) {
                                     ? KANNU_CALL_SHARE_SHARPNESS
                                     : KANNU_CALL_SHARE_MOVEMENT);
     if (screen_) screen_->setRate(int(kannu_call_share_limits(quality).pictures_per_second));
+}
+
+// A stop that reaches the source before its start has begun ends nothing there, so it is told
+// until the start has returned.
+void WebRTCCallEngine::endPick() {
+    std::unique_lock lock(mutex_);
+    while (isPicking_) {
+        lock.unlock();
+        screen_->stop();
+        lock.lock();
+        pickEnded_.wait_for(lock, std::chrono::milliseconds(50), [this] { return !isPicking_; });
+    }
 }
 
 bool WebRTCCallEngine::endShare() {

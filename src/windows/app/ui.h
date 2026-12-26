@@ -43,6 +43,10 @@ auto weakly(Owner& owner, Body body) {
     };
 }
 
+// Gives a new window Kannu's icon, its size and the least it can be made, both at the scale of its
+// display, and the title bar of Windows' theme. It opens in the middle of the display that another
+// window is on, or without one where Windows puts it.
+HWND prepareWindow(const xaml::Window& window, SIZE size, SIZE least, HWND beside = nullptr);
 xaml::Style style(const wchar_t* key);
 xaml::Visibility visible(bool shown);
 
@@ -89,7 +93,7 @@ bool isSecretKeyOnClipboard();
 controls::Button button(const winrt::hstring& text, bool accent = false);
 // Makes a button show a picture of Segoe Fluent Icons, in red when it warns, and gives it a
 // tooltip and a name for a screen reader, the same unless name says otherwise.
-void showIcon(const controls::Button& button, const wchar_t* glyph, bool warns,
+void showIcon(const controls::Primitives::ButtonBase& button, const wchar_t* glyph, bool warns,
               const winrt::hstring& tip, const winrt::hstring& name = {});
 // Mute and deafen, as they stand, for the controls of a room of either kind and beside Join.
 class MuteButtons {

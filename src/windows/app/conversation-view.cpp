@@ -87,6 +87,8 @@ public:
 private:
     void buildList();
     void render();
+    void renderScreen();
+    void sizeScreen();
     void syncMessages(const RowChange& change);
     std::vector<std::string> rowsInSight() const;
     void fillRow(const controls::Grid& grid, const MessageRow& message);
@@ -124,6 +126,10 @@ private:
     controls::ScrollViewer bars_;
     controls::Border voiceHost_;
     std::shared_ptr<RoomBar> voiceBar_;
+    // The screen the person watches, while it is shown in the room.
+    controls::Border screenHost_;
+    std::shared_ptr<View> screen_;
+    Connection screenChanged_;
     controls::Border guestHost_;
     std::shared_ptr<RoomBar> guestBar_;
     Connection changed_;
@@ -169,7 +175,11 @@ void ConversationView::build() {
     copyProblem_.Visibility(visible(false));
     bars.Children().Append(copyProblem_);
     bars.Children().Append(voiceHost_);
+    screenHost_.Visibility(visible(false));
+    bars.Children().Append(screenHost_);
     bars.Children().Append(guestHost_);
+    for (const auto& host : {voiceHost_, guestHost_})
+        host.SizeChanged(weakly(*this, [](ConversationView& self) { self.sizeScreen(); }));
     bars_.Content(bars);
     bars_.VerticalScrollBarVisibility(controls::ScrollBarVisibility::Auto);
     controls::Grid::SetRow(bars_, 1);
@@ -214,9 +224,13 @@ void ConversationView::build() {
 
     // In a low window the rooms scroll, so that the messages keep two lines and the field to
     // write in stays in view.
-    root_.SizeChanged([bars = bars_, header, composer](auto&&, const auto& args) {
-        bars.MaxHeight(std::max(
+    root_.SizeChanged([weak = weak_from_this(), header, composer](
+                          auto&&, xaml::SizeChangedEventArgs const& args) {
+        const auto self = weak.lock();
+        if (!self) return;
+        self->bars_.MaxHeight(std::max(
             0.0, args.NewSize().Height - header.ActualHeight() - composer.ActualHeight() - 80));
+        self->sizeScreen();
     });
 
     changed_ = Connection(model_, model_->changed,
@@ -318,6 +332,10 @@ void ConversationView::render() {
         voiceBar_ = voiceRoomBar(voice, guests, session_->audioDevices(),
                                  session_->callChoices(), model_->groupId());
         voiceHost_.Child(voiceBar_->element());
+        screenChanged_ =
+            Connection(voice, voice->changed,
+                       weakly(*this, [](ConversationView& self) { self.renderScreen(); }));
+        renderScreen();
     }
     if (guests && loaded && !guestBar_) {
         guestBar_ = guestRoomBar(guests, voice, session_->audioDevices(),
@@ -326,6 +344,27 @@ void ConversationView::render() {
     }
     if (voiceBar_) voiceBar_->setCanJoinRoom(model_->canJoinRoom());
     if (guestBar_) guestBar_->setCanJoinRoom(model_->canJoinRoom());
+}
+
+void ConversationView::renderScreen() {
+    const auto& voice = session_->voiceRoom();
+    const bool isHere = voice && voice->watched() &&
+                        voice->screenPlace() == ScreenPlace::Place::room &&
+                        voice->joinedGroupId() == model_->groupId();
+    if (isHere == (screen_ != nullptr)) return;
+    screen_ = isHere ? sharedScreen(voice) : nullptr;
+    screenHost_.Child(isHere ? screen_->element() : nullptr);
+    screenHost_.Visibility(visible(isHere));
+    sizeScreen();
+}
+
+// As high as a picture of 16 by 9, unless that would fill the chat or the bars leave less.
+void ConversationView::sizeScreen() {
+    if (!screen_) return;
+    const double left =
+        bars_.MaxHeight() - voiceHost_.ActualHeight() - guestHost_.ActualHeight();
+    screenHost_.Height(
+        std::min({root_.ActualWidth() * 9 / 16, 360.0, std::max(140.0, left)}));
 }
 
 void ConversationView::syncMessages(const RowChange& change) {

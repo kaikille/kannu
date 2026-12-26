@@ -22,7 +22,7 @@ class SharedScreen : public test::VoiceRoomScene {
 protected:
     void SetUp() override {
         VoiceRoomScene::SetUp();
-        const std::string link = join("mia");
+        link = join("mia");
         window.resize(500, 300);
         shared = make("SharedScreen",
                       {{"x", corner.x()}, {"y", corner.y()}, {"width", 400}, {"height", 200}});
@@ -38,6 +38,7 @@ protected:
                                            std::uint8_t(isRight ? 0 : 255), 255});
         }
         engine->reportScreen(true, link);
+        watch("mia");
         engine->sendPicture({640, 320, pixels}, link);
         ASSERT_TRUE(eventually([&] { return rect() == whole; }));
     }
@@ -46,6 +47,17 @@ protected:
     void key(Qt::Key key) { QTest::keyClick(&window, key); }
     QPoint at(int x, int y) const { return corner + QPoint(x, y); }
 
+    // What is on the picture with that text, null while it is out of sight.
+    QQuickItem* showing(const QString& text) const { return showing(shared.get(), text); }
+    static QQuickItem* showing(QQuickItem* in, const QString& text) {
+        for (QQuickItem* child : in->childItems()) {
+            if (child->isVisible() && child->property("text").toString() == text) return child;
+            if (QQuickItem* found = showing(child, text)) return found;
+        }
+        return nullptr;
+    }
+
+    std::string link;
     const QPoint corner{60, 40};
     const QRectF whole{0, 0, 400, 200};
     std::unique_ptr<QQuickItem> shared;
@@ -80,7 +92,9 @@ TEST_F(SharedScreen, theWheelZoomsAtThePointerAndTheMouseDrags) {
     QTest::mousePress(&window, Qt::LeftButton, {}, at(200, 100));
     for (int moved = 4; moved <= 60; moved += 4)
         QTest::mouseMove(&window, at(200 + moved, 100 - moved / 2));
+    EXPECT_EQ(window.cursor().shape(), Qt::ClosedHandCursor);
     QTest::mouseRelease(&window, Qt::LeftButton, {}, at(260, 70));
+    EXPECT_EQ(window.cursor().shape(), Qt::ArrowCursor);
     EXPECT_EQ(rect().size(), zoomed.size());
     // The drag counts from where it was told apart from a click.
     EXPECT_GT(rect().x(), zoomed.x() + 30);
@@ -135,8 +149,7 @@ TEST_F(SharedScreen, theButtonForTheWholePictureHandsTheKeyboardToThePicture) {
     shared->forceActiveFocus(Qt::TabFocusReason);
     key(Qt::Key_Plus);
     key(Qt::Key_Tab);
-    QQuickItem* button = window.activeFocusItem();
-    ASSERT_EQ(button->property("text"), "Whole picture");
+    ASSERT_EQ(window.activeFocusItem()->property("text"), "Whole picture");
     key(Qt::Key_Space);
     EXPECT_EQ(rect(), whole);
     EXPECT_TRUE(shared->hasActiveFocus());
@@ -172,17 +185,56 @@ TEST_F(SharedScreen, theKeysZoomMoveAndShowTheWholePicture) {
 }
 
 TEST_F(SharedScreen, aButtonShowsTheWholePictureWhileItIsZoomed) {
-    QQuickItem* button = nullptr;
-    for (QQuickItem* child : shared->childItems())
-        if (child->property("text").toString() == "Whole picture") button = child;
-    ASSERT_NE(button, nullptr);
-    EXPECT_FALSE(button->isVisible());
+    QTest::mouseMove(&window, at(200, 100));
+    ASSERT_TRUE(eventually([&] { return showing("Full screen") != nullptr; }));
+    EXPECT_EQ(showing("Whole picture"), nullptr);
     QTest::wheelEvent(&window, {200, 100}, {0, 360});
-    EXPECT_TRUE(button->isVisible());
-    const QPointF middle = button->mapToScene({button->width() / 2, button->height() / 2});
+    QQuickItem* whole = showing("Whole picture");
+    ASSERT_NE(whole, nullptr);
+    // The row gives it its place in the next frame.
+    ASSERT_TRUE(eventually([&] {
+        const QQuickItem* next = showing("Show in its own window");
+        return next && next->x() >= whole->x() + whole->width();
+    }));
+    const QPointF middle = whole->mapToScene({whole->width() / 2, whole->height() / 2});
     QTest::mouseClick(&window, Qt::LeftButton, {}, middle.toPoint());
-    EXPECT_EQ(rect(), whole);
-    EXPECT_FALSE(button->isVisible());
+    EXPECT_EQ(rect(), this->whole);
+    EXPECT_EQ(showing("Whole picture"), nullptr);
+}
+
+TEST_F(SharedScreen, theButtonsShowWhileThePointerOrTheKeyboardIsUsed) {
+    EXPECT_EQ(showing("Full screen"), nullptr);
+    QTest::mouseMove(&window, at(200, 100));
+    QTest::mouseMove(&window, at(210, 100));
+    ASSERT_TRUE(eventually([&] { return showing("Full screen") != nullptr; }));
+    EXPECT_NE(showing("Show in its own window"), nullptr);
+    EXPECT_TRUE(eventually([&] { return showing("Full screen") == nullptr; }));
+    // The pointer hides with them on the full screen alone.
+    EXPECT_EQ(window.cursor().shape(), Qt::ArrowCursor);
+
+    QTest::keyClick(&window, Qt::Key_Tab);
+    ASSERT_TRUE(shared->hasActiveFocus());
+    EXPECT_NE(showing("Full screen"), nullptr);
+    ASSERT_TRUE(eventually([&] { return showing("Full screen") == nullptr; }));
+    ASSERT_TRUE(shared->hasActiveFocus());
+    key(Qt::Key_0);
+    EXPECT_NE(showing("Full screen"), nullptr);
+    key(Qt::Key_Tab);
+    ASSERT_EQ(window.activeFocusItem()->property("text"), "Show in its own window");
+    // Longer than they show by themselves.
+    QTest::qWait(3500);
+    EXPECT_NE(showing("Full screen"), nullptr);
+    EXPECT_EQ(window.activeFocusItem()->property("text"), "Show in its own window");
+}
+
+TEST_F(SharedScreen, aTextSaysThatNoPictureComes) {
+    const QString text = "No picture comes right now.";
+    EXPECT_EQ(showing(text), nullptr);
+    engine->report(CallLinkState::connecting, link);
+    engine->reportScreen(false, link);
+    EXPECT_TRUE(eventually([&] { return showing(text) != nullptr; }));
+    engine->reportScreen(true, link);
+    EXPECT_TRUE(eventually([&] { return showing(text) == nullptr; }));
 }
 
 }  // namespace

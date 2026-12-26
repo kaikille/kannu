@@ -667,13 +667,10 @@ TEST(VoiceRoom, aShareThatEndsByItselfIsOver) {
     EXPECT_TRUE(room.model->state().isSharingScreen);
 }
 
-TEST(VoiceRoom, theFirstSharingDeviceInTheListIsShown) {
+TEST(VoiceRoom, noScreenOpensByItself) {
     Room room;
-    room.receive(CallSignal::join(), bob);
-    room.receive(CallSignal::join(), carol);
-    const auto toBob = room.engineLink(bob);
-    const auto toCarol = room.engineLink(carol);
-    ASSERT_TRUE(toBob && toCarol);
+    const auto toBob = room.connect(bob);
+    const auto toCarol = room.connect(carol);
     const auto sharing = [&] {
         std::vector<bool> all;
         for (const auto& participant : room.model->state().participants)
@@ -681,77 +678,137 @@ TEST(VoiceRoom, theFirstSharingDeviceInTheListIsShown) {
         return all;
     };
     EXPECT_EQ(sharing(), (std::vector{false, false}));
-    EXPECT_FALSE(room.model->state().shownScreen);
 
-    room.engine->reportScreen(true, *toCarol);
-    EXPECT_TRUE(eventually([&] { return room.model->state().shownScreen == carol; }));
+    room.engine->reportScreen(true, toCarol);
     EXPECT_EQ(sharing(), (std::vector{false, true}));
-
-    room.engine->reportScreen(true, *toBob);
-    EXPECT_TRUE(eventually([&] { return room.model->state().shownScreen == bob; }));
-    EXPECT_EQ(sharing(), (std::vector{true, true}));
-
-    room.engine->reportScreen(false, *toBob);
-    EXPECT_TRUE(eventually([&] { return room.model->state().shownScreen == carol; }));
+    EXPECT_FALSE(room.model->state().watchedScreen);
+    EXPECT_FALSE(room.model->state().isWatchedScreenOn);
 
     // A screen of a link the room does not have changes nothing.
     room.engine->reportScreen(true, "no such link");
-    Room::settle();
     EXPECT_EQ(sharing(), (std::vector{false, true}));
-
-    room.receive(CallSignal::leave(), carol);
-    EXPECT_TRUE(eventually([&] { return !room.model->state().shownScreen; }));
-    EXPECT_EQ(room.participants(), std::vector<CallPeer>{bob});
 }
 
-TEST(VoiceRoom, aPickedScreenIsShownWhileItsShareGoesOn) {
+// Who is marked as watched, in the list's order.
+std::vector<CallPeer> watched(const Room& room) {
+    std::vector<CallPeer> all;
+    for (const auto& participant : room.model->state().participants)
+        if (participant.isWatched) all.push_back(participant.id);
+    return all;
+}
+
+TEST(VoiceRoom, aPersonWatchesOneScreenUntilTheyStop) {
     Room room;
-    room.receive(CallSignal::join(), bob);
-    room.receive(CallSignal::join(), carol);
-    const auto toBob = room.engineLink(bob);
-    const auto toCarol = room.engineLink(carol);
-    ASSERT_TRUE(toBob && toCarol);
-    const auto shown = [&] { return room.model->state().shownScreen; };
-    const auto marked = [&] {
-        std::vector<CallPeer> all;
-        for (const auto& participant : room.model->state().participants)
-            if (participant.isShown) all.push_back(participant.id);
-        return all;
-    };
-    // A device that shares nothing cannot be picked, not even ahead of its share.
-    room.engine->reportScreen(true, *toBob);
-    room.model->showScreen(carol);
-    room.engine->reportScreen(true, *toCarol);
+    const auto toBob = room.connect(bob);
+    const auto toCarol = room.connect(carol);
+    const auto shown = [&] { return room.model->state().watchedScreen; };
+    // A device that shares nothing cannot be watched, not even ahead of its share.
+    room.engine->reportScreen(true, toBob);
+    room.model->watchScreen(carol);
+    room.engine->reportScreen(true, toCarol);
+    EXPECT_FALSE(shown());
+
+    room.model->watchScreen(carol);
+    EXPECT_EQ(shown(), carol);
+    EXPECT_TRUE(room.model->state().isWatchedScreenOn);
+    EXPECT_EQ(watched(room), std::vector<CallPeer>{carol});
+    // What another device shares changes nothing, nor does asking for a screen it does not share.
+    room.engine->reportScreen(false, toBob);
+    room.model->watchScreen(bob);
+    EXPECT_EQ(shown(), carol);
+    room.engine->reportScreen(true, toBob);
+    EXPECT_EQ(shown(), carol);
+
+    room.model->watchScreen(bob);
     EXPECT_EQ(shown(), bob);
-    EXPECT_EQ(marked(), std::vector<CallPeer>{bob});
+    EXPECT_EQ(watched(room), std::vector<CallPeer>{bob});
+    room.model->stopWatching();
+    EXPECT_FALSE(shown());
+    EXPECT_FALSE(room.model->state().isWatchedScreenOn);
+    EXPECT_EQ(watched(room), std::vector<CallPeer>{});
 
-    room.model->showScreen(carol);
-    EXPECT_EQ(shown(), carol);
-    EXPECT_EQ(marked(), std::vector<CallPeer>{carol});
-    room.engine->reportScreen(false, *toBob);
-    room.engine->reportScreen(true, *toBob);
-    room.engine->report(CallLinkState::connected, *toBob);
-    EXPECT_EQ(shown(), carol);
-
-    // Asking for a device that stopped sharing leaves the pick as it is.
-    room.engine->reportScreen(false, *toBob);
-    room.model->showScreen(bob);
-    room.engine->reportScreen(true, *toBob);
-    EXPECT_EQ(shown(), carol);
-
-    // The pick ends with the share: a share the same device starts later has to be picked anew.
-    room.engine->reportScreen(false, *toCarol);
-    EXPECT_EQ(shown(), bob);
-    room.engine->reportScreen(true, *toCarol);
-    EXPECT_EQ(shown(), bob);
-
-    room.model->showScreen(carol);
-    EXPECT_EQ(shown(), carol);
-    room.receive(CallSignal::leave(), carol);
-    EXPECT_TRUE(eventually([&] { return shown() == bob; }));
+    room.model->watchScreen(bob);
     room.model->leave();
     EXPECT_FALSE(shown());
-    EXPECT_EQ(marked(), std::vector<CallPeer>{});
+}
+
+TEST(VoiceRoom, aWatchedScreenGoesAwayWithItsShareAndNoOtherOpens) {
+    VoiceRoom::Timing timing = Room::timing(30s, 5s);
+    timing.watchHolds = 30ms;
+    Room room("alice", true, timing);
+    const auto toBob = room.connect(bob);
+    const auto toCarol = room.connect(carol);
+    room.engine->reportScreen(true, toBob);
+    room.engine->reportScreen(true, toCarol);
+    room.model->watchScreen(carol);
+    room.engine->reportScreen(false, toCarol);
+    EXPECT_FALSE(room.model->state().isWatchedScreenOn);
+    EXPECT_TRUE(eventually([&] { return !room.model->state().watchedScreen; }));
+    // A share the same device starts later has to be watched anew.
+    room.engine->reportScreen(true, toCarol);
+    EXPECT_FALSE(room.model->state().watchedScreen);
+
+    // At once with a device that leaves.
+    room.model->watchScreen(bob);
+    room.receive(CallSignal::leave(), bob);
+    EXPECT_FALSE(room.model->state().watchedScreen);
+}
+
+TEST(VoiceRoom, picturesThatStopForAMomentLeaveTheScreenWatched) {
+    VoiceRoom::Timing timing = Room::timing(30s, 5s);
+    timing.watchHolds = 150ms;
+    Room room("alice", true, timing);
+    const auto toBob = room.connect(bob);
+    room.engine->reportScreen(true, toBob);
+    room.model->watchScreen(bob);
+    room.engine->reportScreen(false, toBob);
+    EXPECT_EQ(room.model->state().watchedScreen, bob);
+    EXPECT_EQ(watched(room), std::vector<CallPeer>{bob});
+    room.engine->reportScreen(true, toBob);
+    EXPECT_TRUE(room.model->state().isWatchedScreenOn);
+    // Past the first wait, whose end is nothing to a share that goes on.
+    std::this_thread::sleep_for(200ms);
+    EXPECT_EQ(room.model->state().watchedScreen, bob);
+    // Each stop gets the whole time, and nothing of an earlier one ends it.
+    room.engine->reportScreen(false, toBob);
+    std::this_thread::sleep_for(75ms);
+    room.engine->reportScreen(true, toBob);
+    room.engine->reportScreen(false, toBob);
+    std::this_thread::sleep_for(100ms);
+    EXPECT_EQ(room.model->state().watchedScreen, bob);
+    EXPECT_TRUE(eventually([&] { return !room.model->state().watchedScreen; }));
+}
+
+TEST(VoiceRoom, aScreenIsWatchedOnOnceItsDeviceIsBack) {
+    VoiceRoom::Timing timing = Room::timing(30s, 5ms);
+    timing.watchHolds = 60ms;
+    Room room("alice", true, timing);
+    const auto toBob = room.connect(bob);
+    room.engine->reportScreen(true, toBob);
+    room.model->watchScreen(bob);
+    room.engine->report(CallLinkState::failed, toBob);
+    EXPECT_FALSE(room.model->state().isWatchedScreenOn);
+    // However long it takes to come back.
+    std::this_thread::sleep_for(120ms);
+    EXPECT_EQ(room.model->state().watchedScreen, bob);
+    const auto comeBack = [&] {
+        const std::size_t before = room.engine->offered().size();
+        room.receive(CallSignal::join(), bob);
+        EXPECT_TRUE(eventually([&] { return room.engine->offered().size() == before + 1; }));
+        return room.engine->offered().back();
+    };
+    const auto again = comeBack();
+    room.engine->report(CallLinkState::connected, again);
+    // Its pictures come a moment after its sound.
+    EXPECT_EQ(room.model->state().watchedScreen, bob);
+    room.engine->reportScreen(true, again);
+    EXPECT_TRUE(room.model->state().isWatchedScreenOn);
+    EXPECT_EQ(room.model->state().watchedScreen, bob);
+
+    // One that comes back and shares no more is not waited for.
+    room.engine->report(CallLinkState::failed, again);
+    room.engine->report(CallLinkState::connected, comeBack());
+    EXPECT_TRUE(eventually([&] { return !room.model->state().watchedScreen; }));
 }
 
 TEST(VoiceRoom, theShareSettingsReachTheEngineAndOutliveTheRoom) {
@@ -775,15 +832,16 @@ TEST(VoiceRoom, theShareSettingsReachTheEngineAndOutliveTheRoom) {
     EXPECT_EQ(room.engine->shareSettings(), ShareSettings{Quality::normal});
 }
 
-TEST(VoiceRoom, aLinkThatFailsShowsNoScreen) {
+TEST(VoiceRoom, aLinkThatNeverConnectedEndsTheWatching) {
     Room room("alice", true, 300ms);
     room.receive(CallSignal::join(), bob);
     const auto toBob = room.engineLink(bob);
     ASSERT_TRUE(toBob);
     room.engine->reportScreen(true, *toBob);
-    EXPECT_TRUE(eventually([&] { return room.model->state().shownScreen == bob; }));
+    room.model->watchScreen(bob);
+    EXPECT_EQ(room.model->state().watchedScreen, bob);
     EXPECT_TRUE(eventually([&] { return room.links() == States{CallLinkState::failed}; }));
-    EXPECT_FALSE(room.model->state().shownScreen);
+    EXPECT_FALSE(room.model->state().watchedScreen);
     EXPECT_FALSE(room.model->state().participants.front().isSharingScreen);
 }
 

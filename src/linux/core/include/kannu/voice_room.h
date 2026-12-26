@@ -58,6 +58,9 @@ struct VoiceRoomTiming {
     std::chrono::milliseconds hereEvery{300000};
     // It says so this long after a switch of its hearing, once for all the switches meanwhile.
     std::chrono::milliseconds hereGathers{1000};
+    // A watched screen whose pictures stop is watched for this long still, and longer while its
+    // device connects again.
+    std::chrono::milliseconds watchHolds{10000};
     // Outside the room a device stays on record this long after its newest event.
     std::chrono::seconds recordHolds{720};
     // How often the record is looked through for those whose time is up.
@@ -78,8 +81,8 @@ public:
         std::optional<CallLinkState> link;
         // Whether pictures of the device's screen arrive.
         bool isSharingScreen = false;
-        // Whether its screen is the one shown.
-        bool isShown = false;
+        // Whether its screen is the one this device watches.
+        bool isWatched = false;
         // Whether the link was connected before in this stay, is not now, and may come back by
         // itself: it is being opened anew, or it failed and this device still says its join for it.
         bool isConnectingAgain = false;
@@ -110,9 +113,10 @@ public:
         bool isSharingScreen = false;
         // The other devices in the joined room.
         std::vector<Participant> participants;
-        // The device whose screen is shown: the one picked with showScreen while it shares one,
-        // else the first in participants that does.
-        std::optional<CallPeer> shownScreen;
+        // The device whose screen the person watches, by watchScreen. No screen opens by itself.
+        std::optional<CallPeer> watchedScreen;
+        // Whether pictures of it arrive. They stop for a moment while its device connects again.
+        bool isWatchedScreenOn = false;
         // What this device sends of its screen, kept from one room to the next.
         ShareSettings shareSettings;
         // How the call is, over all participants.
@@ -187,8 +191,10 @@ public:
     void stopScreenShare();
     // For the share that runs and for later ones. Does not wait for the engine.
     void setShareSettings(const ShareSettings& settings);
-    // Shows this device's screen until its share ends. Nothing for a device that shares none.
-    void showScreen(const CallPeer& peer);
+    // Watches this device's screen, in place of another's, until its share ends or stopWatching.
+    // Nothing for a device that shares none.
+    void watchScreen(const CallPeer& peer);
+    void stopWatching();
     // The pictures of a device's screen, for a view to draw; nothing for a device with no link.
     // Never called under a lock that a handler takes.
     std::unique_ptr<Subscription> screenFrames(const CallPeer& peer,
@@ -248,6 +254,9 @@ private:
     void send(const CallSignal& signal, const std::string& session, const std::string& groupId);
     void apply(const CallLinkUpdate& update);
     void apply(const CallScreenUpdate& update);
+    // Goes on watching without pictures for timing_.watchHolds.
+    void holdWatch();
+    void endWatch();
     // Says the join again after a pause, unless every link lives, and for a link that failed.
     void joinAgain(const std::string& session);
     bool hasRelay();
@@ -350,7 +359,11 @@ private:
     std::unique_ptr<SpeechWatch> ownSpeech_;
     std::shared_ptr<CallChoices> choices_;
     const std::unique_ptr<Chimes<CallPeer>> chimes_;
-    std::optional<CallPeer> pickedScreen_;
+    std::optional<CallPeer> watchedScreen_;
+    // While its pictures are out and may still come back. The number tells an older wait from the
+    // newest.
+    bool isWatchHeld_ = false;
+    std::uint64_t watchHold_ = 0;
     // What each device in the room said of its hearing, with the number of that event.
     struct Heard {
         std::uint64_t number = 0;

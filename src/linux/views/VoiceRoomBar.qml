@@ -122,7 +122,7 @@ ToolBar {
                 required property bool isOwnAccount
                 required property int link
                 required property bool isSharingScreen
-                required property bool isShown
+                required property bool isWatched
                 required property bool isConnectingAgain
                 required property bool isSpeaking
                 required property bool isMuted
@@ -146,22 +146,18 @@ ToolBar {
                     Layout.fillWidth: true
                     isSpeaking: participant.isSpeaking
                 }
-                RadioButton {
-                    visible: participant.isSharingScreen && bar.voice.canPickScreen
-                    text: qsTr("Show screen")
-                    Accessible.name: qsTr("Show the screen of %1").arg(name.text)
-                    checked: participant.isShown
-                    // The room decides, and the click has set the button already.
+                Button {
+                    visible: participant.isSharingScreen || participant.isWatched
+                    text: participant.isWatched ? qsTr("Stop watching") : qsTr("Watch screen")
+                    Accessible.name: (participant.isWatched ? qsTr("Stop watching the screen of %1")
+                                                            : qsTr("Watch the screen of %1"))
+                                     .arg(name.text)
                     onClicked: {
-                        bar.voice.showScreen(participant.accountId, participant.sessionId)
-                        checked = Qt.binding(() => participant.isShown)
+                        if (participant.isWatched)
+                            bar.voice.stopWatching()
+                        else
+                            bar.voice.watchScreen(participant.accountId, participant.sessionId)
                     }
-                }
-                Label {
-                    visible: participant.isSharingScreen && !bar.voice.canPickScreen
-                    text: qsTr("Sharing a screen")
-                    opacity: 0.6
-                    font.pointSize: Application.font.pointSize * 0.9
                 }
                 Label {
                     text: Texts.link(participant.link, participant.isConnectingAgain,
@@ -175,6 +171,31 @@ ToolBar {
                     person: name.text
                     volume: participant.volume
                     onPicked: percent => bar.choices.setVolume(participant.accountId, percent)
+                }
+            }
+        }
+        Loader {
+            Layout.fillWidth: true
+            active: bar.isHere && bar.voice.isWatching
+                    && bar.voice.screenPlace !== Kannu.ScreenPlace.Room
+            visible: active
+
+            sourceComponent: RowLayout {
+                Label {
+                    Layout.fillWidth: true
+                    text: (bar.voice.screenPlace === Kannu.ScreenPlace.FullScreen
+                           ? qsTr("The screen of %1 is shown on the full screen.")
+                           : qsTr("The screen of %1 is shown in its own window."))
+                          .arg(Texts.participant(bar.voice.watchedParticipant.name,
+                                                 bar.voice.watchedParticipant.isOwnAccount))
+                    textFormat: Text.PlainText
+                    wrapMode: Text.Wrap
+                    opacity: 0.6
+                    font.pointSize: Application.font.pointSize * 0.9
+                }
+                Button {
+                    text: qsTr("Show it here")
+                    onClicked: bar.voice.showScreenInRoom()
                 }
             }
         }

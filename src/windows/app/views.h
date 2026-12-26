@@ -58,6 +58,12 @@ std::shared_ptr<View> voiceRoomControls(
     std::shared_ptr<kannu::win::VoiceRoomModel> voice,
     std::shared_ptr<kannu::win::AudioDevicesModel> devices = {},
     std::shared_ptr<kannu::win::CallChoicesModel> choices = {});
+// How this device's screen is sent, for the controls while it shares.
+std::shared_ptr<View> shareSettingsButton(std::shared_ptr<kannu::win::VoiceRoomModel> voice);
+// The screen the person watches, as SharedScreen.qml on Linux. In a window of its own stayOnTop
+// keeps that window over all others, or no longer.
+std::shared_ptr<View> sharedScreen(std::shared_ptr<kannu::win::VoiceRoomModel> voice,
+                                   std::function<void(bool)> stayOnTop = {});
 // The group's guest room, under its voice room, as GuestRoomBar.qml on Linux.
 std::shared_ptr<RoomBar> guestRoomBar(std::shared_ptr<kannu::win::GuestRoomsModel> guests,
                                       std::shared_ptr<kannu::win::VoiceRoomModel> voice,
