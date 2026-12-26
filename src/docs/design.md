@@ -58,7 +58,7 @@ Akira's words:
 | Money between friends | Asking a friend for money and splitting a bill in the chat, paid in each person's own MobilePay or Lightning app. Kannu never holds friends' money and runs no mint. Whether a wallet comes inside later is [open](money.md#the-open-questions-on-money), see [Money between friends](money.md). Not built | Akira, 2026-12-23: "kannu shoudl also ahve mobilepay like bitcoin wallet you can send money to friends", and "maybe lightning/cashu and mobilepay". How it works is Claude's, not put to Akira |
 | Status | What a member is doing, in one line that ends by itself, shown to the group. Kannu offers one on an iPhone and a Mac while a Focus with Kannu's filter is on, and on Android while Do Not Disturb is on, and the person sets it, see [The status](status.md). Not built | Akira, 2026-12-23: "also way to share status like what youre doing. iphone could also tell if dnd is on etc" |
 | Big files | A file of gigabytes goes from one device to another over iroh, with its offer as a custom event in the group, see [Big files](#big-files). Not built | Akira, 2026-12-10: "b, iroh" |
-| Licence | The code AGPL-3.0-or-later with an app store exception, in `LICENSE` and `LICENSE-APP-STORE-EXCEPTION`, both as Mismeet has them, and since 2026-12-23 a permission in `LICENSE-WINDOWS-EXCEPTION` to pass the Windows app on together with Microsoft's Visual C++ runtime, Windows App SDK and WebView2 libraries, whose source Kannu cannot offer; the rest, such as the docs and the pictures, CC BY-SA 4.0 in `LICENSE-PROSE`. MDK is MIT, and MarmotKit's generated Swift keeps MDK's licence beside it. The repository of the WebRTC build for Apple platforms is MIT [5], and the framework in it carries WebRTC's own licence, BSD with three clauses (the `LICENSE` file inside the framework archive); the Android build's licence [6] is not checked. White Noise's Mac and iPhone apps are AGPL-3.0; Kannu holds no code of theirs | Akira's licence for their own repositories, with the public repository of 2026-12-08. The permission: Akira, 2026-12-23, "yes" to adding it. The AGPL asks whoever passes a built program on for the source of all of it but its System Libraries, and the Free Software Foundation [counts Microsoft's runtime as one](https://www.gnu.org/licenses/gpl-faq.html#WindowsRuntimeAndGPL) only while it does not come with the program |
+| Licence | The code AGPL-3.0-or-later with an app store exception, in `LICENSE` and `LICENSE-APP-STORE-EXCEPTION`, both as Mismeet has them, and since 2026-12-23 a permission in `LICENSE-WINDOWS-EXCEPTION` to pass the Windows app on together with Microsoft's Visual C++ runtime, Windows App SDK and WebView2 libraries, whose source Kannu cannot offer; the rest, such as the docs and the pictures, CC BY-SA 4.0 in `LICENSE-PROSE`. MDK is MIT, and MarmotKit's generated Swift keeps MDK's licence beside it. The repository of the WebRTC build for Apple platforms is MIT [5], and the framework in it carries WebRTC's own licence, BSD with three clauses (the `LICENSE` file inside the framework archive). The speech detector that `KannuCore` compiles has the same, RNNoise in it BSD with three clauses, one of its files with two, and pffft a permissive licence of the BSD kind, each beside its files. The Mac and iPhone apps show none of these texts yet, which they have to once they are given to others; the Android build's licence [6] is not checked. White Noise's Mac and iPhone apps are AGPL-3.0; Kannu holds no code of theirs | Akira's licence for their own repositories, with the public repository of 2026-12-08. The permission: Akira, 2026-12-23, "yes" to adding it. The AGPL asks whoever passes a built program on for the source of all of it but its System Libraries, and the Free Software Foundation [counts Microsoft's runtime as one](https://www.gnu.org/licenses/gpl-faq.html#WindowsRuntimeAndGPL) only while it does not come with the program |
 
 Why call setup travels as custom events and no key is derived from the group: MDK's function that derives extra keys from a group,
 `safe_export_secret`, is in its Rust crate `marmot-app` but not in the Swift and Kotlin bindings
@@ -1261,6 +1261,7 @@ call's events from a chat's by, such as their size and timing.
 | A description from another device | Since 2026-12-23 `WebRTCCallEngine.received` checks and cleans it before WebRTC gets it, for the voice room and guest rooms alike. A second audio section makes the link fail | The rule on one audio stream |
 | Microphone | Asked for at the first join. Refused, the device does not join and says why. Since 2026-12-23 that alert has a button beside OK: on the iPhone it opens the app's page in Settings, through `UIApplication.openSettingsURLString`, and on the Mac it opens System Settings, whose way to the switch the text names: Privacy & Security, Microphone | Nobody sits in a room unheard without knowing. Claude found no address of the Mac's microphone page in Apple's documentation: the one `x-apple.systempreferences` address in the macOS 27.3 SDK, in EndpointSecurity's `ESClient.h`, opens the page for full disk access |
 | What goes out | Since 2026-12-26 `TalkGate`, which `WebRTCCallEngine` hangs behind WebRTC's processing of the microphone as `capturePostProcessingDelegate`, for the voice room and guest rooms alike. It lets each 10 ms through or puts silence in their place. With the push-to-talk key up a Mac sends silence too, so the others are not shown it as muted | The echo canceller goes on hearing the room. Handed to the initialiser of `LKRTCDefaultAudioProcessingModule` the delegate is dropped, seen in 150.7871.10, so it is set afterwards. Sending nothing would close the microphone, and opening it takes the start of what is said |
+| What finds speech | Since 2026-12-26 WebRTC's own detector, `VoiceActivityDetectorWrapper` with the network `rnn_vad` in it, compiled from source as the target `SpeechDetector` of `KannuCore`. The files are those of the commit that the framework is built from [18], as they are, with pffft and RNNoise from the commit of Chromium's libraries that WebRTC names, 488 KB together. Only the parts for Arm's processors are there, since MarmotKit's binaries have no others. It is optimised in a debug build too. `SpeechFinder` asks it, and only while speech is looked for | The framework exports nothing of it. Without optimising, 10 ms of sound took 0.51 ms on the M5 Mac, 20 times as long. How it is built is Claude's, not put to a developer |
 | The push-to-talk key | Since 2026-12-26, on the Mac alone: Carbon's `RegisterEventHotKey`, for the picked key alone, with Shift and with Control, or for the one combination picked with Control, Option or Shift. Any key but Escape, Return and Enter, and none with Command. It is asked for while the device is in a room with push to talk on. It counts as let go when the screen locks or sleeps, when another session takes the screen, at the room's end and after 5 minutes. A key macOS refuses is said in the room's bar, and nobody hears the person meanwhile | No permission question, where watching the keyboard needs the one for input monitoring, and no other key ever reaches Kannu. The cost, as on KDE: the program in front does not get the key meanwhile, which the menu says. Lari agreed to that on 2026-12-26: "I agree with both choices", this one and [finding speech from the start](#sending-while-the-person-speaks). No mouse button can be picked |
 | The keys for mute and deafen | Since 2026-12-26, on the Mac alone, by [Keys for mute and deafen](#keys-for-mute-and-deafen) and asked for as the push-to-talk key is, with what macOS refuses said beside each. Each has a button beside it that takes it away, where Windows has one switch for both. In Kannu itself ⇧⌘M mutes and ⇧⌘D deafens, from the menu Call | Shift and Command are what Mac apps use where Windows' have Ctrl and Shift, and a menu's shortcut works under an open sheet or popover too. Lari, 2026-12-26: "yes, shortcuts are fine", the answer to "Are ⇧⌘M for mute and ⇧⌘D for deafen fine with you". The button is Claude's, not put to a developer |
 | Choosing devices | Since 2026-12-26, on the Mac alone, by the Linux rows Choosing devices and A chosen device that is gone: `SystemAudioDevices` lists what CoreAudio has and tells of each change, and the engine hands the pick to WebRTC's audio module by CoreAudio's own name for it. A device macOS would not take for its default is left out | WebRTC leaves those out too, such as the device Microsoft Teams installs. The iPhone picks by its audio session |
@@ -1472,6 +1473,38 @@ deafen and their keys. No microphone and no speaker was opened:
 - The buttons, the marks in a person's row and the menu were looked at in pictures drawn off the
   screen.
 
+Later on 2026-12-26, on the M5 Mac, for WebRTC's speech detector in place of the `SpeechFinder`
+above, which was Kannu's own. Both ran behind the same gate on the same sounds, with no noise
+suppression before them. No microphone and no speaker was opened:
+
+- The detector compiled from source against the one inside the framework, called by its place in the
+  file for the test alone: 252381 pieces of 10 ms, at 16, 24 and 48 kHz, of voices, recorded sounds
+  and ringtones. They differed by 0.06 of certainty at most, and 5 pieces fell on another side of a
+  threshold.
+- 15 of macOS's own voices, 6 in English and 9 in Finnish, at 20 to 55 decibels below the loudest,
+  most with noise under them: Kannu's own lost 0.0 to 0.7 percent of the speech on average and 1.9
+  at most, WebRTC's 0.3 to 0.7 and 2.9. At 60 below, Kannu's own lost 3.4 and 13.9, WebRTC's 0.5 and
+  1.4.
+- A whispering voice: Kannu's own lost 0 to 6 percent, WebRTC's 31 to 100.
+- 40 seconds each of 13 sounds that macOS ships, such as rain, a train and many people talking:
+  Kannu's own was open for 15 to 100 percent of the time, WebRTC's never for ten of them and for 2,
+  4 and 5 percent for the others. Music opened both nearly all the time.
+- Made-up clicks of a keyboard and a mouse opened neither. A fan that starts opened Kannu's own for
+  20 percent of the time, WebRTC's never. A made-up vowel held for 15 seconds was cut after 6 by
+  Kannu's own and by WebRTC's not at all.
+- WebRTC's is no better at everything: a made-up hum of 100 Hz kept it open for 90 percent of the
+  time, Kannu's own for 20, and a steady hiss opened it for up to 25 percent of a minute.
+- 10 ms of sound took it about 0.03 ms with other work on the Mac, 0.3 percent of a processor core.
+- Between two engines over loopback a made-up vowel in the microphone's place opened the gate, and
+  faint noise did not.
+- The rules were broken on purpose in five ways, one at a time: other thresholds, a detector kept
+  when the rate changes, pieces of another length. The tests missed one at first and miss none now.
+- 406 unit tests passed. The Mac app, the iPhone app for the simulator and for an iPhone build, the
+  last in a release build too.
+
+Not tried: a real microphone or voice, what the system's noise suppression makes of these sounds
+first, and any of it on an iPhone.
+
 Not tried: any of it in the running app, the shortcuts and holding one among them. Nor a real
 microphone, a network that drops, a call with another platform, a real key press with a game in
 front, and any of it on an iPhone.
@@ -1674,11 +1707,16 @@ and the bar among them. That the device finds speech by itself from the start is
 and that sending everything is the safer start should it cut off words. The rest here is Claude's,
 not put to a developer.
 
-Only what finds the speech is another, since the WebRTC build for Apple's systems hands its detector
-to nobody. Kannu's own, `SpeechFinder`, takes a sound for speech when it is louder than the quietest
-of the last 5 seconds and either has a pitch from 70 to 400 Hz for 30 ms or lasts for 60 ms, which
-the click of a key does not. It reads the sound after the system's own echo cancellation and noise
-suppression. What it measured is under [What the tests showed](#what-the-tests-showed).
+WebRTC's detector finds the speech there too, by the same numbers: Akira, 2026-12-26, "yes", the
+answer to "Shall I build the desktop's voice detection into the Mac and iPhone app as its own pull
+request?", after "shouldnt kannu use the same one on mac that i have on desktop voice detection or
+is mac one better". Not put to Lari. The WebRTC build for Apple's systems hands its detector to
+nobody, so `KannuCore` compiles it from WebRTC's source, see
+[The Mac and iPhone build](#the-mac-and-iphone-build). Earlier that day these apps had one of
+Kannu's own, which let through more of what is no speech and cut a held note after 6 seconds, but
+heard a whisper, which WebRTC's mostly does not. WebRTC's reads the sound after the system's own
+echo cancellation and noise suppression. Both are measured under
+[What the tests showed](#what-the-tests-showed).
 
 #### Noise suppression
 

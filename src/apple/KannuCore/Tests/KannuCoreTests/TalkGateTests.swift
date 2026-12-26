@@ -9,7 +9,7 @@ import Testing
     private static let piece = 480
 
     /// A made-up vowel: a pitch of 140 Hz and what stands above it.
-    private static func voice(_ at: Int) -> Float {
+    static func voice(_ at: Int) -> Float {
         (1...12).reduce(Float(0)) { sum, part in
             sum + 4000 / Float(part) * sin(Float((at * part * 140) % rate) * 2 * .pi / Float(rate))
         }
@@ -34,8 +34,8 @@ import Testing
         #expect(spoken.prefix(5).allSatisfy { $0 == SpeechFinder.silence })
         #expect(spoken.dropFirst(6).allSatisfy { $0 < 40 })
         #expect(gate.reading?.isOpen == true)
-        // It stays open for 0.6 seconds and what was held back.
-        _ = Self.through(gate, 65) { _ in 0 }
+        // It stays open for 0.6 seconds and what was held back, from the last 20 ms with a sound in them.
+        _ = Self.through(gate, 67) { _ in 0 }
         #expect(gate.reading?.isOpen == true)
         _ = Self.through(gate, 2) { _ in 0 }
         #expect(gate.reading?.isOpen == false)
@@ -43,14 +43,49 @@ import Testing
         #expect(gate.reading == nil)
     }
 
-    @Test func aClickAndASteadyHumAreNoSpeech() {
+    @Test func clicksAndASteadyNoiseAreNoSpeech() {
+        let clicked = TalkGate()
+        clicked.send(.speech)
+        let clicks = Self.through(clicked, 300) { at in at % 9600 < 700 ? (at % 2 == 0 ? 6000 : -6000) : 0 }
+        #expect(clicks.allSatisfy { $0 == SpeechFinder.silence })
+        // Low noise, as a fan's, from the first moment on.
+        let blown = TalkGate()
+        blown.send(.speech)
+        var state: UInt32 = 20
+        var low: Float = 0
+        let noise = Self.through(blown, 1000) { _ in
+            state = state &* 1_664_525 &+ 1_013_904_223
+            low += (Float(Int32(bitPattern: state)) / Float(Int32.max) * 2000 - low) * 0.1
+            return low
+        }
+        #expect(noise.allSatisfy { $0 == SpeechFinder.silence })
+    }
+
+    @Test func aNoteHeldForLongGoesOutToItsEnd() {
         let gate = TalkGate()
         gate.send(.speech)
-        let clicks = Self.through(gate, 300) { at in at % 9600 < 700 ? (at % 2 == 0 ? 6000 : -6000) : 0 }
-        #expect(clicks.allSatisfy { $0 == SpeechFinder.silence })
-        // Taken for a voice until it has been there for a while.
-        let hum = Self.through(gate, 1000) { 900 * sin(Float($0 % 480) * 2 * .pi / 480) }
-        #expect(hum.suffix(200).allSatisfy { $0 == SpeechFinder.silence })
+        let note = Self.through(gate, 1500, Self.voice)
+        #expect(note.dropFirst(6).allSatisfy { $0 < 40 })
+    }
+
+    @Test func aNewRateStartsAfreshAndAPieceOfAnotherLengthIsNoSpeech() {
+        var kept = SpeechFinder()
+        for rate in [48000, 16000, 44100, 24000] {
+            // A vowel, then nothing.
+            let sound = (0..<rate).map { $0 < rate / 2 ? Self.voice($0 * Self.rate / rate) : 0 }
+            var fresh = SpeechFinder()
+            sound.withUnsafeBufferPointer { sound in
+                for index in 0..<100 {
+                    let piece = UnsafeBufferPointer(rebasing: sound[(index * rate / 100)..<((index + 1) * rate / 100)])
+                    let short = kept.isSpeech(UnsafeBufferPointer(rebasing: piece.dropLast()), rate: rate, goesOn: true)
+                    #expect(!short)
+                    let isSpeech = kept.isSpeech(piece, rate: rate, goesOn: index > 0)
+                    let isSpeechAfresh = fresh.isSpeech(piece, rate: rate, goesOn: index > 0)
+                    #expect(isSpeech == isSpeechAfresh)
+                    if index == 25 || index == 75 { #expect(isSpeech == (index == 25)) }
+                }
+            }
+        }
     }
 
     @Test func theSliderLetsOutWhatIsLoudEnough() {
