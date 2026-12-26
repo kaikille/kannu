@@ -83,7 +83,6 @@ public final class GuestRoomModel {
     }
     public private(set) var role: Role?
     public var isJoining: Bool { joining != nil }
-    public private(set) var isMuted = false
     /// Whether a host silenced this device: the others do not play its sound.
     public private(set) var isSilenced = false
     /// The other devices in the room.
@@ -300,12 +299,6 @@ public final class GuestRoomModel {
     public func end() async {
         guard role == .host else { return }
         await depart(saying: .end, ending: nil)
-    }
-
-    public func setMuted(_ muted: Bool) async {
-        guard room != nil else { return }
-        isMuted = muted
-        await engineSwitch.setMuted(muted)
     }
 
     /// Puts a guest out: every device closes its link to it. Only a host can, and never
@@ -671,7 +664,6 @@ public final class GuestRoomModel {
         otherHosts = []
         unsettle()
         hasSentJoin = false
-        isMuted = false
         isSilenced = false
         hostWatch?.cancel()
         hostWatch = nil

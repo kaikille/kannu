@@ -82,7 +82,7 @@ struct ChatsView: View {
                             Spacer()
                             VoiceRoomControls(voice: voice)
                         }
-                        TalkingLine(choices: session.choices, isMuted: voice.isMuted)
+                        TalkingLine(choices: session.choices)
                     }
                     .padding(.horizontal)
                     .padding(.vertical, 8)
@@ -104,7 +104,7 @@ struct ChatsView: View {
                             Spacer()
                             GuestRoomControls(guests: guests)
                         }
-                        TalkingLine(choices: session.choices, isMuted: guests.room.isMuted)
+                        TalkingLine(choices: session.choices)
                     }
                     .padding(.horizontal)
                     .padding(.vertical, 8)
@@ -131,6 +131,8 @@ struct ChatsView: View {
                 ContentUnavailableView("Pick a chat", systemImage: "bubble.left")
             }
         }
+        .onChange(of: selection) { session.choices.hasOpenChat = selection != nil }
+        .onDisappear { session.choices.hasOpenChat = false }
         .task { await list.observe() }
         .task { await connection.observe() }
         .task { await session.choices.observe() }

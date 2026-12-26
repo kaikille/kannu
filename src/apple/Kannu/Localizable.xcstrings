@@ -101,6 +101,9 @@
     "Back" : {
 
     },
+    "Call" : {
+
+    },
     "Cancel" : {
 
     },
@@ -116,6 +119,9 @@
     "Checking your key" : {
 
     },
+    "Choose a key" : {
+
+    },
     "Choose another key" : {
 
     },
@@ -129,6 +135,9 @@
 
     },
     "Connecting" : {
+
+    },
+    "Connecting again" : {
 
     },
     "Continue" : {
@@ -156,6 +165,15 @@
 
     },
     "Create a new key" : {
+
+    },
+    "Deafen" : {
+
+    },
+    "Deafened" : {
+
+    },
+    "Deafened: you hear nobody, and nobody hears you." : {
 
     },
     "Decline" : {
@@ -218,6 +236,12 @@
     "Has not set up Kannu or another Marmot app yet." : {
 
     },
+    "Hear nobody, and nobody hears you" : {
+
+    },
+    "Hear the others again" : {
+
+    },
     "Heard after letting go" : {
 
     },
@@ -278,6 +302,12 @@
     "Key for invitations" : {
 
     },
+    "Key to deafen" : {
+
+    },
+    "Key to mute" : {
+
+    },
     "Leave" : {
 
     },
@@ -299,13 +329,16 @@
     "Microphone" : {
 
     },
-    "Microphone, speaker and push to talk" : {
+    "Microphone, speaker and keys" : {
 
     },
     "Mute" : {
 
     },
     "Mute guest" : {
+
+    },
+    "Muted" : {
 
     },
     "Name" : {
@@ -404,6 +437,9 @@
     "Remove guest" : {
 
     },
+    "Remove the key" : {
+
+    },
     "Secret key (nsec1...)" : {
 
     },
@@ -431,7 +467,7 @@
     "Show full screen" : {
 
     },
-    "Shows once you are in a room" : {
+    "Shows while you are in a call, unmuted" : {
 
     },
     "Sign in" : {
@@ -453,6 +489,9 @@
 
     },
     "Speaker" : {
+
+    },
+    "Speaking" : {
 
     },
     "Stop sharing" : {
@@ -500,6 +539,9 @@
     "The others hear you." : {
 
     },
+    "They work in every program while you are in a room. In Kannu itself ⇧⌘M mutes and ⇧⌘D deafens." : {
+
+    },
     "This key is already on this device." : {
 
     },
@@ -507,6 +549,9 @@
 
     },
     "Try again" : {
+
+    },
+    "Undeafen" : {
 
     },
     "Unmute" : {
@@ -534,6 +579,9 @@
 
     },
     "You are muted." : {
+
+    },
+    "You are speaking" : {
 
     },
     "You, on another device" : {

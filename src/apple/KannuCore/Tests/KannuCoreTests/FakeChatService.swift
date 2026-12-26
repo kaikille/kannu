@@ -37,6 +37,8 @@ actor FakeChatService: ChatService {
     private(set) var left: [String] = []
     /// What each look for a relay finds. A look waits until there is an answer for it.
     private var connections: [Bool] = []
+    /// What every look finds instead, once it is set.
+    private var hasRelay: Bool?
     private(set) var connectionLooks = 0
     private(set) var storedDrafts: [String: String] = [:]
     private(set) var discarded: [String] = []
@@ -81,6 +83,7 @@ actor FakeChatService: ChatService {
     func set(olderPages: [Int]) { self.olderPages = olderPages }
     func set(olderFailure: KannuError?) { self.olderFailure = olderFailure }
     func add(connections: [Bool]) { self.connections += connections }
+    func set(hasRelay: Bool) { self.hasRelay = hasRelay }
     func set(draft: String, inGroup groupID: String) { storedDrafts[groupID] = draft }
     func set(discards: Bool) { self.discards = discards }
     func set(discardFailure: KannuError?) { self.discardFailure = discardFailure }
@@ -112,6 +115,7 @@ actor FakeChatService: ChatService {
 
     func isConnected() async -> Bool {
         connectionLooks += 1
+        if let hasRelay { return hasRelay }
         while connections.isEmpty {
             guard (try? await Task.sleep(for: .milliseconds(5))) != nil else { return true }
         }
@@ -282,6 +286,9 @@ actor FakeChatService: ChatService {
 /// the sender's own too, as a relay would deliver it.
 actor FakeGroupHub {
     private var services: [(accountID: String, service: FakeChatService)] = []
+    private let now: @Sendable () -> Date
+
+    init(now: @escaping @Sendable () -> Date = { Date() }) { self.now = now }
 
     func add(_ service: FakeChatService, for accountID: String) {
         services.append((accountID, service))
@@ -289,7 +296,7 @@ actor FakeGroupHub {
 
     func carry(kind: UInt64, content: String, groupID: String, from senderID: String) async {
         let message = GroupMessage(
-            id: UUID().uuidString, senderID: senderID, kind: kind, content: content, tags: [], sentAt: Date())
+            id: UUID().uuidString, senderID: senderID, kind: kind, content: content, tags: [], sentAt: now())
         for (accountID, service) in services {
             await service.push(event: GroupEvent(accountID: accountID, groupID: groupID, payload: .message(message)))
         }
@@ -343,6 +350,7 @@ final class TestClock: @unchecked Sendable {
     private let lock = NSLock()
     private var date: Date
     private var elapsed = Duration.zero
+    private let start = ContinuousClock.now
     private var waits: [UUID: Duration] = [:]
     private var reads = 0
 
@@ -354,6 +362,9 @@ final class TestClock: @unchecked Sendable {
             return date
         }
     }
+
+    /// The time that has passed, whatever the clock was set to.
+    var uptime: ContinuousClock.Instant { lock.withLock { start + elapsed } }
 
     func advance(by seconds: TimeInterval) {
         lock.withLock {

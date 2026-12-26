@@ -10,7 +10,7 @@ struct CallSoundButton: View {
         Button("Sound", systemImage: "slider.horizontal.3") { isOpen = true }
             .labelStyle(.iconOnly)
             .buttonStyle(.bordered)
-            .help("Microphone, speaker and push to talk")
+            .help("Microphone, speaker and keys")
             .popover(isPresented: $isOpen, arrowEdge: .bottom) {
                 CallSoundView(choices: choices)
                     .onDisappear { choices.cancelPicking() }
@@ -30,8 +30,9 @@ private struct CallSoundView: View {
                     DevicePicker("Speaker", side: choices.speaker) { choices.use(speaker: $0) }
                 }
             }
-            if choices.hasPushToTalk { PushToTalkSection(choices: choices) }
+            if choices.hasKeys { PushToTalkSection(choices: choices) }
             if !choices.isPushToTalk { SpeechSection(choices: choices) }
+            if choices.hasKeys { MuteKeysSection(choices: choices) }
         }
         .formStyle(.grouped)
         #if os(macOS)
@@ -84,22 +85,10 @@ private struct PushToTalkSection: View {
     var body: some View {
         Section {
             Toggle("Push to talk", isOn: Binding(get: { choices.isPushToTalk }, set: { choices.setPushToTalk($0) }))
-            if choices.isPickingKey {
-                LabeledContent("Press the key to use") {
-                    Button("Cancel") { choices.cancelPicking() }
-                }
-                #if os(macOS)
-                .background { KeyCatcher(choices: choices) }
-                #endif
-            } else if let key = choices.key, choices.isPushToTalk {
-                LabeledContent("Key") {
-                    Button { choices.pickKey() } label: { Text(verbatim: key.displayName) }
-                        .help("Choose another key")
-                }
-                if choices.isKeyRefused {
-                    Label("macOS does not give Kannu this key. Choose another one.", systemImage: "exclamationmark.triangle")
-                        .font(.footnote)
-                }
+            if choices.isPushToTalk || choices.pickingKey == .talk {
+                KeyRow("Key", use: .talk, choices: choices)
+            }
+            if choices.isPushToTalk {
                 LabeledContent("Heard after letting go") {
                     HStack {
                         Slider(
@@ -124,6 +113,64 @@ private struct PushToTalkSection: View {
                 Text("The others hear you only while you hold the key. While you are in a room, other programs do not get it.")
                     .multilineTextAlignment(.leading)
                     .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+    }
+}
+
+/// The keys that mute and deafen in a game too.
+private struct MuteKeysSection: View {
+    let choices: CallChoicesModel
+
+    var body: some View {
+        Section {
+            KeyRow("Key to mute", use: .mute, choices: choices)
+            KeyRow("Key to deafen", use: .deafen, choices: choices)
+        } footer: {
+            Text("They work in every program while you are in a room. In Kannu itself ⇧⌘M mutes and ⇧⌘D deafens.")
+                .multilineTextAlignment(.leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+}
+
+/// The key for one use: which it is, picking another, and that the system did not give it.
+private struct KeyRow: View {
+    let title: LocalizedStringKey
+    let use: KeyUse
+    let choices: CallChoicesModel
+
+    init(_ title: LocalizedStringKey, use: KeyUse, choices: CallChoicesModel) {
+        self.title = title
+        self.use = use
+        self.choices = choices
+    }
+
+    var body: some View {
+        if choices.pickingKey == use {
+            LabeledContent("Press the key to use") {
+                Button("Cancel") { choices.cancelPicking() }
+            }
+            #if os(macOS)
+            .background { KeyCatcher(choices: choices) }
+            #endif
+        } else {
+            let key = choices.key(for: use)
+            LabeledContent(title) {
+                Button { choices.pickKey(for: use) } label: {
+                    key.map { Text(verbatim: $0.displayName) } ?? Text("Choose a key")
+                }
+                .help(key == nil ? "Choose a key" : "Choose another key")
+                if key != nil, use != .talk {
+                    Button("Remove the key", systemImage: "xmark.circle.fill") { choices.removeKey(for: use) }
+                        .labelStyle(.iconOnly)
+                        .buttonStyle(.borderless)
+                        .help("Remove the key")
+                }
+            }
+            if choices.refusedKeys.contains(use) {
+                Label("macOS does not give Kannu this key. Choose another one.", systemImage: "exclamationmark.triangle")
+                    .font(.footnote)
             }
         }
     }
@@ -183,29 +230,77 @@ private struct LoudnessBar: View {
                                 reading.isOpen ? Text("Your sound goes out") : Text("Your sound does not go out"))
                     }
                 } else {
-                    Text("Shows once you are in a room").foregroundStyle(.secondary)
+                    Text("Shows while you are in a call, unmuted").foregroundStyle(.secondary)
                 }
             }
         }
     }
 }
 
-/// Which of the three push to talk is at, and what is wrong with the microphone, in a room's bar.
-struct TalkingLine: View {
+/// Mute and deafen, in a room and before a join.
+struct MuteButtons: View {
     let choices: CallChoicesModel
-    let isMuted: Bool
 
     var body: some View {
-        if choices.microphone.hasNone {
+        // Deafened, the microphone is closed too, and unmuting ends both.
+        let isClosed = choices.isMicrophoneClosed
+        Button(isClosed ? "Unmute" : "Mute", systemImage: isClosed ? "mic.slash.fill" : "mic.fill") {
+            choices.switchMute()
+        }
+        .labelStyle(.iconOnly)
+        .tint(isClosed ? .red : nil)
+        .help(isClosed ? "Unmute" : "Mute")
+        Button(
+            choices.isDeafened ? "Undeafen" : "Deafen",
+            systemImage: choices.isDeafened ? "headphones.slash" : "headphones"
+        ) {
+            choices.switchDeafen()
+        }
+        .labelStyle(.iconOnly)
+        .tint(choices.isDeafened ? .red : nil)
+        .help(choices.isDeafened ? "Hear the others again" : "Hear nobody, and nobody hears you")
+    }
+}
+
+/// Shows beside a name that its person speaks. It keeps its place while they do not.
+struct SpeakingMark: View {
+    let title: LocalizedStringKey
+    let isOn: Bool
+
+    init(_ title: LocalizedStringKey, isOn: Bool) {
+        self.title = title
+        self.isOn = isOn
+    }
+
+    var body: some View {
+        Label(title, systemImage: "waveform")
+            .labelStyle(.iconOnly)
+            .font(.footnote)
+            .foregroundStyle(.green)
+            .opacity(isOn ? 1 : 0)
+            .accessibilityHidden(!isOn)
+            .help(title)
+    }
+}
+
+/// Which of the three push to talk is at, that the person is deafened, and what is wrong with the
+/// microphone, in a room's bar.
+struct TalkingLine: View {
+    let choices: CallChoicesModel
+
+    var body: some View {
+        if choices.isDeafened {
+            line("Deafened: you hear nobody, and nobody hears you.", "headphones.slash")
+        } else if choices.microphone.hasNone {
             line("No microphone is connected, so nobody in a call hears you.", "mic.slash")
         } else if choices.isPushToTalk {
-            if choices.isKeyRefused {
+            if choices.refusedKeys.contains(.talk) {
                 line("macOS does not give Kannu the push-to-talk key, so nobody hears you.", "exclamationmark.triangle")
-            } else if isMuted {
+            } else if choices.isMuted {
                 line("You are muted.", "mic.slash")
-            } else if choices.talking(isMuted: isMuted) == .held {
+            } else if choices.talking == .held {
                 line("The others hear you.", "waveform")
-            } else if let key = choices.key {
+            } else if let key = choices.key(for: .talk) {
                 line("Hold \(key.displayName) to talk.", "mic")
             }
         }
@@ -260,7 +355,7 @@ struct VolumeButton: View {
 }
 
 #if os(macOS)
-/// Takes the next key pressed in Kannu's window as the push-to-talk key. Escape leaves it as it was.
+/// Takes the next key pressed in Kannu's window as the one asked for. Escape leaves it as it was.
 private struct KeyCatcher: View {
     let choices: CallChoicesModel
     @State private var watch: Any?

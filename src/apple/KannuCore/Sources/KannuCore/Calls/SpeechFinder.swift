@@ -33,8 +33,12 @@ struct SpeechFinder {
         guard let first = sound.baseAddress, !sound.isEmpty else { return silence }
         var mean: Float = 0
         vDSP_measqv(first, 1, &mean, vDSP_Length(sound.count))
-        guard mean > 0 else { return silence }
-        return min(max(-10 * log10(mean / (fullScale * fullScale)), 0), silence)
+        return loudness(ofPower: mean / (fullScale * fullScale))
+    }
+
+    /// The same of a power, where 1 is the loudest there is.
+    static func loudness(ofPower power: Float) -> Float {
+        power > 0 ? min(max(-10 * log10(power), 0), silence) : silence
     }
 
     /// The next 10 ms. Speech that goes on is taken for speech more easily than speech that begins.

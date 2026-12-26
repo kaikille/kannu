@@ -6,7 +6,6 @@ import Foundation
 actor FakeCallEngine: CallEngine {
     private(set) var startCount = 0
     private(set) var stopCount = 0
-    private(set) var isMuted = false
     private(set) var offered: [String] = []
     private(set) var answered: [(link: String, offer: String)] = []
     private(set) var accepted: [(link: String, answer: String)] = []
@@ -25,9 +24,6 @@ actor FakeCallEngine: CallEngine {
     /// Makes a start take until it is false again, as the question for the microphone does.
     var holdsStarts = false
     var holdsStops = false
-    /// Being told this about the microphone takes until it is nil again.
-    var heldMute: Bool?
-    private(set) var waitingMutes = 0
     private(set) var waitingStarts = 0
     private(set) var waitingStops = 0
     private(set) var isOn = false
@@ -55,7 +51,6 @@ actor FakeCallEngine: CallEngine {
     func set(holdsOffers: Bool) { self.holdsOffers = holdsOffers }
     func set(holdsStarts: Bool) { self.holdsStarts = holdsStarts }
     func set(holdsStops: Bool) { self.holdsStops = holdsStops }
-    func set(heldMute: Bool?) { self.heldMute = heldMute }
     func emit(_ state: CallLinkState, on link: String) {
         feeds.forEach { $0.yield(CallLinkUpdate(link: link, state: state)) }
     }
@@ -90,18 +85,38 @@ actor FakeCallEngine: CallEngine {
         if isOn { await microphones?.close() }
         isOn = false
     }
-    func setMuted(_ muted: Bool) async {
-        waitingMutes += 1
-        while heldMute == muted { try? await Task.sleep(for: .milliseconds(5)) }
-        waitingMutes -= 1
-        isMuted = muted
-    }
     func setPlaying(_ plays: Bool, link: String) async {
         playing[link] = plays
         toldToPlay.append(plays)
     }
 
     func setVolume(_ percent: Int, link: String) async { volumes[link] = percent }
+
+    /// By link, what a look finds. Without one, a quiet person's sound.
+    private var arriving: [String: Arriving] = [:]
+    /// The looks at any link's sound.
+    private(set) var soundLooks = 0
+
+    private struct Arriving {
+        var sound = LinkSound(packets: 0, signs: 0, loudness: 127)
+        var hasPackets = true
+        var hasSigns = true
+    }
+
+    func set(loudness: Int?, link: String) { arriving[link, default: Arriving()].sound.loudness = loudness }
+    func set(hasPackets: Bool, hasSigns: Bool = true, link: String) {
+        arriving[link, default: Arriving()].hasPackets = hasPackets
+        arriving[link]?.hasSigns = hasSigns
+    }
+
+    func sound(link: String) async -> LinkSound? {
+        soundLooks += 1
+        var found = arriving[link] ?? Arriving()
+        if found.hasPackets { found.sound.packets += 1 }
+        if found.hasSigns { found.sound.signs += 1 }
+        arriving[link] = found
+        return found.sound
+    }
 
     func offer(link: String) async throws -> String {
         offered.append(link)
