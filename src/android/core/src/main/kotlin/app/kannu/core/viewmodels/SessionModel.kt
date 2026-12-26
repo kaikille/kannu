@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import app.kannu.core.calls.CallEngine
 import app.kannu.core.calls.CallLog
+import app.kannu.core.calls.KeptCallChoices
 import app.kannu.core.client.ChatService
 import app.kannu.core.client.KannuError
 import app.kannu.core.models.Account
@@ -31,6 +32,7 @@ import kotlinx.coroutines.withContext
 class SessionModel(
     private val scope: CoroutineScope,
     private val makeEngine: () -> CallEngine,
+    private val callChoices: KeptCallChoices = KeptCallChoices(scope),
     private val setupPollInterval: Duration = 1.seconds,
     private val makeService: suspend () -> ChatService,
 ) {
@@ -202,6 +204,8 @@ class SessionModel(
     private suspend fun showFirstAccount(service: ChatService) {
         val account = service.accounts().firstOrNull()
         if (account == null) {
+            // They name accounts, and a new account's calls begin with none of them.
+            callChoices.forget()
             phase = Phase.Welcome
             return
         }
@@ -226,7 +230,7 @@ class SessionModel(
     }
 
     private fun enter(account: Account, service: ChatService) {
-        val voiceRoom = VoiceRoomModel(account, service, makeEngine(), scope)
+        val voiceRoom = VoiceRoomModel(account, service, makeEngine(), scope, callChoices)
         roomWatch?.cancel()
         roomWatch = scope.launch { voiceRoom.observe() }
         this.voiceRoom = voiceRoom

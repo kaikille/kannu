@@ -10,23 +10,15 @@ import app.kannu.core.calls.CallPeer
 import app.kannu.core.calls.CallSignal
 import app.kannu.core.calls.ScreenSize
 import app.kannu.core.client.KannuError
-import app.kannu.core.models.GroupEvent
-import app.kannu.core.models.GroupMessage
 import app.kannu.testing.FakeCallEngine
-import app.kannu.testing.FakeChatService
-import app.kannu.testing.testAccount
-import java.time.Instant
-import java.util.UUID
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
-import kotlin.time.toJavaDuration
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -36,10 +28,6 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-
-private const val GROUP = "group"
-private val bob = CallPeer("bob", "00000000000000b0")
-private val carol = CallPeer("carol", "00000000000000c0")
 
 /**
  * The voice room's rules, against a fake engine and a fake group. Alice ranks below Bob and Bob
@@ -125,6 +113,8 @@ class VoiceRoomTests {
         // A device that was offline hears hours later that a room was joined.
         val outside = Room(this)
         outside.receive(CallSignal.Join, bob, age = 2.hours)
+        outside.receive(CallSignal.Join, bob, age = 721.seconds)
+        outside.receive(CallSignal.Join, bob, age = -61.seconds)
         assertTrue(outside.model.seen.isEmpty())
 
         room.receive(CallSignal.Join, bob, age = 59.seconds)
@@ -265,14 +255,9 @@ class VoiceRoomTests {
         room.engine.emit(CallLinkState.Connected, room.engine.offered.first())
         runCurrent()
 
-        room.model.setMuted(true)
-        assertTrue(room.model.isMuted)
-        assertTrue(room.engine.isMuted)
-
         room.model.leave()
         assertNull(room.model.joinedGroupId)
         assertTrue(room.model.participants.isEmpty())
-        assertFalse(room.model.isMuted)
         assertEquals(1, room.engine.stopCount)
         assertEquals(room.me.sessionId, room.sent<CallSignal.Leave>().single().first)
         // Whoever was connected is still in the room after this device left it.
@@ -578,9 +563,12 @@ class VoiceRoomTests {
         room.engine.emit(CallLinkState.Connecting, toCarol)
         room.pass(5.seconds)
         assertEquals(2, room.sent<CallSignal.Join>().size)
+        // The next to go gets the join of a link that is lost, and none for the pause.
         room.engine.emit(CallLinkState.Failed, toBob)
         room.pass(5.seconds)
-        assertEquals(2, room.sent<CallSignal.Join>().size)
+        assertEquals(3, room.sent<CallSignal.Join>().size)
+        room.pass(5.seconds)
+        assertEquals(3, room.sent<CallSignal.Join>().size)
     }
 
     @Test fun aPausedDeviceSaysItsJoinAlsoWithANewLink() = runTest {
@@ -599,10 +587,12 @@ class VoiceRoomTests {
 
     @Test fun aLinkLostLongAfterAPauseIsNoReasonToJoinAgain() = runTest {
         val room = Room(this).joined()
-        val toBob = room.linkedTo(bob)
+        room.linkedTo(bob)
         room.pass(61.seconds)
         repeat(13) { room.pass(5.seconds) }
-        room.engine.emit(CallLinkState.Failed, toBob)
+        // One that was connected is joined for whenever it is lost, this one never was.
+        room.receive(CallSignal.Join, carol)
+        room.engine.emit(CallLinkState.Failed, room.engine.offered.last())
         room.pass(5.seconds)
         assertEquals(1, room.sent<CallSignal.Join>().size)
     }
@@ -665,80 +655,4 @@ class VoiceRoomTests {
         assertEquals(1, room.engine.stopCount)
         assertEquals(KannuError.Other("offline"), room.model.error)
     }
-}
-
-/**
- * One account's voice room model with its fakes. Events are delivered as the account's own
- * MarmotKit would deliver them, and everything they start has ended when [receive] returns.
- */
-private class Room(private val test: TestScope, account: String = "alice") {
-    val service = FakeChatService()
-    val engine = FakeCallEngine()
-    private val now = Instant.ofEpochSecond(1_800_000_000)
-
-    /** The time the app did not run, which the test's own clock knows nothing of. */
-    private var paused = Duration.ZERO
-
-    // Sessions and links in a known order: the first is the device's session.
-    private var nextId = if (account == "alice") 0xa0 else 0xc5
-    val me = CallPeer(account, "%016x".format(nextId))
-    val model = VoiceRoomModel(
-        testAccount(account), service, engine, test.backgroundScope, now = { now },
-        clock = { test.testScheduler.currentTime.milliseconds + paused }, makeId = { "%016x".format(nextId++) })
-
-    val links get() = model.participants.map { it.link }
-    val screens get() = model.participants.map { it.screen }
-
-    init {
-        service.setMembers(GROUP, "alice", "bob", "carol")
-        test.backgroundScope.launch { model.observe() }
-        test.runCurrent()
-    }
-
-    suspend fun joined(): Room {
-        model.join(GROUP)
-        assertEquals(GROUP, model.joinedGroupId)
-        return this
-    }
-
-    /** Lets the device look at the clock once, [time] after its last look. */
-    fun pass(time: Duration) {
-        val look = VoiceRoomModel.Timing().pauseCheck
-        paused += time - look
-        test.advanceTimeBy(look)
-        test.runCurrent()
-    }
-
-    /** Has a device join and its link connect, and returns the engine's name for the link. */
-    fun linkedTo(peer: CallPeer): String {
-        receive(CallSignal.Join, peer)
-        return engine.offered.last().also {
-            engine.emit(CallLinkState.Connected, it)
-            test.runCurrent()
-        }
-    }
-
-    fun receive(signal: CallSignal, peer: CallPeer, age: Duration = Duration.ZERO) = push(
-        GroupEvent.Payload.Message(GroupMessage(
-            UUID.randomUUID().toString(), peer.accountId, signal.kind, signal.content(peer.sessionId),
-            emptyList(), now - age.toJavaDuration())))
-
-    fun screen(size: ScreenSize?, link: String) {
-        engine.emit(size, link)
-        test.runCurrent()
-    }
-
-    fun groupChanged() = push(GroupEvent.Payload.StateChanged)
-
-    fun groupLeft(groupId: String = GROUP) = push(GroupEvent.Payload.Left, groupId)
-
-    private fun push(payload: GroupEvent.Payload, groupId: String = GROUP) {
-        check(service.groupEvents.tryEmit(GroupEvent(me.accountId, groupId, payload)))
-        test.runCurrent()
-    }
-
-    /** What this device sent of one kind, each with the session it was sent as. */
-    inline fun <reified T : CallSignal> sent(): List<Pair<String, T>> = service.sentEvents
-        .mapNotNull { CallSignal.parse(it.kind, it.content) }
-        .mapNotNull { (session, signal) -> (signal as? T)?.let { session to it } }
 }

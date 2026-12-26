@@ -28,6 +28,12 @@ keyboard_comes() {
     < /dev/null && sleep 2
 }
 
+# Turns the phone to the rotation $1, in quarters of a turn.
+turn() {
+  adb shell "timeout 10 sh -c 'until dumpsys window displays | grep mCurrentRotation=ROTATION_$(($1 * 90)) > /dev/null; do
+    settings put system user_rotation $1; sleep 0.5; done'" < /dev/null
+}
+
 # Whether the message field of the view tree $1 stands above the keyboard.
 is_above_keyboard() {
   top=$(adb shell dumpsys window InputMethod < /dev/null | sed -n 's/.*touchable region=SkRegion(([0-9]*,\([0-9]*\),.*/\1/p')
@@ -41,10 +47,11 @@ take() {
     case $name in *-keyboard) keyboard=1 ;; *) keyboard=0 ;; esac
     adb shell settings put secure show_ime_with_hard_keyboard $keyboard < /dev/null
     # The dump fails now and then while a screen still moves, and exits 0 on some failures. At its end
-    # it sets the rotation it found at its start, which can be the one before the screen turned.
+    # it sets a rotation of its own, now and then only while the next screen starts.
     for _ in 1 2 3; do
-      adb shell "settings put system accelerometer_rotation 0; settings put system user_rotation $2" < /dev/null
       show --es screen "$name" < /dev/null
+      adb shell settings put system accelerometer_rotation 0 < /dev/null
+      turn "$2" || continue
       sleep 1.5
       [ $keyboard = 0 ] || keyboard_comes || continue
       adb exec-out screencap -p > "/tmp/shots/$1/$name.png" < /dev/null

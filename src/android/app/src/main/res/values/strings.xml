@@ -110,6 +110,10 @@
     <string name="room_join">Join</string>
     <string name="room_leave">Leave</string>
     <string name="room_mute">Mute</string>
+    <string name="room_deafen">Deafen</string>
+    <string name="room_you">You</string>
+    <string name="room_you_speak">You are speaking</string>
+    <string name="room_speaking">Speaking</string>
     <string name="room_empty">Nobody else is here yet.</string>
     <string name="room_seen">In the room: %1$s</string>
     <string name="room_switch">Joining here leaves the voice room you are in.</string>
@@ -119,6 +123,7 @@
     <string name="room_leaving">Leaving the room.</string>
     <string name="room_microphone_on">Your microphone is on.</string>
     <string name="room_muted">Your microphone is muted.</string>
+    <string name="room_deafened">You are deafened: you hear nobody, and nobody hears you.</string>
     <string name="room_on_hold">On hold while another call has the sound. You and the others do not hear each other.</string>
     <string name="room_microphone_failed">Your microphone did not open, so the others do not hear you. Leave the room and join it again to try once more.</string>
     <string name="room_local_network_title">Members on your own network</string>
@@ -131,8 +136,25 @@
     <string name="screen_close">Close full screen</string>
     <string name="room_microphone_taken">Another app is using the microphone, so the others do not hear you.</string>
     <string name="link_connecting">Connecting</string>
+    <string name="link_connecting_again">Connecting again</string>
     <string name="link_connected">Connected</string>
     <string name="link_failed">Could not connect</string>
+    <string name="link_muted">Muted</string>
+    <string name="link_deafened">Deafened</string>
+    <string name="call_alone">Nobody else is here yet</string>
+    <string name="call_incomplete">Not connected to everyone</string>
+    <string name="volume_change">change the volume</string>
+    <string name="volume_of">Volume of %1$s</string>
+    <string name="volume_percent">%1$d %%</string>
+    <string name="volume_yours">Only you hear the difference.</string>
+    <string name="volume_normal">Back to 100 %</string>
+    <string name="sound_settings">Sound settings</string>
+    <string name="sound_device">Talk and listen with</string>
+    <string name="sound_speaker">Speaker</string>
+    <string name="sound_earpiece">Earpiece</string>
+    <string name="sound_wired">Headset with a cable</string>
+    <string name="sound_bluetooth">Bluetooth headset</string>
+    <string name="sound_chimes">Sounds when people come and go</string>
 
     <!-- Groups and their members -->
     <string name="new_group">New group</string>

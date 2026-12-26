@@ -139,7 +139,7 @@ private fun ChatList(
                     items(list.invitations, key = { it.id }) { InvitationRow(it, list) }
                     item { HorizontalDivider() }
                 }
-                items(list.chats, key = { it.id }) { chat -> ChatRow(chat) { onOpen(chat.id) } }
+                items(list.chats, key = { it.id }) { chat -> ChatRow(chat, voiceRoom) { onOpen(chat.id) } }
             }
         }
     }
@@ -160,7 +160,7 @@ fun StatusRow(@DrawableRes icon: Int, text: String) {
 }
 
 @Composable
-private fun ChatRow(chat: Chat, onOpen: () -> Unit) = Row(
+private fun ChatRow(chat: Chat, voiceRoom: VoiceRoomModel, onOpen: () -> Unit) = Row(
     Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(horizontal = 16.dp, vertical = 12.dp),
     horizontalArrangement = Arrangement.spacedBy(12.dp),
 ) {
@@ -174,6 +174,7 @@ private fun ChatRow(chat: Chat, onOpen: () -> Unit) = Row(
                 it, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2,
                 overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
         }
+        RoomPeople(voiceRoom, chat.id)
     }
     Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         chat.preview?.let { Footnote(relativeTime(it.sentAt)) }

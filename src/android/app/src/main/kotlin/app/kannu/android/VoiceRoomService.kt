@@ -76,6 +76,7 @@ class VoiceRoomService : Service() {
         get() = when {
             isJoining -> R.string.room_joining
             joinedGroupId != null -> audioState.text ?: when {
+                isDeafened -> R.string.room_deafened
                 isMuted -> R.string.room_muted
                 participants.isEmpty() -> R.string.room_empty
                 else -> R.string.room_microphone_on

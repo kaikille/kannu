@@ -20,9 +20,15 @@ import app.kannu.android.views.NewGroupView
 import app.kannu.android.views.ProfileView
 import app.kannu.android.views.RootView
 import app.kannu.android.views.SignOutDialog
+import app.kannu.android.views.SoundSettings
+import app.kannu.android.views.VolumeDialog
 import app.kannu.core.calls.CallAudioState
+import app.kannu.core.calls.CallChoices
+import app.kannu.core.calls.CallDevice
+import app.kannu.core.calls.CallDevices
 import app.kannu.core.calls.CallLinkState
 import app.kannu.core.calls.CallSignal
+import app.kannu.core.calls.CallSound
 import app.kannu.core.calls.ScreenSize
 import app.kannu.core.client.KannuError
 import app.kannu.core.models.Account
@@ -53,6 +59,7 @@ import java.time.Duration
 import java.time.Instant
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -143,9 +150,12 @@ private val notice = testSignIn(
 ).copy(otherDevices = SignInProgress.OtherDevices.Possible)
 
 @Composable
-private fun Root(service: FakeChatService, afterLoading: suspend (SessionModel) -> Unit = {}) {
+private fun Root(
+    service: FakeChatService, makeEngine: () -> FakeCallEngine = ::FakeCallEngine,
+    afterLoading: suspend (SessionModel) -> Unit = {},
+) {
     val application = LocalContext.current.applicationContext as KannuApplication
-    val session = remember { SessionModel(application.scope, ::FakeCallEngine) { service } }
+    val session = remember { SessionModel(application.scope, makeEngine) { service } }
     LaunchedEffect(session) {
         session.load()
         afterLoading(session)
@@ -154,10 +164,27 @@ private fun Root(service: FakeChatService, afterLoading: suspend (SessionModel) 
 }
 
 private class RoomScript(val engine: FakeCallEngine, private val service: FakeChatService) {
-    fun receive(signal: CallSignal, account: String) {
+    /** The links that bring speech. Any other that is connected brings no sound, as a muted person's does. */
+    val speaking = mutableSetOf<String>()
+    private val sessions = mutableMapOf<String, String>()
+
+    fun receive(signal: CallSignal, account: String, groupId: String = "hiking") {
+        val session = sessions.getOrPut(account) { CallSignal.randomId() }
         val message = GroupMessage(
-            account + signal.kind, account, signal.kind, signal.content(CallSignal.randomId()), emptyList(), Instant.now())
-        service.groupEvents.tryEmit(GroupEvent(sam.id, "hiking", GroupEvent.Payload.Message(message)))
+            account + signal.kind, account, signal.kind, signal.content(session), emptyList(), Instant.now())
+        service.groupEvents.tryEmit(GroupEvent(sam.id, groupId, GroupEvent.Payload.Message(message)))
+    }
+
+    suspend fun carrySound(): Nothing {
+        var signs = 0L
+        while (true) {
+            signs += 1
+            engine.offered.forEach {
+                engine.sounds[it] =
+                    if (it in speaking) CallSound(packets = signs, signs, loudness = 20) else CallSound(0, signs, null)
+            }
+            delay(50)
+        }
     }
 
     fun shareAScreen() {
@@ -166,7 +193,10 @@ private class RoomScript(val engine: FakeCallEngine, private val service: FakeCh
     }
 }
 
-/** Every state a link can be in, and the account's other device, with the microphone muted. */
+/**
+ * Every state a person can be in: one speaks and is played quietly, one's link failed, one is being
+ * connected, and the account's other device is deafened, all with the microphone here muted.
+ */
 private suspend fun VoiceRoomModel.fill(
     script: RoomScript, others: List<String> = listOf("leo", "mia", "noor", sam.id),
 ) {
@@ -178,8 +208,20 @@ private suspend fun VoiceRoomModel.fill(
     while (script.engine.offered.size < others.size) delay(50)
     script.engine.emit(CallLinkState.Connected, script.engine.offered[0])
     script.engine.emit(CallLinkState.Failed, script.engine.offered[1])
+    script.speaking += script.engine.offered[0]
+    setVolume(others[0], 30)
+    if (sam.id in others) {
+        script.engine.emit(CallLinkState.Connected, script.engine.offered[others.indexOf(sam.id)])
+        script.receive(CallSignal.Here(isDeafened = true, number = 1), sam.id)
+    }
     setMuted(true)
 }
+
+private val phones = CallDevices(
+    listOf(
+        CallDevice(1, CallDevice.Kind.Speaker, null), CallDevice(2, CallDevice.Kind.Earpiece, null),
+        CallDevice(3, CallDevice.Kind.Bluetooth, "WH-1000XM5")),
+    current = CallDevice(3, CallDevice.Kind.Bluetooth, "WH-1000XM5"))
 
 /** A room in which the first member shares a screen of the size a laptop has. */
 private suspend fun VoiceRoomModel.fillWithAScreen(script: RoomScript) {
@@ -214,7 +256,9 @@ private fun rememberRoom(
         launch { voiceRoom.observe() }
         // The last of the flows it reads.
         engine.audioState.subscriptionCount.first { it > 0 }
-        voiceRoom.script(RoomScript(engine, service))
+        val room = RoomScript(engine, service)
+        launch { room.carrySound() }
+        voiceRoom.script(room)
     }
     return voiceRoom
 }
@@ -324,7 +368,48 @@ val shots: Map<String, @Composable () -> Unit> = mapOf(
             it.receive(CallSignal.Join, "leo")
         }
     },
-    "room-chats" to { Root(signedIn()) { (it.phase as SessionModel.Phase.Ready).voiceRoom.join("hiking") } },
+    "room-deafened" to {
+        OpenChat(signedIn()) {
+            fill(it)
+            setMuted(false)
+            setDeafened(true)
+        }
+    },
+    "room-speaking" to {
+        OpenChat(signedIn()) {
+            fill(it, listOf("leo", "mia"))
+            it.speaking += it.engine.offered[1]
+            it.engine.emit(CallLinkState.Connected, it.engine.offered[1])
+            setMuted(false)
+            it.engine.loudness = 20
+        }
+    },
+    "room-volume" to {
+        val voiceRoom = rememberRoom(signedIn()) { fill(it) }
+        voiceRoom.participants.firstOrNull { it.volume != CallChoices.NORMAL_VOLUME }?.let {
+            VolumeDialog(voiceRoom, it) {}
+        }
+    },
+    "room-sound" to {
+        val voiceRoom = rememberRoom(signedIn()) {
+            it.engine.devices.value = phones
+            join("hiking")
+        }
+        SoundSettings(voiceRoom) {}
+    },
+    "room-chats" to {
+        val engine = remember { FakeCallEngine() }
+        val service = remember { signedIn() }
+        Root(service, { engine }) {
+            val voiceRoom = (it.phase as SessionModel.Phase.Ready).voiceRoom
+            val room = RoomScript(engine, service)
+            RoomScript(engine, service).receive(CallSignal.Join, "noor", "family")
+            coroutineScope {
+                launch { room.carrySound() }
+                voiceRoom.fill(room)
+            }
+        }
+    },
     "local-network" to { LocalNetworkReason({}, {}, {}) },
     "microphone-denied" to {
         Root(signedIn()) { (it.phase as SessionModel.Phase.Ready).voiceRoom.error = KannuError.MicrophoneDenied }

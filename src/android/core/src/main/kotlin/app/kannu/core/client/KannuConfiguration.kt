@@ -51,6 +51,10 @@ data class KannuConfiguration(
          */
         val defaultStunServers = listOf("stun:stun.cloudflare.com:3478")
 
+        /** Where [standard] puts the storage root. What the app itself keeps lies beside it. */
+        fun root(context: Context, testRelay: String? = null): File =
+            File(context.noBackupFilesDir, if (testRelay == null) "marmot" else "marmot-test")
+
         /**
          * Creates the storage root in the directory Android leaves out of every backup: the
          * databases are encrypted with keys that never leave the device, so a restored copy is
@@ -60,7 +64,7 @@ data class KannuConfiguration(
          * their own, so the accounts of the app's normal runs stay as they are.
          */
         fun standard(context: Context, testRelay: String? = null): KannuConfiguration {
-            val root = File(context.noBackupFilesDir, if (testRelay == null) "marmot" else "marmot-test")
+            val root = root(context, testRelay)
             root.mkdirs()
             Os.chmod(root.path, 0b111_000_000)
             // MarmotKit refuses a root with a link anywhere in its path.

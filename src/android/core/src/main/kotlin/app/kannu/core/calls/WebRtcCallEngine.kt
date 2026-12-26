@@ -11,6 +11,7 @@ import app.kannu.core.client.KannuError
 import java.nio.ByteBuffer
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -39,6 +40,8 @@ import org.webrtc.MediaStreamTrack.MediaType
 import org.webrtc.NetworkMonitor
 import org.webrtc.PeerConnection
 import org.webrtc.PeerConnectionFactory
+import org.webrtc.RTCStatsReport
+import org.webrtc.RtpSender
 import org.webrtc.RtpTransceiver
 import org.webrtc.SdpObserver
 import org.webrtc.SessionDescription
@@ -66,6 +69,8 @@ class WebRtcCallEngine(context: Context, private val options: Options = Options(
     data class Options(
         val stunServers: List<String> = KannuConfiguration.defaultStunServers,
         val audio: Audio = Audio.Microphone,
+        /** For tests: writes 10 ms of sound at the rate it is given over the silence of [Audio.Silent]. */
+        val sound: ((ByteBuffer, Int) -> Unit)? = null,
         /** Offers only this device's loopback addresses, so a test stays off the network. */
         val isLoopbackOnly: Boolean = false,
         /**
@@ -83,7 +88,15 @@ class WebRtcCallEngine(context: Context, private val options: Options = Options(
         val track: AudioTrack,
     )
 
-    private class Link(val connection: PeerConnection, val observer: LinkObserver, val screen: LinkScreen)
+    private class Link(
+        val connection: PeerConnection, val observer: LinkObserver, val screen: LinkScreen, val sender: RtpSender,
+    ) {
+        val loudness = LoudnessSink()
+
+        /** The other device's sound. Null until the link has its sections. */
+        var sound: AudioTrack? = null
+        var volume = 1.0
+    }
 
     private val context = context.applicationContext
 
@@ -92,7 +105,10 @@ class WebRtcCallEngine(context: Context, private val options: Options = Options(
     private val scope = CoroutineScope(turn)
     private val route = AudioRoute(
         this.context, onHold = { report { copy(isOnHold = it) } }, onTaken = { report { copy(isTaken = it) } })
+    private val chimes = ChimePlayer()
     private var trouble = AudioTrouble()
+    private var isMuted = false
+    private var isSilenced = false
     private var media: Media? = null
 
     /** [show] reads it too, on its caller's thread. */
@@ -103,6 +119,7 @@ class WebRtcCallEngine(context: Context, private val options: Options = Options(
     override val updates: Flow<CallLinkUpdate> = reports.receiveAsFlow()
     override val screenUpdates: Flow<CallScreenUpdate> = screenReports.receiveAsFlow()
     override val audioState = MutableStateFlow(CallAudioState.Working)
+    override val devices: StateFlow<CallDevices> = route.devices
 
     override suspend fun start() = withContext(turn) {
         if (media != null) return@withContext
@@ -117,7 +134,7 @@ class WebRtcCallEngine(context: Context, private val options: Options = Options(
         PeerConnectionFactory.initialize(initialization.createInitializationOptions())
         val recording = RecordingReports { report { copy(hasFailed = it) } }
         val module = JavaAudioDeviceModule.builder(context).setAudioRecordErrorCallback(recording)
-            .setAudioRecordStateCallback(recording).setAudioBufferCallback(PacedSilence).createAudioDeviceModule()
+            .setAudioRecordStateCallback(recording).setAudioBufferCallback(PacedSilence(options.sound)).createAudioDeviceModule()
         if (options.audio == Audio.Silent) {
             // Must hold before the first link exists: its audio track opens the microphone.
             module.setAudioRecordEnabled(false)
@@ -144,6 +161,9 @@ class WebRtcCallEngine(context: Context, private val options: Options = Options(
         links.keys.toList().forEach(::drop)
         val media = media ?: return@withContext
         this@WebRtcCallEngine.media = null
+        isMuted = false
+        isSilenced = false
+        chimes.close()
         media.track.dispose()
         media.source.dispose()
         media.factory.dispose()
@@ -153,18 +173,39 @@ class WebRtcCallEngine(context: Context, private val options: Options = Options(
         obey(AudioTrouble())
     }
 
+    /** Without a link that sends its sound, WebRTC closes the microphone, and opens it again with one. */
     override suspend fun setMuted(isMuted: Boolean) = withContext(turn) {
-        media?.track?.setEnabled(!isMuted)
+        val track = media?.track ?: return@withContext
+        if (isMuted == this@WebRtcCallEngine.isMuted) return@withContext
+        this@WebRtcCallEngine.isMuted = isMuted
+        links.values.forEach { send(it.sender, if (isMuted) null else track) }
+    }
+
+    override suspend fun setSilenced(isSilenced: Boolean) = withContext(turn) {
+        if (media == null) return@withContext
+        this@WebRtcCallEngine.isSilenced = isSilenced
+        obey(trouble)
+    }
+
+    override suspend fun setVolume(percent: Int, link: String) = withContext(turn) {
+        val opened = links[link] ?: return@withContext
+        opened.volume = percent.coerceIn(0, CallChoices.MAX_VOLUME) / 100.0
+        opened.sound?.setVolume(opened.volume)
         Unit
     }
 
+    override suspend fun play(chime: CallChime) = withContext(turn) {
+        if (media != null && options.audio == Audio.Microphone && !trouble.isOnHold) chimes.play(chime)
+    }
+
+    override suspend fun pick(device: CallDevice?) = withContext(turn) { route.pick(device) }
+
     override suspend fun offer(link: String): String = withContext(turn) {
         val opened = open(link)
-        val section = opened.connection.addTransceiver(
+        opened.connection.addTransceiver(
             MediaType.MEDIA_TYPE_VIDEO,
             RtpTransceiver.RtpTransceiverInit(RtpTransceiver.RtpTransceiverDirection.SEND_RECV))
-        limitCodecs(section)
-        opened.watch(section)
+        opened.receive()?.let(::limitCodecs)
         val offer = created { opened.connection.createOffer(it, MediaConstraints()) }
         describe(link, opened, offer)
     }
@@ -175,13 +216,10 @@ class WebRtcCallEngine(context: Context, private val options: Options = Options(
         set { opened.connection.setRemoteDescription(it, remote) }
         check(link, opened)
         // The video section the offer made. A transceiver added here would get a section of its own.
-        opened.connection.transceivers
-            .firstOrNull { it.mediaType == MediaType.MEDIA_TYPE_VIDEO && !it.isStopped }
-            ?.let {
-                it.setDirection(RtpTransceiver.RtpTransceiverDirection.SEND_RECV)
-                limitCodecs(it)
-                opened.watch(it)
-            }
+        opened.receive()?.let {
+            it.setDirection(RtpTransceiver.RtpTransceiverDirection.SEND_RECV)
+            limitCodecs(it)
+        }
         val answer = created { opened.connection.createAnswer(it, MediaConstraints()) }
         describe(link, opened, answer)
     }
@@ -197,18 +235,44 @@ class WebRtcCallEngine(context: Context, private val options: Options = Options(
     override fun show(link: String, surface: Surface): AutoCloseable =
         links[link]?.screen?.show(surface) ?: AutoCloseable {}
 
-    internal suspend fun audioCounters(link: String): AudioCounters? = withContext(turn) {
+    override suspend fun sound(link: String): CallSound? = withContext(turn) {
         val opened = links[link] ?: return@withContext null
-        val counted = CompletableDeferred<AudioCounters>()
-        opened.connection.getStats { report ->
-            fun packets(type: String, member: String) = report.statsMap.values
-                .filter { it.type == type && it.members["kind"] == "audio" }
-                .sumOf { (it.members[member] as? Number)?.toLong() ?: 0 }
-            counted.complete(
-                AudioCounters(packets("outbound-rtp", "packetsSent"), packets("inbound-rtp", "packetsReceived")))
-        }
-        counted.await()
+        val counted = opened.statistics() ?: return@withContext null
+        val signs = counted.sum("candidate-pair", "requestsReceived") +
+            counted.sum("candidate-pair", "responsesReceived") + counted.sum("transport", "packetsReceived")
+        CallSound(counted.sum("inbound-rtp", "packetsReceived", ofAudio = true), signs, opened.loudness.loudness)
     }
+
+    override suspend fun ownLoudness(): Int? = withContext(turn) {
+        if (isMuted) return@withContext null
+        // Every link gets the same sound, and the statistics have it as the others hear it.
+        val connected = links.values.firstOrNull {
+            it.connection.connectionState() == PeerConnection.PeerConnectionState.CONNECTED
+        }
+        connected?.statistics()?.ofType("media-source", isAudio = true)
+            ?.firstNotNullOfOrNull { it.members["audioLevel"] as? Double }?.let(Loudness::ofPeak)
+    }
+
+    internal suspend fun audioCounters(link: String): AudioCounters? = withContext(turn) {
+        links[link]?.statistics()?.let {
+            AudioCounters(
+                it.sum("outbound-rtp", "packetsSent", ofAudio = true),
+                it.sum("inbound-rtp", "packetsReceived", ofAudio = true))
+        }
+    }
+
+    /** Null when the link closed before WebRTC had counted. */
+    private suspend fun Link.statistics(): RTCStatsReport? {
+        val counted = CompletableDeferred<RTCStatsReport>()
+        connection.getStats(counted::complete)
+        return withTimeoutOrNull(COUNTING_TIMEOUT) { counted.await() }
+    }
+
+    private fun RTCStatsReport.ofType(type: String, isAudio: Boolean) =
+        statsMap.values.filter { it.type == type && (!isAudio || it.members["kind"] == "audio") }
+
+    private fun RTCStatsReport.sum(type: String, member: String, ofAudio: Boolean = false): Long =
+        ofType(type, ofAudio).sumOf { (it.members[member] as? Number)?.toLong() ?: 0 }
 
     // Sound
 
@@ -221,7 +285,8 @@ class WebRtcCallEngine(context: Context, private val options: Options = Options(
         this.trouble = trouble
         audioState.value = trouble.state
         if (options.audio == Audio.Silent) return
-        media?.module?.setSpeakerMute(trouble.isOnHold)
+        // The links still arrive, so that a person who hears nobody sees who speaks.
+        media?.module?.setSpeakerMute(trouble.isOnHold || isSilenced)
         media?.module?.setMicrophoneMute(trouble.isOnHold)
     }
 
@@ -243,13 +308,36 @@ class WebRtcCallEngine(context: Context, private val options: Options = Options(
             ?: throw KannuError.Other("WebRTC could not open a link")
         // One transceiver that sends this device's audio and receives the other's. On an answering
         // link the offer's audio section takes it over.
-        connection.addTrack(media.track, listOf("kannu"))
+        val sender = connection.addTrack(media.track, listOf("kannu"))
+        if (isMuted) send(sender, null)
         connection.setBitrate(null, ASSUMED_BITRATE, null)
-        return Link(connection, observer, LinkScreen(id, screenReports, scope)).also { links[id] = it }
+        return Link(connection, observer, LinkScreen(id, screenReports, scope), sender).also { links[id] = it }
     }
 
-    private fun Link.watch(section: RtpTransceiver) {
-        (section.receiver.track() as? VideoTrack)?.addSink(screen)
+    /**
+     * Sends [track], or nothing for null. This WebRTC build sends silence for a sender that has only
+     * lost its track, and opens the microphone for one that has a track and does not send.
+     */
+    private fun send(sender: RtpSender, track: AudioTrack?) {
+        sender.setTrack(track, false)
+        val parameters = sender.parameters
+        parameters.encodings.forEach { it.active = track != null }
+        if (!sender.setParameters(parameters)) CallLog.note { "a link kept sending as before" }
+    }
+
+    /**
+     * Has the link's sound and screen arrive here, and returns the section of the screen. Once for a
+     * link: asking a connection for its sections disposes of those it gave before.
+     */
+    private fun Link.receive(): RtpTransceiver? {
+        val sections = connection.transceivers.filter { !it.isStopped }
+        sound = sections.firstNotNullOfOrNull { it.receiver.track() as? AudioTrack }?.also {
+            it.addSink(loudness)
+            it.setVolume(volume)
+        }
+        return sections.firstOrNull { it.mediaType == MediaType.MEDIA_TYPE_VIDEO }?.also {
+            (it.receiver.track() as? VideoTrack)?.addSink(screen)
+        }
     }
 
     private fun drop(id: String) {
@@ -302,6 +390,7 @@ class WebRtcCallEngine(context: Context, private val options: Options = Options(
     private companion object {
         /** WebRTC's own start is 300 kbit/s, at which a shared screen's first picture takes seconds. */
         const val ASSUMED_BITRATE = 1_500_000
+        val COUNTING_TIMEOUT = 500.milliseconds
 
         fun keepingLoopbackCandidates(sdp: String): String = sdp.split("\r\n").filter { line ->
             !line.startsWith("a=candidate:") || line.split(" ").getOrNull(4) in setOf("127.0.0.1", "::1")
@@ -445,14 +534,20 @@ internal class DescriptionObserver : SdpObserver {
  * hands over silence as fast as it can make it, and within a minute the app is out of memory. This
  * keeps it at the pace of a microphone.
  */
-private object PacedSilence : JavaAudioDeviceModule.AudioBufferCallback {
-    private const val BUFFER_MILLISECONDS = 10L
-
+private class PacedSilence(private val sound: ((ByteBuffer, Int) -> Unit)?) :
+    JavaAudioDeviceModule.AudioBufferCallback {
     override fun onBuffer(
         buffer: ByteBuffer, audioFormat: Int, channelCount: Int, sampleRate: Int, bytesRead: Int, captureTimeNs: Long,
     ): Long {
-        if (bytesRead == 0) SystemClock.sleep(BUFFER_MILLISECONDS)
+        if (bytesRead == 0) {
+            SystemClock.sleep(BUFFER_MILLISECONDS)
+            sound?.invoke(buffer, sampleRate)
+        }
         return captureTimeNs
+    }
+
+    private companion object {
+        const val BUFFER_MILLISECONDS = 10L
     }
 }
 

@@ -5,11 +5,17 @@ import app.kannu.core.Collected
 import app.kannu.core.StageLog
 import app.kannu.core.TestDevice
 import app.kannu.core.client.KannuError
+import app.kannu.core.viewmodels.SpeechWatch
 import app.kannu.core.viewmodels.VoiceRoomModel
 import app.kannu.core.waitUntil
 import app.kannu.testing.FakeChatService
 import app.kannu.testing.FakeGroupHub
 import app.kannu.testing.testAccount
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.math.PI
+import kotlin.math.sin
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineScope
@@ -43,9 +49,11 @@ class WebRtcCallEngineTests {
     private val log = StageLog()
 
     /** Two started engines, with every state their links went through. */
-    private class Engines(scope: CoroutineScope) {
-        val alice = WebRtcCallEngine(TestDevice.context, silent)
-        val bob = WebRtcCallEngine(TestDevice.context, silent)
+    private class Engines(
+        scope: CoroutineScope, ofAlice: WebRtcCallEngine.Options, ofBob: WebRtcCallEngine.Options,
+    ) {
+        val alice = WebRtcCallEngine(TestDevice.context, ofAlice)
+        val bob = WebRtcCallEngine(TestDevice.context, ofBob)
         private val aliceUpdates = Collected(alice.updates, scope)
         private val bobUpdates = Collected(bob.updates, scope)
         val aliceStates get() = aliceUpdates.all.filter { it.link == TO_BOB }.map { it.state }
@@ -53,9 +61,12 @@ class WebRtcCallEngineTests {
     }
 
     /** Ends the readers and the engines, also of a test that failed. */
-    private fun withEngines(test: suspend Engines.() -> Unit) = runBlocking {
+    private fun withEngines(
+        ofAlice: WebRtcCallEngine.Options = silent, ofBob: WebRtcCallEngine.Options = silent,
+        test: suspend Engines.() -> Unit,
+    ) = runBlocking {
         val readers = CoroutineScope(Dispatchers.Default)
-        val engines = Engines(readers)
+        val engines = Engines(readers, ofAlice, ofBob)
         try {
             engines.alice.start()
             engines.bob.start()
@@ -67,7 +78,24 @@ class WebRtcCallEngineTests {
         }
     }
 
+    /**
+     * Counts the buffers a microphone would have filled. Android shows its mark for an open microphone
+     * for as long as WebRTC asks for them.
+     */
+    private class Recorded {
+        private val buffers = AtomicInteger()
+        val count get() = buffers.get()
+        val options = silent.copy(sound = { _, _ -> buffers.incrementAndGet() })
+    }
+
     private suspend fun WebRtcCallEngine.received(link: String) = audioCounters(link)?.packetsReceived ?: 0
+
+    private suspend fun Engines.link() {
+        alice.accept(bob.answer(TO_ALICE, alice.offer(TO_BOB)), TO_BOB)
+        waitUntil("both links connect", 20.seconds) {
+            aliceStates.lastOrNull() == CallLinkState.Connected && bobStates.lastOrNull() == CallLinkState.Connected
+        }
+    }
 
     @Test fun twoEnginesConnectAndCarryAudio() = withEngines {
         val offer = alice.offer(TO_BOB)
@@ -109,6 +137,83 @@ class WebRtcCallEngineTests {
         log.stage("$sent audio packets in 4 seconds")
         // One packet holds 20 ms.
         assertTrue("$sent packets", sent in 100..220)
+    }
+
+    /** The others see who is muted from a link that lives and brings no sound. */
+    @Test fun aMutedDeviceSendsNoSoundAndStaysLinked() = Recorded().let { withEngines(it.options) {
+        link()
+        waitUntil("audio arrives", 20.seconds) { bob.received(TO_ALICE) > 20 }
+        assertTrue(it.count > 0)
+        alice.setMuted(true)
+        delay(500)
+        val muted = bob.sound(TO_ALICE)!!
+        val recorded = it.count
+        delay(3.seconds)
+        assertEquals(recorded, it.count)
+        val later = bob.sound(TO_ALICE)!!
+        log.stage("muted: $muted, then $later")
+        assertTrue("${later.packets - muted.packets} packets", later.packets - muted.packets <= 1)
+        assertTrue(later.signs > muted.signs)
+        assertTrue(alice.received(TO_BOB) > 100)
+        alice.setMuted(false)
+        waitUntil("audio arrives again") { bob.received(TO_ALICE) > later.packets + 20 }
+        assertEquals(
+            listOf(CallLinkState.Connected), bobStates.dropWhile { state -> state != CallLinkState.Connected })
+    } }
+
+    /** With the offer of a muted device, and with its answer. */
+    @Test fun aDeviceMutedBeforeTheLinkIsHeardOnceItUnmutes() {
+        val ofAlice = Recorded()
+        val ofBob = Recorded()
+        withEngines(ofAlice.options, ofBob.options) {
+            alice.setMuted(true)
+            bob.setMuted(true)
+            link()
+            delay(2.seconds)
+            assertEquals(0L, alice.received(TO_BOB))
+            assertEquals(0L, bob.received(TO_ALICE))
+            assertEquals(0, ofAlice.count)
+            alice.setMuted(false)
+            waitUntil("alice is heard") { bob.received(TO_ALICE) > 20 }
+            assertEquals(0L, alice.received(TO_BOB))
+            assertEquals(0, ofBob.count)
+            bob.setMuted(false)
+            waitUntil("bob is heard") { alice.received(TO_BOB) > 20 }
+        }
+    }
+
+    @Test fun aSoundIsAsLoudHereAsAtTheOthersAndNobodyElseIsLoud() = withEngines(silent.copy(sound = Syllables())) {
+        assertNull(alice.ownLoudness())
+        assertNull(alice.sound(TO_BOB))
+        link()
+        val own = mutableListOf<Int>()
+        val heard = mutableListOf<Int>()
+        val silence = mutableListOf<Int>()
+        // At nothing and at twice, how loud this device plays it changes nothing of who speaks.
+        repeat(60) {
+            if (it % 20 == 0) bob.setVolume(it * 5, TO_ALICE)
+            delay(100)
+            alice.ownLoudness()?.let(own::add)
+            bob.sound(TO_ALICE)?.loudness?.let(heard::add)
+            bob.ownLoudness()?.let(silence::add)
+        }
+        log.stage("own $own, heard $heard, silence $silence")
+        val loud = SpeechWatch.QUIETEST
+        // WebRTC's number for this device's own sound falls by 12 dB in each 0.1 seconds.
+        assertTrue(own.count { it <= loud } in 30..57)
+        assertTrue(heard.chunked(20).all { part -> part.count { it <= loud } in 5..15 })
+        assertTrue(silence.isNotEmpty() && silence.none { it <= loud })
+        alice.setMuted(true)
+        assertNull(alice.ownLoudness())
+    }
+
+    @Test fun anEngineStartsHeardAndHearing() = withEngines {
+        alice.setMuted(true)
+        alice.setSilenced(true)
+        alice.stop()
+        alice.start()
+        link()
+        waitUntil("alice is heard", 20.seconds) { bob.received(TO_ALICE) > 20 }
     }
 
     /** design.md, "Video format and quality": VP8 is what every app can send and show. */
@@ -295,6 +400,22 @@ class WebRtcCallEngineTests {
         } finally {
             withContext(Dispatchers.Main) { rooms.forEach { it.leave() } }
             main.cancel()
+        }
+    }
+
+    /** Half a second of a voice's tones, then half a second of nothing. */
+    private class Syllables : (ByteBuffer, Int) -> Unit {
+        private var at = 0L
+
+        override fun invoke(buffer: ByteBuffer, rate: Int) {
+            val samples = buffer.duplicate().order(ByteOrder.nativeOrder())
+            samples.clear()
+            while (samples.remaining() >= Short.SIZE_BYTES) {
+                val time = at.toDouble() / rate
+                val tone = (1..8).sumOf { sin(2 * PI * 150 * it * time) / it }
+                samples.putShort(if (time % 1 < 0.5) (tone * 6_000).toInt().toShort() else 0)
+                at += 1
+            }
         }
     }
 

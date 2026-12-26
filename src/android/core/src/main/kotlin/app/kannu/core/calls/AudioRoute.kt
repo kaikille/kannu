@@ -11,10 +11,14 @@ import android.media.MediaRecorder
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 /**
- * Where a call's sound goes: a headset when one is connected, or else the loudspeaker, since a room
- * people drop into is used hands-free. Other apps' sound pauses while the call has the focus.
+ * Where a call's sound goes: the device the person picked, or else a headset when one is connected,
+ * or else the loudspeaker, since a room people drop into is used hands-free. A pick ends with the
+ * room or with its device. Other apps' sound pauses while the call has the focus.
  *
  * [onHold] hears when another call takes the sound and when it gives it back, [onTaken] when another
  * app gets the microphone and when it is back. Both are called on the main thread or inside [take].
@@ -31,7 +35,7 @@ internal class AudioRoute(
         .setAcceptsDelayedFocusGain(true)
         .setOnAudioFocusChangeListener(::focusChanged, main)
         .build()
-    private val devices = object : AudioDeviceCallback() {
+    private val changes = object : AudioDeviceCallback() {
         override fun onAudioDevicesAdded(added: Array<out AudioDeviceInfo>) = choose()
         override fun onAudioDevicesRemoved(removed: Array<out AudioDeviceInfo>) = choose()
     }
@@ -48,6 +52,16 @@ internal class AudioRoute(
     private var isTaken = false
     private var isOnHold = false
     private var isBluetoothStarted = false
+    private var picked: CallDevice? = null
+    private val chosen = MutableStateFlow(CallDevices())
+    val devices: StateFlow<CallDevices> = chosen.asStateFlow()
+
+    @Synchronized
+    fun pick(device: CallDevice?) {
+        if (!isTaken) return
+        picked = device
+        choose()
+    }
 
     @Synchronized
     fun take() {
@@ -55,7 +69,7 @@ internal class AudioRoute(
         hold(manager.requestAudioFocus(focus) == AudioManager.AUDIOFOCUS_REQUEST_DELAYED)
         manager.mode = AudioManager.MODE_IN_COMMUNICATION
         // Reports the devices connected now at once, which makes the first choice.
-        manager.registerAudioDeviceCallback(devices, main)
+        manager.registerAudioDeviceCallback(changes, main)
         manager.registerAudioRecordingCallback(recordings, main)
     }
 
@@ -63,8 +77,10 @@ internal class AudioRoute(
     fun giveBack() {
         isTaken = false
         isOnHold = false
+        picked = null
+        chosen.value = CallDevices()
         manager.unregisterAudioRecordingCallback(recordings)
-        manager.unregisterAudioDeviceCallback(devices)
+        manager.unregisterAudioDeviceCallback(changes)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) manager.clearCommunicationDevice()
         else useOldRoute(isHeadset = true, isBluetooth = false)
         manager.mode = AudioManager.MODE_NORMAL
@@ -98,16 +114,28 @@ internal class AudioRoute(
     private fun choose() {
         if (!isTaken || isOnHold) return
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            val offered = manager.availableCommunicationDevices
-            firstTaken(
-                preferred.mapNotNull { type -> offered.firstOrNull { it.type == type } },
-                manager::setCommunicationDevice)
+            val offered = manager.availableCommunicationDevices.associateBy { it.id }
+            take(listed(offered.values)) { device ->
+                offered[device.id]?.let(manager::setCommunicationDevice) == true
+            }
         } else {
-            val outputs = manager.getDevices(AudioManager.GET_DEVICES_OUTPUTS).map { it.type }
-            useOldRoute(
-                isHeadset = outputs.any { it in headsets },
-                isBluetooth = AudioDeviceInfo.TYPE_BLUETOOTH_SCO in outputs)
+            val outputs = listed(manager.getDevices(AudioManager.GET_DEVICES_OUTPUTS).asList())
+            // The old way knows the loudspeaker, Bluetooth, and whatever else there is: a cable's
+            // headset, or without one the earpiece.
+            val hasCable = outputs.any { it.kind == CallDevice.Kind.Wired }
+            take(outputs.filter { !hasCable || it.kind != CallDevice.Kind.Earpiece }) { device ->
+                useOldRoute(
+                    isHeadset = device.kind != CallDevice.Kind.Speaker,
+                    isBluetooth = device.kind == CallDevice.Kind.Bluetooth)
+                true
+            }
         }
+    }
+
+    private fun take(all: List<CallDevice>, take: (CallDevice) -> Boolean) {
+        val current = firstTaken(inOrder(all, picked), take)
+        if (current != picked) picked = null
+        chosen.value = CallDevices(all, current, isPicked = current != null && picked != null)
     }
 
     @Suppress("DEPRECATION")
@@ -122,11 +150,36 @@ internal class AudioRoute(
     }
 
     companion object {
-        private val headsets = listOf(
-            AudioDeviceInfo.TYPE_BLUETOOTH_SCO, AudioDeviceInfo.TYPE_BLE_HEADSET, AudioDeviceInfo.TYPE_HEARING_AID,
-            AudioDeviceInfo.TYPE_USB_HEADSET, AudioDeviceInfo.TYPE_USB_DEVICE, AudioDeviceInfo.TYPE_WIRED_HEADSET,
-            AudioDeviceInfo.TYPE_WIRED_HEADPHONES)
-        private val preferred = headsets + AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
+        /** What a call can go over, in the order Kannu prefers them. */
+        private val kinds = linkedMapOf(
+            AudioDeviceInfo.TYPE_BLUETOOTH_SCO to CallDevice.Kind.Bluetooth,
+            AudioDeviceInfo.TYPE_BLE_HEADSET to CallDevice.Kind.Bluetooth,
+            AudioDeviceInfo.TYPE_HEARING_AID to CallDevice.Kind.Bluetooth,
+            AudioDeviceInfo.TYPE_USB_HEADSET to CallDevice.Kind.Wired,
+            AudioDeviceInfo.TYPE_USB_DEVICE to CallDevice.Kind.Wired,
+            AudioDeviceInfo.TYPE_WIRED_HEADSET to CallDevice.Kind.Wired,
+            AudioDeviceInfo.TYPE_WIRED_HEADPHONES to CallDevice.Kind.Wired,
+            AudioDeviceInfo.TYPE_BUILTIN_SPEAKER to CallDevice.Kind.Speaker,
+            AudioDeviceInfo.TYPE_BUILTIN_EARPIECE to CallDevice.Kind.Earpiece)
+        private val order = kinds.keys.toList()
+
+        private fun listed(devices: Collection<AudioDeviceInfo>): List<CallDevice> =
+            devices.filter { it.type in kinds }.sortedBy { order.indexOf(it.type) }.map {
+                // Android gives what is built in, and what hangs on a plain cable, the phone's own name.
+                val name = it.productName?.toString()?.takeIf { name -> name.isNotBlank() && name != Build.MODEL }
+                val kind = kinds.getValue(it.type)
+                val isNamed = kind == CallDevice.Kind.Bluetooth || it.type in usb
+                CallDevice(it.id, kind, name.takeIf { isNamed })
+            }
+
+        private val usb = setOf(AudioDeviceInfo.TYPE_USB_HEADSET, AudioDeviceInfo.TYPE_USB_DEVICE)
+
+        /**
+         * The devices to try, the first first: the picked one while it is there, then a headset, the
+         * loudspeaker and the earpiece. [all] is in that order.
+         */
+        fun inOrder(all: List<CallDevice>, picked: CallDevice?): List<CallDevice> =
+            if (picked == null || picked !in all) all else listOf(picked) + (all - picked)
 
         /**
          * The first of [devices] that [take] accepts. One that was disconnected a moment ago is

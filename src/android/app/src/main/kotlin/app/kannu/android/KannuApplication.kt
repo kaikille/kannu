@@ -1,10 +1,12 @@
 package app.kannu.android
 
 import android.app.Application
+import app.kannu.core.calls.KeptCallChoices
 import app.kannu.core.calls.WebRtcCallEngine
 import app.kannu.core.client.KannuClient
 import app.kannu.core.client.KannuConfiguration
 import app.kannu.core.viewmodels.SessionModel
+import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.MainScope
 
@@ -22,7 +24,10 @@ class KannuApplication : Application() {
     }
 
     /** The one session of this process. The test relay of the first call stands. */
-    fun session(testRelay: String?): SessionModel = currentSession ?: SessionModel(scope, { WebRtcCallEngine(this) }) {
+    fun session(testRelay: String?): SessionModel = currentSession ?: SessionModel(
+        scope, { WebRtcCallEngine(this) },
+        KeptCallChoices(scope, File("${KannuConfiguration.root(this, testRelay).path}.call-choices")),
+    ) {
         KannuClient.open(KannuConfiguration.standard(this, testRelay))
     }.also { currentSession = it }
 }

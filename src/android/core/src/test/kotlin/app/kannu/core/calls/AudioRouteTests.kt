@@ -16,4 +16,14 @@ class AudioRouteTests {
         assertEquals(listOf("headset", "earbuds", "speaker"), asked)
         assertNull(AudioRoute.firstTaken(listOf("headset")) { throw IllegalArgumentException("invalid port ID") })
     }
+
+    @Test fun thePickedDeviceIsTriedFirstWhileItIsThere() {
+        val headset = CallDevice(1, CallDevice.Kind.Bluetooth, "Buds")
+        val speaker = CallDevice(2, CallDevice.Kind.Speaker, null)
+        val earpiece = CallDevice(3, CallDevice.Kind.Earpiece, null)
+        val all = listOf(headset, speaker, earpiece)
+        assertEquals(all, AudioRoute.inOrder(all, picked = null))
+        assertEquals(listOf(earpiece, headset, speaker), AudioRoute.inOrder(all, earpiece))
+        assertEquals(listOf(speaker, earpiece), AudioRoute.inOrder(listOf(speaker, earpiece), headset))
+    }
 }

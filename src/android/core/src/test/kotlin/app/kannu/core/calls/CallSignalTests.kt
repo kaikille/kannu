@@ -13,11 +13,11 @@ class CallSignalTests {
     @Test fun signalsSurviveTheirWireFormat() {
         val signals = listOf(
             CallSignal.Join, CallSignal.Leave, CallSignal.Offer(bob, link, "v=0\r\na=x\r\n"),
-            CallSignal.Answer(bob, link, "v=0\r\n"))
+            CallSignal.Answer(bob, link, "v=0\r\n"), CallSignal.Here(true, CallSignal.MAX_NUMBER))
         for (signal in signals) {
             assertEquals(session to signal, CallSignal.parse(signal.kind, signal.content(session)))
         }
-        assertEquals(listOf(4810, 4811, 4812, 4813), signals.map { it.kind })
+        assertEquals(listOf(4810, 4811, 4812, 4813, 4814), signals.map { it.kind })
     }
 
     /** The bytes the other platforms write, field by field. */
@@ -27,6 +27,20 @@ class CallSignalTests {
             """{"link":"$link","sdp":"v=0\r\n","session":"$session",""" +
                 """"to":{"account":"bob","session":"00000000000000b0"},"v":1}""",
             CallSignal.Offer(bob, link, "v=0\r\n").content(session))
+        assertEquals(
+            """{"deafened":true,"n":7,"session":"$session","v":1}""", CallSignal.Here(true, 7).content(session))
+    }
+
+    @Test fun aSignOfLifeSaysBothOfItsFields() {
+        fun parsed(fields: String) = CallSignal.parse(CallSignal.HERE_KIND, """{$fields"session":"$session","v":1}""")
+        assertEquals(session to CallSignal.Here(false, 1), parsed(""""deafened":false,"n":1,"""))
+        for (fields in listOf(
+            "", """"deafened":true,""", """"n":1,""", """"deafened":"true","n":1,""", """"deafened":1,"n":1,""",
+            """"deafened":true,"n":"1",""", """"deafened":true,"n":0,""", """"deafened":true,"n":-1,""",
+            """"deafened":true,"n":1.5,""", """"deafened":true,"n":9007199254740992,""",
+            """"deafened":null,"n":1,""")) {
+            assertNull(fields, parsed(fields))
+        }
     }
 
     @Test fun whatIsNotASignalIsIgnored() {

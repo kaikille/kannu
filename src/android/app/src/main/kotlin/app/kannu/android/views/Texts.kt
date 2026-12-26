@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import app.kannu.android.R
 import app.kannu.core.calls.CallAudioState
+import app.kannu.core.calls.CallDevice
 import app.kannu.core.calls.CallLinkState
 import app.kannu.core.client.KannuError
 import app.kannu.core.models.AccountSetupState
@@ -102,13 +103,36 @@ val VoiceRoomModel.Participant.displayName: String
     @Composable get() =
         if (isOwnAccount) stringResource(R.string.room_own_device) else name ?: stringResource(R.string.room_member)
 
+/** How the link to them is, and once it is connected what they told or show of their sound. */
 @get:StringRes
-val CallLinkState.text: Int
-    get() = when (this) {
-        CallLinkState.Connecting -> R.string.link_connecting
-        CallLinkState.Connected -> R.string.link_connected
-        CallLinkState.Failed -> R.string.link_failed
+val VoiceRoomModel.Participant.stateText: Int?
+    get() = when {
+        isConnectingAgain -> R.string.link_connecting_again
+        link == null -> null
+        link == CallLinkState.Connecting -> R.string.link_connecting
+        link == CallLinkState.Failed -> R.string.link_failed
+        isDeafened -> R.string.link_deafened
+        isMuted -> R.string.link_muted
+        else -> R.string.link_connected
     }
+
+@get:StringRes
+val VoiceRoomModel.Connection.text: Int
+    get() = when (this) {
+        VoiceRoomModel.Connection.Alone -> R.string.call_alone
+        VoiceRoomModel.Connection.Connecting -> R.string.link_connecting
+        VoiceRoomModel.Connection.Connected -> R.string.link_connected
+        VoiceRoomModel.Connection.ConnectingAgain -> R.string.link_connecting_again
+        VoiceRoomModel.Connection.Incomplete -> R.string.call_incomplete
+    }
+
+val CallDevice.text: String
+    @Composable get() = name ?: stringResource(when (kind) {
+        CallDevice.Kind.Speaker -> R.string.sound_speaker
+        CallDevice.Kind.Earpiece -> R.string.sound_earpiece
+        CallDevice.Kind.Wired -> R.string.sound_wired
+        CallDevice.Kind.Bluetooth -> R.string.sound_bluetooth
+    })
 
 /** Null while the sound works. */
 @get:StringRes

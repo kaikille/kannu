@@ -2,7 +2,7 @@
 
 Everything with your friends, in one app: encrypted chat on Marmot, a voice room, screen sharing and
 a live map. [src/docs/design.md](docs/design.md) holds every decision with its source, and a decision
-changes there first, then in the code. Six parts of it have files of their own beside it. All of it
+changes there first, then in the code. Seven parts have files of their own beside it. All of it
 is too long to read whole: before any work here, list the headings with `grep -n '^#' src/docs/*.md`,
 then read Decisions, Order of work and the sections on the part in hand, its bullets under Open
 included. A prompt that hands work here to another session names those sections too, never the whole
@@ -20,9 +20,9 @@ docs are given from the root.
 - `src/CLAUDE.md`: this file. `src/installing.md`: what installing Kannu puts where and how each
   part comes out again.
 - `src/docs/`: `design.md`, the decisions, the order of work, what is still open and every part
-  without a file of its own; `guest-rooms.md`, `map.md`, `feed.md`, `status.md`, `money.md` and
-  `members.md`, the spec of each of those parts, with its sources; `development.md`, what a person
-  sets up once.
+  without a file of its own; `android.md`, `guest-rooms.md`, `map.md`, `feed.md`, `status.md`,
+  `money.md` and `members.md`, the spec of each of those parts, with its sources; `development.md`,
+  what a person sets up once.
 - `src/assets/`: the README's banner, the repository's social preview card and
   `make-images.swift`, which draws both.
 - `src/apple/`: the Swift and SwiftUI app for Mac and iPhone. Chat, the voice room, screen
@@ -169,9 +169,13 @@ docs are given from the root.
     Its voice room is `calls/CallSignal.kt` for the events, `calls/CallEngine.kt`, which
     `calls/WebRtcCallEngine.kt` implements as the one file that imports WebRTC,
     `calls/RemoteDescription.kt` for what is taken out of another device's description before
-    WebRTC gets it, `calls/AudioRoute.kt` for the headset or loudspeaker and for sound another app
-    takes, and `viewmodels/VoiceRoomModel.kt` for the rules, with `viewmodels/PauseWatch.kt`, which
-    tells it that the app did not run for a while. `client/SignOutMark.kt` keeps what a
+    WebRTC gets it, `calls/AudioRoute.kt` for the devices a call can go over and for sound another
+    app takes, `calls/Loudness.kt` for how loud a sound is, `calls/ChimePlayer.kt` for the sounds
+    when people come and go, `calls/CallChoices.kt` with mute, deafen, the volumes and those sounds,
+    kept in a file, and `viewmodels/VoiceRoomModel.kt` for the rules, with
+    `viewmodels/PauseWatch.kt`, which tells it that the app did not run for a while,
+    `viewmodels/SoundWatch.kt` for who speaks and who is muted, and `viewmodels/Chimes.kt` for when
+    a sound is due. `client/SignOutMark.kt` keeps what a
     sign-out left undone, and `client/StorageFiles.kt` tells from MarmotKit's files whether an
     account is there.
     `src/androidTest/` holds the tests against the real MarmotKit, the test relay and the real

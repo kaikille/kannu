@@ -3,7 +3,9 @@
 package app.kannu.core.viewmodels
 
 import androidx.compose.runtime.snapshots.Snapshot
+import app.kannu.core.calls.CallChoices
 import app.kannu.core.calls.CallSignal
+import app.kannu.core.calls.KeptCallChoices
 import app.kannu.core.client.KannuError
 import app.kannu.core.models.AccountSetupState
 import app.kannu.core.models.ChatMessage
@@ -171,6 +173,22 @@ class SessionModelTests {
         model.signOut()
         assertTrue(leftBeforeTheAccount)
         assertNull(voiceRoom.joinedGroupId)
+    }
+
+    /** They name the accounts of the people this one called with. */
+    @Test fun theChoicesForCallsEndWithTheAccount() = runTest {
+        val service = FakeChatService()
+        service.storedAccounts = listOf(testAccount("alice"))
+        val choices = KeptCallChoices(backgroundScope)
+        val model = SessionModel(backgroundScope, ::FakeCallEngine, choices) { service }
+        choices.change { it.withVolume("bob", 40).withMuted(true) }
+        model.load()
+        val voiceRoom = (model.phase as SessionModel.Phase.Ready).voiceRoom
+        assertTrue(voiceRoom.isMuted)
+        assertEquals(40, choices.value.volume("bob"))
+        model.signOut()
+        assertEquals(SessionModel.Phase.Welcome, model.phase)
+        assertEquals(CallChoices(), choices.value)
     }
 
     @Test fun aSignOutThatDoesNotBeginChangesNothingInTheVoiceRoom() = runTest {
