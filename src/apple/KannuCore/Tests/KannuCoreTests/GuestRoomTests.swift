@@ -518,6 +518,8 @@ import Testing
         #expect(await eventually { device.model.participants.map(\.link) == [.connected] })
         await device.engine.emit(.failed, on: link)
         #expect(await eventually { device.model.participants.map(\.link) == [.failed] })
+        // A guest room shows nobody as being connected again.
+        #expect(device.model.connection == .incomplete)
         await device.settle()
         #expect(await device.count("join") == 1)
     }

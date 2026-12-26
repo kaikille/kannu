@@ -91,6 +91,12 @@ public final class VoiceRoomModel {
     public private(set) var isSharingScreen = false
     /// The other devices in the joined room.
     public private(set) var participants: [Participant] = []
+    /// How the call in the joined room is.
+    public var connection: RoomConnection {
+        RoomConnection(
+            links: participants.compactMap(\.link),
+            isConnectingAgain: participants.contains(where: \.isConnectingAgain))
+    }
     /// The device whose screen is shown: the first in `participants` that shares one.
     public private(set) var shownScreen: CallPeer?
     /// By group, the devices seen joining a room this device is not in. Only a hint: a device

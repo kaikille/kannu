@@ -26,8 +26,12 @@ private struct CallSoundView: View {
         Form {
             if choices.hasDevices {
                 Section {
-                    DevicePicker("Microphone", side: choices.microphone) { choices.use(microphone: $0) }
-                    DevicePicker("Speaker", side: choices.speaker) { choices.use(speaker: $0) }
+                    DevicePicker(
+                        "Microphone", side: choices.microphone, problem: choices.microphone.problem(isMicrophone: true)
+                    ) { choices.use(microphone: $0) }
+                    DevicePicker(
+                        "Speaker", side: choices.speaker, problem: choices.speaker.problem(isMicrophone: false)
+                    ) { choices.use(speaker: $0) }
                 }
             }
             if choices.hasKeys { PushToTalkSection(choices: choices) }
@@ -47,13 +51,16 @@ private struct CallSoundView: View {
 private struct DevicePicker: View {
     let title: LocalizedStringKey
     let side: CallChoicesModel.Side
+    let problem: LocalizedStringKey?
     let use: @MainActor (AudioDevice?) -> Void
 
     init(
-        _ title: LocalizedStringKey, side: CallChoicesModel.Side, use: @escaping @MainActor (AudioDevice?) -> Void
+        _ title: LocalizedStringKey, side: CallChoicesModel.Side, problem: LocalizedStringKey?,
+        use: @escaping @MainActor (AudioDevice?) -> Void
     ) {
         self.title = title
         self.side = side
+        self.problem = problem
         self.use = use
     }
 
@@ -67,14 +74,10 @@ private struct DevicePicker: View {
                 Text(verbatim: device.name).tag(AudioDevice?.some(device))
             }
         }
-        if let chosen = side.chosen, side.isMissing || side.isRefused {
-            Text(
-                side.isMissing
-                    ? "\(chosen.name) is not connected. The system default is used until it is back."
-                    : "\(chosen.name) could not be opened. The system default is used instead."
-            )
-            .font(.footnote)
-            .foregroundStyle(.secondary)
+        if let problem {
+            Text(problem)
+                .font(.footnote)
+                .foregroundStyle(.secondary)
         }
     }
 }
@@ -283,17 +286,15 @@ struct SpeakingMark: View {
     }
 }
 
-/// Which of the three push to talk is at, that the person is deafened, and what is wrong with the
-/// microphone, in a room's bar.
+/// Which of the three push to talk is at, or that the person is deafened, and what is wrong with the
+/// microphone and the speaker, in a room's bar.
 struct TalkingLine: View {
     let choices: CallChoicesModel
 
     var body: some View {
         if choices.isDeafened {
             line("Deafened: you hear nobody, and nobody hears you.", "headphones.slash")
-        } else if choices.microphone.hasNone {
-            line("No microphone is connected, so nobody in a call hears you.", "mic.slash")
-        } else if choices.isPushToTalk {
+        } else if choices.isPushToTalk, !choices.microphone.hasNone {
             if choices.refusedKeys.contains(.talk) {
                 line("macOS does not give Kannu the push-to-talk key, so nobody hears you.", "exclamationmark.triangle")
             } else if choices.isMuted {
@@ -304,6 +305,8 @@ struct TalkingLine: View {
                 line("Hold \(key.displayName) to talk.", "mic")
             }
         }
+        if let problem = choices.microphone.problem(isMicrophone: true) { line(problem, "exclamationmark.triangle") }
+        if let problem = choices.speaker.problem(isMicrophone: false) { line(problem, "exclamationmark.triangle") }
     }
 
     private func line(_ text: LocalizedStringKey, _ symbol: String) -> some View {

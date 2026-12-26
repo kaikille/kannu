@@ -836,6 +836,27 @@ import Testing
         #expect(await joinsUntilGivenUp() == 4)
     }
 
+    @Test func theCallSaysHowItIsOverAllConnections() async throws {
+        let room = try await Room(joined: true)
+        #expect(room.model.connection == .alone)
+        let toBob = try await room.connect(Self.bob)
+        #expect(room.model.connection == .connected)
+        await room.receive(.join, from: Self.carol)
+        let toCarol = try #require(await room.engineLink(to: Self.carol))
+        #expect(await eventually { room.model.connection == .connecting })
+        // One that never was connected is not tried again.
+        await room.engine.emit(.failed, on: toCarol)
+        #expect(await eventually { room.model.connection == .incomplete })
+        await room.engine.emit(.failed, on: toBob)
+        #expect(await eventually { room.model.connection == .connectingAgain })
+        await room.receive(.leave, from: Self.bob)
+        await room.receive(.leave, from: Self.carol)
+        #expect(await eventually { room.model.connection == .alone })
+        // Of the links of several devices, the first row that holds for any of them is said.
+        #expect(RoomConnection(links: [.failed, .connecting]) == .connecting)
+        #expect(RoomConnection(links: [.connecting], isConnectingAgain: true) == .connectingAgain)
+    }
+
     @Test func aLinkThatNeverConnectedCallsForNoJoin() async throws {
         let room = try await Room(joined: true, pauseCheck: .milliseconds(10))
         await room.receive(.join, from: Self.bob)
