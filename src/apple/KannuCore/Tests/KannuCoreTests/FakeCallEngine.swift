@@ -13,6 +13,8 @@ actor FakeCallEngine: CallEngine {
     private(set) var closed: [String] = []
     /// By link, whether its sound is played, for the links that were ever told.
     private(set) var playing: [String: Bool] = [:]
+    /// By link, how loud it is played, in percent.
+    private(set) var volumes: [String: Int] = [:]
     /// Whether a sound is played, each time it was told, in order.
     private(set) var toldToPlay: [Bool] = []
     var startFailure: KannuError?
@@ -98,6 +100,8 @@ actor FakeCallEngine: CallEngine {
         playing[link] = plays
         toldToPlay.append(plays)
     }
+
+    func setVolume(_ percent: Int, link: String) async { volumes[link] = percent }
 
     func offer(link: String) async throws -> String {
         offered.append(link)

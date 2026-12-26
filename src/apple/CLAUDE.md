@@ -15,11 +15,14 @@ The Swift and SwiftUI app for Mac and iPhone. The rules and specs that every app
   `KannuClient`, the one object that talks to MarmotKit, behind the `ChatService` protocol;
   `Calls/` the voice room's events, `WebRTCCallEngine`, the one file that imports WebRTC,
   behind the `CallEngine` protocol, and `SystemScreenSource`, the Mac's screen capture, behind
-  `ScreenSource`; `GuestRooms/` a guest room's code, keys and events, `GuestRoomCrypto`, the
+  `ScreenSource`, `TalkGate` and `SpeechFinder`, which decide what of the microphone goes out,
+  `CallSound`, what both rooms' engines read of the person's choices, `SystemAudioDevices` behind
+  `AudioDeviceSource` and `SystemTalkKeySource` behind `TalkKeySource`; `GuestRooms/` a guest room's code, keys and events, `GuestRoomCrypto`, the
   one file that imports secp256k1, and `RelayGuestRoomTransport`, which talks to the room's
   relays, behind `GuestRoomTransport`; `Models/` what the views show; `ViewModels/` one model
   per screen, `VoiceRoomModel` with the room's rules among them, `GuestRoomModel` with a guest
-  room's rules and `GuestRoomsModel` with what a group knows of its guest room. Its tests need
+  room's rules, `GuestRoomsModel` with what a group knows of its guest room and `CallChoicesModel`
+  with the person's choices for the sound of calls. Its tests need
   no host app and open no window.
 - `KannuCore/Sources/MarmotKit/`: MarmotKit's generated Swift, its privacy manifest and MDK's
   MIT licence, copied from a MarmotKit release. Never edited by hand: `scripts/sync-marmotkit.sh`
@@ -227,7 +230,9 @@ docker stop kannu-test-relay
   and on the Mac that puts a password dialog on the screen for an unsigned build.
 - Every test passes `WebRTCCallEngine` the options `audio: .silent`, `loopbackOnly: true`, no
   STUN server and as `screen` nil or a `GeneratedScreenSource`, as `WebRTCCallEngineTests.options`
-  does. With the default options a test opens the microphone, which asks for permission where
+  does. A test that needs sound gives `audio: .made`, which fills in the microphone's. Two engines
+  that stand for two devices need a `CallSound` each, which those options make anew every time. With
+  the default options a test opens the microphone, which asks for permission where
   none is given yet, tells a STUN server the machine's address, and on the Mac brings up the
   system's screen sharing picker.
 - The first resolve after a clone, and again the first Xcode build, downloads the WebRTC

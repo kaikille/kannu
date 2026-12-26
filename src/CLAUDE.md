@@ -11,7 +11,9 @@ stays under 350 KB.
 
 ## Working here
 
-Akira decides what Kannu does, and the docs quote their words. What needs a yes first:
+Kannu's developers decide together what it does, and the docs quote their words. They are Akira and
+Lari, and whoever joins is added here (Lari, 2026-12-26: "Akira does not decide alone, but we do
+together", then "consider that in future some other developers might join"). What needs a yes first:
 
 | What | Whose yes |
 | --- | --- |
@@ -27,9 +29,10 @@ session: Claude's reading of the same answer, since the option it took kept publ
 
 - No test opens a window, the microphone, the machine's keyring or a permission question. Each
   app's own file, see [Layout](#layout), says how its tests keep to that.
-- A decision is written with who made it and the day. Akira's are quoted as typed, with the question
-  they answer. Claude's own say "Claude", and "not put to Akira" where Akira has not seen them. What
-  was not tried is said too, as "Not checked" or "Not run".
+- A decision is written with the name of who made it and the day. A developer's is quoted as typed,
+  with the question it answers. Claude's own say "Claude", and "not put to a developer" where none
+  has seen them. Older ones say "not put to Akira". What was not tried is said too, as "Not
+  checked" or "Not run".
 - What each app has so far is said in two places: in a word in the table of `README.md`, and in full
   where `src/docs/` describes that app or part. Nothing else repeats it, no `CLAUDE.md` either. A
   mark such as "Not built" beside a plan in `src/docs/` goes when the thing is built.

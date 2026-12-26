@@ -1,5 +1,6 @@
 import CoreVideo
 import Foundation
+import Synchronization
 import Testing
 
 @testable import KannuCore
@@ -12,7 +13,8 @@ import CoreAudio
 /// offer only loopback addresses, so the tests open no microphone and send nothing to a
 /// network. A screen they share is a generated one.
 @Suite(.serialized) struct WebRTCCallEngineTests {
-    static let options = options(screen: nil)
+    /// Anew each time: the engines of one app share their `CallSound`, and those of two devices do not.
+    static var options: WebRTCCallEngine.Options { options(screen: nil) }
 
     /// A still screen is sent again ten times as often as in the app and counts as off three
     /// times as soon, so the tests need not wait for either.
@@ -89,6 +91,78 @@ import CoreAudio
         #expect(await alice.isPlaying(link: "no such link") == nil)
         await alice.stop()
         await bob.stop()
+    }
+
+    /// Made-up sound in place of the microphone's, through the gate, over a link and to the other
+    /// engine, which has no audio device and plays it to nobody. What it played is told by its
+    /// energy.
+    @Test(.timeLimit(.minutes(1)))
+    func theGateAndTheVolumeSayWhatTheOtherHears() async throws {
+        var options = Self.options
+        let at = Mutex(0)
+        options.audio = .made { samples in
+            let start = at.withLock { now in
+                defer { now += samples.count }
+                return now
+            }
+            for index in samples.indices {
+                samples[index] = Int16(3000 * sin(Float((start + index) % 480) * 4 * 2 * .pi / 480))
+            }
+        }
+        let alice = WebRTCCallEngine(options: options)
+        let bob = WebRTCCallEngine(options: Self.options)
+        let gate = options.sound.gate
+        gate.send(.whileHeld(releaseDelay: 0))
+        #expect(gate.reading == nil)
+        let bobStates = States(await bob.updates())
+        try await alice.start()
+        try await bob.start()
+        let offer = try await alice.offer(link: "to-bob")
+        let answer = try await bob.answer(link: "to-alice", offer: offer)
+        try await alice.accept(answer: answer, link: "to-bob")
+        #expect(await until { await bobStates.last("to-alice") == .connected })
+        #expect(await until { await (bob.audioCounters(link: "to-alice")?.packetsReceived ?? 0) > 20 })
+
+        /// The energy the other played and the packets it got in half a second, once what was on
+        /// its way before has been played.
+        func heard() async throws -> (energy: Double, packets: Int) {
+            try await Task.sleep(for: .milliseconds(400))
+            let before = try #require(await bob.audioCounters(link: "to-alice"))
+            try await Task.sleep(for: .milliseconds(500))
+            let after = try #require(await bob.audioCounters(link: "to-alice"))
+            return (after.energyPlayed - before.energyPlayed, after.packetsReceived - before.packetsReceived)
+        }
+
+        let closed = try await heard()
+        #expect(closed.energy < 1e-5)
+        // Silence, not nothing: the link goes on.
+        #expect(closed.packets > 15)
+        #expect(gate.reading?.isOpen == false)
+        #expect((gate.reading?.loudness ?? 0) < 40)
+
+        gate.setHeld(true)
+        let normal = try await heard()
+        #expect(normal.energy > 1e-3)
+        #expect(gate.reading?.isOpen == true)
+        await bob.setVolume(200, link: "to-alice")
+        let loud = try await heard()
+        #expect((3...5).contains(loud.energy / normal.energy))
+        await bob.setVolume(0, link: "to-alice")
+        #expect(try await heard().energy < 1e-5)
+
+        // Silenced by a host and heard again, the volume is what it was.
+        await bob.setVolume(200, link: "to-alice")
+        await bob.setPlaying(false, link: "to-alice")
+        #expect(try await heard().energy < 1e-5)
+        await bob.setPlaying(true, link: "to-alice")
+        #expect((3...5).contains(try await heard().energy / normal.energy))
+
+        await alice.setMuted(true)
+        #expect(try await heard().energy < 1e-5)
+        print("[webrtc test] energy with the key up \(closed.energy), held \(normal.energy), at 200 percent \(loud.energy)")
+        await alice.stop()
+        await bob.stop()
+        #expect(gate.reading == nil)
     }
 
     /// What the design rests on: a device only links to the holder of the certificate whose

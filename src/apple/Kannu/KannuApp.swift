@@ -4,7 +4,7 @@ import SwiftUI
 @main
 struct KannuApp: App {
     @State private var session = SessionModel(
-        guestRelays: KannuConfiguration.guestRelays(testRelay: KannuApp.testRelay)
+        guestRelays: KannuConfiguration.guestRelays(testRelay: KannuApp.testRelay), choices: KannuApp.choices
     ) {
         try KannuClient(configuration: .standard(testRelay: KannuApp.testRelay))
     }
@@ -31,6 +31,16 @@ struct KannuApp: App {
                 guard phase == .active else { return }
                 Task { await session.becameActive() }
             }
+    }
+
+    /// On a test relay the app has other accounts, so it leaves the choices of the normal ones alone.
+    private static var choices: CallChoicesModel {
+        let store = testRelay == nil ? UserDefaults.standard : nil
+        #if os(macOS)
+        return CallChoicesModel(store: store, keys: SystemTalkKeySource(), devices: SystemAudioDevices())
+        #else
+        return CallChoicesModel(store: store)
+        #endif
     }
 
     /// Read from the launch arguments alone, so no stored setting leaves the app on a test relay.

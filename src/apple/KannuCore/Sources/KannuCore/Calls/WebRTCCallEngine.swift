@@ -1,6 +1,7 @@
 import AVFoundation
 import Foundation
 @preconcurrency import LiveKitWebRTC
+import Synchronization
 
 /// The call engine on WebRTC. The only file that imports the WebRTC build, so another build
 /// replaces this file and nothing else.
@@ -11,6 +12,11 @@ public actor WebRTCCallEngine: CallEngine {
             /// No audio device at all: the engine sends silence and plays nothing. For tests,
             /// which must never open the microphone.
             case silent
+            /// No audio device either: the engine sends the sound this fills in, one channel at
+            /// 48 kHz, as if a microphone had recorded it. For tests.
+            case made(@Sendable (UnsafeMutableBufferPointer<Int16>) -> Void)
+
+            var isMicrophone: Bool { if case .microphone = self { true } else { false } }
         }
 
         public var stunServers: [String]
@@ -26,12 +32,14 @@ public actor WebRTCCallEngine: CallEngine {
         public var screenRefresh: Duration
         /// A link's screen is off once no picture arrived on it for this long.
         public var screenTimeout: Duration
+        /// What of the microphone's sound goes out, and which devices the call uses.
+        public var sound: CallSound
 
         public init(
             stunServers: [String] = KannuConfiguration.defaultStunServers, audio: Audio = .microphone,
             loopbackOnly: Bool = false, gatheringTimeout: Duration = .seconds(2),
             screen: (any ScreenSource)? = Options.systemScreen, screenRefresh: Duration = .seconds(1),
-            screenTimeout: Duration = .seconds(3)
+            screenTimeout: Duration = .seconds(3), sound: CallSound = CallSound()
         ) {
             self.stunServers = stunServers
             self.audio = audio
@@ -40,6 +48,7 @@ public actor WebRTCCallEngine: CallEngine {
             self.screen = screen
             self.screenRefresh = screenRefresh
             self.screenTimeout = screenTimeout
+            self.sound = sound
         }
 
         /// The Mac's screen through the system's picker. The iPhone shares nothing.
@@ -56,6 +65,9 @@ public actor WebRTCCallEngine: CallEngine {
     struct AudioCounters: Sendable, Equatable {
         var packetsSent: Int
         var packetsReceived: Int
+        /// The energy of the sound sent and of the sound played, which silence adds nothing to.
+        var energySent = 0.0
+        var energyPlayed = 0.0
     }
 
     /// The screen a link sends and the one it receives, as WebRTC's statistics count them, the
@@ -73,6 +85,10 @@ public actor WebRTCCallEngine: CallEngine {
     private let options: Options
     private var factory: LKRTCPeerConnectionFactory?
     private var audioTrack: LKRTCAudioTrack?
+    /// WebRTC holds neither of them itself: let go, the gate would no longer be asked.
+    private var processing: (module: LKRTCDefaultAudioProcessingModule, gate: GateKeeper)?
+    private var madeMicrophone: MadeMicrophone?
+    private var deviceWatch: Task<Void, Never>?
     private var links: [String: Link] = [:]
     private var share: Share?
     private var isPicking = false
@@ -95,7 +111,7 @@ public actor WebRTCCallEngine: CallEngine {
 
     public func start() async throws {
         guard factory == nil else { return }
-        if options.audio == .microphone {
+        if options.audio.isMicrophone {
             guard await Self.microphoneAllowed() else { throw KannuError.microphoneDenied }
             try Self.setAudioSession(active: true)
         }
@@ -107,11 +123,21 @@ public actor WebRTCCallEngine: CallEngine {
                 for await report in reports { await self?.forward(report) }
             }
         }
+        let gate = GateKeeper(options.sound.gate)
+        let module = LKRTCDefaultAudioProcessingModule(
+            config: nil, capturePostProcessingDelegate: nil, renderPreProcessingDelegate: nil)
+        // Handed to the initialiser it is dropped: seen in 150.7871.10.
+        module.capturePostProcessingDelegate = gate
         let factory = LKRTCPeerConnectionFactory(
             audioDeviceModuleType: .audioEngine, bypassVoiceProcessing: false,
             encoderFactory: LKRTCDefaultVideoEncoderFactory(), decoderFactory: LKRTCDefaultVideoDecoderFactory(),
-            audioProcessingModule: nil)
-        if options.audio == .silent {
+            audioProcessingModule: module)
+        if case .made(let fill) = options.audio {
+            let made = MadeMicrophone(fill)
+            factory.audioDeviceModule.observer = made
+            madeMicrophone = made
+        }
+        if !options.audio.isMicrophone {
             // Must hold before the first track exists: a track makes the module start its
             // engine, and outside this mode the engine opens the microphone.
             guard factory.audioDeviceModule.setManualRenderingMode(true) == 0,
@@ -128,27 +154,66 @@ public actor WebRTCCallEngine: CallEngine {
             networks.ignoreVPNNetworkAdapter = true
             factory.setOptions(networks)
         }
-        audioTrack = factory.audioTrack(with: factory.audioSource(with: nil), trackId: "audio")
+        processing = (module, gate)
         self.factory = factory
+        // Before the track, which opens the microphone: the first sound is the picked one's.
+        let devices = options.sound.devices()
+        use(devices.now)
+        audioTrack = factory.audioTrack(with: factory.audioSource(with: nil), trackId: "audio")
+        deviceWatch = Task { [weak self] in
+            for await change in devices.changes { await self?.use(change) }
+        }
+    }
+
+    /// Goes over to the devices the person picked. One that is not there or does not open leaves
+    /// the call on the system's default.
+    private func use(_ devices: CallDevices) {
+        #if os(macOS)
+        guard let module = factory?.audioDeviceModule, options.audio.isMicrophone else { return }
+        var refused = CallDevices()
+        let microphone = devices.microphone.flatMap { id in module.inputDevices.first { $0.deviceId == id } }
+        if microphone == nil || !module.trySetInputDevice(microphone) {
+            refused.microphone = devices.microphone
+            _ = module.trySetInputDevice(nil)
+        }
+        let speaker = devices.speaker.flatMap { id in module.outputDevices.first { $0.deviceId == id } }
+        if speaker == nil || !module.trySetOutputDevice(speaker) {
+            refused.speaker = devices.speaker
+            _ = module.trySetOutputDevice(nil)
+        }
+        CallLog.note("devices: \(devices), refused: \(refused)")
+        options.sound.refused(refused)
+        #endif
     }
 
     public func stop() async {
         let wasSharing = endShare()
         for id in Array(links.keys) { drop(id) }
         audioTrack = nil
+        deviceWatch?.cancel()
+        deviceWatch = nil
         if factory != nil {
             factory = nil
-            if options.audio == .microphone { try? Self.setAudioSession(active: false) }
+            processing = nil
+            madeMicrophone = nil
+            options.sound.gate.close()
+            if options.audio.isMicrophone { try? Self.setAudioSession(active: false) }
         }
         if wasSharing { await options.screen?.stop() }
     }
 
     public func setMuted(_ muted: Bool) async {
         audioTrack?.isEnabled = !muted
+        options.sound.gate.forget()
     }
 
     public func setPlaying(_ plays: Bool, link id: String) async {
         links[id]?.connection.incomingAudio?.isEnabled = plays
+    }
+
+    /// WebRTC keeps the volume of a track it does not play, for when it plays it again.
+    public func setVolume(_ percent: Int, link id: String) async {
+        (links[id]?.connection.incomingAudio as? LKRTCAudioTrack)?.source.volume = Double(percent) / 100
     }
 
     /// Whether what a link receives is played. Nil for a link that is not open.
@@ -698,6 +763,83 @@ private final class ScreenFeed: @unchecked Sendable {
     }
 }
 
+/// Asks the gate about each 10 ms the microphone recorded, once echo and noise are out of them.
+private final class GateKeeper: NSObject, LKRTCAudioCustomProcessingDelegate, Sendable {
+    private let gate: TalkGate
+    private let rate = Mutex(48000)
+
+    init(_ gate: TalkGate) {
+        self.gate = gate
+    }
+
+    func audioProcessingInitialize(sampleRate: Int, channels: Int) {
+        rate.withLock { $0 = sampleRate }
+    }
+
+    func audioProcessingProcess(audioBuffer: LKRTCAudioBuffer) {
+        // WebRTC sends one channel of a voice, and its microphones here record one.
+        gate.process(
+            UnsafeMutableBufferPointer(start: audioBuffer.rawBuffer(forChannel: 0), count: audioBuffer.frames),
+            rate: rate.withLock { $0 })
+        for channel in 1..<max(audioBuffer.channels, 1) {
+            audioBuffer.rawBuffer(forChannel: channel).update(
+                from: audioBuffer.rawBuffer(forChannel: 0), count: audioBuffer.frames)
+        }
+    }
+
+    func audioProcessingRelease() {}
+}
+
+/// Stands in for the microphone in a test, where WebRTC's engine runs without a device.
+private final class MadeMicrophone: NSObject, LKRTCAudioDeviceModuleDelegate, Sendable {
+    private let fill: @Sendable (UnsafeMutableBufferPointer<Int16>) -> Void
+
+    init(_ fill: @escaping @Sendable (UnsafeMutableBufferPointer<Int16>) -> Void) {
+        self.fill = fill
+    }
+
+    func audioDeviceModule(
+        _ module: LKRTCAudioDeviceModule, engine: AVAudioEngine, configureInputFromSource source: AVAudioNode?,
+        toDestination destination: AVAudioNode, format: AVAudioFormat, context: [AnyHashable: Any]
+    ) -> Int {
+        guard format.commonFormat == .pcmFormatInt16, format.channelCount == 1 else { return -1 }
+        let node = AVAudioSourceNode(format: format) { [fill] _, _, _, buffers in
+            for buffer in UnsafeMutableAudioBufferListPointer(buffers) { fill(UnsafeMutableBufferPointer(buffer)) }
+            return noErr
+        }
+        engine.attach(node)
+        engine.connect(node, to: destination, format: format)
+        return 0
+    }
+
+    func audioDeviceModule(
+        _ module: LKRTCAudioDeviceModule, engine: AVAudioEngine, configureOutputFromSource source: AVAudioNode,
+        toDestination destination: AVAudioNode?, format: AVAudioFormat, context: [AnyHashable: Any]
+    ) -> Int { 0 }
+    func audioDeviceModule(_ module: LKRTCAudioDeviceModule, didCreateEngine engine: AVAudioEngine) -> Int { 0 }
+    func audioDeviceModule(
+        _ module: LKRTCAudioDeviceModule, willEnableEngine engine: AVAudioEngine, isPlayoutEnabled: Bool,
+        isRecordingEnabled: Bool, isVoiceProcessingEnabled: Bool
+    ) -> Int { 0 }
+    func audioDeviceModule(
+        _ module: LKRTCAudioDeviceModule, willStartEngine engine: AVAudioEngine, isPlayoutEnabled: Bool,
+        isRecordingEnabled: Bool
+    ) -> Int { 0 }
+    func audioDeviceModule(
+        _ module: LKRTCAudioDeviceModule, didStopEngine engine: AVAudioEngine, isPlayoutEnabled: Bool,
+        isRecordingEnabled: Bool
+    ) -> Int { 0 }
+    func audioDeviceModule(
+        _ module: LKRTCAudioDeviceModule, didDisableEngine engine: AVAudioEngine, isPlayoutEnabled: Bool,
+        isRecordingEnabled: Bool
+    ) -> Int { 0 }
+    func audioDeviceModule(_ module: LKRTCAudioDeviceModule, willReleaseEngine engine: AVAudioEngine) -> Int { 0 }
+    func audioDeviceModule(
+        _ module: LKRTCAudioDeviceModule, didReceiveSpeechActivityEvent event: LKRTCSpeechActivityEvent
+    ) {}
+    func audioDeviceModuleDidUpdateDevices(_ module: LKRTCAudioDeviceModule) {}
+}
+
 /// Opens once; everyone waiting, before or after, goes on.
 private final class Gate: Sendable {
     private let stream: AsyncStream<Void>
@@ -767,6 +909,9 @@ extension LKRTCPeerConnection {
             statistics { report in
                 var counters = WebRTCCallEngine.AudioCounters(packetsSent: 0, packetsReceived: 0)
                 for entry in report.statistics.values where entry.values["kind"] as? String == "audio" {
+                    let energy = (entry.values["totalAudioEnergy"] as? NSNumber)?.doubleValue ?? 0
+                    if entry.type == "media-source" { counters.energySent += energy }
+                    if entry.type == "inbound-rtp" { counters.energyPlayed += energy }
                     if entry.type == "outbound-rtp" {
                         counters.packetsSent += (entry.values["packetsSent"] as? NSNumber)?.intValue ?? 0
                     } else if entry.type == "inbound-rtp" {

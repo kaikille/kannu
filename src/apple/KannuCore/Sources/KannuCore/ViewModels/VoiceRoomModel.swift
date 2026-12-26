@@ -16,6 +16,8 @@ public final class VoiceRoomModel {
         public var link: CallLinkState?
         /// Whether pictures of the device's screen arrive.
         public var isSharingScreen = false
+        /// How loud this device plays the person, in percent.
+        public var volume = CallChoicesModel.normalVolume
     }
 
     public struct Timing: Sendable {
@@ -38,7 +40,11 @@ public final class VoiceRoomModel {
     }
 
     public let account: Account
-    public private(set) var joinedGroupID: String?
+    /// The sound of this device's calls, a guest room's too.
+    public let choices: CallChoicesModel
+    public private(set) var joinedGroupID: String? {
+        didSet { choices.set(.voice, isJoined: joinedGroupID != nil) }
+    }
     public var isJoining: Bool { joining != nil }
     public private(set) var isMuted = false
     /// Whether this device shows its screen to the room.
@@ -102,14 +108,16 @@ public final class VoiceRoomModel {
     @ObservationIgnored private var isStartingScreenShare = false
 
     public init(
-        account: Account, service: any ChatService, engine: any CallEngine = WebRTCCallEngine(),
-        timing: Timing = Timing(),
+        account: Account, service: any ChatService, engine: (any CallEngine)? = nil,
+        choices: CallChoicesModel = CallChoicesModel(), timing: Timing = Timing(),
         now: @escaping @Sendable () -> Date = { Date() },
         wait: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
         makeID: @escaping @Sendable () -> String = CallSignal.randomID
     ) {
         self.account = account
         self.service = service
+        self.choices = choices
+        let engine = engine ?? WebRTCCallEngine(options: WebRTCCallEngine.Options(sound: choices.sound))
         self.engine = engine
         engineSwitch = EngineSwitch(engine)
         pauseWatch = PauseWatch(interval: timing.pauseCheck, longest: timing.maxEventAge, now: now)
@@ -203,6 +211,15 @@ public final class VoiceRoomModel {
         guard joinedGroupID != nil else { return }
         isMuted = muted
         await engineSwitch.setMuted(muted)
+    }
+
+    /// For this device's ears alone, and for every device of that account, now and in later calls.
+    public func setVolume(_ percent: Int, of peer: CallPeer) {
+        choices.setVolume(percent, of: peer.accountID)
+        for (other, link) in links where other.accountID == peer.accountID && link.state != .failed {
+            Task { await engine.setVolume(choices.volume(of: other.accountID), link: link.engineID) }
+        }
+        publish()
     }
 
     public var canShareScreen: Bool { engine.canShareScreen }
@@ -353,6 +370,8 @@ public final class VoiceRoomModel {
         Task {
             do {
                 let signal = try await describe(engine)
+                // Before the other device can send any sound.
+                await engine.setVolume(choices.volume(of: peer.accountID), link: link.engineID)
                 guard links[peer]?.engineID == link.engineID else { return }
                 try await send(signal, session: session, toGroup: groupID)
                 if links[peer]?.engineID == link.engineID, link.phase == .answering {
@@ -471,6 +490,7 @@ public final class VoiceRoomModel {
         participants = links.map { peer, link in
             var participant = participant(peer, inGroup: joinedGroupID, link: link.state)
             participant.isSharingScreen = link.screenIsOn
+            participant.volume = choices.volume(of: peer.accountID)
             return participant
         }.sorted(by: Self.inOrder)
         shownScreen = participants.first(where: \.isSharingScreen)?.id

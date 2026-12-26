@@ -19,11 +19,12 @@ struct ChatsView: View {
         self.session = session
         _list = State(initialValue: ChatListModel(account: account, service: service))
         _connection = State(initialValue: ConnectionModel(service: service))
-        let voice = VoiceRoomModel(account: account, service: service)
+        let voice = VoiceRoomModel(account: account, service: service, choices: session.choices)
         _voice = State(initialValue: voice)
         _guests = State(
             initialValue: GuestRoomsModel(
-                account: account, service: service, voice: voice, room: GuestRoomModel(relays: session.guestRelays)))
+                account: account, service: service, voice: voice,
+                room: GuestRoomModel(choices: session.choices, relays: session.guestRelays)))
     }
 
     var body: some View {
@@ -65,39 +66,45 @@ struct ChatsView: View {
             }
             .safeAreaInset(edge: .bottom) {
                 if let groupID = voice.joinedGroupID {
-                    HStack {
-                        Button {
-                            selection = groupID
-                        } label: {
-                            Label {
-                                list.chats.first { $0.id == groupID }?.title.text ?? Text("Voice room")
-                            } icon: {
-                                Image(systemName: "waveform")
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack {
+                            Button {
+                                selection = groupID
+                            } label: {
+                                Label {
+                                    list.chats.first { $0.id == groupID }?.title.text ?? Text("Voice room")
+                                } icon: {
+                                    Image(systemName: "waveform")
+                                }
+                                .lineLimit(1)
                             }
-                            .lineLimit(1)
+                            .buttonStyle(.plain)
+                            Spacer()
+                            VoiceRoomControls(voice: voice)
                         }
-                        .buttonStyle(.plain)
-                        Spacer()
-                        VoiceRoomControls(voice: voice)
+                        TalkingLine(choices: session.choices, isMuted: voice.isMuted)
                     }
                     .padding(.horizontal)
                     .padding(.vertical, 8)
                     .background(.bar)
                 } else if let groupID = guests.joinedGroupID {
-                    HStack {
-                        Button {
-                            selection = groupID
-                        } label: {
-                            Label {
-                                list.chats.first { $0.id == groupID }?.title.text ?? Text("Guest room")
-                            } icon: {
-                                Image(systemName: "person.2.wave.2")
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack {
+                            Button {
+                                selection = groupID
+                            } label: {
+                                Label {
+                                    list.chats.first { $0.id == groupID }?.title.text ?? Text("Guest room")
+                                } icon: {
+                                    Image(systemName: "person.2.wave.2")
+                                }
+                                .lineLimit(1)
                             }
-                            .lineLimit(1)
+                            .buttonStyle(.plain)
+                            Spacer()
+                            GuestRoomControls(guests: guests)
                         }
-                        .buttonStyle(.plain)
-                        Spacer()
-                        GuestRoomControls(guests: guests)
+                        TalkingLine(choices: session.choices, isMuted: guests.room.isMuted)
                     }
                     .padding(.horizontal)
                     .padding(.vertical, 8)
@@ -126,6 +133,7 @@ struct ChatsView: View {
         }
         .task { await list.observe() }
         .task { await connection.observe() }
+        .task { await session.choices.observe() }
         .task { await session.closing.run { await voice.observe() } }
         .task { await session.closing.run { await guests.observe() } }
         .sheet(isPresented: $showsNewGroup) {

@@ -1,6 +1,9 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "%@ (not connected)" : {
+
+    },
     "%@ added %@." : {
       "localizations" : {
         "en" : {
@@ -10,6 +13,12 @@
           }
         }
       }
+    },
+    "%@ could not be opened. The system default is used instead." : {
+
+    },
+    "%@ is not connected. The system default is used until it is back." : {
+
     },
     "%@ joined." : {
 
@@ -107,6 +116,9 @@
     "Checking your key" : {
 
     },
+    "Choose another key" : {
+
+    },
     "Close" : {
 
     },
@@ -182,6 +194,9 @@
     "Everything with your friends, in one app. Your identity is a Nostr key that stays on this device." : {
 
     },
+    "Find speech automatically" : {
+
+    },
     "Follow list" : {
 
     },
@@ -201,6 +216,12 @@
 
     },
     "Has not set up Kannu or another Marmot app yet." : {
+
+    },
+    "Heard after letting go" : {
+
+    },
+    "Hold %@ to talk." : {
 
     },
     "In the room: %@" : {
@@ -251,10 +272,19 @@
     "Kannu sees no other member of the group in the guest room you are in. Leaving ends it: its guests are put out and its link stops working." : {
 
     },
+    "Key" : {
+
+    },
     "Key for invitations" : {
 
     },
     "Leave" : {
+
+    },
+    "macOS does not give Kannu the push-to-talk key, so nobody hears you." : {
+
+    },
+    "macOS does not give Kannu this key. Choose another one." : {
 
     },
     "Make a guest room" : {
@@ -264,6 +294,12 @@
 
     },
     "Message" : {
+
+    },
+    "Microphone" : {
+
+    },
+    "Microphone, speaker and push to talk" : {
 
     },
     "Mute" : {
@@ -285,6 +321,9 @@
 
     },
     "No connection to a relay. Messages do not go out or come in." : {
+
+    },
+    "No microphone is connected, so nobody in a call hears you." : {
 
     },
     "No other sign-in records were found on the relays that answered." : {
@@ -329,6 +368,9 @@
     "Pick a chat" : {
 
     },
+    "Press the key to use" : {
+
+    },
     "Profile" : {
 
     },
@@ -350,6 +392,9 @@
     "Publishing your account to the relays. Others can invite you once this is done." : {
 
     },
+    "Push to talk" : {
+
+    },
     "Relays" : {
 
     },
@@ -368,6 +413,9 @@
     "Send again" : {
 
     },
+    "Send sound louder than" : {
+
+    },
     "Sending" : {
 
     },
@@ -383,6 +431,9 @@
     "Show full screen" : {
 
     },
+    "Shows once you are in a room" : {
+
+    },
     "Sign in" : {
 
     },
@@ -395,7 +446,19 @@
     "Something went wrong: %@" : {
 
     },
+    "Sound" : {
+
+    },
+    "Space" : {
+
+    },
+    "Speaker" : {
+
+    },
     "Stop sharing" : {
+
+    },
+    "System default" : {
 
     },
     "That is not a public key. Paste an npub." : {
@@ -422,6 +485,21 @@
     "The group was renamed." : {
 
     },
+    "The others hear everything your microphone picks up." : {
+
+    },
+    "The others hear only what is louder than the slider." : {
+
+    },
+    "The others hear you only while you hold the key. While you are in a room, other programs do not get it." : {
+
+    },
+    "The others hear you only while you speak." : {
+
+    },
+    "The others hear you." : {
+
+    },
     "This key is already on this device." : {
 
     },
@@ -446,10 +524,16 @@
     "Voice room" : {
 
     },
+    "Volume of %@" : {
+
+    },
     "What was found cannot be used." : {
 
     },
     "Whoever has the link can join until the room is ended." : {
+
+    },
+    "You are muted." : {
 
     },
     "You, on another device" : {
@@ -459,6 +543,15 @@
 
     },
     "Your key" : {
+
+    },
+    "Your microphone" : {
+
+    },
+    "Your sound does not go out" : {
+
+    },
+    "Your sound goes out" : {
 
     }
   },

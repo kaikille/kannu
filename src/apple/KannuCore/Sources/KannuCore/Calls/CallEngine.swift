@@ -35,6 +35,8 @@ public protocol CallEngine: Sendable {
     func setMuted(_ muted: Bool) async
     /// Stops playing what a link receives, or plays it again. The link stays as it is.
     func setPlaying(_ plays: Bool, link: String) async
+    /// How loud a link is played, in percent, 100 at first.
+    func setVolume(_ percent: Int, link: String) async
 
     /// Opens a link and returns its offer, complete with this device's network candidates.
     func offer(link: String) async throws -> String

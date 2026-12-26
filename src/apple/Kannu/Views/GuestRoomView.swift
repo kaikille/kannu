@@ -54,6 +54,7 @@ struct GuestRoomBar: View {
                 }
             }
             if isHere {
+                TalkingLine(choices: guests.room.choices, isMuted: guests.room.isMuted)
                 if guests.room.participants.isEmpty {
                     Text("Nobody else is here yet.")
                         .font(.footnote)
@@ -171,6 +172,9 @@ private struct GuestRow: View {
                     .help("Member of the group")
             }
             Spacer()
+            VolumeButton(name: participant.displayName, volume: participant.volume) {
+                room.setVolume($0, of: participant.id)
+            }
             Label(participant.link.text, systemImage: participant.link.symbol)
                 .font(.footnote)
                 .foregroundStyle(participant.link == .failed ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
