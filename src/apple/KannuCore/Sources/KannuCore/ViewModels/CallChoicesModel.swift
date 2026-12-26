@@ -7,7 +7,7 @@ public enum Talking: Sendable, Equatable {
     case open
     /// As long as the push-to-talk key is held.
     case held
-    /// Muted, or the push-to-talk key is up.
+    /// Muted, deafened, or the push-to-talk key is up.
     case closed
 }
 
@@ -68,9 +68,13 @@ public final class CallChoicesModel {
     static let longestHold = Duration.seconds(300)
 
     /// What is kept between starts.
-    private struct Kept: Codable, Equatable {
+    fileprivate struct Kept: Codable, Equatable {
+        /// Whether the person closed their microphone.
+        var isMuted = false
+        /// Whether they hear nobody and nobody hears them, whatever `isMuted` says.
+        var isDeafened = false
         var isPushToTalk = false
-        var key: TalkKey?
+        var keys: [KeyUse: TalkKey] = [:]
         var releaseDelay = 200
         var findsSpeech = true
         var quietest = 50
@@ -85,11 +89,19 @@ public final class CallChoicesModel {
 
     public private(set) var microphone = Side()
     public private(set) var speaker = Side()
-    /// Whether push to talk waits for a press to take as its key.
-    public private(set) var isPickingKey = false
-    public private(set) var isKeyHeld = false
-    /// Whether the system did not give Kannu the key.
-    public private(set) var isKeyRefused = false
+    /// What the next press is taken for. Meanwhile no key does what it was picked for, so that the
+    /// press of one in use reaches Kannu's window too.
+    public private(set) var pickingKey: KeyUse? {
+        didSet { if pickingKey != oldValue { listen() } }
+    }
+    /// Whether the push-to-talk key is held.
+    public var isKeyHeld: Bool { down.contains(.talk) }
+    /// The keys that are down: holding one that mutes or deafens does nothing more.
+    private var down: Set<KeyUse> = []
+    /// What the system did not give Kannu the key for.
+    public private(set) var refusedKeys: Set<KeyUse> = []
+    /// Whether a chat is open, whose buttons mute and deafen before a join.
+    public var hasOpenChat = false
     private var kept = Kept()
     private var rooms: Set<Room> = []
 
@@ -98,10 +110,12 @@ public final class CallChoicesModel {
     @ObservationIgnored private let devices: (any AudioDeviceSource)?
     @ObservationIgnored private let wait: @Sendable (Duration) async throws -> Void
     @ObservationIgnored private var hold: Task<Void, Never>?
+    /// Called when the person deafened themselves or hears again.
+    @ObservationIgnored var onDeafen: (@MainActor () -> Void)?
     private static let place = "callChoices"
 
     /// Without a store the choices last until the app quits. Without `keys` there is no push to
-    /// talk, and without `devices` nothing to pick, as on the iPhone.
+    /// talk and no key that mutes or deafens, and without `devices` nothing to pick, as on the iPhone.
     public init(
         store: UserDefaults? = nil, keys: (any TalkKeySource)? = nil, devices: (any AudioDeviceSource)? = nil,
         wait: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
@@ -116,7 +130,7 @@ public final class CallChoicesModel {
             self.kept.quietest = Self.quietestRange.nearest(to: kept.quietest)
         }
         // Without its key nobody would ever be heard.
-        if keys == nil || kept.key == nil { kept.isPushToTalk = false }
+        if keys == nil || kept.keys[.talk] == nil { kept.isPushToTalk = false }
         microphone.chosen = kept.microphone
         speaker.chosen = kept.speaker
         apply()
@@ -136,40 +150,69 @@ public final class CallChoicesModel {
 
     // MARK: What goes out
 
-    public var hasPushToTalk: Bool { keys != nil }
+    public var isMuted: Bool { kept.isMuted }
+    public var isDeafened: Bool { kept.isDeafened }
+    public var isMicrophoneClosed: Bool { isMuted || isDeafened }
+    /// Whether the shortcuts of Kannu's own window mute and deafen: where buttons show it.
+    public var canSwitch: Bool { hasOpenChat || !rooms.isEmpty }
+
+    /// Unmuting ends a deafening too: who wants to be heard wants to hear the answer.
+    public func switchMute() {
+        change {
+            $0.isMuted = !($0.isMuted || $0.isDeafened)
+            if !$0.isMuted { $0.isDeafened = false }
+        }
+    }
+
+    public func switchDeafen() {
+        change { $0.isDeafened.toggle() }
+    }
+
+    public var hasKeys: Bool { keys != nil }
     public var isPushToTalk: Bool { kept.isPushToTalk }
-    public var key: TalkKey? { kept.key }
+    public func key(for use: KeyUse) -> TalkKey? { kept.keys[use] }
     public var releaseDelay: Int { kept.releaseDelay }
     public var findsSpeech: Bool { kept.findsSpeech }
     public var quietest: Int { kept.quietest }
 
-    public func talking(isMuted: Bool) -> Talking {
-        if isMuted || (isPushToTalk && !isKeyHeld) { return .closed }
+    public var talking: Talking {
+        if isMicrophoneClosed || (isPushToTalk && !isKeyHeld) { return .closed }
         return isPushToTalk ? .held : .open
     }
 
     /// Without a key, push to talk first asks for one and is on once it has it.
     public func setPushToTalk(_ isOn: Bool) {
-        guard hasPushToTalk else { return }
-        guard !isOn || key != nil else { return isPickingKey = true }
-        isPickingKey = false
+        guard hasKeys else { return }
+        guard !isOn || kept.keys[.talk] != nil else { return pickingKey = .talk }
+        cancelPicking()
         change { $0.isPushToTalk = isOn }
     }
 
-    public func pickKey() {
-        guard hasPushToTalk else { return }
-        isPickingKey = true
+    public func pickKey(for use: KeyUse) {
+        guard hasKeys else { return }
+        pickingKey = use
     }
 
-    public func cancelPicking() { isPickingKey = false }
+    public func cancelPicking() { pickingKey = nil }
 
+    /// One key does one thing: it leaves what it did before. Only the push-to-talk key is not taken
+    /// while push to talk is on, since without it nothing would keep the microphone closed.
     public func pick(_ key: TalkKey) {
-        guard isPickingKey else { return }
-        isPickingKey = false
+        guard let use = pickingKey else { return }
+        let others = kept.keys.filter { $0.key != use && $0.value.clashes(with: key) }.keys
+        guard !isPushToTalk || !others.contains(.talk) else { return }
+        cancelPicking()
         change {
-            $0.key = key
-            $0.isPushToTalk = true
+            for other in others { $0.keys[other] = nil }
+            $0.keys[use] = key
+            if use == .talk { $0.isPushToTalk = true }
         }
+    }
+
+    /// For the keys that mute and deafen.
+    public func removeKey(for use: KeyUse) {
+        guard use != .talk else { return }
+        change { $0.keys[use] = nil }
     }
 
     public func setReleaseDelay(_ milliseconds: Int) {
@@ -184,8 +227,8 @@ public final class CallChoicesModel {
         change { $0.quietest = Self.quietestRange.nearest(to: quietest) }
     }
 
-    /// For the rooms, as this device enters one and is out of it. The key is listened for in
-    /// between alone.
+    /// For the rooms, as this device enters one and is out of it. The keys are listened for
+    /// in between alone.
     func set(_ room: Room, isJoined: Bool) {
         let wasInRoom = !rooms.isEmpty
         if isJoined { rooms.insert(room) } else { rooms.remove(room) }
@@ -220,7 +263,7 @@ public final class CallChoicesModel {
     public func forget() {
         store?.removeObject(forKey: Self.place)
         kept = Kept()
-        isPickingKey = false
+        cancelPicking()
         microphone.choose(nil)
         speaker.choose(nil)
         apply()
@@ -250,11 +293,15 @@ public final class CallChoicesModel {
         guard kept != before else { return }
         if let data = try? JSONEncoder().encode(kept) { store?.set(data, forKey: Self.place) }
         apply()
-        if kept.isPushToTalk != before.isPushToTalk || kept.key != before.key { listen() }
+        if kept.isPushToTalk != before.isPushToTalk || kept.keys != before.keys { listen() }
+        if kept.isDeafened != before.isDeafened { onDeafen?() }
     }
 
     private func apply() {
-        sound.use(CallDevices(microphone: microphone.used, speaker: speaker.used))
+        sound.use(
+            CallHearing(
+                devices: CallDevices(microphone: microphone.used, speaker: speaker.used),
+                isMuted: isMicrophoneClosed, isSilenced: isDeafened))
         if isPushToTalk {
             sound.gate.send(.whileHeld(releaseDelay: releaseDelay))
         } else if findsSpeech {
@@ -266,21 +313,51 @@ public final class CallChoicesModel {
 
     private func listen() {
         keys?.stop()
-        keyChanged(false)
-        isKeyRefused = false
-        guard isPushToTalk, !rooms.isEmpty, let key, let keys else { return }
-        isKeyRefused = !keys.listen(for: key) { [weak self] in self?.keyChanged($0) }
+        for use in down { keyChanged(use, isDown: false) }
+        refusedKeys = []
+        guard !rooms.isEmpty, pickingKey == nil, let keys else { return }
+        let wanted = kept.keys.filter { $0.key != .talk || isPushToTalk }
+        guard !wanted.isEmpty else { return }
+        refusedKeys = keys.listen(for: wanted) { [weak self] in self?.keyChanged($0, isDown: $1) }
     }
 
-    private func keyChanged(_ isHeld: Bool) {
-        guard isHeld != isKeyHeld else { return }
-        isKeyHeld = isHeld
+    private func keyChanged(_ use: KeyUse, isDown: Bool) {
+        guard isDown ? down.insert(use).inserted : down.remove(use) != nil else { return }
+        switch use {
+        case .talk: holdKey(isDown)
+        case .mute: if isDown { switchMute() }
+        case .deafen: if isDown { switchDeafen() }
+        }
+    }
+
+    private func holdKey(_ isHeld: Bool) {
         sound.gate.setHeld(isHeld)
         hold?.cancel()
         hold = isHeld ? Task { [weak self, wait] in
             guard (try? await wait(Self.longestHold)) != nil, !Task.isCancelled else { return }
-            self?.keyChanged(false)
+            self?.keyChanged(.talk, isDown: false)
         } : nil
+    }
+}
+
+extension CallChoicesModel.Kept {
+    /// What an older version of the app kept lacks the newer choices, and keeps the others.
+    init(from decoder: any Decoder) throws {
+        self.init()
+        let kept = try decoder.container(keyedBy: CodingKeys.self)
+        func read<Value: Decodable>(_ value: inout Value, _ key: CodingKeys) throws {
+            value = try kept.decodeIfPresent(Value.self, forKey: key) ?? value
+        }
+        try read(&isMuted, .isMuted)
+        try read(&isDeafened, .isDeafened)
+        try read(&isPushToTalk, .isPushToTalk)
+        try read(&keys, .keys)
+        try read(&releaseDelay, .releaseDelay)
+        try read(&findsSpeech, .findsSpeech)
+        try read(&quietest, .quietest)
+        try read(&volumes, .volumes)
+        try read(&microphone, .microphone)
+        try read(&speaker, .speaker)
     }
 }
 

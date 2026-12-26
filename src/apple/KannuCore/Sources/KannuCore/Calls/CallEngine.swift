@@ -16,6 +16,24 @@ public struct CallLinkUpdate: Sendable, Equatable {
     }
 }
 
+/// What arrived on a link so far.
+public struct LinkSound: Sendable, Equatable {
+    /// The sound packets.
+    public var packets: Int
+    /// What shows that the other device is there: checks of the connection, reports and a screen's
+    /// packets too. It goes on while that device is muted and stops with the network.
+    public var signs: Int
+    /// How loud the newest sound was, as its sender wrote it into the packet, whatever volume it is
+    /// played at: decibels below the loudest there is, 127 for silence. Nil before the first.
+    public var loudness: Int?
+
+    public init(packets: Int, signs: Int, loudness: Int?) {
+        self.packets = packets
+        self.signs = signs
+        self.loudness = loudness
+    }
+}
+
 public enum CallScreenUpdate: Sendable, Equatable {
     /// Pictures of the other device's screen began to arrive on a link, or stopped.
     case screen(link: String, isOn: Bool)
@@ -26,17 +44,19 @@ public enum CallScreenUpdate: Sendable, Equatable {
 
 /// The media side of a voice room: one direct link per other device. `VoiceRoomModel` decides
 /// which links exist and carries the session descriptions; the engine knows nothing of groups
-/// or members. `WebRTCCallEngine` is the real one, tests use a fake.
+/// or members. Whether the person is muted or deafened it reads from their `CallSound`.
+/// `WebRTCCallEngine` is the real one, tests use a fake.
 public protocol CallEngine: Sendable {
     /// Asks for the microphone and starts capturing. Throws `KannuError.microphoneDenied`.
     func start() async throws
     /// Closes every link, ends this device's share and releases the microphone.
     func stop() async
-    func setMuted(_ muted: Bool) async
     /// Stops playing what a link receives, or plays it again. The link stays as it is.
     func setPlaying(_ plays: Bool, link: String) async
     /// How loud a link is played, in percent, 100 at first.
     func setVolume(_ percent: Int, link: String) async
+    /// What tells who speaks and who is muted, read several times a second. Nil for no such link.
+    func sound(link: String) async -> LinkSound?
 
     /// Opens a link and returns its offer, complete with this device's network candidates.
     func offer(link: String) async throws -> String

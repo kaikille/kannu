@@ -63,8 +63,12 @@ public actor WebRTCCallEngine: CallEngine {
 
     /// Audio packets a link has sent and received, as WebRTC's statistics count them.
     struct AudioCounters: Sendable, Equatable {
-        var packetsSent: Int
-        var packetsReceived: Int
+        var packetsSent = 0
+        var packetsReceived = 0
+        /// `LinkSound.signs`.
+        var signs = 0
+        /// The size of the sound sent, without the packets' heads.
+        var bytesSent = 0
         /// The energy of the sound sent and of the sound played, which silence adds nothing to.
         var energySent = 0.0
         var energyPlayed = 0.0
@@ -88,7 +92,8 @@ public actor WebRTCCallEngine: CallEngine {
     /// WebRTC holds neither of them itself: let go, the gate would no longer be asked.
     private var processing: (module: LKRTCDefaultAudioProcessingModule, gate: GateKeeper)?
     private var madeMicrophone: MadeMicrophone?
-    private var deviceWatch: Task<Void, Never>?
+    private var hearing = CallHearing()
+    private var hearingWatch: Task<Void, Never>?
     private var links: [String: Link] = [:]
     private var share: Share?
     private var isPicking = false
@@ -138,8 +143,8 @@ public actor WebRTCCallEngine: CallEngine {
             madeMicrophone = made
         }
         if !options.audio.isMicrophone {
-            // Must hold before the first track exists: a track makes the module start its
-            // engine, and outside this mode the engine opens the microphone.
+            // Must hold before the module first starts its engine, which outside this mode opens
+            // the microphone.
             guard factory.audioDeviceModule.setManualRenderingMode(true) == 0,
                 factory.audioDeviceModule.isManualRenderingMode
             else { throw KannuError.other("WebRTC refused to run without an audio device") }
@@ -156,13 +161,40 @@ public actor WebRTCCallEngine: CallEngine {
         }
         processing = (module, gate)
         self.factory = factory
-        // Before the track, which opens the microphone: the first sound is the picked one's.
-        let devices = options.sound.devices()
-        use(devices.now)
+        // Before any link, whose sending opens the microphone: the first sound is the picked one's,
+        // and a muted person's microphone is not opened.
+        let hearing = options.sound.hearing()
+        self.hearing = hearing.now
+        use(hearing.now.devices)
         audioTrack = factory.audioTrack(with: factory.audioSource(with: nil), trackId: "audio")
-        deviceWatch = Task { [weak self] in
-            for await change in devices.changes { await self?.use(change) }
+        hearingWatch = Task { [weak self] in
+            for await change in hearing.changes { await self?.follow(change) }
         }
+    }
+
+    private func follow(_ now: CallHearing) {
+        let before = hearing
+        hearing = now
+        // Of an engine that stopped, a change may still be on its way.
+        guard factory != nil else { return }
+        if now.isMuted != before.isMuted { links.values.forEach(send) }
+        if now.isSilenced != before.isSilenced { links.values.forEach(play) }
+        if now.devices != before.devices { use(now.devices) }
+    }
+
+    /// Without a link that sends its sound WebRTC closes the microphone, and opens it again with
+    /// one. A sender that has only lost its track goes on sending silence, seen in 150.7871.10. One
+    /// that is only switched off opens the microphone on Android. Here it does not, and loses its
+    /// track all the same.
+    private func send(_ link: Link) {
+        link.sender?.track = hearing.isMuted ? nil : audioTrack
+        guard let parameters = link.sender?.parameters else { return }
+        parameters.encodings.forEach { $0.isActive = !hearing.isMuted }
+        link.sender?.parameters = parameters
+    }
+
+    private func play(_ link: Link) {
+        link.connection.incomingAudio?.isEnabled = link.isPlayed && !hearing.isSilenced
     }
 
     /// Goes over to the devices the person picked. One that is not there or does not open leaves
@@ -190,8 +222,8 @@ public actor WebRTCCallEngine: CallEngine {
         let wasSharing = endShare()
         for id in Array(links.keys) { drop(id) }
         audioTrack = nil
-        deviceWatch?.cancel()
-        deviceWatch = nil
+        hearingWatch?.cancel()
+        hearingWatch = nil
         if factory != nil {
             factory = nil
             processing = nil
@@ -202,19 +234,28 @@ public actor WebRTCCallEngine: CallEngine {
         if wasSharing { await options.screen?.stop() }
     }
 
-    public func setMuted(_ muted: Bool) async {
-        audioTrack?.isEnabled = !muted
-        options.sound.gate.forget()
+    public func setPlaying(_ plays: Bool, link id: String) async {
+        links[id]?.isPlayed = plays
+        links[id].map(play)
     }
 
-    public func setPlaying(_ plays: Bool, link id: String) async {
-        links[id]?.connection.incomingAudio?.isEnabled = plays
+    public func sound(link id: String) async -> LinkSound? {
+        guard let connection = links[id]?.connection else { return nil }
+        let counted = await connection.audioCounters()
+        // The newest sound's sender comes first. The number is a share of the loudest there is.
+        let level = connection.audioTransceiver?.receiver.sources.first { $0.sourceType == .SSRC }?.audioLevel?.floatValue
+        return LinkSound(
+            packets: counted.packetsReceived, signs: counted.signs,
+            loudness: level.map { Int(SpeechFinder.loudness(ofPower: $0 * $0).rounded()) })
     }
 
     /// WebRTC keeps the volume of a track it does not play, for when it plays it again.
     public func setVolume(_ percent: Int, link id: String) async {
         (links[id]?.connection.incomingAudio as? LKRTCAudioTrack)?.source.volume = Double(percent) / 100
     }
+
+    /// Whether WebRTC takes the microphone's sound.
+    var isRecording: Bool { factory?.audioDeviceModule.isRecording == true }
 
     /// Whether what a link receives is played. Nil for a link that is not open.
     func isPlaying(link id: String) -> Bool? {
@@ -232,6 +273,11 @@ public actor WebRTCCallEngine: CallEngine {
         let offer = try Self.received(offer)
         let link = try open(id, offering: false)
         try await link.connection.setRemote(LKRTCSessionDescription(type: .offer, sdp: offer))
+        // An answer names the formats in the offer's order otherwise, RED first.
+        if let factory, let transceiver = link.connection.audioTransceiver {
+            let formats = factory.rtpSenderCapabilities(forKind: kLKRTCMediaStreamTrackKindAudio).codecs
+            try? transceiver.setCodecPreferences(formats, error: ())
+        }
         adoptScreen(of: link, named: id)
         let answer = try await link.connection.answer()
         try await link.connection.setLocal(LKRTCSessionDescription(type: .answer, sdp: answer))
@@ -245,21 +291,42 @@ public actor WebRTCCallEngine: CallEngine {
 
     /// Another device's description as WebRTC may have it: with one audio section at most, and
     /// without the lines that name the streams in it. A link then has one audio track, which
-    /// `setPlaying` switches whatever streams the device sends. The lines end where WebRTC ends
-    /// them, at a line feed.
+    /// `setPlaying` switches whatever streams the device sends. RED comes first among the audio
+    /// formats, so that each sound packet this device sends carries the one before it too. The
+    /// lines end where WebRTC ends them, at a line feed.
     static func received(_ sdp: String) throws -> String {
         var audioSections = 0
         var isInAudio = false
-        let lines = sdp.utf8.split(separator: UInt8(ascii: "\n"), omittingEmptySubsequences: false).filter { line in
+        var lines = sdp.utf8.split(separator: UInt8(ascii: "\n"), omittingEmptySubsequences: false).filter { line in
             if line.starts(with: "m=".utf8) {
                 isInAudio = line.starts(with: "m=audio".utf8)
                 if isInAudio { audioSections += 1 }
             }
             // a=ssrc: and a=ssrc-group:
             return !(isInAudio && line.starts(with: "a=ssrc".utf8))
-        }
+        }.map { String(Substring($0)) }
         guard audioSections <= 1 else { throw KannuError.other("a description with more than one audio section") }
-        return lines.map { String(Substring($0)) }.joined(separator: "\n")
+        if let audio = lines.firstIndex(where: { $0.hasPrefix("m=audio") }) {
+            lines[audio] = preferringRED(in: lines[audio], of: lines[(audio + 1)...].prefix { !$0.hasPrefix("m=") })
+        }
+        return lines.joined(separator: "\n")
+    }
+
+    /// The first line of an audio section with the numbers its other lines give to RED before the
+    /// rest. A line reads "m=audio 9 UDP/TLS/RTP/SAVPF 111 63", then "a=rtpmap:63 red/48000/2".
+    private static func preferringRED(in line: String, of section: ArraySlice<String>) -> String {
+        let red = section.compactMap { attribute -> Substring? in
+            let parts = attribute.split(separator: " ", maxSplits: 1)
+            guard parts.count == 2, parts[0].hasPrefix("a=rtpmap:"), parts[1].lowercased().hasPrefix("red/")
+            else { return nil }
+            return parts[0].dropFirst("a=rtpmap:".count)
+        }
+        let end = line.hasSuffix("\r") ? "\r" : ""
+        let fields = line.dropLast(end.count).split(separator: " ")
+        guard !red.isEmpty, fields.count > 3 else { return line }
+        let formats = fields[3...]
+        return (fields[..<3] + formats.filter(red.contains) + formats.filter { !red.contains($0) })
+            .joined(separator: " ") + end
     }
 
     public func close(link id: String) async {
@@ -362,11 +429,13 @@ public actor WebRTCCallEngine: CallEngine {
         else { throw KannuError.other("WebRTC could not open a link") }
         // One transceiver that sends this device's audio and receives the other's. On an
         // answering link the offer's audio section takes it over.
-        connection.add(audioTrack, streamIds: ["kannu"])
+        let sender = connection.add(audioTrack, streamIds: ["kannu"])
         // WebRTC assumes 300 kbit/s until it has measured the link, and VideoToolbox, having
         // spent seconds of that on a share's first picture, drops the pictures after it.
         connection.setBweMinBitrateBps(nil, currentBitrateBps: Self.assumedBitrate, maxBitrateBps: nil)
-        var link = Link(connection: connection, observer: observer)
+        var link = Link(connection: connection, observer: observer, sender: sender)
+        if hearing.isMuted { send(link) }
+        play(link)
         if offering {
             let both = LKRTCRtpTransceiverInit()
             both.direction = .sendRecv
@@ -457,6 +526,10 @@ public actor WebRTCCallEngine: CallEngine {
     private struct Link {
         let connection: LKRTCPeerConnection
         let observer: LinkObserver
+        /// Of this device's sound.
+        let sender: LKRTCRtpSender?
+        /// By `setPlaying`.
+        var isPlayed = true
         var screen: Screen?
     }
 
@@ -900,22 +973,29 @@ extension LKRTCPeerConnection {
     }
 
     /// The track of the other device's sound. WebRTC plays a track only while it is enabled.
-    fileprivate var incomingAudio: LKRTCMediaStreamTrack? {
-        transceivers.first { $0.mediaType == .audio }?.receiver.track
-    }
+    fileprivate var incomingAudio: LKRTCMediaStreamTrack? { audioTransceiver?.receiver.track }
+
+    fileprivate var audioTransceiver: LKRTCRtpTransceiver? { transceivers.first { $0.mediaType == .audio } }
 
     fileprivate func audioCounters() async -> WebRTCCallEngine.AudioCounters {
         await withCheckedContinuation { continuation in
             statistics { report in
-                var counters = WebRTCCallEngine.AudioCounters(packetsSent: 0, packetsReceived: 0)
-                for entry in report.statistics.values where entry.values["kind"] as? String == "audio" {
-                    let energy = (entry.values["totalAudioEnergy"] as? NSNumber)?.doubleValue ?? 0
-                    if entry.type == "media-source" { counters.energySent += energy }
-                    if entry.type == "inbound-rtp" { counters.energyPlayed += energy }
-                    if entry.type == "outbound-rtp" {
-                        counters.packetsSent += (entry.values["packetsSent"] as? NSNumber)?.intValue ?? 0
-                    } else if entry.type == "inbound-rtp" {
-                        counters.packetsReceived += (entry.values["packetsReceived"] as? NSNumber)?.intValue ?? 0
+                var counters = WebRTCCallEngine.AudioCounters()
+                for entry in report.statistics.values {
+                    switch (entry.type, entry.values["kind"] as? String) {
+                    case ("media-source", "audio"):
+                        counters.energySent += entry.number("totalAudioEnergy")
+                    case ("outbound-rtp", "audio"):
+                        counters.packetsSent += Int(entry.number("packetsSent"))
+                        counters.bytesSent += Int(entry.number("bytesSent"))
+                    case ("inbound-rtp", "audio"):
+                        counters.packetsReceived += Int(entry.number("packetsReceived"))
+                        counters.energyPlayed += entry.number("totalAudioEnergy")
+                    case ("candidate-pair", _):
+                        counters.signs += Int(entry.number("requestsReceived") + entry.number("responsesReceived"))
+                    case ("transport", _):
+                        counters.signs += Int(entry.number("packetsReceived"))
+                    default: break
                     }
                 }
                 continuation.resume(returning: counters)
@@ -926,22 +1006,15 @@ extension LKRTCPeerConnection {
     fileprivate func screenCounters() async -> WebRTCCallEngine.ScreenCounters {
         await withCheckedContinuation { continuation in
             statistics { report in
-                func number(_ name: String, of entry: LKRTCStatistics) -> Int {
-                    (entry.values[name] as? NSNumber)?.intValue ?? 0
-                }
-                func format(of entry: LKRTCStatistics) -> String? {
-                    let codec = (entry.values["codecId"] as? String).flatMap { report.statistics[$0] }
-                    return (codec?.values["mimeType"] as? String)?.split(separator: "/").last.map(String.init)
-                }
                 var counters = WebRTCCallEngine.ScreenCounters()
                 for entry in report.statistics.values where entry.values["kind"] as? String == "video" {
                     if entry.type == "outbound-rtp" {
-                        counters.formatSent = format(of: entry)
-                        counters.picturesSent = number("framesEncoded", of: entry)
-                        counters.bytesSent = number("bytesSent", of: entry)
+                        counters.formatSent = report.format(of: entry)
+                        counters.picturesSent = Int(entry.number("framesEncoded"))
+                        counters.bytesSent = Int(entry.number("bytesSent"))
                     } else if entry.type == "inbound-rtp" {
-                        counters.formatReceived = format(of: entry)
-                        counters.picturesReceived = number("framesDecoded", of: entry)
+                        counters.formatReceived = report.format(of: entry)
+                        counters.picturesReceived = Int(entry.number("framesDecoded"))
                     }
                 }
                 continuation.resume(returning: counters)
@@ -952,5 +1025,17 @@ extension LKRTCPeerConnection {
     private static func result(_ description: LKRTCSessionDescription?, _ error: Error?) -> Result<String, Error> {
         if let description { return .success(description.sdp) }
         return .failure(KannuError.other(error?.localizedDescription ?? "WebRTC made no session description"))
+    }
+}
+
+extension LKRTCStatistics {
+    fileprivate func number(_ name: String) -> Double { (values[name] as? NSNumber)?.doubleValue ?? 0 }
+}
+
+extension LKRTCStatisticsReport {
+    /// The name of an entry's format, such as VP8.
+    fileprivate func format(of entry: LKRTCStatistics) -> String? {
+        let codec = (entry.values["codecId"] as? String).flatMap { statistics[$0] }
+        return (codec?.values["mimeType"] as? String)?.split(separator: "/").last.map(String.init)
     }
 }

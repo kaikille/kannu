@@ -15,11 +15,16 @@ struct VoiceRoomBar: View {
             HStack {
                 Label("Voice room", systemImage: "waveform")
                     .font(.headline)
+                if isHere { SpeakingMark("You are speaking", isOn: voice.isSpeaking) }
                 Spacer()
                 CallSoundButton(choices: voice.choices)
                 if isHere {
                     VoiceRoomControls(voice: voice)
                 } else {
+                    // In a room they stand with its other buttons.
+                    if voice.joinedGroupID == nil, guests.joinedGroupID == nil {
+                        MuteButtons(choices: voice.choices).buttonStyle(.bordered)
+                    }
                     GuestRoomLeavingButton(
                         "Join", ending: "End the room and join", guests: guests, isOn: canJoin
                     ) {
@@ -30,7 +35,7 @@ struct VoiceRoomBar: View {
                 }
             }
             if isHere {
-                TalkingLine(choices: voice.choices, isMuted: voice.isMuted)
+                TalkingLine(choices: voice.choices)
                 if voice.participants.isEmpty {
                     Text("Nobody else is here yet.")
                         .font(.footnote)
@@ -62,18 +67,14 @@ struct VoiceRoomBar: View {
     }
 }
 
-/// Mute, share the screen where the device can, and leave, wherever the room the device is in
+/// Mute, deafen, share the screen where the device can, and leave, wherever the room the device is in
 /// is shown.
 struct VoiceRoomControls: View {
     let voice: VoiceRoomModel
 
     var body: some View {
         HStack {
-            Button(voice.isMuted ? "Unmute" : "Mute", systemImage: voice.isMuted ? "mic.slash.fill" : "mic.fill") {
-                Task { await voice.setMuted(!voice.isMuted) }
-            }
-            .labelStyle(.iconOnly)
-            .tint(voice.isMuted ? .red : nil)
+            MuteButtons(choices: voice.choices)
             if voice.canShareScreen {
                 Button(
                     voice.isSharingScreen ? "Stop sharing" : "Share screen",
@@ -106,6 +107,7 @@ private struct ParticipantRow: View {
     var body: some View {
         HStack {
             Text(verbatim: participant.displayName)
+            SpeakingMark("Speaking", isOn: participant.isSpeaking)
             Spacer()
             if participant.isSharingScreen {
                 Label("Sharing a screen", systemImage: "rectangle.inset.filled.and.person.filled")
@@ -115,10 +117,19 @@ private struct ParticipantRow: View {
             }
             VolumeButton(name: participant.displayName, volume: participant.volume, set: setVolume)
             if let link = participant.link {
-                Label(link.text, systemImage: link.symbol)
+                state(link)
                     .font(.footnote)
-                    .foregroundStyle(link == .failed ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
+                    .foregroundStyle(
+                        link == .failed && !participant.isConnectingAgain
+                            ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
             }
         }
+    }
+
+    private func state(_ link: CallLinkState) -> some View {
+        if participant.isConnectingAgain { return Label("Connecting again", systemImage: "arrow.clockwise") }
+        if link == .connected, participant.isDeafened { return Label("Deafened", systemImage: "headphones.slash") }
+        if link == .connected, participant.isMuted { return Label("Muted", systemImage: "mic.slash") }
+        return Label(link.text, systemImage: link.symbol)
     }
 }

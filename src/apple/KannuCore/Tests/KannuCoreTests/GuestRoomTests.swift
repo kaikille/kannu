@@ -1241,21 +1241,6 @@ import Testing
         #expect(await nameless.sent() == [.join(name: "")])
     }
 
-    @Test func theEngineEndsUpAsTheLastTapOnMuteSays() async throws {
-        let device = try await Device()
-        let model = device.model
-        await device.engine.set(heldMute: true)
-        let muting = Task { await model.setMuted(true) }
-        #expect(await eventually { await device.engine.waitingMutes == 1 })
-        let unmuting = Task { await model.setMuted(false) }
-        await device.settle()
-        await device.engine.set(heldMute: nil)
-        await muting.value
-        await unmuting.value
-        #expect(model.isMuted == false)
-        #expect(await device.engine.isMuted == false)
-    }
-
     @Test func anyFreshEventShowsItsSenderIsInTheRoom() async throws {
         // The other's join never arrived, its answer to a third device did.
         let device = try await Device()
@@ -1343,12 +1328,11 @@ import Testing
 
     @Test func leavingSaysSoAndJoiningAgainIsANewDevice() async throws {
         let device = try await Device(role: .guest)
-        await device.model.setMuted(true)
-        #expect(device.model.isMuted)
-        #expect(await device.engine.isMuted)
+        device.model.choices.switchMute()
         await device.model.leave()
         #expect(device.model.room == nil)
-        #expect(device.model.isMuted == false)
+        // The mute holds for the next room, whichever it is.
+        #expect(device.model.choices.isMuted)
         #expect(await device.sent() == [.join(name: "Device"), .leave])
         #expect(await device.engine.stopCount == 1)
 

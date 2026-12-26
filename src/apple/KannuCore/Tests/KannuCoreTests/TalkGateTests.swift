@@ -84,7 +84,11 @@ import Testing
         let gate = TalkGate()
         gate.send(.speech)
         _ = Self.through(gate, 50, Self.voice)
-        gate.forget()
+        gate.setMuted(true)
+        // Whatever still comes from the microphone goes nowhere.
+        #expect(Self.through(gate, 50, Self.voice).allSatisfy { $0 == SpeechFinder.silence })
+        #expect(gate.reading == nil)
+        gate.setMuted(false)
         #expect(Self.through(gate, 100) { _ in 0 }.allSatisfy { $0 == SpeechFinder.silence })
     }
 }

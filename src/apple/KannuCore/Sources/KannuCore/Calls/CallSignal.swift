@@ -28,11 +28,15 @@ public enum CallSignal: Sendable, Equatable {
     case leave
     case offer(to: CallPeer, link: String, sdp: String)
     case answer(to: CallPeer, link: String, sdp: String)
+    /// The device is in the room, and whether its person hears nobody. The highest number of a
+    /// stay is the newest, whatever order they arrive in.
+    case here(isDeafened: Bool, number: Int)
 
     public static let joinKind: UInt64 = 4810
     public static let leaveKind: UInt64 = 4811
     public static let offerKind: UInt64 = 4812
     public static let answerKind: UInt64 = 4813
+    public static let hereKind: UInt64 = 4814
 
     static let version = 1
     static let maxDescriptionBytes = 32_768
@@ -43,6 +47,7 @@ public enum CallSignal: Sendable, Equatable {
         case .leave: Self.leaveKind
         case .offer: Self.offerKind
         case .answer: Self.answerKind
+        case .here: Self.hereKind
         }
     }
 
@@ -64,6 +69,9 @@ public enum CallSignal: Sendable, Equatable {
             wire.to = Wire.Target(account: to.accountID, session: to.sessionID)
             wire.link = link
             wire.sdp = sdp
+        case .here(let isDeafened, let number):
+            wire.deafened = isDeafened
+            wire.n = number
         }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
@@ -72,13 +80,17 @@ public enum CallSignal: Sendable, Equatable {
 
     /// Nil for another kind, another version or a malformed event.
     public static func parse(kind: UInt64, content: String) -> (session: String, signal: CallSignal)? {
-        guard (joinKind...answerKind).contains(kind),
+        guard (joinKind...hereKind).contains(kind),
             let json = GuestJSON(content.utf8), let wire = try? Wire(json),
             wire.v == version, let session = wire.session, isID(session)
         else { return nil }
         switch kind {
         case joinKind: return (session, .join)
         case leaveKind: return (session, .leave)
+        case hereKind:
+            // The upper limit of a whole number is GuestJSON's.
+            guard let isDeafened = wire.deafened, let number = wire.n, number >= 1 else { return nil }
+            return (session, .here(isDeafened: isDeafened, number: number))
         default:
             guard let to = wire.to, !to.account.isEmpty, isID(to.session), let link = wire.link, isID(link),
                 let sdp = wire.sdp, !sdp.isEmpty, sdp.utf8.count <= maxDescriptionBytes
@@ -99,6 +111,8 @@ public enum CallSignal: Sendable, Equatable {
         var to: Target?
         var link: String?
         var sdp: String?
+        var deafened: Bool?
+        var n: Int?
     }
 }
 
@@ -115,5 +129,7 @@ extension CallSignal.Wire {
         }
         link = try json.field("link", \.text)
         sdp = try json.field("sdp", \.text)
+        deafened = try json.field("deafened", \.bool)
+        n = try json.field("n", \.whole)
     }
 }

@@ -54,7 +54,7 @@ struct GuestRoomBar: View {
                 }
             }
             if isHere {
-                TalkingLine(choices: guests.room.choices, isMuted: guests.room.isMuted)
+                TalkingLine(choices: guests.room.choices)
                 if guests.room.participants.isEmpty {
                     Text("Nobody else is here yet.")
                         .font(.footnote)
@@ -79,19 +79,13 @@ struct GuestRoomBar: View {
     }
 }
 
-/// Mute, leave and end, wherever the guest room the device is in is shown.
+/// Mute, deafen, leave and end, wherever the guest room the device is in is shown.
 struct GuestRoomControls: View {
     let guests: GuestRoomsModel
 
     var body: some View {
         HStack {
-            Button(
-                guests.room.isMuted ? "Unmute" : "Mute", systemImage: guests.room.isMuted ? "mic.slash.fill" : "mic.fill"
-            ) {
-                Task { await guests.room.setMuted(!guests.room.isMuted) }
-            }
-            .labelStyle(.iconOnly)
-            .tint(guests.room.isMuted ? .red : nil)
+            MuteButtons(choices: guests.room.choices)
             GuestRoomLeavingButton("Leave", ending: "End the room", guests: guests) {
                 await guests.leave()
             }

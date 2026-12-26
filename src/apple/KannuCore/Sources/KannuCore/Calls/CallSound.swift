@@ -11,6 +11,15 @@ public struct CallDevices: Sendable, Equatable {
     }
 }
 
+/// What the engine that runs follows as the person changes it.
+struct CallHearing: Equatable {
+    var devices = CallDevices()
+    /// Whether the microphone is closed and nothing goes out, by a mute or by deafening.
+    var isMuted = false
+    /// Whether nobody is played, whatever a link's own switch says.
+    var isSilenced = false
+}
+
 /// What the person chose for the sound of their calls, as the call engines read it, and what the
 /// engines say back. The voice room's engine and the guest room's share one: a device is in one
 /// room at a time. `CallChoicesModel` sets it.
@@ -18,8 +27,8 @@ public final class CallSound: Sendable {
     public let gate = TalkGate()
 
     private struct State {
-        var devices = CallDevices()
-        var follower: AsyncStream<CallDevices>.Continuation?
+        var hearing = CallHearing()
+        var follower: AsyncStream<CallHearing>.Continuation?
         var refused: AsyncStream<CallDevices>.Continuation?
     }
 
@@ -27,22 +36,23 @@ public final class CallSound: Sendable {
 
     public init() {}
 
-    public func use(_ devices: CallDevices) {
+    func use(_ hearing: CallHearing) {
+        gate.setMuted(hearing.isMuted)
         state.withLock {
-            guard $0.devices != devices else { return }
-            $0.devices = devices
-            $0.follower?.yield(devices)
+            guard $0.hearing != hearing else { return }
+            $0.hearing = hearing
+            $0.follower?.yield(hearing)
         }
     }
 
-    /// The devices to use now, and each change after, for the engine that runs. An engine that
+    /// What to use now, and the newest after each change, for the engine that runs. An engine that
     /// starts takes the place of one that ended.
-    func devices() -> (now: CallDevices, changes: AsyncStream<CallDevices>) {
-        let (stream, continuation) = AsyncStream.makeStream(of: CallDevices.self, bufferingPolicy: .bufferingNewest(1))
+    func hearing() -> (now: CallHearing, changes: AsyncStream<CallHearing>) {
+        let (stream, continuation) = AsyncStream.makeStream(of: CallHearing.self, bufferingPolicy: .bufferingNewest(1))
         let now = state.withLock {
             $0.follower?.finish()
             $0.follower = continuation
-            return $0.devices
+            return $0.hearing
         }
         return (now, stream)
     }

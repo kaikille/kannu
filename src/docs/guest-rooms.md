@@ -284,11 +284,12 @@ taken, the 60 seconds of a timestamp and the 30 seconds of a link. Beside them:
 - Since 2026-12-25, Claude's, on Linux and Windows: a volume for each device in the room, push to
   talk and a sound when one comes or goes, by the rules under [The voice
   room](design.md#the-voice-room). A volume goes by the device's key and ends with the stay. A
-  device that a `remove` put out counts as gone.
-- Since 2026-12-26, Claude's, on Linux and Windows: mute and deafen are one choice for every room, by
-  [Mute and deafen](design.md#mute-and-deafen), and hold before a join here too. A deafened device
-  plays nobody, whatever a `mute` said of them, and is shown to the others as muted. No event here
-  tells of it.
+  device that a `remove` put out counts as gone. Since 2026-12-26 the Mac and the iPhone have the
+  volume and the Mac push to talk.
+- Since 2026-12-26, Claude's, on Linux, Windows, the Mac and the iPhone: mute and deafen are one
+  choice for every room, by [Mute and deafen](design.md#mute-and-deafen), and hold before a join
+  here too. A deafened device plays nobody, whatever a `mute` said of them, and is shown to the
+  others as muted. No event here tells of it.
 - Since 2026-12-16: a device keeps, for each device, the `at` of the newest `mute` it took, and
   ignores a `mute` for that device with an older `at`. Of two with the same `at`, silenced
   stands. The 60 seconds count from an event's `created_at`, never from its `at`.
@@ -476,7 +477,7 @@ each group, see [The Pi relay](design.md#the-pi-relay).
 
 Not built, and not in this spec: screen sharing in a guest room, more than one open guest room
 in a group, a host that hands the room on when its app quits, and a volume for each device on
-the guests' page and in the Mac and iPhone app.
+the guests' page.
 
 Found in the first build: a device that joined after a `mute` never learned of it and played the
 silenced device, since no host said the `mute` again; and of two `mute` events for one device
@@ -522,7 +523,7 @@ role exists in `KannuCore` too, where the tests use it.
 | When an event is sent | Once one relay answered `OK` with `true`. With none in 10 seconds, or every relay refusing or unreachable, the send fails. A relay that connects while an event waits gets it too | The spec's "one relay took its join". The 10 seconds are Claude's judgement |
 | Where the rules are | `GuestRoomModel`, over the `CallEngine` the voice room uses, with an engine of its own that has no screen source | The rules are tested against the fake engine and the fake transport |
 | Signing and checking | Off the main thread, as the 600000 rounds are | A debug build takes milliseconds for each, see below, and the unit tests of other models, which share the main thread, raced their own timeouts while the room's tests signed there |
-| Volume and what goes out | Since 2026-12-26 as in the voice room, see [its rows](design.md#the-mac-and-iphone-build). A volume goes by the device's key and holds for the stay | The rule on the volume of a person |
+| Volume, what goes out, mute and deafen | Since 2026-12-26 as in the voice room, see [its rows](design.md#the-mac-and-iphone-build). A volume goes by the device's key and holds for the stay | The rules on the volume of a person and on mute and deafen |
 | Silencing | `CallEngine.setPlaying`, which switches off the track a link receives on. The link and its packets go on | A `mute` lifts without a new offer |
 | Mutes | Since 2026-12-23 the rules on mutes of 2026-12-16 and of that day: `at` and its limit, the newest decision standing, a host saying every decision it holds at the first fresh event it takes from a device and again when that device says its join again and its link lives no more, and none held against a device that proves to be a host. A `mute` without `at` does not parse, so this app ignores the mutes of a Mac or iPhone app built before. The engine is told to play a link or not by the newest decision at the moment it is told | The spec. Of two quick decisions the older one is never played |
 | Names | Since 2026-12-23 every offer and every answer carries the device's own `name`, and a device takes a name from either as from a join. One without, as an app built before sends both, still links and takes no known name away. `GuestSignal.shown` makes one line of a name, its own before the cut and every other when it arrives | The spec |

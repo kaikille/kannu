@@ -1,4 +1,4 @@
-/// Starts, stops and mutes a room's engine in the order asked. A start may wait for the person to
+/// Starts and stops a room's engine in the order asked. A start may wait for the person to
 /// answer for the microphone, and the stop of a room left meanwhile comes after it.
 @MainActor
 final class EngineSwitch {
@@ -22,11 +22,6 @@ final class EngineSwitch {
             _ = afterLast { await $0.stop() }
         }
         _ = await last?.result
-    }
-
-    /// Returns once the engine was told, after every mute asked for before this one.
-    func setMuted(_ muted: Bool) async {
-        _ = await afterLast { await $0.setMuted(muted) }.result
     }
 
     private func afterLast(

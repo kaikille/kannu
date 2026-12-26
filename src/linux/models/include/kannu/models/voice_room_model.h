@@ -33,7 +33,7 @@ public:
         // Whether the link was there before and may come back by itself.
         IsConnectingAgain,
         IsSpeaking,
-        // Whether the device sends no sound. A muted Mac, phone or guest is not told.
+        // Whether the device sends no sound. A muted guest is not told.
         IsMuted,
         // Whether its person hears nobody and nobody hears them.
         IsDeafened,

@@ -157,12 +157,122 @@ import CoreAudio
         await bob.setPlaying(true, link: "to-alice")
         #expect((3...5).contains(try await heard().energy / normal.energy))
 
-        await alice.setMuted(true)
-        #expect(try await heard().energy < 1e-5)
+        // The energy of a level of 24 is 10 to the power of -2.4.
+        #expect(await bob.sound(link: "to-alice")?.loudness == 24)
+
+        // Muted, nothing goes out at all, and the checks of the connection go on.
+        options.sound.use(CallHearing(isMuted: true))
+        var muted = try await heard()
+        // On a busy computer what was on its way takes longer.
+        for _ in 0..<3 where muted.energy >= 1e-5 || muted.packets > 0 { muted = try await heard() }
+        #expect(muted.energy < 1e-5 && muted.packets == 0)
+        #expect(gate.reading == nil)
+        let signs = await bob.sound(link: "to-alice")?.signs ?? 0
+        #expect(await until { await (bob.sound(link: "to-alice")?.signs ?? 0) > signs })
+        #expect(await bobStates.last("to-alice") == .connected)
+        options.sound.use(CallHearing())
+        #expect(await until { gate.reading != nil })
+        let again = try await heard()
+        #expect((3...5).contains(again.energy / normal.energy) && again.packets > 15)
+        #expect(await bob.sound(link: "no such link") == nil)
         print("[webrtc test] energy with the key up \(closed.energy), held \(normal.energy), at 200 percent \(loud.energy)")
         await alice.stop()
         await bob.stop()
         #expect(gate.reading == nil)
+    }
+
+    /// Muted before the call, a device sends nothing from the first moment, and neither end's sound
+    /// is played to a person who is deafened, on a link opened later too.
+    @Test(.timeLimit(.minutes(1)))
+    func aPersonMayBeMutedAndDeafenedBeforeTheyJoin() async throws {
+        let mine = Self.options
+        mine.sound.use(CallHearing(isMuted: true, isSilenced: true))
+        let alice = WebRTCCallEngine(options: mine)
+        let others = (0..<2).map { _ in
+            var options = Self.options
+            options.audio = .made { for index in $0.indices { $0[index] = .random(in: -3000...3000) } }
+            options.sound.gate.send(.everything)
+            return WebRTCCallEngine(options: options)
+        }
+        for engine in [alice] + others { try await engine.start() }
+        // One link that Alice offers and one that she answers.
+        let offer = try await alice.offer(link: "to-0")
+        try await alice.accept(answer: try await others[0].answer(link: "to-alice", offer: offer), link: "to-0")
+        let answer = try await alice.answer(link: "to-1", offer: try await others[1].offer(link: "to-alice"))
+        try await others[1].accept(answer: answer, link: "to-alice")
+        for link in ["to-0", "to-1"] {
+            #expect(await until { await (alice.audioCounters(link: link)?.packetsReceived ?? 0) > 50 })
+            #expect(await alice.isPlaying(link: link) == false)
+            let counted = try #require(await alice.audioCounters(link: link))
+            #expect(counted.packetsSent == 0 && counted.energyPlayed < 1e-5)
+        }
+        for other in others { #expect(await other.sound(link: "to-alice")?.packets == 0) }
+        // The microphone is opened with the first sound that goes out.
+        #expect(await others[0].isRecording)
+        #expect(await alice.isRecording == false)
+
+        // What a host silenced stays so when the person hears again.
+        await alice.setPlaying(false, link: "to-0")
+        await alice.setPlaying(true, link: "to-1")
+        #expect(await alice.isPlaying(link: "to-1") == false)
+        mine.sound.use(CallHearing())
+        #expect(await until { await (alice.audioCounters(link: "to-1")?.energyPlayed ?? 0) > 1e-3 })
+        #expect(await alice.isPlaying(link: "to-0") == false)
+        #expect(try #require(await alice.audioCounters(link: "to-0")).energyPlayed < 1e-5)
+        for other in others { #expect(await until { await (other.sound(link: "to-alice")?.packets ?? 0) > 20 }) }
+        #expect(await alice.isRecording)
+        mine.sound.use(CallHearing(isMuted: true))
+        #expect(await until { await alice.isRecording == false })
+        for engine in [alice] + others { await engine.stop() }
+    }
+
+    /// Told by the size of the packets: WebRTC's statistics name Opus either way.
+    @Test(.timeLimit(.minutes(1)))
+    func eachSoundPacketCarriesTheOneBeforeItToo() async throws {
+        /// The bytes in a packet of made-up noise that the first of two engines sends the other.
+        func size(_ rewrite: (String) -> String = { $0 }) async throws -> Double {
+            var options = Self.options
+            options.audio = .made { for index in $0.indices { $0[index] = .random(in: -3000...3000) } }
+            options.sound.gate.send(.everything)
+            let alice = WebRTCCallEngine(options: options)
+            let bob = WebRTCCallEngine(options: Self.options)
+            for engine in [alice, bob] { try await engine.start() }
+            let (offer, answer) = try await Self.link(
+                alice, "to-bob", bob, "to-alice", offer: rewrite, answer: rewrite)
+            // Its own descriptions name Opus first, so another app goes on sending what it did.
+            for description in [offer, answer] { #expect(description.contains("SAVPF 111 ")) }
+            #expect(await until { await (alice.audioCounters(link: "to-bob")?.packetsSent ?? 0) > 100 })
+            let counted = try #require(await alice.audioCounters(link: "to-bob"))
+            for engine in [alice, bob] { await engine.stop() }
+            return Double(counted.bytesSent) / Double(counted.packetsSent)
+        }
+        let double = try await size()
+        // An end that does not name the format gets single ones.
+        let single = try await size {
+            $0.replacingOccurrences(of: "SAVPF 111 63 ", with: "SAVPF 111 ")
+                .replacingOccurrences(of: "a=rtpmap:63 red/48000/2\r\n", with: "")
+                .replacingOccurrences(of: "a=fmtp:63 111/111\r\n", with: "")
+        }
+        print("[webrtc test] a sound packet has \(double) bytes with the one before it, \(single) alone")
+        #expect(double > 1.7 * single)
+    }
+
+    @Test func onlyTheAudioSectionsFormatsAreMoved() throws {
+        let sdp = """
+            v=0
+            m=video 9 UDP/TLS/RTP/SAVPF 96 63
+            a=rtpmap:63 red/90000
+            m=audio 9 UDP/TLS/RTP/SAVPF 111 9 63
+            a=rtpmap:111 opus/48000/2
+            a=rtpmap:63 RED/48000/2
+            a=fmtp:63 111/111
+
+            """
+        for end in ["\n", "\r\n"] {
+            let lines = sdp.replacingOccurrences(of: "\n", with: end)
+            #expect(
+                try WebRTCCallEngine.received(lines) == lines.replacingOccurrences(of: "SAVPF 111 9 63", with: "SAVPF 63 111 9"))
+        }
     }
 
     /// What the design rests on: a device only links to the holder of the certificate whose

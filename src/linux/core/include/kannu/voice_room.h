@@ -89,10 +89,10 @@ public:
         // Whether the person speaks. It changes all through a call, so a view updates the row it
         // has in place of making it anew.
         bool isSpeaking = false;
-        // Whether the device sends no sound, as Linux and Windows do while muted. A muted Mac,
-        // iPhone, Android phone or guest sends silence and is not told from a quiet person.
+        // Whether the device sends no sound, as every app does while muted. A guest's page sends
+        // silence and is not told from a quiet person.
         bool isMuted = false;
-        // Whether the device said that its person hears nobody, which only Linux and Windows do.
+        // Whether the device said that its person hears nobody.
         bool isDeafened = false;
         // How loud this device plays them, in percent, by CallChoices.
         int volume = CallChoices::normalVolume;

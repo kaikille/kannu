@@ -39,21 +39,23 @@ public final class TalkGate: Sendable {
         state.withLock { $0.isHeld = isHeld }
     }
 
-    /// Nil while no microphone is open.
-    public var reading: Reading? { state.withLock { $0.reading } }
+    /// Muted, nothing goes out from this moment on, whatever a microphone still records.
+    func setMuted(_ isMuted: Bool) {
+        state.withLock {
+            guard $0.isMuted != isMuted else { return }
+            $0.isMuted = isMuted
+            $0.close()
+        }
+    }
 
-    /// What was recorded until now never goes out after this. For a mute and its end.
-    func forget() {
-        state.withLock { $0.forget() }
+    /// Nil while no microphone gives sound, and for a muted person.
+    public var reading: Reading? {
+        state.withLock { ContinuousClock.now - $0.readAt < .milliseconds(200) ? $0.reading : nil }
     }
 
     /// The microphone was closed.
     func close() {
-        state.withLock {
-            $0.forget()
-            $0.finder = SpeechFinder()
-            $0.reading = nil
-        }
+        state.withLock { $0.close() }
     }
 
     /// The next 10 ms of one channel, on WebRTC's thread. They are changed in place.
@@ -68,21 +70,31 @@ public final class TalkGate: Sendable {
         static let piecesHeld = 60 + piecesBefore
 
         var sending = Sending.speech
+        var isMuted = false
         var isHeld = false
         var reading: Reading?
+        var readAt = ContinuousClock.now
         var finder = SpeechFinder()
         /// The sound held back, the oldest first.
         var earlier: [[Float]] = []
         var left = 0
         var level: Float = 0
 
+        /// What was recorded until now never goes out after this.
         mutating func forget() {
             earlier = []
             left = 0
             level = 0
         }
 
+        mutating func close() {
+            forget()
+            finder = SpeechFinder()
+            reading = nil
+        }
+
         mutating func process(_ sound: UnsafeMutableBufferPointer<Float>, rate: Int) {
+            guard !isMuted else { return sound.update(repeating: 0) }
             let loudness = Int(SpeechFinder.loudness(UnsafeBufferPointer(sound)).rounded())
             // Asked for every sound, so that the floor under it is known when speech is looked for.
             let isSpeech = finder.isSpeech(UnsafeBufferPointer(sound), rate: rate, goesOn: left > 0)
@@ -100,6 +112,7 @@ public final class TalkGate: Sendable {
                 isOpen = isHeld || left > 0
             }
             reading = Reading(loudness: loudness, isOpen: isOpen)
+            readAt = .now
             fade(sound, to: isOpen ? 1 : 0)
         }
 

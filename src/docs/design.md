@@ -1034,8 +1034,8 @@ What a device in the room does:
   first one: it adds the device if it is not on the record, and changes nothing if it is.
 - Since 2026-12-24, Claude's, on Linux, and on Windows by its shared code: a link that was connected
   and then failed comes back by itself. The device says its join again, under the session it has,
-  and by the rule before the other one closes the dead link and offers anew. Android does the same
-  since 2026-12-26. The Mac and the iPhone take such a join and do not send one yet.
+  and by the rule before the other one closes the dead link and offers anew. Android, the Mac and the
+  iPhone do the same since 2026-12-26.
   - The first join goes out 1 second after the failure, so links that fail together cost one. While
     the link is still not back, three more follow, 10, 30 and 90 seconds after the one before. Each
     is sent at a look every 5 seconds, so up to 5 seconds late. After the fourth the device waits 30
@@ -1068,7 +1068,7 @@ off all the same, since a host is a device of a member.
 code. So the text field stays on then, or nobody could type at once.
 
 Who is speaking, since 2026-12-24, Claude's, on Linux and Windows, which share the rules, and since
-2026-12-26 on Android. No event says it. WebRTC writes how loud each sound packet is into the
+2026-12-26 on Android, the Mac and the iPhone. No event says it. WebRTC writes how loud each sound packet is into the
 packet, in decibels below the loudest there is, as RFC 6464 has it, and every app and the guests'
 page send with WebRTC. So:
 
@@ -1086,7 +1086,7 @@ A sender whose packets carry no such number is never shown as speaking. The meas
 and 0.8 seconds is under [What the Linux tests showed](#what-the-linux-tests-showed).
 
 Who is muted, since 2026-12-24, Claude's, on Linux and Windows, which share the rules, and since
-2026-12-26 on Android. No event says it either. A muted device on these sends no sound packet, and
+2026-12-26 on Android, the Mac and the iPhone. No event says it either. A muted device on these sends no sound packet, and
 an open microphone sends 50 a second, in a silent room and while its person does not speak too. So:
 
 - A person is shown as muted once the looks have found no new sound packet on their connected link
@@ -1098,25 +1098,25 @@ an open microphone sends 50 a second, in a silent room and while its person does
 - With neither, the link itself may be dying, and nothing is shown until WebRTC says so.
 - A device whose microphone is gone or was refused sends nothing either and is shown as muted. That
   nobody hears the person is true of both.
-- A muted Mac, iPhone or guest is not shown as muted. They go on sending digital
-  silence, 127 in every packet, and a made-up microphone that gave nothing but zeros sent the same,
+- A muted guest is not shown as muted, nor is a muted Mac or iPhone with a Kannu from before
+  2026-12-26. They go on sending digital silence, 127 in every packet, and a made-up microphone that gave nothing but zeros sent the same,
   see [What the Linux tests showed](#what-the-linux-tests-showed). A headset with a switch or a
   noise gate of its own may give zeros too, which nobody has measured. A wrong "Muted" is worse than
-  none. To be shown, those apps can stop sending while muted, as the others do. That needs no
+  none. To be shown, the guests' page can stop sending while muted, as the apps do. That needs no
   event and no change here.
 - Every app leaves Opus' discontinuous transmission off, WebRTC's default, which sends a packet only
   now and then while nobody speaks.
 
 Each sound packet carries the one before it too, since 2026-12-24, Claude's, on Linux, and on
-Windows by its shared code. A single lost packet then costs nothing: its sound comes with the next.
+Windows by its shared code, and since 2026-12-26 on the Mac and the iPhone. A single lost packet then costs nothing: its sound comes with the next.
 
 - It is RFC 2198's format, which WebRTC calls RED. WebRTC names it in every description it makes,
   and sends it only when the description it was given names it before Opus. So a device moves it
   there in the description it receives, before WebRTC reads it. Nothing in the events changes.
 - It is each device's choice for what it sends. In its own offers and answers Opus stays first, so
-  the Mac, the iPhone, Android and the guests' page read such packets and go on sending single ones.
-  An end that does not name the format gets single ones too. That is read in WebRTC's source and run
-  between two Linux engines alone.
+  Android and the guests' page read such packets and go on sending single ones. An end that does not
+  name the format gets single ones too. That is read in WebRTC's source and run between two engines
+  on Linux and between two on the Mac, never between two platforms.
 - It costs 31 kbit/s more for each person the device sends to, on top of 55, so 430 kbit/s up in
   place of 275 with five others. What it gains is under [What the Linux tests
   showed](#what-the-linux-tests-showed).
@@ -1184,17 +1184,16 @@ The sound when people come and go:
 - Several of a kind within a second make one sound.
 
 A device outside the room keeps the same record of who joined and left, for the events that
-arrive while the app runs. It is a hint: on the Mac and the iPhone a device that dropped
-out without a leave stays on it. Linux, Windows and Android take it off, see
-[Who is in the room, from outside](#who-is-in-the-room-from-outside).
+arrive while the app runs. It is a hint: a device that dropped out without a leave stays on it for 12
+minutes, see [Who is in the room, from outside](#who-is-in-the-room-from-outside).
 
 A join costs one event, then an offer and an answer for each device already in the room. A leave
 costs one.
 
 Each link carries one audio stream each way, and since 2026-12-08 a video section for a screen, see
-[Screen sharing](#screen-sharing). Mute stops the sound, not the link. On Linux, Windows and Android
-a muted device sends nothing and its microphone is closed until the person unmutes. On the other
-devices it sends silence and keeps the microphone open. On 2026-12-23, on the CachyOS desktop at a
+[Screen sharing](#screen-sharing). Mute stops the sound, not the link. A muted device
+sends nothing and its microphone is closed until the person unmutes. The guests' page alone sends
+silence and keeps the microphone open. On 2026-12-23, on the CachyOS desktop at a
 load of 32 to 40, the first packet went out 47 to 119 milliseconds after the unmute, 30 times over a
 private PipeWire with made-up devices. The time was not measured on Windows, which shares the code.
 
@@ -1251,18 +1250,22 @@ call's events from a chat's by, such as their size and timing.
 | Where the room lives | One `VoiceRoomModel` for the account, beside the chat list | A call goes on while another chat is open, and on the iPhone while the chat list is |
 | A join under way | Since 2026-12-23 leaving, or entering a guest room, ends it: the join looks after each wait whether it is still the newest tap, and stops if not. The engine starts and stops in the order asked, through `EngineSwitch`, and `leave()` returns once the engine is stopped | The last tap wins, however late a relay, the member list or the answer about the microphone is |
 | A pause | Since 2026-12-23 `PauseWatch` reads the clock every 5 seconds while the device is in a room. More than 60 seconds between two looks is a pause, whatever caused it, so also a Mac that slept | No news from the system is needed, and none has to be trusted to arrive |
-| Mute | Since 2026-12-23 through `EngineSwitch` too, after the mute asked for before it | Two quick taps could reach the engine in the other order, and leave the microphone on with the app showing it off |
+| Mute and deafen | Since 2026-12-26 two choices in `CallChoicesModel`, by [Mute and deafen](#mute-and-deafen). `TalkGate` lets nothing out from the moment of the tap. The engine that runs then takes the track off each link's sender and switches the sender off, so no packet goes out and WebRTC closes the microphone. Deafened, no link's track is played, whatever `setPlaying` said of it | The engine reads the newest choice alone, so two quick taps cannot leave it with the older. Seen in 150.7871.10: a sender that only lost its track goes on sending 50 packets of silence a second. One that is only switched off opens the microphone on Android and did not here |
+| A lost link | Since 2026-12-26 `VoiceRoomModel` says its join again by the rule on a link that comes back by itself. It looks at each of `PauseWatch`'s looks, and counts by `ContinuousClock`, which goes on while the device sleeps and which nobody can set | The rule |
+| Who speaks and who is muted | Since 2026-12-26 `WebRTCCallEngine.sound` gives what arrived on a link, the loudness from WebRTC's `LKRTCRtpSource` and the packets from its statistics. `SoundWatch` and `SpeechWatch` hold the rules, as Android's classes of those names do. For the person's own mark the loudness is `TalkGate`'s, of what is left after the system's processing, while the gate is open | The rules on who is speaking and who is muted |
+| Sound that is lost | Since 2026-12-26 `WebRTCCallEngine.received` puts RED first among the formats of another device's audio section, and an answer's own formats are set back to WebRTC's order | The rule on each sound packet carrying the one before it |
 | When the window closes | Since 2026-12-23 the leave runs in a task of its own, so the 4811 goes out | See the guest rooms' row [When the view goes away](guest-rooms.md#the-mac-and-iphone-build) |
 | A failed link | Since 2026-12-23 the model closes the engine's link when it fails, for whatever reason, takes the device's screen off show and ignores what the engine still says of that link | The rule on a failed link |
 | Join | Since 2026-12-23 off while `ConversationModel.canJoinRoom` is false, with the guest room's Join and Make. A question that is up closes then, and its button does nothing | The rule on `canSend` |
 | A change of the group | Since 2026-12-23 `Mapping` passes on what another member changed as `stateChanged`, and `localGroupCopyTerminated` and the change `group_disbanded` as `ended`. A join that waits for the member list reads it again when the group changed meanwhile | The rule on members. The list read before a change may still hold a member who is out |
 | A description from another device | Since 2026-12-23 `WebRTCCallEngine.received` checks and cleans it before WebRTC gets it, for the voice room and guest rooms alike. A second audio section makes the link fail | The rule on one audio stream |
 | Microphone | Asked for at the first join. Refused, the device does not join and says why. Since 2026-12-23 that alert has a button beside OK: on the iPhone it opens the app's page in Settings, through `UIApplication.openSettingsURLString`, and on the Mac it opens System Settings, whose way to the switch the text names: Privacy & Security, Microphone | Nobody sits in a room unheard without knowing. Claude found no address of the Mac's microphone page in Apple's documentation: the one `x-apple.systempreferences` address in the macOS 27.3 SDK, in EndpointSecurity's `ESClient.h`, opens the page for full disk access |
-| What goes out | Since 2026-12-26 `TalkGate`, which `WebRTCCallEngine` hangs behind WebRTC's processing of the microphone as `capturePostProcessingDelegate`, for the voice room and guest rooms alike. It lets each 10 ms through or puts silence in their place. With the push-to-talk key up a Mac sends silence too, as it does muted, so the others are not shown it as muted | The echo canceller goes on hearing the room. Handed to the initialiser of `LKRTCDefaultAudioProcessingModule` the delegate is dropped, seen in 150.7871.10, so it is set afterwards. Sending nothing would close the microphone, and opening it takes the start of what is said |
+| What goes out | Since 2026-12-26 `TalkGate`, which `WebRTCCallEngine` hangs behind WebRTC's processing of the microphone as `capturePostProcessingDelegate`, for the voice room and guest rooms alike. It lets each 10 ms through or puts silence in their place. With the push-to-talk key up a Mac sends silence too, so the others are not shown it as muted | The echo canceller goes on hearing the room. Handed to the initialiser of `LKRTCDefaultAudioProcessingModule` the delegate is dropped, seen in 150.7871.10, so it is set afterwards. Sending nothing would close the microphone, and opening it takes the start of what is said |
 | The push-to-talk key | Since 2026-12-26, on the Mac alone: Carbon's `RegisterEventHotKey`, for the picked key alone, with Shift and with Control, or for the one combination picked with Control, Option or Shift. Any key but Escape, Return and Enter, and none with Command. It is asked for while the device is in a room with push to talk on. It counts as let go when the screen locks or sleeps, when another session takes the screen, at the room's end and after 5 minutes. A key macOS refuses is said in the room's bar, and nobody hears the person meanwhile | No permission question, where watching the keyboard needs the one for input monitoring, and no other key ever reaches Kannu. The cost, as on KDE: the program in front does not get the key meanwhile, which the menu says. Lari agreed to that on 2026-12-26: "I agree with both choices", this one and [finding speech from the start](#sending-while-the-person-speaks). No mouse button can be picked |
+| The keys for mute and deafen | Since 2026-12-26, on the Mac alone, by [Keys for mute and deafen](#keys-for-mute-and-deafen) and asked for as the push-to-talk key is, with what macOS refuses said beside each. Each has a button beside it that takes it away, where Windows has one switch for both. In Kannu itself ⇧⌘M mutes and ⇧⌘D deafens, from the menu Call | Shift and Command are what Mac apps use where Windows' have Ctrl and Shift, and a menu's shortcut works under an open sheet or popover too. Lari, 2026-12-26: "yes, shortcuts are fine", the answer to "Are ⇧⌘M for mute and ⇧⌘D for deafen fine with you". The button is Claude's, not put to a developer |
 | Choosing devices | Since 2026-12-26, on the Mac alone, by the Linux rows Choosing devices and A chosen device that is gone: `SystemAudioDevices` lists what CoreAudio has and tells of each change, and the engine hands the pick to WebRTC's audio module by CoreAudio's own name for it. A device macOS would not take for its default is left out | WebRTC leaves those out too, such as the device Microsoft Teams installs. The iPhone picks by its audio session |
 | Volume | Since 2026-12-26 a button with the percent in each person's row, in a guest room too, which opens a slider. `CallEngine.setVolume` sets the volume of the source of the link's track | WebRTC keeps it while a host silences a guest, and gives it back after. Linux's own limit above 100 percent is not here: WebRTC's mixer limits, see [What the Linux tests showed](#what-the-linux-tests-showed) |
-| Where these choices are | Since 2026-12-26 `CallChoicesModel`, one for the app, which gives both engines one `CallSound`. Kept in the app's own settings, `UserDefaults`, under `callChoices`: push to talk, the key, the delay, the slider, the devices and each account whose volume is not 100. A start that finds no account deletes them, and signing out is to do so once these apps have it | The volumes name people, and a headset its owner. The app on a test relay keeps none, so that it leaves the normal ones alone |
+| Where these choices are | Since 2026-12-26 `CallChoicesModel`, one for the app, which gives both engines one `CallSound`. Kept in the app's own settings, `UserDefaults`, under `callChoices`: mute and deafen, push to talk, the three keys, the delay, the slider, the devices and each account whose volume is not 100. A start that finds no account deletes them, and signing out is to do so once these apps have it | The volumes name people, and a headset its owner. The app on a test relay keeps none, so that it leaves the normal ones alone |
 | iPhone audio | Play and record, voice chat mode, the speaker unless a headset is connected, Bluetooth hands-free allowed. Background mode `audio`, so a call goes on with the screen locked | Claude's judgement: a room people drop into is used hands-free. Not run on an iPhone |
 | Mac sandbox | Entitlements for audio input and, beside outgoing connections, for incoming ones | A link receives the other device's packets on a port it opened, and the sandbox profile allows packets in only with `network.server` (`network-server` in `/System/Library/Sandbox/Profiles/appsandbox-common.sb`). Not checked on a signed build whether a link connects without it |
 | Local network | A usage text for the local network on both platforms | Two devices at home link over the local network, which the iPhone lets an app use only after asking. From Apple's documentation of `NSLocalNetworkUsageDescription` as remembered, not read today |
@@ -1444,6 +1447,35 @@ microphone and no speaker was opened:
 Not tried: a real microphone, a real voice, a real key press with another program in front, a change
 of device in a call, the signed app in its sandbox, and any of it on an iPhone.
 
+Later on 2026-12-26, on the M5 Mac, for links that come back, who speaks, who is muted, mute,
+deafen and their keys. No microphone and no speaker was opened:
+
+- Between two engines over loopback: a tone in the microphone's place 24 decibels below the loudest
+  was read as 24 at the other end. Muted, no packet went out in half a second, the checks of the
+  connection went on and the link stayed. Unmuted, the tone was back. An engine that was muted before
+  the call sent nothing from the start, on a link it offered and on one it answered. WebRTC's audio
+  module, which had no device in the tests, recorded only while the engine was not muted.
+- With made-up noise a sound packet had 148 bytes, and 72 when the other end did not name RED. So
+  each carried the one before it. No packet was lost in the test.
+- The rules ran against the fake engine and the fake chat service: the four joins and their end, no
+  relay, a leave, a removal, both ends saying their join at once, the marks, `here`, and the 12
+  minutes of the record. For the most part they are Linux's tests of the same rules.
+- macOS gave two keys at once without a question. The presses were events the test sent its own
+  process.
+- The new rules were broken on purpose in a copy, in 90 ways, one at a time. At first the tests missed
+  10, among them a stay that began with what the last one knew of the others, and an unknown event kind
+  read as an answer. Eight got a test, and one was a line that did nothing and is gone. The last stays
+  missed: a sender that is switched off and keeps its track, which made no difference here, see Mute
+  and deafen in the table above.
+- 403 unit tests passed, and both apps build. The relay tests of calls and guest rooms passed against
+  nostr-rs-relay on the Mac itself, with no `here` and no link that is lost in them.
+- The buttons, the marks in a person's row and the menu were looked at in pictures drawn off the
+  screen.
+
+Not tried: any of it in the running app, the shortcuts and holding one among them. Nor a real
+microphone, a network that drops, a call with another platform, a real key press with a game in
+front, and any of it on an iPhone.
+
 Not shown, since only a real phone can: whether and when iOS pauses the app in a room, what WebRTC
 reports about its links after that and how soon, a second join between two devices over a relay, and
 the page the alert's button opens. Nor did anyone see the alert or press its button on the Mac.
@@ -1454,19 +1486,16 @@ which network each device was on in the test of 2026-12-07, and which addresses 
 
 ### Not built
 
-- On the Mac and the iPhone: a second try for a failed link other than after a pause. They
-  answer the one that the others send. The person leaves and joins again.
 - A new path for a link that still lives when a device changes network. The link fails first.
 - A leave when the iPhone app is ended or a device loses its network: the others see the link fail.
   The Mac app sends one when it quits, since 2026-12-23, see [The chat](#the-chat).
 - Removing a member. The apps act on a removal, and no Kannu app can make one yet.
 - Ringing, notifications and CallKit.
-- Who is speaking, on the Mac and the iPhone, and a choice of microphone and speaker on the iPhone.
-- [Voice as in Discord](#voice-as-in-discord) on the Mac and the iPhone, apart from
-  [Sending while the person speaks](#sending-while-the-person-speaks), and its rounds 2 and 3 on
-  Android.
-- Who is muted: on the Mac and the iPhone nothing shows it, and on the others a muted Mac, iPhone
-  or guest is not shown.
+- A choice of microphone and speaker on the iPhone.
+- Of [Voice as in Discord](#voice-as-in-discord) on the Mac and the iPhone: who is in a room in the
+  list of chats, the state of the call in one line, round 2, noise suppression as a choice and the
+  test of the microphone. On Android rounds 2 and 3.
+- That a guest is muted by their own hand: nothing shows it.
 - A sound when people come and go, on the Mac and the iPhone, the sounds of the push-to-talk key on
   the Mac, and push to talk on the iPhone and on Android.
 - The relay for pairs of networks that cannot connect directly.
@@ -1494,7 +1523,8 @@ link comes back by itself, and the app says before a join that it leaves another
 
 The rules below are those of rounds 1, 2 and 3. Each is Claude's, 2026-12-26, for Linux and Windows,
 which share them. Android has those of round 1 since the same day, apart from the keys. The Mac and
-the iPhone have [Sending while the person speaks](#sending-while-the-person-speaks) since that day.
+the iPhone have since that day [Mute and deafen](#mute-and-deafen), [Sending while the person
+speaks](#sending-while-the-person-speaks) and, on the Mac, [the keys](#keys-for-mute-and-deafen).
 
 #### Mute and deafen
 
@@ -1541,8 +1571,8 @@ What the others learn comes from the `here` event:
   that crashed is gone after 12 minutes at the latest, and one lost `here` takes nobody off.
 - An app that starts learns of the people in a room from what Marmot brings of the last 12 minutes,
   and of the rest within 5.
-- The Mac and the iPhone send no `here` yet. Alone in a room, or with one another, they are off the
-  record 12 minutes after their last event though they are still there.
+- The Mac and the iPhone keep the record by these rules since 2026-12-26, and show it above a group's
+  messages alone, not yet in the list of chats.
 - A guest room's people are not named in the list: only the devices in it can read who they are.
 
 A `here` costs each person in a room 12 events an hour at most. Nothing shows them in the chat.
@@ -1550,14 +1580,15 @@ A `here` costs each person in a room 12 events an hour at most. Nothing shows th
 #### Keys for mute and deafen
 
 - In Kannu's own windows Ctrl+Shift+M mutes and Ctrl+Shift+D deafens, and each again ends it, as in
-  Discord [61]. They work in a room, and in a chat with a voice room, where the buttons show it, and
+  Discord [61]. On the Mac they are Shift+Command+M and Shift+Command+D. They work in a room, and in a chat with a voice room, where the buttons show it, and
   under an open dialog or menu too.
 - In a game or any other window a key for each does the same, once the person has picked one. Discord
   has none at first either. An app listens for them only while the device is in a room, by the same
   rules as for the push-to-talk key.
 - A key counts when it goes down, and holding it does nothing more.
 - On Linux the desktop gives the keys, so a switch in the room's controls asks it for them. On
-  Windows each is picked in those controls, as the push-to-talk key is. One key does one thing: a key
+  Windows and the Mac each is picked in those controls, as the push-to-talk key is, and no key does
+  anything while the app waits for that press. One key does one thing: a key
   picked for a second one leaves the first. Only the push-to-talk key is not taken for them while push
   to talk is on, since without it nothing would keep the microphone closed.
 
@@ -2239,7 +2270,7 @@ All rows: Claude, 2026-12-08, apart from those that name another day. What a row
 | Volume, push to talk and sounds in the app | Claude, 2026-12-25: `CallChoicesModel` in `kannu_models`, one for the app, over the library's `CallChoices`, which `SessionModel` gives both kinds of room. Each person's row has a button with their volume, which opens a slider in steps of 5 and a way back to 100. Push to talk and the sounds are two switches in the menu beside mute that has the microphone and the speaker. While push to talk is on, a line in the room's bar says whether the others hear the person, and the mute button's icon has a shape for each of the three states. They are kept in `~/.config/Kannu/call-choices.ini`, readable by the user alone, half a second after the last change, and since 2026-12-26 mute, deafen and the switch for their keys too. Signing out deletes the file. The key itself stays in the desktop's settings | A slider in each row would leave no room for the name in a narrow window, and a turn of the wheel over the list would change a volume. The file names accounts by their public keys, which says who the person talks with |
 | Candidates | 2026-12-10: as on the Mac: UDP only, gathered once, and a description goes out when gathering is done or after 2 seconds. Leaving meanwhile closes the microphone and the speaker at once, and the link that was being made opens none any more, since 2026-12-23. The STUN server is `Configuration::defaultStunServers()`, Cloudflare's, as the Mac's. With loopback only, the engine gathers on the loopback interface and keeps only candidates on 127.0.0.1 or ::1 in its descriptions; the tests also pass no STUN server, but for one that leaves while a link is made, whose server on 127.0.0.1 never answers | Two platforms that gather alike link alike. The tests stay off the network. A link lives until its description is made, up to those 2 seconds, and until 2026-12-23 it kept the microphone open for as long |
 | Video section | 2026-12-10: every offer has a video section open both ways, since 2026-12-23 with VP8 alone and its rtx, red and ulpfec entries; the answer keeps it. It stays the one section when a card's format joins its list. Since 2026-12-13 a share goes out on it and a shared screen is drawn from it, see [Screen sharing on Linux](#screen-sharing-on-linux) | The rules of [Screen sharing](#screen-sharing) |
-| Events and rules | 2026-12-10: `CallSignal` writes and reads the events of [Events](#events) as the Swift `CallSignal` does, with sorted keys, and since 2026-12-26 `here`, which Swift's does not. `VoiceRoom` holds the rules of [Rules](#rules), as `VoiceRoomModel` does on the Mac, and since 2026-12-13 those of the screen. A small JSON reader and writer of its own, `core/src/json.cpp`, strict to RFC 8259 and at most 32 levels deep, reads the events | `kannu_core` had no JSON library, and the events are small. A reader that refuses what Swift's `JSONDecoder` refuses keeps the two platforms' rules alike |
+| Events and rules | 2026-12-10: `CallSignal` writes and reads the events of [Events](#events) as the Swift `CallSignal` does, with sorted keys, and since 2026-12-26 `here`, as Swift's does. `VoiceRoom` holds the rules of [Rules](#rules), as `VoiceRoomModel` does on the Mac, and since 2026-12-13 those of the screen. A small JSON reader and writer of its own, `core/src/json.cpp`, strict to RFC 8259 and at most 32 levels deep, reads the events | `kannu_core` had no JSON library, and the events are small. A reader that refuses what Swift's `JSONDecoder` refuses keeps the two platforms' rules alike |
 | Threads in the room | 2026-12-10: one lock guards the room's state. Calls into the engine and the service, which block, run on threads of the room's own, and so do the 30-second timers; the room's destructor leaves the room and waits for them all. Ending a subscription of the client, the engine or the room waits for a handler of it that runs (`kannu/listeners.h`) | So no handler runs on a room that is gone. `KannuClient`'s event subscription did not wait before |
 | The room in the app | 2026-12-10: `VoiceRoomModel` in `kannu_models`, one per account, which `SessionModel` makes when it is given an engine factory; the app gives it `WebRTCCallEngine` with its defaults. The bar of the voice room is above a group's messages and, while the device is in a room, below the chat list with the room's chat, mute and leave, as `VoiceRoomView.swift` and `ChatsView.swift` have it. Since 2026-12-13 both have the share button, and a shared screen shows under the bar. Since 2026-12-24, Claude's, three bars beside a name show who speaks, and the same beside the mute button that this person is heard speaking. They keep their place while nobody speaks, and a screen reader finds "Speaking" or "You are speaking" there and is told of no change. "Muted" stands in place of "Connected" for a person who is muted. Since 2026-12-26, Claude's, deafen is beside mute in the controls of both rooms, both stand beside Join while the device is in no room, the state of the call is after the title of the bar below the chat list, and `RoomPeople` names a room's people under its chat, see [Voice as in Discord](#voice-as-in-discord). A screen reader reads them with the chat's name | A call goes on while another chat is open, as on the Mac. A shape tells it without the colour, no row moves as people talk, and a reader that spoke each change would drown the call it is in |
 | Test doubles | 2026-12-10: the fake `ChatService` moved to `core/testing/`, the library `kannu_testing`, with group members, group events and a hub that hands one account's events to every account's fake; beside it a fake `CallEngine`, and since 2026-12-13 `GeneratedScreenSource` | The room's tests in `kannu_core` need them, and the model tests and the pictures keep using them |

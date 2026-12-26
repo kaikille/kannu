@@ -20,6 +20,7 @@ struct KannuApp: App {
             root.onAppear { quitting.closing = session.closing }
         }
         .defaultSize(width: 900, height: 600)
+        .commands { CallCommands(choices: session.choices) }
         #else
         WindowGroup { root }
         #endif
@@ -55,6 +56,29 @@ struct KannuApp: App {
 }
 
 #if os(macOS)
+/// Mutes and deafens from the keyboard, also under an open sheet or popover.
+private struct CallCommands: Commands {
+    let choices: CallChoicesModel
+
+    var body: some Commands {
+        CommandMenu("Call") {
+            Group {
+                Button(choices.isMicrophoneClosed ? "Unmute" : "Mute") { once(choices.switchMute) }
+                    .keyboardShortcut("m", modifiers: [.command, .shift])
+                Button(choices.isDeafened ? "Undeafen" : "Deafen") { once(choices.switchDeafen) }
+                    .keyboardShortcut("d", modifiers: [.command, .shift])
+            }
+            .disabled(!choices.canSwitch)
+        }
+    }
+
+    /// macOS chooses the entry again and again while its keys are held.
+    private func once(_ act: () -> Void) {
+        if let event = NSApp.currentEvent, event.type == .keyDown, event.isARepeat { return }
+        act()
+    }
+}
+
 /// Holds the quit back until a room is left and a draft stored. A close of the app's only window
 /// quits it too.
 private final class Quitting: NSObject, NSApplicationDelegate {
