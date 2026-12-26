@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>What the tests showed | Kannu's specs</title>
+<meta name="description" content="On 2026-12-08, on the Mac, between two engines in one process that offered loopback addresses only. Generated pictures stood in for the screen.">
+<meta property="og:title" content="What the tests showed | Kannu's specs">
+<meta property="og:description" content="On 2026-12-08, on the Mac, between two engines in one process that offered loopback addresses only. Generated pictures stood in for the screen.">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="What the tests showed | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li><li><a href="../../design/screen-sharing/">Screen sharing</a></li></ol></nav>
+<h1>What the tests showed</h1>
+<div class="text">
+<p>On 2026-12-08, on the Mac, between two engines in one process that offered loopback addresses
+only. Generated pictures stood in for the screen.</p>
+<ul>
+<li>With WebRTC's defaults and one still picture resent every second, 1 of 9 pictures arrived at
+the other engine, so its screen would have gone off after 3 seconds. With the three changes
+the table gives under Still screen and Sending, one picture of 1920 by 1080 pixels kept the
+other engine's screen on for 9 seconds. Why the others were dropped is not checked.</li>
+<li>A share started and stopped on a linked pair with no new offer or answer, and pictures of
+640 by 360 pixels arrived at that size. A link offered or answered while its device shared
+carried the pictures too.</li>
+<li>An offer with the video section is 3528 bytes and an answer 3366, where they were 1339 and
+1302 with sound alone. Over <code>relay.primal.net</code> the relay test passed with them, as events of
+3907 and 3739 bytes.</li>
+<li>A source that ended by itself ended the share, and an offer with no video section left its
+link without a screen.</li>
+</ul>
+<p>On 2026-12-08, in the signed Mac app in its sandbox, in the room of the test the voice room's
+section gives for that day:</p>
+<ul>
+<li>The share button brought up the system's picker. Akira picked, and the capture started 60
+milliseconds after Kannu asked for it, by the system log, so macOS put no permission question
+in between.</li>
+<li>No link formed in that test, so no picture left the Mac.</li>
+</ul>
+<p>On 2026-12-10 the signed Mac app and the iPhone simulator's app joined a room on the test relay
+and formed no link, for the reason <a class="spec" href="../../design/a-test-relay-on-the-mac/">A test relay on the Mac</a> gives, so
+the share was not tried. In a second run the same day the two linked, and the Mac app shared
+twice. The session pressed the app's buttons and the picker's through the Mac's accessibility
+interface:</p>
+<ul>
+<li>Kannu's own window, 900 by 600 points, chosen with the picker's button for that window. Its
+picture was on the simulator 1.1 seconds after the share began, above the chat's messages,
+with the pointer in it, and the row of the Mac's account showed the sharing mark. The window
+did not change and its picture stayed on for the 29 seconds the share ran. A tap filled the
+simulator's display with it and hid the status bar, and a tap closed it. The screen went off
+within 4 seconds of the share's end.</li>
+<li>Before that, the whole display, 1470 by 956 points, for 63 seconds. Nobody chose it by a click
+the session sent: 8 seconds after the picker came up, while the session had only read it and
+moved the pointer, the picker closed with the display chosen. What chose it is not known,
+and the test below did not find it. The simulator's screen came on after 1.8 seconds, went
+off 3 seconds later and came on again 42 seconds after that, until the share was stopped. Why
+no picture arrived in those 42 seconds is not checked.</li>
+</ul>
+<p>Sound was not checked in either run: the Mac's output was muted and nobody listened.</p>
+<p>Later that day, at 09:20, a test for what had chosen the display: the Mac app on the test
+relay, alone in the room, with the picker brought up once and left up for 85 seconds.</p>
+<ul>
+<li>Untouched for 33 seconds, with the pointer at rest over Kannu's window and Kannu in front,
+the picker stayed up and chose nothing.</li>
+<li>Return and Space chose nothing. Escape closed the picker, so a key does reach it.</li>
+<li>The pointer moved over Kannu's window, another app's window and the picker's own bar chose
+nothing. Over a window the picker showed its buttons for that window and its app.</li>
+<li>Not tried: a click anywhere, other keys, and a room with another device in it, which the run
+that chose the display had.</li>
+</ul>
+<p>On 2026-12-10, from the signed Mac app to the iPhone XR, both on their normal accounts over
+<code>relay.primal.net</code>, in the room the voice room's section gives for that day:</p>
+<ul>
+<li>The Mac shared Kannu's own window, 900 by 600 points. By the phone's log its screen came on
+in the same second, 08:26:01, stayed on for the 43 seconds the still window was shared and
+went off 3 seconds after the share was stopped.</li>
+<li>Akira saw the Mac's Kannu window on the phone: &quot;Done, it showed&quot;, when asked whether it
+showed. The session read the phone's log, not its display. Which codec the two agreed on is
+not checked.</li>
+</ul>
+<p>On 2026-12-23, on the Mac, between engines in one process over loopback, with generated pictures and
+silent sound. The watcher was the app's own engine with its list of formats rewritten to that of the
+Linux app, so no Linux program took part. The formats are those WebRTC's statistics name at both
+ends:</p>
+<ul>
+<li>
+<p>H.264 stands before VP8 in the Mac's offer and in its answer, also in the answer to an offer that
+lists VP8 first. An offer with VP8 alone is answered with VP8 alone and its rtx, red and ulpfec
+entries.</p>
+</li>
+<li>
+<p>A watcher that lists VP8 alone got VP8, and so did one that lists VP8 and then H.264, whichever
+side made the offer. Pictures arrived at their size, 640 by 360.</p>
+</li>
+<li>
+<p>Two watchers at once, one with VP8 alone and one with the Mac's own list, got VP8 and H.264.</p>
+</li>
+<li>
+<p>A VP8 encoder that fails during a share, brought about with a picture 16400 pixels wide, which VP8
+cannot hold and the app never captures: no picture left the Mac from then on, the watcher's screen
+went off, after 1 second here where the app waits 3, the sound went on, and the engine gave the
+app nothing to tell the person sharing. Once the pictures had their old size the screen came on
+again in VP8 by itself. To a watcher that lists H.264 too, WebRTC changed to H.264 and stayed with
+it. Not tried: an encoder that fails for good, that hangs, or that fails at a picture of ordinary
+size.</p>
+</li>
+<li>
+<p>The setting for a poor connection arrives: with 200 kbit/s allowed, the first 50,000 bytes of a
+page of 1920 by 1080 took 3.3 to 3.7 seconds, and 0.8 to 0.9 without it.</p>
+</li>
+<li>
+<p>What it does, one run each, through a program that let 400 kbit/s through each way and is not in
+the repository, for a page that was scrolled for 5 seconds and then rested. The Mac's load was 6
+to 8 from other work:</p>
+<table role="table">
+<thead role="rowgroup"><tr role="row"><th role="columnheader">Format</th><th role="columnheader">Voice packets lost, before</th><th role="columnheader">With the setting</th><th role="columnheader">First picture, before</th><th role="columnheader">With the setting</th>
+</tr>
+</thead><tbody role="rowgroup">
+<tr role="row"><td role="cell"><span class="column" aria-hidden="true">Format</span>H.264</td><td role="cell"><span class="column" aria-hidden="true">Voice packets lost, before</span>16.9 %</td><td role="cell"><span class="column" aria-hidden="true">With the setting</span>0.2 %</td><td role="cell"><span class="column" aria-hidden="true">First picture, before</span>14.7 s</td><td role="cell"><span class="column" aria-hidden="true">With the setting</span>8.2 s</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Format</span>VP8</td><td role="cell"><span class="column" aria-hidden="true">Voice packets lost, before</span>32.8 %</td><td role="cell"><span class="column" aria-hidden="true">With the setting</span>0.3 %</td><td role="cell"><span class="column" aria-hidden="true">First picture, before</span>15.4 s</td><td role="cell"><span class="column" aria-hidden="true">With the setting</span>8.3 s</td>
+</tr>
+</tbody>
+</table>
+</li>
+<li>
+<p>The setting for a busy encoder reads back from the sender on a link the Mac offered and on one it
+answered. No gain from it was seen: a page of small changes, 1920 by 1080, went out in H.264 at 30
+pictures a second with and without it, and in VP8 at 12 to 19 with it and 12 to 15 without, three
+runs each at a load of 7 to 10. In the one run each way whose log was read, WebRTC counted no cut
+for a busy encoder, so the case the setting is for did not come up.</p>
+</li>
+</ul>
+<p>Not tested: a share stopped from the menu bar, landscape, the iPhone staying awake, VP8 between two
+real devices or with a Linux, Windows or Android app, a share to more than one real device, and two
+devices on different networks.</p>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/design.md">design.md on GitHub</a></footer>
+</main>
+</body>
+</html>

@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Guest rooms | Kannu's specs</title>
+<meta name="description" content="Part of Kannu's design, which holds the decisions and the order of work.">
+<meta property="og:title" content="Guest rooms | Kannu's specs">
+<meta property="og:description" content="Part of Kannu's design, which holds the decisions and the order of work.">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../icon.png">
+<link rel="apple-touch-icon" href="../touch-icon.png">
+<link rel="stylesheet" href="../specs.css">
+<script src="../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="Guest rooms | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../">Kannu's specs</a></li></ol></nav>
+<h1>Guest rooms</h1>
+<div class="text">
+<p>Part of <a class="spec" href="../">Kannu's design</a>, which holds the decisions and the order of work.</p>
+<p>Akira, 2026-12-08: &quot;can we make it so that we can just give cs random players a link and they
+can join a temporary channel for only during the match and they can join from browser?&quot; The
+players are strangers a Counter-Strike match puts on the group's team. The Mac and iPhone apps
+have the room and the group's side of it since 2026-12-14, see The Mac and iPhone build below,
+and the Linux app since 2026-12-16, see <a class="spec" href="../guest-rooms/guest-rooms-on-linux/">Guest rooms on Linux</a>, and the
+Windows app since 2026-12-23, see <a class="spec" href="../guest-rooms/guest-rooms-on-windows/">Guest rooms on Windows</a>. The page a
+guest joins from is built since 2026-12-16, see <a class="spec" href="../guest-rooms/the-guests-page/">The guests' page</a>, and GitHub
+Pages serves it at <code>https://kaikille.github.io/kannu/</code> since the same day. No test has run it
+on the public relays yet. The Android app has no guest rooms.</p>
+<p>Decided:</p>
+<ul>
+<li>Links are direct, as in the group's room, with no relay server for the sound. Akira,
+2026-12-08: &quot;Yes, direct is fine&quot;, when asked &quot;May random players in a guest room see your IP
+address?&quot;. So every person in a guest room sees the address of every other, and a stranger
+who has an address can flood that connection. A guest room and a group's room also share the
+open item on devices that cannot reach each other directly, see
+<a class="spec" href="../design/not-built/">Not built</a>.</li>
+<li>Guests join from a web page: HTML, CSS and JavaScript written by hand, which the guest's own
+browser runs with its built-in WebRTC, with no framework and no account. No native app shows
+the page inside itself. Akira, 2026-12-14: &quot;yes and kannu should also have a web version&quot;, when
+asked &quot;May guests join a guest room from a plain web page, though Kannu is native only?&quot;, with
+that page described as the recommended answer. So &quot;no flutter. native only&quot; of 2026-12-05 rules
+out a cross-platform toolkit and a web view shell, and not a page that a browser runs.</li>
+<li>A link is short enough to type by hand. Akira, 2026-12-14: &quot;Yes, typeable&quot;, when asked &quot;Should
+a guest room's link be short enough to type by hand from the game's chat?&quot;. The answer
+recommended to Akira was a code of 10 letters and digits at the link's end, such as
+<code>k7qm2-xpd9f</code>, with every guess at it made slow on purpose; the other was 43 random characters
+that nobody types. Not confirmed: whether CS2's chat lets a player copy text. A Steam guide
+from the days of CS:GO describes a copy by right click and says Ctrl+C does not work [1].</li>
+<li>The page is served by GitHub Pages, under the GitHub organisation <code>kaikille</code>, which GitHub
+names Taitoa Kaikille ry. Akira, 2026-12-14: &quot;cant we use a github pages link?&quot;, when offered
+a domain of its own, a name under Akira's own domain, the repository's GitHub Pages address
+and the Pi; then &quot;kaikille github org&quot;, when asked to pick between <code>zululima.github.io/kannu</code>
+and the address of an organisation still to be made; then &quot;its the taitoa kaikille ry
+github.com/kaikille&quot;, after Claude had read &quot;kaikille&quot; as the Finnish word for &quot;for all&quot; and
+proposed an organisation named <code>kannuapp</code>, which is dropped. The organisation exists since
+2026-12-14, and this repository moved into it the same day: Akira, &quot;Yes, move it&quot;, when
+asked &quot;Shall I move the kannu repository to github.com/kaikille and serve the page from it?&quot;.
+As this repository's project page, a link reads <code>kaikille.github.io/kannu/#k7qm2-xpd9f</code>, 37
+characters. A link lives for one match, so the address can change later and break nothing.
+GitHub Pages publishes the root or the <code>/docs</code> folder of a branch, or what a workflow uploads
+[2]. The page's source is kept under <code>src/</code>, as everything here is, so its files are
+published from the root of a branch of their own (Claude, 2026-12-14), <code>gh-pages</code>. GitHub
+Pages serves it since 2026-12-16: Akira, &quot;Yes, publish it&quot;, when asked &quot;May I publish the
+page on GitHub Pages now, from its own gh-pages branch?&quot;.</li>
+<li>A guest room's signalling goes through several Nostr relays at once, the Pi relay among
+them. Akira, 2026-12-14: &quot;cant guest rooms work with all relays&quot;, when asked whether guest
+rooms signal through the Pi relay or a public one; then &quot;several including pi&quot;, when asked
+&quot;Shall a guest room use several relays at once, your Pi among them?&quot;. A code short enough to
+type carries no relay's address, so the page and the apps hold one built-in list. A device
+sends each event to every relay on it and takes an event from whichever delivers it first,
+so a room works while one of them does. Which public relays are on the list is Claude's to
+settle from the test below; the answer offered Akira <code>relay.primal.net</code>, <code>nos.lol</code> and
+<code>nostr.mom</code> as examples. The Pi takes part once its write policy lets a guest room's events
+in, see <a class="spec" href="../design/the-pi-relay/">The Pi relay</a>; until then rooms run on the public relays alone.</li>
+<li>A guest gets the voice room and nothing else, and the group ends the room by hand when the
+game is over. Akira, 2026-12-14: &quot;never let them in the chat. we just kick them from voice
+after game is over&quot;, when asked how removing a guest holds against one who still has the
+link, with three ways offered: newcomers wait for the maker's yes after a first removal,
+every guest waits for it, or a removal only cuts the connections.</li>
+<li>What follows from those words is Claude's reading, 2026-12-14. Nobody is let in by hand:
+whoever has the link joins while the room lives. Removing a guest closes every device's
+connection to that guest's device and does not stop the guest from joining anew with the
+link. What holds is the room's end: once the group has closed the room, no device of the
+group answers under that link again. No set time ends a room. Claude's additions, not put to
+Akira: a room also ends when the last member of the group in it leaves, and only the group's
+members can remove a guest or end the room, which the spec has to make hold against a guest
+who sends the same events.</li>
+<li>The group's members join a guest room from the Kannu app. Akira, 2026-12-14: &quot;yes from the
+app. also surely the link expires so that the cs2 guest cant come back?&quot;, when asked &quot;Should
+the group's members join a guest room from the Kannu app?&quot;. A member whose platform has no
+app yet joins from the page as a guest does, until the web version or
+that app exists. The link does expire, with the room: every room has a code of its own, and
+once a member has ended the room no device of the group answers under that code again, see
+<a class="spec" href="../guest-rooms/a-guest-rooms-events-and-rules/">A guest room's events and rules</a>.</li>
+</ul>
+<p>The plan of 2026-12-08, Claude's, with what each part became:</p>
+<table role="table">
+<thead role="rowgroup"><tr role="row"><th role="columnheader">Part</th><th role="columnheader">Plan</th><th role="columnheader">Not checked</th>
+</tr>
+</thead><tbody role="rowgroup">
+<tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>Room</td><td role="cell"><span class="column" aria-hidden="true">Plan</span>A voice room of its own, outside every Marmot group. A guest gets no chat, no map and no key of the group. Members join from the app. Decided on 2026-12-14, above</td><td role="cell"><span class="column" aria-hidden="true">Not checked</span></td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>Link</td><td role="cell"><span class="column" aria-hidden="true">Plan</span>It ends in a code of 10 letters and digits after its <code>#</code>, which a browser sends to no server. The room's keys are derived from the code slowly, so that a guess costs time. Short by Akira's decision of 2026-12-14, above</td><td role="cell"><span class="column" aria-hidden="true">Not checked</span>What a guess costs, which is Claude's rough figure and not measured: on the order of a thousand years on one fast graphics card</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>Page</td><td role="cell"><span class="column" aria-hidden="true">Plan</span>A static web page that uses the browser's own WebRTC, with no account, served by GitHub Pages from this repository. All decided on 2026-12-14, above</td><td role="cell"><span class="column" aria-hidden="true">Not checked</span></td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>Signalling</td><td role="cell"><span class="column" aria-hidden="true">Plan</span>Through the relays decided above, as <a class="spec" href="../guest-rooms/a-guest-rooms-events-and-rules/">A guest room's events and rules</a> has it</td><td role="cell"><span class="column" aria-hidden="true">Not checked</span></td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>End</td><td role="cell"><span class="column" aria-hidden="true">Plan</span>The room ends when a member of the group closes it, or when the last member in it leaves. No set time. Decided on 2026-12-14, above</td><td role="cell"><span class="column" aria-hidden="true">Not checked</span></td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>Guests</td><td role="cell"><span class="column" aria-hidden="true">Plan</span>Whoever holds the link joins while the room lives. A member of the group can mute and remove a guest. A removed guest can join anew, and the room's end is what holds. Decided on 2026-12-14, above</td><td role="cell"><span class="column" aria-hidden="true">Not checked</span></td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>Talking</td><td role="cell"><span class="column" aria-hidden="true">Plan</span>A guest talks on an open microphone or voice activation: a browser tab gets no key presses while the game has the keyboard</td><td role="cell"><span class="column" aria-hidden="true">Not checked</span>Not tested in a browser</td>
+</tr>
+</tbody>
+</table>
+<p>What public relays do with such an event, tested on 2026-12-14 from the Mac, one run each: an
+event of kind 24810 with one <code>h</code> tag of 64 hex digits and 4800 characters of base64 as its
+content, signed by a new key and sent on one connection while a second one was subscribed to
+that kind and tag.</p>
+<table role="table">
+<thead role="rowgroup"><tr role="row"><th role="columnheader">Relay</th><th role="columnheader">What happened</th>
+</tr>
+</thead><tbody role="rowgroup">
+<tr role="row"><td role="cell"><span class="column" aria-hidden="true">Relay</span><code>relay.primal.net</code>, <code>nos.lol</code>, <code>nostr.mom</code>, <code>relay.snort.social</code></td><td role="cell"><span class="column" aria-hidden="true">What happened</span>Accepted, and delivered to the subscriber in 47 to 72 milliseconds</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Relay</span><code>relay.ditto.pub</code>, <code>offchain.pub</code>, <code>nostr.bitcoiner.social</code></td><td role="cell"><span class="column" aria-hidden="true">What happened</span>Accepted, and delivered in 156 to 275 milliseconds</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Relay</span><code>relay.nostr.net</code></td><td role="cell"><span class="column" aria-hidden="true">What happened</span>Accepted, and delivered after 7.2 seconds</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Relay</span><code>relay.damus.io</code></td><td role="cell"><span class="column" aria-hidden="true">What happened</span>The connection failed</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Relay</span><code>nostr.oxtr.dev</code></td><td role="cell"><span class="column" aria-hidden="true">What happened</span>Connected, and gave no answer in 12 seconds</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Relay</span>The Pi relay</td><td role="cell"><span class="column" aria-hidden="true">What happened</span>Refused: &quot;blocked: this relay only stores its owner's and members' events&quot;</td>
+</tr>
+</tbody>
+</table>
+<p>The Pi's strfry 1.1.3 passes an ephemeral event through its write policy like any other
+(<code>src/apps/relay/RelayWriter.cpp</code> at the tag), keeps it for 300 seconds and refuses one older
+than 60 (<code>ephemeralEventsLifetimeSeconds</code> and <code>rejectEphemeralEventsOlderThanSeconds</code> in the
+kit's <code>strfry.conf</code>).</p>
+<div class="level"><h2 class="bar"><a class="spec" href="../guest-rooms/a-guest-rooms-events-and-rules/"><span>A guest room's events and rules</span></a></h2></div>
+<div class="level"><h2 class="bar"><a class="spec" href="../guest-rooms/the-mac-and-iphone-build/"><span>The Mac and iPhone build</span></a></h2></div>
+<div class="level"><h2 class="bar"><a class="spec" href="../guest-rooms/what-the-tests-showed/"><span>What the tests showed</span></a></h2></div>
+<div class="level"><h2 class="bar"><a class="spec" href="../guest-rooms/guest-rooms-on-linux/"><span>Guest rooms on Linux</span></a></h2></div>
+<div class="level"><h2 class="bar"><a class="spec" href="../guest-rooms/guest-rooms-on-windows/"><span>Guest rooms on Windows</span></a></h2></div>
+<div class="level"><h2 class="bar"><a class="spec" href="../guest-rooms/the-guests-page/"><span>The guests' page</span></a></h2></div>
+<div class="level"><h2 class="bar"><a class="spec" href="../guest-rooms/sources/"><span>Sources</span></a></h2></div>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/guest-rooms.md">guest-rooms.md on GitHub</a></footer>
+</main>
+</body>
+</html>

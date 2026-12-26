@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Testing the microphone | Kannu's specs</title>
+<meta name="description" content="The menu for the microphone, the speaker, push to talk and all of this opens beside the voice room's buttons, also before a join, so that a person can try it all alone.">
+<meta property="og:title" content="Testing the microphone | Kannu's specs">
+<meta property="og:description" content="The menu for the microphone, the speaker, push to talk and all of this opens beside the voice room's buttons, also before a join, so that a person can try it all alone.">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="Testing the microphone | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li><li><a href="../../design/the-voice-room/">The voice room</a></li><li><a href="../../design/voice-as-in-discord/">Voice as in Discord</a></li></ol></nav>
+<h1>Testing the microphone</h1>
+<div class="text">
+<ul>
+<li>A button starts a test, in a room or not, as Discord's &quot;Let's Check&quot; does [65]. The person says
+something, pauses, and one second later hears it as the others would: after all that WebRTC does to
+the sound, after the rule for what goes out, and through the codec. Then the next sentence.</li>
+<li>Played back while the person still speaks, the echo canceller took 6 to 36 percent of the speech
+for an echo in a measurement of 2026-12-26, and without it a speaker howls. So it comes after a
+pause. Discord's page does not say which it does.</li>
+<li>A sentence is kept from half a second before it, for 10 seconds at most, in memory alone. What is
+said while it plays is not kept. Nothing leaves the device: the test is two links of its own to
+itself, on the loopback addresses.</li>
+<li>With push to talk on, the test takes the key as held.</li>
+<li>In a room nobody there hears the person during a test, and they hear nobody. The others see them as
+muted. Afterwards it is as it was before.</li>
+<li>A test uses the chosen microphone and speaker, and goes over to others as they are picked.</li>
+<li>When the microphone gives nothing but digital silence for 3 seconds, or cannot be opened, the test
+says so.</li>
+<li>It ends with the button, when its menu is closed, and after 5 minutes at the latest.</li>
+</ul>
+<p>The menu for the microphone, the speaker, push to talk and all of this opens beside the voice room's
+buttons, also before a join, so that a person can try it all alone.</p>
+<p>Tried on 2026-12-26 in the Windows 11 virtual machine, whose microphone is silent, with a second
+device in the room that counted what came from Windows in 3 seconds: 269 packets with nobody
+speaking, none while a test ran and 269 after it. With push to talk none came with the key up, 259
+with it held in another program's window, and none once the 1.5 seconds of the slider were over. The
+test said that the microphone gives no sound. The choices were there after a restart, and in a low
+window the wheel and the keyboard reached the menu's end. Not tried: a real microphone on either
+platform, and the sounds of the key, by ear.</p>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/design.md">design.md on GitHub</a></footer>
+</main>
+</body>
+</html>

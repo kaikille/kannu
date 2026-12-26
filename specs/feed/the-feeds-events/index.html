@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>The feed's events | Kannu's specs</title>
+<meta name="description" content="A post, a comment and a hide are custom events that the app makes, with the tags below. Marmot makes the others from a call, and adds the id, the author and the time to every one. An event's id is...">
+<meta property="og:title" content="The feed's events | Kannu's specs">
+<meta property="og:description" content="A post, a comment and a hide are custom events that the app makes, with the tags below. Marmot makes the others from a call, and adds the id, the author and the time to every one. An event's id is...">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="The feed's events | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li><li><a href="../../feed/">The feed</a></li></ol></nav>
+<h1>The feed's events</h1>
+<div class="text">
+<p>A post, a comment and a hide are custom events that the app makes, with the tags below. Marmot
+makes the others from a call, and adds the id, the author and the time to every one. An event's id
+is Marmot's <code>message_id_hex</code>, 64 lowercase hex digits, the same on every member's device. It is
+never <code>source_message_id_hex</code>, which names the relay's event around it. The same id can stand in
+two groups, when one person sends the same text to both in one second. So an app keeps and looks up
+every row by its group's id and its own together.</p>
+<table role="table">
+<thead role="rowgroup"><tr role="row"><th role="columnheader">What</th><th role="columnheader">Kind</th><th role="columnheader">Content</th><th role="columnheader">Tags</th>
+</tr>
+</thead><tbody role="rowgroup">
+<tr role="row"><td role="cell"><span class="column" aria-hidden="true">What</span>Post</td><td role="cell"><span class="column" aria-hidden="true">Kind</span>1111</td><td role="cell"><span class="column" aria-hidden="true">Content</span>The text, up to 5,000 characters</td><td role="cell"><span class="column" aria-hidden="true">Tags</span><code>K</code> 4830, <code>k</code> 4830, <code>v</code> 1; when it quotes a post, <code>q</code> with that post's id; with files, those of <a class="spec" href="../../feed/pictures-and-videos-in-a-post/">Pictures and videos in a post</a></td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">What</span>Comment</td><td role="cell"><span class="column" aria-hidden="true">Kind</span>1111</td><td role="cell"><span class="column" aria-hidden="true">Content</span>The text, up to 2,000 characters</td><td role="cell"><span class="column" aria-hidden="true">Tags</span><code>E</code> the post's id, <code>K</code> 1111, <code>P</code> the post's author as 64 lowercase hex digits, <code>k</code> 1111, <code>v</code> 1; when it answers another comment, <code>q</code> with that comment's id</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">What</span>Hide by an admin</td><td role="cell"><span class="column" aria-hidden="true">Kind</span>4831</td><td role="cell"><span class="column" aria-hidden="true">Content</span>A JSON object with four required fields. <code>at</code>: when it was sent, in whole milliseconds since 1970-01-01 UTC, from 0 to 2^53 - 1. <code>hidden</code>: true or false. <code>post</code>: the id of a post or a comment in the same group. <code>v</code>: 1</td><td role="cell"><span class="column" aria-hidden="true">Tags</span>None</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">What</span>Reaction</td><td role="cell"><span class="column" aria-hidden="true">Kind</span>7</td><td role="cell"><span class="column" aria-hidden="true">Content</span>One emoji</td><td role="cell"><span class="column" aria-hidden="true">Tags</span>Made by <code>marmot_react_to_message</code></td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">What</span>Edit, own</td><td role="cell"><span class="column" aria-hidden="true">Kind</span>1009</td><td role="cell"><span class="column" aria-hidden="true">Content</span>The new text, whole</td><td role="cell"><span class="column" aria-hidden="true">Tags</span>Made by <code>marmot_edit_message</code></td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">What</span>Delete, own</td><td role="cell"><span class="column" aria-hidden="true">Kind</span>5</td><td role="cell"><span class="column" aria-hidden="true">Content</span>Empty</td><td role="cell"><span class="column" aria-hidden="true">Tags</span>Made by <code>marmot_delete_message</code>: an <code>e</code> tag with the id</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">What</span>Report</td><td role="cell"><span class="column" aria-hidden="true">Kind</span>1984</td><td role="cell"><span class="column" aria-hidden="true">Content</span>The explanation</td><td role="cell"><span class="column" aria-hidden="true">Tags</span>Made by <code>marmot_report_message</code></td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">What</span>Report settled by an admin</td><td role="cell"><span class="column" aria-hidden="true">Kind</span>1985</td><td role="cell"><span class="column" aria-hidden="true">Content</span>An explanation, left empty</td><td role="cell"><span class="column" aria-hidden="true">Tags</span>Made by <code>marmot_dismiss_reports</code></td>
+</tr>
+</tbody>
+</table>
+<p>A post, a comment that answers another, and a hide, with the ids cut short:</p>
+<pre tabindex="0"><code>{&quot;kind&quot;:1111,&quot;content&quot;:&quot;First snow at the cabin&quot;,&quot;tags&quot;:[[&quot;K&quot;,&quot;4830&quot;],[&quot;k&quot;,&quot;4830&quot;],[&quot;v&quot;,&quot;1&quot;]]}
+{&quot;kind&quot;:1111,&quot;content&quot;:&quot;How deep?&quot;,
+ &quot;tags&quot;:[[&quot;E&quot;,&quot;5e..&quot;],[&quot;K&quot;,&quot;1111&quot;],[&quot;P&quot;,&quot;9c..&quot;],[&quot;k&quot;,&quot;1111&quot;],[&quot;v&quot;,&quot;1&quot;],[&quot;q&quot;,&quot;77..&quot;]]}
+{&quot;kind&quot;:4831,&quot;content&quot;:&quot;{\&quot;at\&quot;:1766480000000,\&quot;hidden\&quot;:true,\&quot;post\&quot;:\&quot;5e..\&quot;,\&quot;v\&quot;:1}&quot;,&quot;tags&quot;:[]}
+</code></pre>
+<ul>
+<li>4830 is no event of its own. It is the number that tells a post of the feed from another app's
+comment. Neither 4830 nor 4831 is in the registry of kinds [3], read on 2026-12-23.</li>
+<li>Kind 1111 is used outside its own rules. NIP-22 wants every comment to name a root with <code>E</code>, <code>A</code>
+or <code>I</code> and its parent with a lowercase <code>e</code>, <code>a</code> or <code>i</code> [6]. A post here has no root, and neither
+a post nor a comment has a lowercase <code>e</code>, <code>a</code>, <code>i</code> or <code>p</code>: with an <code>e</code> Marmot counts it as an
+answer in the chat [7]. So an app writes the tags as the table has them, never with a library's
+helper for comments.</li>
+<li>The text is plain, not JSON as in Kannu's other events, so that Marmot's own edit works on it. It
+is shown as it is, never as Markdown or HTML.</li>
+<li>A character here is a Unicode code point, counted alike on every platform: <code>unicodeScalars</code> in
+Swift, <code>codePointCount</code> in Kotlin, and in C++ the bytes of the UTF-8 text outside 0x80 to 0xBF. A
+flag counts as two. Before counting and sending, U+0000 is taken out everywhere, and these at the
+start and the end: U+0009 to U+000D, U+0020, U+0085, U+00A0, U+1680, U+2000 to U+200A, U+2028,
+U+2029, U+202F, U+205F and U+3000. No system's own trimming is used, since they differ. At least
+one character has to be left, unless a post has a file, and a reader counts what is left the same
+way.</li>
+<li>Limits, Judgement: 5,000 characters fill several screens of a phone, and 2,000 one. A text at the
+limit fits the relays the group may use, see
+<a class="spec" href="../../feed/what-the-feeds-tests-showed/">What the feed's tests showed</a>.</li>
+</ul>
+<p>What a reader does with them:</p>
+<ul>
+<li>A post is an event of kind 1111 with each of <code>K</code>, <code>k</code> and <code>v</code> exactly once, with the values
+above, and with no <code>e</code> or <code>E</code>. A comment has each of <code>E</code>, <code>K</code>, <code>P</code>, <code>k</code> and <code>v</code> exactly once,
+with the values above, and no <code>e</code>. Any other event of kind 1111, one with another <code>v</code> too, is not
+the feed's and is not shown there.</li>
+<li>Tags can come in any order. An app ignores a tag it does not know, and whatever stands in a tag
+after its second part.</li>
+<li><code>P</code> is written for other Nostr software. A reader does not compare it with the post's author.</li>
+<li>A comment counts when its <code>E</code> names a post, by the rule above, of the same group. While the
+device does not have that post, the comment is not shown, and it is judged again when the post
+comes.</li>
+<li><code>q</code> in a post names a post of the same group, and in a comment another comment on the same post.
+When it names anything else, or stands there twice, the text is shown without a quote. When it
+names an event that is not among the rows read so far, the app reads every row of kinds 5 and
+1111 of that group before a box in the quote's place says that it is not on this device. Until
+then the box says &quot;Loading posts...&quot;. A quote never crosses groups, since it would hand one
+group's words to another.</li>
+<li>A text over the limit, from another program, is cut at it and ends in three dots. A post with
+neither text nor a file is not shown.</li>
+<li>In a hide the keys can come in any order, and an app ignores one it does not know. It ignores a
+hide with another <code>v</code>, with a field missing, of another type or out of its range, with a <code>post</code>
+that is not 64 lowercase hex digits, with a key twice, or whose text is not valid UTF-8. A hide's
+tags are ignored.</li>
+<li>MLS vouches for the sender of each. Marmot lets a delete count only from the account that sent
+the post or comment, and refuses an edit by anyone else.</li>
+<li>A row that Marmot marks as invalidated counts for nobody, whether a post, a comment, a hide, an
+edit, a delete or a reaction. Its own author alone still sees what became of it, see
+<a class="spec" href="../../feed/sending-a-post/">Sending a post</a>. Marmot marks one when it gives up on sending it, or when the
+group went on without the change it was sent after, and may do so later. So an app keeps no
+result of its own from a row, and judges the rows again when the feed opens and when a group
+changes.</li>
+</ul>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/feed.md">feed.md on GitHub</a></footer>
+</main>
+</body>
+</html>

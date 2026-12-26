@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Watching a screen | Kannu's specs</title>
+<meta name="description" content="What goes on a link stays as Screen sharing has it.">
+<meta property="og:title" content="Watching a screen | Kannu's specs">
+<meta property="og:description" content="What goes on a link stays as Screen sharing has it.">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="Watching a screen | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li><li><a href="../../design/the-voice-room/">The voice room</a></li><li><a href="../../design/voice-as-in-discord/">Voice as in Discord</a></li></ol></nav>
+<h1>Watching a screen</h1>
+<div class="text">
+<p>What goes on a link stays as <a class="spec" href="../../design/screen-sharing/">Screen sharing</a> has it.</p>
+<ul>
+<li>Watching is a choice, as Discord's &quot;Watch Stream&quot; is. No shared screen opens by itself. The row of
+a device that shares has the button &quot;Watch screen&quot;, which is also how the others see that it
+shares. While its screen is watched the button says &quot;Stop watching&quot;.</li>
+<li>One screen is shown at a time. &quot;Watch screen&quot; on another row changes to it, in the place where the
+first one was shown.</li>
+<li>When the watched share ends, its picture goes, and no other opens in its place. A share that the
+same device starts later has to be watched anew. So does one the person comes back to after
+leaving the room.</li>
+<li>Pictures that stop are not yet the end: a picture's way may be cut for a moment, and nothing on the
+link tells that from a share that ended. The device goes on watching for 10 seconds without
+pictures, and as long as the other device is being connected again.</li>
+<li>A picture of a screen nobody watches here is not decoded for a view. It still arrives, since
+nothing tells the sharer who watches: each device in the room costs the sharer an encoding and an
+upload, watched or not. Open: a word of the watcher's on the link itself, which every app and the
+guests' page would have to learn.</li>
+<li>The picture is shown in the room, in a window of its own or on the full screen. Buttons on the
+picture change between them, and a double click goes to the full screen and back. Escape leaves the
+full screen, which goes back to where the picture was.</li>
+<li>While the picture is not in the room, a line there says where it is, with the button &quot;Show it
+here&quot;. Closing its window brings it back too. The window closes when the watching ends, and stays
+as another chat is opened.</li>
+<li>The buttons on the picture come with the pointer or the keyboard and go 3 seconds after the last of
+either. On the full screen the pointer goes with them.</li>
+<li>In a window of its own the picture can stay on top of other windows: on Windows by a button on it,
+on Linux from the desktop's own menu of the window, since under Wayland no app can ask for it
+through Qt.</li>
+<li>Zoom works the same in all three places, and starts whole in each.</li>
+<li>The keys that mute and deafen in Kannu's window work in the picture's too.</li>
+</ul>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/design.md">design.md on GitHub</a></footer>
+</main>
+</body>
+</html>

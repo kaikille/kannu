@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Deleting, hiding and muting | Kannu's specs</title>
+<meta name="description" content="Delete is for one's own, after a question, with marmot_delete_message.">
+<meta property="og:title" content="Deleting, hiding and muting | Kannu's specs">
+<meta property="og:description" content="Delete is for one's own, after a question, with marmot_delete_message.">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="Deleting, hiding and muting | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li><li><a href="../../feed/">The feed</a></li></ol></nav>
+<h1>Deleting, hiding and muting</h1>
+<div class="text">
+<p>Delete is for one's own, after a question, with <code>marmot_delete_message</code>.</p>
+<ul>
+<li>The post leaves every member's feed, with its comments and reactions, as soon as their app hears
+of it. A post that quotes it shows &quot;Deleted post&quot; in the quote's place.</li>
+<li>The words do not leave the devices. Marmot keeps the row in each member's encrypted database, and
+gave the first text back after the delete on every device, tested. The relays keep the encrypted
+event as long as they like, and nobody can take back what a member has copied. The question says
+so in short.</li>
+</ul>
+<p>An admin can hide another member's post or comment for everyone, and show it again. Marmot lets an
+admin delete only chat messages [10], so this is Kannu's own event, and it hides without deleting.</p>
+<ul>
+<li>A hide counts only for a post or comment of the group it was sent in, and only while its sender
+is an admin of that group now, by <code>marmot_group_roster</code> on the device that reads it.</li>
+<li>Of the hides that count for one post, the one with the highest <code>at</code> holds. Of two with the same
+<code>at</code>, one with <code>hidden</code> true holds, and then the higher id. With <code>hidden</code> false the post is shown
+again.</li>
+<li>A device sends the time now as <code>at</code>, or one more than the highest it knows when that is not
+lower, and never above 2^53 - 1. The highest is that of the hides that count for the post and of
+all the account's own, those marked not sent too.</li>
+<li>While the roster cannot be read, a post that any hide with <code>hidden</code> true names stays hidden.</li>
+<li>What is shown follows from these rules alone, also while one's own hide waits. A hidden post
+leaves the list with its comments, and one that quotes it shows &quot;Hidden post&quot;. A hidden comment
+is treated the same way.</li>
+<li>Its author still sees it, with &quot;Hidden by an admin&quot; and no button, also when the author is an
+admin.</li>
+<li>Every other admin sees &quot;Hidden by Bob&quot;, or &quot;Hidden by you&quot;, in its place, with Read it. That
+opens the post on this device until the app closes, with its earlier texts as under a
+<a class="spec" href="../../feed/reports/">report</a>, since its author can have changed it. Only there are the buttons &quot;Show again&quot;
+and &quot;Keep hidden&quot;, so no admin decides about a text they have not seen. &quot;Keep hidden&quot; sends a new
+hide, also after one's own, for a member who was away.</li>
+<li>A hide of a post the device does not have does nothing until the post comes.</li>
+</ul>
+<p>Claude's choice, 2026-12-23: who is an admin now decides, and not who was one when the hide was
+sent. The list of admins is the one thing that Marmot makes the same on every member's device. Who
+was an admin earlier stands only in rows of kind 1210, which a member with a changed app can write,
+by Marmot's code, which can be invalidated, and which are missing after a time away or a block.
+Devices that judged by them would show different posts. And an admin who is taken off the list for
+misusing it takes their hides with them.</p>
+<p>What it costs: when an admin steps down, leaves, is taken out or signs out, the posts that only
+they hid are shown again, and a post they had shown again can be hidden by an older hide of another
+admin. When the same account becomes an admin again, its hides count again. So before an admin
+steps down, leaves, signs out or is taken off the list or out of the group, the question adds
+&quot;Posts you hid may be shown again&quot;, or &quot;Posts Bob hid may be shown again&quot;. It does so when a hide
+of theirs counts on this device, or when this device has blocked them and so has none of their
+hides. &quot;Keep hidden&quot; is for another admin to press before that.</p>
+<p>Mute hides one person's posts and comments in the feed on this device. They are not told, and their
+chat messages stay. The list is in the app's own notes, and &quot;Muted and blocked people&quot; in the
+filter's menu shows both lists, each name with a button that takes it off.</p>
+<p>Block is Marmot's own, <code>marmot_block_user</code>, and goes further: the person's messages, posts,
+comments and reactions vanish from every group, and come back after an unblock, tested. It writes
+the account's list of blocked people to the relays, encrypted: they see whose list changed and
+when, and not who is on it. It needs a relay, and the app says so when none answers.
+<code>marmot_unblock_user</code> ends it and <code>marmot_get_blocked_users</code> gives the list. The person is not
+told.</p>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/feed.md">feed.md on GitHub</a></footer>
+</main>
+</body>
+</html>

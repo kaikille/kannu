@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Events in the room | Kannu's specs</title>
+<meta name="description" content="Each event is a Nostr event of kind 24810, which is in the range relays treat as ephemeral and which the registry of kinds lists for nothing (read on 2026-12-14) [3].">
+<meta property="og:title" content="Events in the room | Kannu's specs">
+<meta property="og:description" content="Each event is a Nostr event of kind 24810, which is in the range relays treat as ephemeral and which the registry of kinds lists for nothing (read on 2026-12-14) [3].">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="Events in the room | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li><li><a href="../../guest-rooms/">Guest rooms</a></li><li><a href="../../guest-rooms/a-guest-rooms-events-and-rules/">A guest room's events and rules</a></li></ol></nav>
+<h1>Events in the room</h1>
+<div class="text">
+<p>Each event is a Nostr event of kind 24810, which is in the range relays treat as ephemeral and
+which the registry of kinds lists for nothing (read on 2026-12-14) [3].</p>
+<p>Rules marked &quot;the review of 2026-12-23&quot;, here and in <a class="spec" href="../../guest-rooms/rules-in-the-room/">Rules in the room</a>, are
+Claude's, from a review of the Linux code and the guests' page, and not put to Akira. Linux, whose
+library Windows shares, the page, the Mac and the iPhone have them since that day. Those marked &quot;the
+second review of 2026-12-23&quot; are Claude's too, from a review of the Mac's code later that day. The
+Mac and the iPhone have them, and each says how far the others do.</p>
+<table role="table">
+<thead role="rowgroup"><tr role="row"><th role="columnheader">Part</th><th role="columnheader">Value</th>
+</tr>
+</thead><tbody role="rowgroup">
+<tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span><code>pubkey</code></td><td role="cell"><span class="column" aria-hidden="true">Value</span>The device's key: a secp256k1 key pair the device makes when it joins and never stores. It is the device's name in the room, where a group's room has the account and the session</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span><code>tags</code></td><td role="cell"><span class="column" aria-hidden="true">Value</span>One tag: <code>[&quot;h&quot;, &quot;&lt;the room's id in hex&gt;&quot;]</code></td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span><code>content</code></td><td role="cell"><span class="column" aria-hidden="true">Value</span>Base64, in the standard alphabet and padded, of 12 random bytes, then the AES-256-GCM encryption of a JSON object under the room's content key with those bytes as the nonce and the 32 bytes of <code>pubkey</code> as associated data, the tag of 16 bytes last</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span><code>id</code>, <code>sig</code></td><td role="cell"><span class="column" aria-hidden="true">Value</span>As NIP-01 has them. A device checks both itself on every event and drops one whose id it remembers, see below</td>
+</tr>
+</tbody>
+</table>
+<p>Since the first build: a device drops an event with any other kind, with any tag beside that one or
+with a key, an id or a signature that is not lowercase hex of its length. The time of an event is
+its <code>created_at</code>. The review of 2026-12-23: a device also drops one whose <code>created_at</code> lies outside
+plus or minus 9007199254740991, 2^53 - 1, a <code>leave</code> too. It remembers an event's id only once the
+event has passed these checks, so that a copy with a false signature cannot block the real event,
+and only when it is dated within 60 seconds of its clock, earlier or later, or within 120 on a host,
+which takes some events for that long, see <a class="spec" href="../../guest-rooms/rules-in-the-room/">Rules in the room</a>. It forgets the
+id some time after that, since anybody can fill a longer memory with events under a key of their
+own. A <code>leave</code> dated outside that time may come through more than once and changes nothing the
+second time.</p>
+<p>The second review of 2026-12-23: a device drops an event whose <code>content</code> has a length that is no
+multiple of 4, or a <code>=</code> anywhere but as its last character or its last two. So padding to spare
+makes no second reading of one event. Linux, whose code Windows shares, and the page have done so
+since their first build. All of them read a text whose last character sets bits that no byte needs,
+such as <code>WR==</code> for <code>WQ==</code>.</p>
+<p>A device asks every relay for <code>{&quot;kinds&quot;:[24810],&quot;#h&quot;:[&quot;&lt;id&gt;&quot;],&quot;since&quot;:&lt;now less 60&gt;}</code>, sends
+each event to every relay it is connected to, and has joined once one relay took its join, which
+is that relay's <code>OK</code> with <code>true</code>. A relay hands a device its own events back, and the device
+ignores them.</p>
+<p>The review of 2026-12-23: what one device reads and another drops splits the room, so all of them
+refuse the same JSON, in the relay's message and in the encrypted object: text that is not UTF-8 or
+starts with a byte order mark, half a surrogate pair in a key or a text, a key written twice in one
+object at any depth, and a value inside more than 32 arrays and objects. Two keys are the same when
+their code points are, once escapes are read and with no Unicode normalization. The depth counts
+from the relay's whole message, whose array is the first level, and in the encrypted object from
+that object.</p>
+<p>A field the tables below name makes the whole event one that does not parse when its value has
+another type, also where the event's <code>t</code> does not use that field: a <code>name</code> that is no text, a <code>v</code> or
+an <code>at</code> that is no whole number within plus or minus 2^53 - 1, a <code>host</code> without a text <code>key</code> and a
+text <code>sig</code>. A whole number may be written <code>1.0</code>. A field that is <code>null</code> counts as absent, and one no
+table names is ignored, whatever it holds.</p>
+<p>Claude's, 2026-12-23, for the Mac and the iPhone alone: they check the first word of a relay's
+message, an event's <code>id</code> and tag, the id in a relay's <code>OK</code>, <code>t</code> and every key of an object by their
+bytes and their length before anything hashes or compares them as text. Swift compares and hashes a
+text in its normal form, which took over 4 seconds for one letter with 160 kB of combining marks
+behind it and grows with the square of their number, so a relay, or a guest with a changed page,
+could hold up a room for as long as it went on. C++ and JavaScript compare a text as it is: with
+1 MB of such marks a message cost Linux 80 to 130 milliseconds and the page 1 to 43, measured the
+same day from the Linux build. The two apps read both rooms' events in the group by the JSON rules
+above too, and check their texts in the same way.</p>
+<p>The JSON object has <code>v</code>, which is 1, and <code>t</code>:</p>
+<table role="table">
+<thead role="rowgroup"><tr role="row"><th role="columnheader"><code>t</code></th><th role="columnheader">Sent</th><th role="columnheader">Other fields</th>
+</tr>
+</thead><tbody role="rowgroup">
+<tr role="row"><td role="cell"><span class="column" aria-hidden="true">t</span><code>join</code></td><td role="cell"><span class="column" aria-hidden="true">Sent</span>when the device has entered the room, and since 2026-12-23 again after a pause, see <a class="spec" href="../../guest-rooms/rules-in-the-room/">Rules in the room</a></td><td role="cell"><span class="column" aria-hidden="true">Other fields</span><code>name</code></td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">t</span><code>leave</code></td><td role="cell"><span class="column" aria-hidden="true">Sent</span>when the device leaves</td><td role="cell"><span class="column" aria-hidden="true">Other fields</span></td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">t</span><code>offer</code></td><td role="cell"><span class="column" aria-hidden="true">Sent</span>to open a link to one device</td><td role="cell"><span class="column" aria-hidden="true">Other fields</span><code>to</code>, <code>link</code>, <code>sdp</code>, <code>name</code></td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">t</span><code>answer</code></td><td role="cell"><span class="column" aria-hidden="true">Sent</span>once, by the device an offer names</td><td role="cell"><span class="column" aria-hidden="true">Other fields</span><code>to</code>, <code>link</code>, <code>sdp</code>, <code>name</code></td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">t</span><code>remove</code></td><td role="cell"><span class="column" aria-hidden="true">Sent</span>by a host, to put a guest out</td><td role="cell"><span class="column" aria-hidden="true">Other fields</span><code>device</code></td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">t</span><code>mute</code></td><td role="cell"><span class="column" aria-hidden="true">Sent</span>by a host, to silence a guest or let it be heard again</td><td role="cell"><span class="column" aria-hidden="true">Other fields</span><code>device</code>, <code>on</code>, <code>at</code></td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">t</span><code>end</code></td><td role="cell"><span class="column" aria-hidden="true">Sent</span>by a host, to end the room</td><td role="cell"><span class="column" aria-hidden="true">Other fields</span></td>
+</tr>
+</tbody>
+</table>
+<table role="table">
+<thead role="rowgroup"><tr role="row"><th role="columnheader">Field</th><th role="columnheader">Value</th>
+</tr>
+</thead><tbody role="rowgroup">
+<tr role="row"><td role="cell"><span class="column" aria-hidden="true">Field</span><code>name</code></td><td role="cell"><span class="column" aria-hidden="true">Value</span>What the room shows for the device: 32 Unicode code points at most, shown as plain text. A guest types it; a host sends its account's name. A device cuts its own name to that length, and a join with a longer name is an event that does not parse. Since 2026-12-16 an offer carries its sender's <code>name</code> too, so a device that joins after another learns that device's name from the offer it gets from it. Claude's reading, 2026-12-16, in the Linux build: an offer with a longer name does not parse either, and one without <code>name</code> does, as a Mac or iPhone app built before 2026-12-23 sends it; a device shows for each device the name of the latest join or offer it took from that device that carried one. Since 2026-12-23, Claude's reading of Akira's &quot;a, name in offers&quot;, in the Mac build: an answer carries its sender's <code>name</code> too, under the rules for an offer's, since a newcomer that opens the link itself gets only the other device's answer. An empty name in an offer or an answer counts as none. The review of 2026-12-23: a device shows a name as one line, with each run of characters that have Unicode's White_Space or Bidi_Control property or are control characters (Cc) as one space, and none at either end. A name with nothing left but spaces and Default_Ignorable_Code_Point characters counts as none, in a join too, and takes no known name away. A device cleans its own name so before it cuts it, and sends an empty <code>name</code> when nothing is left, since a join without the field does not parse. It counts the 32 code points of another's name as it came</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Field</span><code>to</code>, <code>device</code></td><td role="cell"><span class="column" aria-hidden="true">Value</span>A device's key as <code>pubkey</code> has it, 64 lowercase hex digits</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Field</span><code>link</code>, <code>sdp</code></td><td role="cell"><span class="column" aria-hidden="true">Value</span>As in the voice room's offer and answer</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Field</span><code>on</code></td><td role="cell"><span class="column" aria-hidden="true">Value</span><code>true</code> to silence, <code>false</code> to lift it</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Field</span><code>at</code></td><td role="cell"><span class="column" aria-hidden="true">Value</span>Since 2026-12-16: when a host decided the silence or its lift, as an integer count of milliseconds since 1970-01-01 UTC. A <code>mute</code> that says a decision again carries that decision's <code>at</code>. Claude's reading, 2026-12-16, in the Linux build: a <code>mute</code> without <code>at</code>, or with one that is not a whole number of 0 or more, is an event that does not parse. Since 2026-12-23, Claude's reading in the Mac build: nor does one with an <code>at</code> above 9007199254740991, 2^53 - 1, the largest whole number the page's JavaScript holds exactly, and no host's own decision goes above it. The page and the Linux app refuse a larger one too</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Field</span><code>host</code></td><td role="cell"><span class="column" aria-hidden="true">Value</span>In every event of a host: <code>{&quot;key&quot;: &quot;&lt;the room's public key&gt;&quot;, &quot;sig&quot;: &quot;&lt;signature&gt;&quot;}</code>, both in lowercase hex, the BIP-340 signature by the room's key over the SHA-256 of the 19 bytes of <code>kannu guest host v1</code>, the 32 bytes of the room's id and the 32 bytes of the device's key, in that order</td>
+</tr>
+</tbody>
+</table>
+<p>A device takes a sender for a host when the code derived from <code>host.key</code> is the room's code
+and <code>host.sig</code> holds for that sender's key. A guest's join reads
+<code>{&quot;name&quot;:&quot;Guest&quot;,&quot;t&quot;:&quot;join&quot;,&quot;v&quot;:1}</code> before it is encrypted. The apps write the object's keys
+in alphabetical order; a device reads them in any order.</p>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/guest-rooms.md">guest-rooms.md on GitHub</a></footer>
+</main>
+</body>
+</html>

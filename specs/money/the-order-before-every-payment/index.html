@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>The order before every payment | Kannu's specs</title>
+<meta name="description" content="Two devices of one person must not both pay, and a payment cannot be called back. So Kannu takes these steps before each one, MobilePay included:">
+<meta property="og:title" content="The order before every payment | Kannu's specs">
+<meta property="og:description" content="Two devices of one person must not both pay, and a payment cannot be called back. So Kannu takes these steps before each one, MobilePay included:">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="The order before every payment | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li><li><a href="../../money/">Money between friends</a></li></ol></nav>
+<h1>The order before every payment</h1>
+<div class="text">
+<p>Two devices of one person must not both pay, and a payment cannot be called back. So Kannu takes
+these steps before each one, MobilePay included:</p>
+<ol>
+<li>As the Pay sheet opens, and again when the app wakes or the sheet has stood for a minute, Kannu
+gets <a class="spec" href="../../map/proof-that-a-relay-answered/">the proof that the group's relays answered</a>, as before
+a position. Pay is grey until then: &quot;Checking your other devices&quot;.</li>
+<li>The person picks a way and presses Pay. For Lightning Kannu fetches the invoice and checks its
+sum. It writes the try to disk as &quot;ready&quot;, sends <code>paying</code>, and waits at most 60 seconds,
+Judgement, until that is sent.</li>
+<li>It gets the same proof again and then reads the debt again. If another device is paying, or the
+debt is paid, settled, cancelled or replaced, it stops.</li>
+<li>It marks the try &quot;handed over&quot; on disk, and only then shows or opens anything that can pay.</li>
+</ol>
+<p>A device that stops has paid nothing and says so. While its disk says &quot;ready&quot; it sends <code>failed</code> for
+its own try: at once, at the next start after a crash, or as soon as it is online again. Two
+devices that stop each other both do this, and Pay comes back.</p>
+<p>Two gaps remain. A relay that answers and delivers late can let two devices pay, for as long as it
+holds an event back. And a person can pay in MobilePay without Kannu. Only people looking at their
+accounts catch these.</p>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/money.md">money.md on GitHub</a></footer>
+</main>
+</body>
+</html>

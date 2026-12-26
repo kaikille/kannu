@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>A position's event | Kannu's specs</title>
+<meta name="description" content="A Nostr event of kind 34830. Of kinds from 30000 to 39999 a relay must keep the newest event for each key and d tag, and may drop the older ones [5]. 34830 is not in the registry [3] either....">
+<meta property="og:title" content="A position's event | Kannu's specs">
+<meta property="og:description" content="A Nostr event of kind 34830. Of kinds from 30000 to 39999 a relay must keep the newest event for each key and d tag, and may drop the older ones [5]. 34830 is not in the registry [3] either....">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="A position's event | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li><li><a href="../../map/">The live map</a></li></ol></nav>
+<h1>A position's event</h1>
+<div class="text">
+<p>A Nostr event of kind 34830. Of kinds from 30000 to 39999 a relay must keep the newest event for
+each key and <code>d</code> tag, and may drop the older ones [5]. 34830 is not in the registry [3] either.
+Mismeet's 31122 is not used again, since its content differs.</p>
+<table role="table">
+<thead role="rowgroup"><tr role="row"><th role="columnheader">Part</th><th role="columnheader">Value</th>
+</tr>
+</thead><tbody role="rowgroup">
+<tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span><code>pubkey</code></td><td role="cell"><span class="column" aria-hidden="true">Value</span>The 4840's <code>author</code>, a key made for this share alone. It names neither the account nor the group</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span><code>created_at</code></td><td role="cell"><span class="column" aria-hidden="true">Value</span>The time of sending, at least one second above the last one sent under this key</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span><code>tags</code></td><td role="cell"><span class="column" aria-hidden="true">Value</span>Exactly <code>[&quot;d&quot;,&quot;position&quot;]</code> and <code>[&quot;expiration&quot;,&quot;&lt;seconds&gt;&quot;]</code> [8], in that order. The seconds are <code>created_at</code> + 86400, whatever the share's end is: a share until the end of the day would otherwise write the phone's midnight, and with it the phone's time zone, for anyone to read</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span><code>content</code></td><td role="cell"><span class="column" aria-hidden="true">Value</span>Base64, in the standard alphabet and padded, of 12 random bytes, then the AES-256-GCM encryption of the text below under the 4840's <code>key</code> with those bytes as the nonce and the 32 bytes of <code>pubkey</code> as associated data, the tag of 16 bytes last, as in <a class="spec" href="../../guest-rooms/events-in-the-room/">Events in the room</a></td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span><code>id</code>, <code>sig</code></td><td role="cell"><span class="column" aria-hidden="true">Value</span>As NIP-01 has them, signed by the share's key</td>
+</tr>
+</tbody>
+</table>
+<p>The text is a JSON object, written with its keys in alphabetical order and filled with spaces at its
+end to exactly 256 bytes, so that every <code>content</code> has 380 characters and the size does not tell a
+position from an end:</p>
+<pre tabindex="0"><code>{&quot;acc&quot;:12,&quot;lat&quot;:60.169856,&quot;lon&quot;:24.938379,&quot;ts&quot;:1766480000,&quot;v&quot;:1}
+</code></pre>
+<table role="table">
+<thead role="rowgroup"><tr role="row"><th role="columnheader">Field</th><th role="columnheader">Value</th>
+</tr>
+</thead><tbody role="rowgroup">
+<tr role="row"><td role="cell"><span class="column" aria-hidden="true">Field</span><code>v</code></td><td role="cell"><span class="column" aria-hidden="true">Value</span>1</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Field</span><code>ts</code></td><td role="cell"><span class="column" aria-hidden="true">Value</span>When the phone measured the position, in whole seconds since 1970, from 3600 before <code>created_at</code> to <code>created_at</code>. One that the satellites' clock dates later is written as <code>created_at</code></td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Field</span><code>lat</code>, <code>lon</code></td><td role="cell"><span class="column" aria-hidden="true">Value</span>WGS 84 degrees, at most 6 decimals, from -90 to 90 and from -180 to 180</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Field</span><code>acc</code></td><td role="cell"><span class="column" aria-hidden="true">Value</span>The accuracy in whole metres, from 0 to 100000. A position without a known one is never sent</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Field</span><code>end</code></td><td role="cell"><span class="column" aria-hidden="true">Value</span><code>true</code> in the closing event, whose text is <code>{&quot;end&quot;:true,&quot;v&quot;:1}</code></td>
+</tr>
+</tbody>
+</table>
+<p>What a reader does with the text:</p>
+<ul>
+<li>It reads the keys in any order and ignores a field it does not know, so that a later version can
+add one.</li>
+<li><code>v</code> has to be 1.</li>
+<li>With <code>end</code>, <code>true</code> makes it a closing event whatever else is there, and any other value makes the
+event invalid.</li>
+<li>Without <code>end</code>, a position needs <code>ts</code>, <code>lat</code>, <code>lon</code> and <code>acc</code>, each a number within its limits,
+<code>ts</code> and <code>acc</code> whole ones.</li>
+<li>Text that is not valid UTF-8, or an object that has a key twice, makes the event invalid.</li>
+</ul>
+<p>The fields are Mismeet's [9] without altitude, speed, direction and battery level. A device writes
+numbers with a point, without an exponent and without zeros it does not need, whatever language
+the system is set to, and reads any number JSON allows and a double can hold, see
+<a class="spec" href="../../map/limits-that-stay/">Limits that stay</a>, whatever the language too. Both ways of
+getting that wrong were there: C's <code>strtod</code> stops at the point under a Finnish locale, so 60.169856
+read as 60, which <code>kannu_core</code> did until 2026-12-23, and Kotlin writes a small number as <code>1.0E-5</code>.</p>
+<p>Two events every platform's tests can open, made with Node's own AES-GCM and the guests' page's
+signing code. The share's secret key is 63 zeros and a 3, <code>key</code> is the bytes 00 to 1f, the nonce
+is a0 to ab, and the 32 bytes of extra randomness of BIP-340's signing are zeros. The first is the
+position above, sent at 1766480005. The second ends it a second later:</p>
+<pre tabindex="0"><code>{&quot;content&quot;:&quot;oKGio6SlpqeoqaqrnTodTibpOI5QSaW/Zg7i5EacdyGkjnpZqiIE6hDFVzvgQmnGnBpgCmawJrx6WLnIcC1wfFrgKk5xcikohkq0zZScpU8QhcTA1MLfOK/u7JrtK4uE5eG5Ws5VHrqRum20r6QLiyOOr7u++yZwpajNCARwQY7+FbscD+/+hJR10m3lMZBf82KgNxd53qsyarH2qPmNS57w2qzd7Z3Vj+cUC+Y4P5GWSmA2oioLAk/ylsFXBt24IkaOHqKiVhl8oj93FBZs6UDxm83TfWDvaQQSlXLJxMgfQ/iYzeF4xX3m+kdIcRIBmU35H+CcYn9iK2BfK53iH6lyUKdLjY1KRRMIsso70VWfmPqYysel6GpM15A=&quot;,&quot;created_at&quot;:1766480005,&quot;id&quot;:&quot;b672e529a87f8f566256a1020a909d9d6697a140e5236c18f31b811e32bae78b&quot;,&quot;kind&quot;:34830,&quot;pubkey&quot;:&quot;f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9&quot;,&quot;sig&quot;:&quot;63e7c45612a53f568cd26a1a90f8ad8d37efae0776b7b3b25650317f28a7c0fc4e14910f72c6e0ca90d80e03c243165afb7647127ad01fe7271009ee22274aa7&quot;,&quot;tags&quot;:[[&quot;d&quot;,&quot;position&quot;],[&quot;expiration&quot;,&quot;1766566405&quot;]]}
+{&quot;content&quot;:&quot;oKGio6SlpqeoqaqrnToZQyHpOMsQEOL/JQzi5EHReTCyl2JMvC4Gpl+LVSHyVmffjwJzHX+8JOgpWqPZZztmaELwOl5hfit+hFClkJScpU8QhcTA1MLfOK/u7JrtK4uE5eG5Ws5VHrqRum20r6QLiyOOr7u++yZwpajNCARwQY7+FbscD+/+hJR10m3lMZBf82KgNxd53qsyarH2qPmNS57w2qzd7Z3Vj+cUC+Y4P5GWSmA2oioLAk/ylsFXBt24IkaOHqKiVhl8oj93FBZs6UDxm83TfWDvaQQSlXLJxMgfQ/iYzeF4xX3m+kdIcRIBmU35H+CcYn9iK2BfK53iH6lyUKdLjY1KRRMIsg9o82mGapdkW8SNe6aBqmU=&quot;,&quot;created_at&quot;:1766480006,&quot;id&quot;:&quot;ed7fa35d4745c04a9bb19a770250d149885ea01b66732b5b7bd4f6ab30a2f7d4&quot;,&quot;kind&quot;:34830,&quot;pubkey&quot;:&quot;f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9&quot;,&quot;sig&quot;:&quot;d5818f186909e8228c7fd175468032758ad0d4a667c73fe89d13af7eaa63f2d278dcb945ff4ec0555dcebfa9718229746c7271bfc33f5bdec836a4719d906707&quot;,&quot;tags&quot;:[[&quot;d&quot;,&quot;position&quot;],[&quot;expiration&quot;,&quot;1766566406&quot;]]}
+</code></pre>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/map.md">map.md on GitHub</a></footer>
+</main>
+</body>
+</html>

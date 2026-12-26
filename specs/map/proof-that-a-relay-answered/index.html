@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Proof that a relay answered | Kannu's specs</title>
+<meta name="description" content="A phone that has not heard of a removal goes on sending under a key that the removed member has. A connection can be open and silent, after a change of network or when a relay hangs, and then...">
+<meta property="og:title" content="Proof that a relay answered | Kannu's specs">
+<meta property="og:description" content="A phone that has not heard of a removal goes on sending under a key that the removed member has. A connection can be open and silent, after a change of network or when a relay hangs, and then...">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="Proof that a relay answered | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li><li><a href="../../map/">The live map</a></li></ol></nav>
+<h1>Proof that a relay answered</h1>
+<div class="text">
+<p>A phone that has not heard of a removal goes on sending under a key that the removed member has. A
+connection can be open and silent, after a change of network or when a relay hangs, and then nothing
+on the phone says so. Run on 2026-12-23 on the CachyOS desktop, Marmot C 0.21.0, with a proxy that
+kept the connection open and let nothing back: <code>marmot_catch_up_accounts</code> said OK after 0.11
+seconds, <code>MarmotRelayLiveness</code> called the relay connected, and a member taken out during the silence
+could read the next position. So <code>catch_up_accounts</code> alone is not enough on any platform.</p>
+<p>Before a position or a share's first 4840 goes out, every platform takes these steps, and sends
+nothing to a group that does not get through them:</p>
+<table role="table">
+<thead role="rowgroup"><tr role="row"><th role="columnheader">Step</th><th role="columnheader">Marmot C</th><th role="columnheader">MarmotKit's uniffi, for Swift and Kotlin</th>
+</tr>
+</thead><tbody role="rowgroup">
+<tr role="row"><td role="cell"><span class="column" aria-hidden="true">Step</span>1. Read the relays of each group that is due. A group with none is out. Wait for the start of a second of the system's clock, at most its first 0.1. Then reconnect each relay once, and keep the <code>url</code> that this answers: step 4 looks for that spelling. A group with a relay that Marmot refuses to reconnect is out</td><td role="cell"><span class="column" aria-hidden="true">Marmot C</span><code>marmot_group_details</code>, <code>marmot_reconnect_relay</code></td><td role="cell"><span class="column" aria-hidden="true">MarmotKit's uniffi, for Swift and Kotlin</span><code>group_details</code>, <code>reconnect_relay</code></td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Step</span>2. Every 0.1 seconds, ask for something that the account's worker has to answer itself. Within 0.5 seconds, what steps 3, 5 and 8 read is new; later or with an error, it may be old</td><td role="cell"><span class="column" aria-hidden="true">Marmot C</span><code>marmot_linked_devices</code></td><td role="cell"><span class="column" aria-hidden="true">MarmotKit's uniffi, for Swift and Kotlin</span><code>linked_devices</code></td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Step</span>3. Read the recovery status of the account that sends, and of no other. It lists a group until each of its relays has answered on the new connection</td><td role="cell"><span class="column" aria-hidden="true">Marmot C</span><code>marmot_account_recovery_status</code></td><td role="cell"><span class="column" aria-hidden="true">MarmotKit's uniffi, for Swift and Kotlin</span><code>account_recovery_status</code></td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Step</span>4. Read which of the account's relays are connected</td><td role="cell"><span class="column" aria-hidden="true">Marmot C</span><code>marmot_account_relay_liveness</code></td><td role="cell"><span class="column" aria-hidden="true">MarmotKit's uniffi, for Swift and Kotlin</span><code>account_relay_liveness</code></td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Step</span>5. Read the state of each group. It takes in what others change only while its <code>lifecycle_state</code> is <code>Stable</code> and <code>convergence_parked</code> is false</td><td role="cell"><span class="column" aria-hidden="true">Marmot C</span><code>marmot_group_mls_state</code></td><td role="cell"><span class="column" aria-hidden="true">MarmotKit's uniffi, for Swift and Kotlin</span><code>group_mls_state</code></td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Step</span>6. The first time that a group passes steps 2 to 4 and not step 5, tell Marmot that the connection works again, so that it sends what waits at once</td><td role="cell"><span class="column" aria-hidden="true">Marmot C</span><code>marmot_notify_connectivity_restored</code></td><td role="cell"><span class="column" aria-hidden="true">MarmotKit's uniffi, for Swift and Kotlin</span><code>notify_connectivity_restored</code></td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Step</span>7. Look at the list alone every 5 to 20 ms until it named each group once, counted from step 1 on and not from a listing that was there before. For the groups it has not named within 2 seconds, do step 1 once more, and never a third time</td><td role="cell"><span class="column" aria-hidden="true">Marmot C</span><code>marmot_account_recovery_status</code></td><td role="cell"><span class="column" aria-hidden="true">MarmotKit's uniffi, for Swift and Kotlin</span><code>account_recovery_status</code></td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Step</span>8. Go on with a group once the list named it since step 1 and it then passed steps 2 to 5 in every round for 3 seconds on end: the worker answered in time, <code>catching_up_group_ids_hex</code> did not name the group, all its relays were connected, its state was the right one and its epoch the same. Only then read its roster. The seconds begin again after each round that fails and after two rounds more than 1 second apart. A group that has not got there 10 seconds after step 1 is out. When over 5 seconds lie between two rounds, by a clock that counts sleep, the device slept and every group is out</td><td role="cell"><span class="column" aria-hidden="true">Marmot C</span><code>marmot_group_roster</code></td><td role="cell"><span class="column" aria-hidden="true">MarmotKit's uniffi, for Swift and Kotlin</span><code>group_roster</code></td>
+</tr>
+</tbody>
+</table>
+<p>The uniffi names were read at MDK's 0.21.0 tag and not called.</p>
+<p>Each step closes a gap that was seen in a run, or in the code where that is said:</p>
+<ul>
+<li>Step 2: Marmot answers steps 3, 5 and 8 from a copy that the account's worker renews only when it
+is free. While it sends a chat message to a silent relay, about 12 seconds, no group is listed and
+the roster is the old one. Read in MDK's code at 0.21.0, and run with two messages that waited for
+such a relay.</li>
+<li>Step 4: the reconnect answers OK as soon as it dials, and Marmot lists a group only once the
+connection is made. When nothing answered that dial, or the relay closed it at once, a position
+went out over the dead connection.</li>
+<li>Steps 5 and 6: Marmot renews this device's own keys in a group it joined 75 to 105 seconds after
+the last change there, and then every 24 to 36 days, which is a change like any other. While such
+a change waits for a relay, Marmot stores what the others change without a look at it. After a
+silence the relay had answered, no list named the group, and 15 seconds later the roster still
+held a member who had been taken out: a position went out under a key of theirs. Marmot sends the
+waiting change again after 30 seconds, then after twice as long each time, up to an hour
+(<code>crates/marmot-session/src/runtime.rs</code> at the 0.21.0 tag). Without step 6 the group had no
+position for the 2 minutes that the run waited.</li>
+<li>Step 7: not being on the list is no sign of an answer. Before Marmot looks at a group again after
+a reconnect it reads each relay's information document, one relay after another and for up to 10
+seconds each, and until then the old, empty list stands. It asks again when the document is 60
+minutes old, or 5 after a try that failed. And it never lists a group whose relay refused it or
+gave it no progress six times in a row, one whose copy it calls unrecoverable, or one whose
+missing change it gave up looking for (<code>recovery_runner.rs</code> and <code>recovery_runner/select.rs</code> of
+<code>crates/marmot-app</code> at the 0.21.0 tag). The document was run on 2026-12-23, with a relay that
+takes 8 seconds for it and is silent on the new connection: nothing went out. The three kinds of
+group are read, not run; they get no answer. Read too: a relay that says nothing cannot bring its
+group to the second kind within a proof, since a request without an answer does not count as one
+without progress.</li>
+<li>The 3 seconds: Marmot takes a change of a group in once no other came for a second, at most 5
+seconds later (<code>crates/cgka-engine/src/canonicalization.rs</code> at the 0.21.0 tag).</li>
+</ul>
+<p>Measured with the same setup, at a load of 22 to 38 on that desktop:</p>
+<table role="table">
+<thead role="rowgroup"><tr role="row"><th role="columnheader">What</th><th role="columnheader">Time</th>
+</tr>
+</thead><tbody role="rowgroup">
+<tr role="row"><td role="cell"><span class="column" aria-hidden="true">What</span>Until the reconnect returned</td><td role="cell"><span class="column" aria-hidden="true">Time</span>1 to 190 ms</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">What</span>From then until a group with a silent relay was listed</td><td role="cell"><span class="column" aria-hidden="true">Time</span>9 ms to 0.85 s</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">What</span>From then until a group with a relay that works was off the list</td><td role="cell"><span class="column" aria-hidden="true">Time</span>36 to 160 ms</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">What</span>From then until a removal missed in the silence was in the roster</td><td role="cell"><span class="column" aria-hidden="true">Time</span>1.1 to 1.7 s</td>
+</tr>
+</tbody>
+</table>
+<p>It costs, for each send, one new connection to each relay of the groups that are due, or two when a
+group was not listed, two requests and at times one read of the relay's information document on
+each, and about 3.2 seconds, or 10 with a silent relay. The wait for the start of a second adds up
+to 0.9, half a second on average. While the account sends chat messages to a silent relay, the
+reconnect waits for each of them, about 12 seconds, and the last question of step 2 for up to 10:
+about 20 seconds with one message, longer with more. Of 15 chat messages sent during 12 such
+reconnects all arrived, none slower than 15 sent without. The cost in battery on a phone is not
+measured.</p>
+<p>The first position of a share, on 2026-12-23, over the core and Marmot with a relay on the same
+desktop and a load of 20 to 27, from the tap until the relays had it: 3.2 seconds, the median of 12
+starts 40 seconds apart, and 8.1 at worst, before step 1 waited for the start of a second. The other
+member's map showed it at 3.2 and 8.1 too. The app has a position in hand there when the person taps
+and hands it to the start. A start without one leaves the position to the next send, which asks the
+relays again: 6.6 seconds, the median of 6 starts, and 16.1 at worst. The relays of the positions
+were a fake in memory, so what the network takes comes on top.</p>
+<p>How often the list names a quiet group after a reconnect, measured on 2026-12-23 on the CachyOS
+desktop with a relay on the same machine that held each answer back for the time given. Each row
+counts every group after every reconnect; the load was 8 to 34, with other builds beside it, where
+nothing else is said:</p>
+<table role="table">
+<thead role="rowgroup"><tr role="row"><th role="columnheader">Time to the relay</th><th role="columnheader">Reconnects apart</th><th role="columnheader">Never named</th>
+</tr>
+</thead><tbody role="rowgroup">
+<tr role="row"><td role="cell"><span class="column" aria-hidden="true">Time to the relay</span>None</td><td role="cell"><span class="column" aria-hidden="true">Reconnects apart</span>1 s</td><td role="cell"><span class="column" aria-hidden="true">Never named</span>501 of 900</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Time to the relay</span>None</td><td role="cell"><span class="column" aria-hidden="true">Reconnects apart</span>61 s</td><td role="cell"><span class="column" aria-hidden="true">Never named</span>95 of 210</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Time to the relay</span>1 ms</td><td role="cell"><span class="column" aria-hidden="true">Reconnects apart</span>1 s</td><td role="cell"><span class="column" aria-hidden="true">Never named</span>105 of 280</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Time to the relay</span>2 ms</td><td role="cell"><span class="column" aria-hidden="true">Reconnects apart</span>1 s</td><td role="cell"><span class="column" aria-hidden="true">Never named</span>43 of 280</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Time to the relay</span>5 ms</td><td role="cell"><span class="column" aria-hidden="true">Reconnects apart</span>1 to 3 s</td><td role="cell"><span class="column" aria-hidden="true">Never named</span>71 of 780</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Time to the relay</span>10, 20 and 100 ms</td><td role="cell"><span class="column" aria-hidden="true">Reconnects apart</span>1 s</td><td role="cell"><span class="column" aria-hidden="true">Never named</span>0 of 840</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Time to the relay</span>40 ms</td><td role="cell"><span class="column" aria-hidden="true">Reconnects apart</span>1 to 3 s</td><td role="cell"><span class="column" aria-hidden="true">Never named</span>12 of 3,600</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Time to the relay</span>40 ms</td><td role="cell"><span class="column" aria-hidden="true">Reconnects apart</span>61 s</td><td role="cell"><span class="column" aria-hidden="true">Never named</span>0 of 210</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Time to the relay</span>40 ms, at a load of 24 to 58</td><td role="cell"><span class="column" aria-hidden="true">Reconnects apart</span>61 s</td><td role="cell"><span class="column" aria-hidden="true">Never named</span>12 of 360</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Time to the relay</span>300 ms</td><td role="cell"><span class="column" aria-hidden="true">Reconnects apart</span>3 s</td><td role="cell"><span class="column" aria-hidden="true">Never named</span>0 of 600</td>
+</tr>
+</tbody>
+</table>
+<p>Marmot names a group only when it looks at it between the new connection and the relay's answer, so
+the time to the relay decides. With no time to the relay, telling Marmot that the connection works
+again or two or three reconnects at once made a listing likelier at best, never certain.</p>
+<p>What this does not cover, with what was run and what was only read in MDK's code at 0.21.0:</p>
+<ul>
+<li>A relay that answers but holds the removal back. The phone cannot tell, and goes on under the old
+key until another relay or a later answer brings the removal. Not run: it follows from the steps.</li>
+<li>A removal that comes after the last round is seen at the next send. The roster is never older than
+that round, also when the account began to send something since.</li>
+<li>A group with a relay that is not on the account's own lists. Marmot refuses to reconnect it,
+&quot;relay is not configured for this account&quot;, so such a group gets no proof and shares nothing. Run.</li>
+<li>A busy account gets its positions late. While chat messages wait for a silent relay its groups get
+none. After a silence the worker was also busy for about 12 seconds with messages of its own that
+had waited, by Marmot's audit log. And step 6 asks every account that runs on the device, so
+another busy one can hold that send up. The position goes with a later send. The last of these is
+read, not run.</li>
+<li>A group with several relays needs an answer from each. While one of them is down, this device
+sends no position to that group, also when the others answer, and one that is away for good stops
+the sharing until the group's list of relays is changed. Kannu's own groups have one relay today,
+<code>Configuration::defaultRelays</code>, so this takes a group that another Marmot app made, or a Pi relay
+beside the public one. Accepted for now, Claude, 2026-12-23: a removal may lie on the relay that
+does not answer. Read, not run.</li>
+<li>A relay that states no <code>max_limit</code> in its information document. Marmot may then not count its
+answer as whole and lists the group on, so that nothing goes out. Read, not run.</li>
+<li>A relay less than about 5 ms away, on the same machine or in the same house, often counts as one
+that does not answer, by the table above, and the send is lost. So the relay tests for the map put
+20 ms each way before the test relay. A relay a group reaches over the internet is farther. A Pi
+relay in the house of one of the members reaches that member through Tailscale Funnel, whose time
+was not measured.</li>
+<li>A member who joined less than about 15 seconds ago gets no answer, and the start says that no
+relay does: Marmot does not list a group in that time (<code>MAINTENANCE_POST_EOSE_GRACE_SECS</code> in
+<code>crates/marmot-session/src/runtime.rs</code> at the 0.21.0 tag). Run: 10 of 10 reconnects in the first
+15 seconds were not listed, and all later ones were.</li>
+<li>A relay that refuses the request on the new connection counts as one that answered, since it did,
+until Marmot has given it up. Read, not run.</li>
+<li>A sleep of under 5 seconds during the proof starts the 3 seconds again and nothing more. A listing
+that begins in the milliseconds between the look before step 1 and the reconnect counts although
+it is from before it.</li>
+<li>A removal that Marmot fails to apply. The group stays <code>Stable</code>, with <code>convergence_parked</code> false,
+between its tries, and only the 12th failure in a row parks it, after waits of 1 second that
+double up to 300 (<code>crates/cgka-engine/src/distributed_convergence.rs</code> at the 0.21.0 tag). Until
+then the removal is not in the roster, and nothing that Marmot C or uniffi gives tells of it.
+Read, not run.</li>
+<li>A phone so slow that the list names the group more than 2 seconds after both connections: it gets
+no answer. The slowest seen on the desktop was 0.85 after the reconnect.</li>
+<li>A group that changes more than once a second for longer than the wait. Read, not run.</li>
+<li>One group with a silent relay holds the shares in the account's other groups up for the 10
+seconds, at every send while it lasts.</li>
+<li>The notices on history that Marmot may lack, <code>notices</code> in the same answer, are not judged.</li>
+</ul>
+<p>Open: positions that are lost although the relay answered. Marmot then lists the group on, for 5
+seconds or until the next reconnect, so the proof gives no answer and nothing goes out. That is safe
+and leaves the others with an older position. With 40 ms to the relay and reconnects 61 seconds
+apart, as in a real share, 135 of 210 groups were off the list within 0.2 seconds, 41 after about 5
+and 31 not within 10. One part of it is understood: Marmot counts in whole seconds what a relay
+owes, and when the new connection and the answer fell in two different seconds 6 of 9 groups stayed
+listed. So step 1 waits for the start of a second. That helped and did not end it: 2 of 280
+reconnects made so were listed for over 0.3 seconds, against 22 of 560 made later in the second; in
+a second run it was 3 of the first 140 and 19 of the last 100. At 61 seconds apart and a load of 24
+to 58 it was 11 of 48, against 19 of 48 at any time of the second, and 1 against 6 were listed for
+so long that the 10 seconds were not enough. With one more reconnect for a group that is still
+listed after 2 seconds none was: 0 of 48, the longest 5.1. That is not built and is the first thing
+to try. Still to be measured before release: how many sends of a real share get no answer, a minute
+and ten minutes apart, on a phone and over the public relay. The other way is a proof that MDK
+itself hands out.</p>
+<p>Open: a start that is refused for a minute. In the relay tests of 2026-12-23, with 20 ms each way
+and a load of 4 to 26, a member who had just been invited again got no answer in 10 of 30 runs, and
+one who had just joined for the first time in 3 of 33, each at every try for the minute that the
+test waits. Five of these runs logged what Marmot said: the relay was connected, and the group stood
+on the recovery list from before the first new connection until after the last of six, 11 seconds
+apart. So a further reconnect is no cure for it. Nothing goes out meanwhile, and the person can
+start again later. Marmot's own code waits 30 seconds and more between two tries at what it misses,
+which would fit; which of its waits it is, and how long the list stays so, was not looked at. In 3
+of 5 runs a start or a send within seconds of others got no answer either.</p>
+<p>Run too, each on its own, and nothing went out: a relay that takes the new connection and then says
+nothing, one that never answers the request for it, one that closes it at once, and one that also
+takes 8 seconds for its information document. With the same document and a relay that answers, a
+position went out. Nor did anything go out while chat messages, sent right after the removal, waited
+for the silent relay. A quiet group had an answer in 15 of 15 proofs right after one another, in
+each of four runs, and in 14 of 15 before step 1 waited for the start of a second.</p>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/map.md">map.md on GitHub</a></footer>
+</main>
+</body>
+</html>

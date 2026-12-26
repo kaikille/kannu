@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>When something is off with a payment | Kannu's specs</title>
+<meta name="description" content="&quot;Paid&quot; from a server is the server's word. That server made the payment's secret together with the invoice, so the secret proves nothing of who paid [7]. The row says &quot;Anna's wallet server says it...">
+<meta property="og:title" content="When something is off with a payment | Kannu's specs">
+<meta property="og:description" content="&quot;Paid&quot; from a server is the server's word. That server made the payment's secret together with the invoice, so the secret proves nothing of who paid [7]. The row says &quot;Anna's wallet server says it...">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="When something is off with a payment | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li><li><a href="../../money/">Money between friends</a></li></ol></nav>
+<h1>When something is off with a payment</h1>
+<div class="text">
+<table role="table">
+<thead role="rowgroup"><tr role="row"><th role="columnheader">Case</th><th role="columnheader">What Kannu does and says</th>
+</tr>
+</thead><tbody role="rowgroup">
+<tr role="row"><td role="cell"><span class="column" aria-hidden="true">Case</span>None of the asker's ways is among the payer's</td><td role="cell"><span class="column" aria-hidden="true">What Kannu does and says</span>Seen before Pay: &quot;Anna takes only MobilePay. Pay in cash or by bank and press Paid another way.&quot;</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Case</span>The proof gives no answer</td><td role="cell"><span class="column" aria-hidden="true">What Kannu does and says</span>&quot;Kannu cannot tell whether you already paid this on another device. Nothing was opened. Try again&quot;</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Case</span>The group is on a relay this account does not use, so there is no proof</td><td role="cell"><span class="column" aria-hidden="true">What Kannu does and says</span>Once: &quot;Kannu cannot check your other devices in this chat&quot;, with Paid another way</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Case</span>Another device of the payer is paying</td><td role="cell"><span class="column" aria-hidden="true">What Kannu does and says</span>&quot;Being paid on your other device&quot;, no Pay, and &quot;I no longer have that device&quot;, which asks what the app shows for this payment</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Case</span>The address does not answer</td><td role="cell"><span class="column" aria-hidden="true">What Kannu does and says</span>&quot;Anna's address does not answer. Nothing has left your wallet.&quot; The asker presses &quot;Change how to pay me&quot;, which sends a new version of the bill</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Case</span>A new or changed address or number</td><td role="cell"><span class="column" aria-hidden="true">What Kannu does and says</span>Compared with every one that account gave on this device: &quot;You have not paid this address before&quot;, or &quot;Anna gave another address on Monday. Ask Anna in a call first&quot;</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Case</span>The invoice is for another sum</td><td role="cell"><span class="column" aria-hidden="true">What Kannu does and says</span>Refused: &quot;The server asked for another sum. Nothing has left your wallet&quot;</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Case</span>The two sources of the price differ by more than 2 percent, Judgement, or are old</td><td role="cell"><span class="column" aria-hidden="true">What Kannu does and says</span>No Lightning payment, and the sheet says why. MobilePay goes on</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Case</span>Marmot says that the history may lack something</td><td role="cell"><span class="column" aria-hidden="true">What Kannu does and says</span>On bills older than that notice: &quot;This device may lack messages. Check in MobilePay or your wallet that you have not paid this&quot;, then &quot;I checked, pay&quot;</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Case</span>The payer says failed though it went</td><td role="cell"><span class="column" aria-hidden="true">What Kannu does and says</span>&quot;You may pay twice if your wallet is wrong.&quot; While the invoice has 5 minutes left, Judgement, the same one is handed over again</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Case</span>The asker says not arrived</td><td role="cell"><span class="column" aria-hidden="true">What Kannu does and says</span>&quot;Anna says it has not arrived&quot;, with the sum, way and time. Then &quot;I did pay&quot;, &quot;I did not pay&quot; or &quot;I paid the wrong person&quot;, after which Pay comes back and the note stays</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Case</span>Another sum arrived</td><td role="cell"><span class="column" aria-hidden="true">What Kannu does and says</span>The rest stays open, with Pay for the rest. Too much: &quot;Ben sent 112.50 euros too much&quot; to both</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Case</span>Two payments for one part</td><td role="cell"><span class="column" aria-hidden="true">What Kannu does and says</span>&quot;Ben may have paid this twice, by two devices. Check, and send one back&quot;</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Case</span>The asker has left the chat</td><td role="cell"><span class="column" aria-hidden="true">What Kannu does and says</span>&quot;Anna is no longer in this chat.&quot; No Pay. Paid another way stays, and each person can put the bill away on their own device</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Case</span>The payer has left or was removed</td><td role="cell"><span class="column" aria-hidden="true">What Kannu does and says</span>The asker can still press It arrived or Let it go. The payer's Money screen keeps the notes and says &quot;You are no longer in this chat. Settle with Anna directly&quot;</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Case</span>Signing out</td><td role="cell"><span class="column" aria-hidden="true">What Kannu does and says</span>Names each payment that still waits, then offers the export, since the notes go with the account</td>
+</tr>
+</tbody>
+</table>
+<p>&quot;Paid&quot; from a server is the server's word. That server made the payment's secret together with the
+invoice, so the secret proves nothing of who paid [7]. The row says &quot;Anna's wallet server says it
+is paid&quot;, it does not take the place of It arrived, and the payer can press &quot;I did not pay this&quot;.
+Which wallets' servers answer this was not tested with any of them.</p>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/money.md">money.md on GitHub</a></footer>
+</main>
+</body>
+</html>

@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Names, order and tests | Kannu's specs</title>
+<meta name="description" content="The names are kannu_core's, and KannuCore and Android's core take the same. Claude:">
+<meta property="og:title" content="Names, order and tests | Kannu's specs">
+<meta property="og:description" content="The names are kannu_core's, and KannuCore and Android's core take the same. Claude:">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="Names, order and tests | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li><li><a href="../../members/">A group's members</a></li></ol></nav>
+<h1>Names, order and tests</h1>
+<div class="text">
+<p>The names are <code>kannu_core</code>'s, and <code>KannuCore</code> and Android's <code>core</code> take the same. Claude:</p>
+<table role="table">
+<thead role="rowgroup"><tr role="row"><th role="columnheader">Name</th><th role="columnheader">What it is</th>
+</tr>
+</thead><tbody role="rowgroup">
+<tr role="row"><td role="cell"><span class="column" aria-hidden="true">Name</span><code>groupMembers(groupId, account)</code>, giving <code>GroupMembers</code></td><td role="cell"><span class="column" aria-hidden="true">What it is</span><code>members</code>, <code>canInvite</code>, <code>canLeave</code>, <code>isOnlyAdmin</code>, <code>membership</code> and <code>change</code>. <code>members()</code>, which the voice room asks, stays as it is</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Name</span><code>MemberDetails</code></td><td role="cell"><span class="column" aria-hidden="true">What it is</span><code>id</code>, <code>npub</code>, <code>displayName</code>, <code>isAdmin</code>, <code>isSelf</code>, <code>deviceCount</code>, <code>canRemove</code>, <code>canMakeAdmin</code>, <code>canRemoveAdmin</code>, <code>invitation</code>, <code>hasBeenSeen</code></td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Name</span><code>OwnMembership</code></td><td role="cell"><span class="column" aria-hidden="true">What it is</span><code>member</code>, <code>leaving</code>, <code>leaveBlocked</code>, <code>left</code>, <code>removed</code>, <code>deviceRemoved</code>, <code>closing</code>, <code>closed</code>; also on <code>Conversation</code></td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Name</span><code>MemberChange</code>, the note</td><td role="cell"><span class="column" aria-hidden="true">What it is</span><code>kind</code> (<code>remove</code>, <code>makeAdmin</code>, <code>removeAdmin</code>, <code>leave</code>), <code>memberId</code>, <code>startedAt</code>, <code>step</code>, <code>epoch</code>, <code>leaveFollows</code>, <code>state</code> (<code>notConfirmed</code>, <code>stuck</code>, <code>done</code>, <code>notDone</code> with its reason, <code>unknown</code>)</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Name</span><code>removeMember</code>, <code>setAdmin</code>, <code>leaveGroup</code>, <code>cancelLeave</code>, <code>forgetGroup</code></td><td role="cell"><span class="column" aria-hidden="true">What it is</span>The calls. The first two give a <code>MemberChange</code></td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Name</span><code>changesNotDone</code>, <code>acknowledgeChange</code>, <code>departedChats</code></td><td role="cell"><span class="column" aria-hidden="true">What it is</span>What to show at a start, and the list of groups left</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Name</span><code>GuestRooms::openRooms(groupId)</code>, <code>GuestRooms::endAllWithoutJoining(groupId)</code></td><td role="cell"><span class="column" aria-hidden="true">What it is</span>Steps 1 and 4 of a removal. The second gives the codes of the rooms whose <code>end</code> no relay took</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Name</span><code>SystemEvent</code></td><td role="cell"><span class="column" aria-hidden="true">What it is</span>Gains <code>actorId</code> and <code>subjectId</code>, and the kinds <code>adminAdded</code> and <code>adminRemoved</code></td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Name</span><code>MembersModel</code></td><td role="cell"><span class="column" aria-hidden="true">What it is</span>The screen's view model in every app; Android has one to build on</td>
+</tr>
+</tbody>
+</table>
+<p>The steps: (1) the list and the lines, (2) what a removed device shows, before anyone can be
+removed, (3) admins, (4) reading the stored 4820 and 4821, on Android too, then removing, (5)
+leaving. Linux first, whose <code>kannu_core</code> Windows shares, with Android beside it, then the iPhone and
+the Mac, which first learn to read <code>LOCAL_GROUP_COPY_TERMINATED</code>. Claude.</p>
+<p>The tests that show it. Claude:</p>
+<ul>
+<li>A relay test with three accounts over the loopback relay. Alice makes a group with Bob and Carol.
+Bob asks Marmot to remove Carol and is refused. Alice makes Carol an admin, and Carol removes Bob.
+Alice and Carol have the same list and the line &quot;Carol removed Bob.&quot; Bob's device says <code>removed</code>,
+reads the old messages, cannot send, and gets nothing sent after. Alice leaves, Carol then cannot,
+and Bob comes back by a new invitation.</li>
+<li>The same with the relay cut off by a forwarder that the test closes: nothing says &quot;removed&quot;, and
+once it is open again the change settles by itself or shows as not done.</li>
+<li>Alice and Carol each change the group while cut off from each other: afterwards all lists are the
+same, and no line of a withdrawn change is left.</li>
+<li>Bob leaves while Alice, who has not got his request, changes the group: his chat says &quot;Leaving
+this group&quot; until both lists lack him, without a second press.</li>
+<li>A guest is out of the guest room at the <code>end</code>, and the device that sent it made no call engine.
+With two rooms open both end, also when Alice's app restarts between the 4820 and the removal.</li>
+<li>Over the fake service, in every app: each row of the tables above, a row that a member wrote and
+one that was withdrawn. The new screens get pictures in <code>view_shots.cpp</code> and <code>Shots.kt</code>.</li>
+</ul>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/members.md">members.md on GitHub</a></footer>
+</main>
+</body>
+</html>

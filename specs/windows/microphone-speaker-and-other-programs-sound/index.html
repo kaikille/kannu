@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Microphone, speaker and other programs' sound | Kannu's specs</title>
+<meta name="description" content="Microphone, speaker and other programs' sound">
+<meta property="og:title" content="Microphone, speaker and other programs' sound | Kannu's specs">
+<meta property="og:description" content="Microphone, speaker and other programs' sound">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="Microphone, speaker and other programs' sound | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li><li><a href="../../windows/">The Windows app</a></li></ol></nav>
+<h1>Microphone, speaker and other programs' sound</h1>
+<div class="text">
+<ul>
+<li>Choosing the microphone and the speaker, Claude, 2026-12-24: <code>AudioDevicesModel</code> in
+<code>kannu_win_models</code> holds the rules of the Linux rows Choosing devices, A chosen device that is
+gone and Listing devices, over the library's <code>AudioDevices</code>. A button with a headset in the
+controls of both rooms' bars opens the two lists, each led by &quot;System default&quot;. What stands in
+for a picked device that is gone, and that nobody hears the person with no microphone, stands
+in the bar too, in the Linux app's words, and a screen reader reads it as it changes. The
+devices are read every 2 seconds while the lists are open or the device is in a room, and
+never otherwise. The controls below the chat list have no such button. Run in a
+Windows VM with one microphone and one speaker on 2026-12-25: the lists held what Windows lists,
+the default first, and sound went both ways with each of the two picked by its name. The only
+microphone was turned off in Windows' sound system during a call: the bar said &quot;No microphone
+is connected, so nobody in a call hears you.&quot;, a screen reader was told it once, and the
+partner still showed as speaking. Once the microphone was back the line went and sound went
+both ways again with nothing pressed. The picks held after a restart.</li>
+<li>Where the choice is kept on Windows, Claude, 2026-12-24: <code>marmot.audio-devices</code> beside the
+storage's directory in <code>%LOCALAPPDATA%\kannu</code>, four lines of text with the id and the name of
+each picked device, and no file while both are the system's default. The app is unpackaged, so
+Windows gives it no settings store of its own, and the files <code>marmot.lock</code> and
+<code>marmot.sign-out</code> stand there already. Signing out deletes it, since a headset is often named
+after its owner, and so does a start that finds no account. Removing the app leaves it with
+the rest of the account's data.</li>
+<li>What the call engine does with a device on Windows, read on 2026-12-24 in
+<code>audio_device_core_win.cc</code> of the WebRTC that LiveKit's release <code>webrtc-a6e4448</code> was built
+from, and not run: a device's id is the one Windows gives the endpoint, and the list holds the
+endpoints that are plugged in and enabled. The system's default is the default communications
+device, which Windows' sound settings set apart from the default device. An open stream stays
+with the device that was the default as it opened. When its device goes, WebRTC's sound thread
+ends while WebRTC goes on saying that it plays or records; closing and opening the side again
+brings the sound back. The echo canceller is told both devices as the microphone opens and
+gives sound only while something plays on that speaker.
+So since 2026-12-24 the engine opens the default anew when another device becomes it, and
+opens the microphone anew after the speaker, both on Windows alone.</li>
+<li>A stream that Windows ends while its device stays in the list, Claude, 2026-12-25: as when the
+device's format is changed in the sound settings, another program takes the device for itself
+or a headset is away for less than 2 seconds. WebRTC goes on saying that such a stream runs, so
+<code>StreamWatch</code> in the engine keeps when each side last handed over or asked for sound, and at
+each reading of the devices, every 2 seconds, a side that had none for 2 seconds is closed and
+opened again. One that never ran since it was opened is given 4 seconds after the next try,
+then 8 and so on up to 60, since a Bluetooth headset can take seconds to start. Where nothing
+opened, the same devices are tried again after 10 seconds, since the program that had taken one
+may have given it back. On Windows alone: PulseAudio's list tells such a device apart. In a
+Windows VM on 2026-12-25 a call without this stayed silent after a changed sample rate of the
+microphone or of the speaker. With it the sound was back both ways after either, and after
+another program had taken the microphone or the speaker for itself for 8 seconds.</li>
+<li>Other programs' sound during a call on Windows, Claude, 2026-12-24: a game keeps its volume
+when someone joins the voice room. Windows lowers other programs by 80 percent by default
+while a stream is open on the device it gave out for calls, or one of the category
+Communications. WebRTC asks for the default in that role and sets no category. So on Windows
+&quot;System default&quot; is still the default communications device, but the engine asks only for its
+id and opens it by its place in the list, as a picked device is. The cost is that Windows' own
+setting for other sound during a call does nothing for Kannu. Run in a Windows VM on 2026-12-25
+beside a program that played a steady tone: during a call the tone fell to a fifth with the
+engine as it was before, and stayed as it was with this one, muted or not and with picked
+devices too. So the echo canceller that opens the microphone lowers nothing by itself. A stream
+that a test program opened on the same speaker by its id, and not by its place in the list, did
+lower the tone, and why the two differ is not known.</li>
+</ul>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/windows.md">windows.md on GitHub</a></footer>
+</main>
+</body>
+</html>

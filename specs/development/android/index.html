@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Android | Kannu's specs</title>
+<meta name="description" content="Android Studio can open src/android, which was not tried.">
+<meta property="og:title" content="Android | Kannu's specs">
+<meta property="og:description" content="Android Studio can open src/android, which was not tried.">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="Android | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li><li><a href="../../development/">Development</a></li><li><a href="../../development/tools/">Tools</a></li></ol></nav>
+<h1>Android</h1>
+<div class="text">
+<ul>
+<li>
+<p>Docker on Linux, for one image that holds the JDK, the Android SDK and the emulator, 7.9 GB.
+Nothing else is installed. On Akira's desktop it is the rootless Docker of
+<a class="spec" href="../../development/docker-on-linux/">Docker on Linux</a>. Another machine with Docker builds the app too, and the
+emulator needs Linux.</p>
+</li>
+<li>
+<p><code>/dev/kvm</code>, for the emulator, and 3 GB of free memory for a build and 3 GB for the emulator.</p>
+</li>
+<li>
+<p>About 10 GB of free disk: the image, and 1.5 GB of downloads and build cache in
+<code>~/.cache/claude-builds/kannu-android</code>, or the folder that <code>KANNU_ANDROID_CACHE</code> names.</p>
+</li>
+<li>
+<p>Build the image once, from the repository root, which downloads the SDK from Google and accepts
+its licences:</p>
+<pre tabindex="0"><code>src/android/container/run.sh image
+</code></pre>
+</li>
+</ul>
+<p>Android Studio can open <code>src/android</code>, which was not tried.</p>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/development.md">development.md on GitHub</a></footer>
+</main>
+</body>
+</html>

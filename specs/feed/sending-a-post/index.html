@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Sending a post | Kannu's specs</title>
+<meta name="description" content="The button names the group: &quot;Post to Cabin&quot;. With one group there is nothing to choose, and with the filter on a group that one is chosen. Otherwise none is, and the button says &quot;Choose a group&quot;...">
+<meta property="og:title" content="Sending a post | Kannu's specs">
+<meta property="og:description" content="The button names the group: &quot;Post to Cabin&quot;. With one group there is nothing to choose, and with the filter on a group that one is chosen. Otherwise none is, and the button says &quot;Choose a group&quot;...">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="Sending a post | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li><li><a href="../../feed/">The feed</a></li></ol></nav>
+<h1>Sending a post</h1>
+<div class="text">
+<p>The button names the group: &quot;Post to Cabin&quot;. With one group there is nothing to choose, and with
+the filter on a group that one is chosen. Otherwise none is, and the button says &quot;Choose a group&quot;
+until the person picks one, so that no post goes to a group nobody chose.</p>
+<ol>
+<li>The app checks the limits and makes a token, 16 random bytes in lowercase hex.</li>
+<li>It sends with <code>marmot_send_custom_event_with_client_token</code>, <code>sendCustomEventWithClientToken</code> in
+MarmotKit. The answer comes within a moment, 8 to 49 ms when tested, with a relay or without
+one, and gives the event's id. It means that Marmot has the post in its own queue, which
+outlives the app. It does not mean that the post was sent.</li>
+<li>Then the editor closes. When the call fails, the editor stays open with the text and says why,
+see <a class="spec" href="../../feed/the-feeds-texts/">The feed's texts</a>. The button does nothing while the call runs.</li>
+<li>The post stands in the list at once, from its row in Marmot's timeline, and that row says how it
+went:</li>
+</ol>
+<table role="table">
+<thead role="rowgroup"><tr role="row"><th role="columnheader">State</th><th role="columnheader">The row has</th><th role="columnheader">What the author sees</th>
+</tr>
+</thead><tbody role="rowgroup">
+<tr role="row"><td role="cell"><span class="column" aria-hidden="true">State</span>Waiting</td><td role="cell"><span class="column" aria-hidden="true">The row has</span>No <code>source_message_id_hex</code>, <code>recipient_confirmed</code> false and no <code>invalidation_status</code></td><td role="cell"><span class="column" aria-hidden="true">What the author sees</span>&quot;Sending...&quot; until 10 seconds after its <code>timeline_at</code>, Judgement, then &quot;Not sent yet. Kannu keeps trying.&quot;</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">State</span>Sent</td><td role="cell"><span class="column" aria-hidden="true">The row has</span><code>source_message_id_hex</code>, or <code>recipient_confirmed</code> true, and no <code>invalidation_status</code></td><td role="cell"><span class="column" aria-hidden="true">What the author sees</span>Nothing</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">State</span>Not sent</td><td role="cell"><span class="column" aria-hidden="true">The row has</span>Any <code>invalidation_status</code></td><td role="cell"><span class="column" aria-hidden="true">What the author sees</span>&quot;This may not have reached everyone&quot;, with Try again and Discard</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>&quot;Not sent&quot; never means that nobody has it. A relay can take an event and answer that it did not:
+the others then had it, tested with a post, an edit, a delete, a hide and a report.</li>
+<li>Only the row's word counts. <code>marmot_local_send_status</code> says completed for a post that no relay
+has, tested. <code>invalidated</code> in <code>marmot_messages</code> stays true for a post that a member's reaction
+has shown to be sent, also tested.</li>
+<li>The token belongs to the group, the text and the tags. When the call fails and the person presses
+the button again, the app makes the same call with the same token: Marmot then answers with the
+first post's id in place of a second post, also after a restart, tested. Any change to the text,
+the quote or the group makes a new token, since Marmot refuses the old one with other content.</li>
+<li>The same text and tags from the same account to the same group twice within one second is one
+event to Marmot, which refuses the second: &quot;message identity collision&quot;, tested. It has no status
+of its own for that, only the general <code>MARMOT_STATUS_RUNTIME</code>. So the app looks for those words
+in the error, waits a second and sends once more with a new token. A test holds the words to the
+Marmot release in use.</li>
+<li>About 256 events can wait. After that the call fails with &quot;local submission queue is full&quot;,
+tested.</li>
+</ul>
+<p>An app can be ended between a press and Marmot's answer. A text would then be lost, and an edit or
+a delete can leave a row that looks as if it waits and never goes out, tested. So on every platform
+the app writes a note before the first call that sends or removes anything: what was asked and
+when, the group, the text and tags or the id it is about, and the token. The note goes once Marmot
+has answered, with yes or no. A start that finds one makes its calls again, for Discard and Try
+again from step 3 below:</p>
+<ul>
+<li>A post, a comment and a hide go with the token of the note, so Marmot never sends them twice.</li>
+<li>An edit, a delete, a report and &quot;Nothing wrong&quot; have no token. They are sent again unless the
+account has a row of that kind about that post, no older than the note, with a <code>source_epoch</code>.
+One sent twice does no harm.</li>
+<li>When a call fails then, the note goes as well, and the text of a post or a comment stands in its
+editor the next time the person writes there.</li>
+</ul>
+<p>Discard and Try again. From the press until the last step has answered, both do nothing:</p>
+<ol>
+<li>Read the row again. When it is sent by now, the app says so and stops. When it is gone, it stops
+without a word.</li>
+<li>Write the note, for Try again with the text as it is now, from the timeline, the tags, from
+<code>marmot_messages</code>, and a new token.</li>
+<li>Call <code>marmot_delete_message</code> with the post's id. The row goes here, and whoever got the post
+after all no longer sees it, both tested. Members who never got it receive a delete that names
+nothing they have. When the call fails, as with a relay that refuses it, call
+<code>marmot_discard_failed_send</code>, which takes the row away here alone, tested. When the post is
+still there after both, nothing is sent and it keeps its buttons.</li>
+<li>Try again sends the text and the tags, the quote's too, as a new post with the new token, since
+Marmot answers the old one with the old id and sends nothing, tested. When that call fails, the
+editor opens with the text.</li>
+</ol>
+<p>Marmot's docs advise the discard alone, so that the group does not hear of a post nobody has. Kannu
+calls the delete first, since no device can know that nobody has it.</p>
+<p>While a post waits:</p>
+<ul>
+<li>Nothing is lost when the app or the computer is closed: the post goes out when Kannu runs again
+and a relay answers, by Marmot's docs [8]. With the app open, one went out 6 seconds after the
+relay came back, tested.</li>
+<li>It cannot be called back: Marmot's discard answers that nothing failed. It can be edited, and
+both go out. It can be deleted, and goes out followed by its delete: the others never see the
+text in Kannu, and it stays in their databases. So the question before that delete says that the
+post was already on its way.</li>
+<li>It is encrypted when it goes out, for whoever is a member then.</li>
+</ul>
+<p>A comment is sent the same way and has the same states. A hide is sent with a token too, and the
+rest with calls of their own. Their state is in their own row of <code>marmot_messages</code>: with
+<code>invalidated</code> true it is marked not sent, also when it has a <code>source_epoch</code>, which was read and not
+run; else it is sent with a <code>source_epoch</code>, which can be 0, and waits without one, tested, &quot;Nothing
+wrong&quot; only while it waits. The post or comment it is about then has a line, for this person alone:</p>
+<table role="table">
+<thead role="rowgroup"><tr role="row"><th role="columnheader">Kind</th><th role="columnheader">While it waits</th><th role="columnheader">Marked not sent</th>
+</tr>
+</thead><tbody role="rowgroup">
+<tr role="row"><td role="cell"><span class="column" aria-hidden="true">Kind</span>Edit, 1009</td><td role="cell"><span class="column" aria-hidden="true">While it waits</span>The new text, and &quot;Edit not sent yet&quot;</td><td role="cell"><span class="column" aria-hidden="true">Marked not sent</span>The text before it, and &quot;This edit may not have reached everyone&quot; with Try again</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Kind</span>Delete, 5</td><td role="cell"><span class="column" aria-hidden="true">While it waits</span>In place of the post: &quot;Deleted here. The others may still see it until this device is connected.&quot; For a post that waits itself, or was marked not sent, nothing at all</td><td role="cell"><span class="column" aria-hidden="true">Marked not sent</span>The post, and &quot;This delete may not have reached everyone&quot; with Try again</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Kind</span>Report, 1984</td><td role="cell"><span class="column" aria-hidden="true">While it waits</span>&quot;Report not sent yet&quot;</td><td role="cell"><span class="column" aria-hidden="true">Marked not sent</span>&quot;This report may not have reached everyone&quot; with Try again</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Kind</span>&quot;Hide for everyone&quot;, &quot;Show again&quot; and &quot;Keep hidden&quot;, all 4831</td><td role="cell"><span class="column" aria-hidden="true">While it waits</span>&quot;Not sent yet&quot;</td><td role="cell"><span class="column" aria-hidden="true">Marked not sent</span>&quot;This may not have reached everyone&quot;. On a post that is shown, with both Hide for everyone and Show again. On a hidden one the two buttons after Read it do the same, see <a class="spec" href="../../feed/deleting-hiding-and-muting/">Deleting, hiding and muting</a></td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Kind</span>&quot;Nothing wrong&quot;, 1985</td><td role="cell"><span class="column" aria-hidden="true">While it waits</span>&quot;Not sent yet&quot;</td><td role="cell"><span class="column" aria-hidden="true">Marked not sent</span>&quot;This may not have reached everyone&quot; with Nothing wrong</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>Only the account's latest of each kind about a post counts here, by <code>recorded_at</code> and then by id,
+and of hides the one with the highest <code>at</code>. An earlier one can look as if it waits for good, see
+the notes above. A post that waits or is marked not sent itself has its own line alone. The line
+of a hide also ends when a hide with a higher <code>at</code> counts, whoever sent it.</li>
+<li>While one waits and the feed is on the screen, the app reads these rows again every 10 seconds,
+since the subscription brings only the post's own row, tested.</li>
+<li>Try again makes the same call anew, with the text and the reason of its row. A call that fails
+and leaves a row shows only the line. One that leaves none says &quot;Could not change this. Try
+again.&quot;</li>
+<li>A reaction has no line and no note. One that did not go out is gone from the post again.</li>
+</ul>
+<p>A post being written stays in memory on a computer, and Kannu asks before it closes with one. A
+phone may end the app at any time, so there the text, its group and its quote are kept in the app's
+own notes until it is posted or thrown away, and stand in the editor the next time the person
+writes in that group.</p>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/feed.md">feed.md on GitHub</a></footer>
+</main>
+</body>
+</html>

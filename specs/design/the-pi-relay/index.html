@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>The Pi relay | Kannu's specs</title>
+<meta name="description" content="Akira's Raspberry Pi 5 runs strfry 1.1.3 since 2026-12-12, from a kit kept outside this repository: Raspberry Pi OS Lite 64-bit, unattended upgrades, and strfry on 127.0.0.1:7777 with Tailscale as...">
+<meta property="og:title" content="The Pi relay | Kannu's specs">
+<meta property="og:description" content="Akira's Raspberry Pi 5 runs strfry 1.1.3 since 2026-12-12, from a kit kept outside this repository: Raspberry Pi OS Lite 64-bit, unattended upgrades, and strfry on 127.0.0.1:7777 with Tailscale as...">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="The Pi relay | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li><li><a href="../../design/the-mac-and-iphone-app/">The Mac and iPhone app</a></li></ol></nav>
+<h1>The Pi relay</h1>
+<div class="text">
+<p>Akira's Raspberry Pi 5 runs strfry 1.1.3 since 2026-12-12, from a kit kept outside this
+repository: Raspberry Pi OS Lite 64-bit, unattended upgrades, and strfry on 127.0.0.1:7777 with
+Tailscale as the one way in. It was set up for Akira's encrypted notes and stored only the NIP-44
+content of its owner's key. Akira, 2026-12-12: &quot;ill use this relay for kohina&quot;, then &quot;a, Funnel&quot;,
+when asked whether the group's other members reach it through Tailscale Funnel or through the Pi
+shared to each member's own tailnet.</p>
+<p>What it stores for Kannu, from Marmot's Nostr binding [33] and the spec of <a class="spec" href="../../guest-rooms/">guest rooms</a>.
+Rows: Claude, 2026-12-12, and the row for kind 24810 on 2026-12-16.</p>
+<table role="table">
+<thead role="rowgroup"><tr role="row"><th role="columnheader">Event</th><th role="columnheader">Signed by</th><th role="columnheader">Stored when</th>
+</tr>
+</thead><tbody role="rowgroup">
+<tr role="row"><td role="cell"><span class="column" aria-hidden="true">Event</span>Profile 0, follow list 3, relay lists 10002 and 10050, KeyPackage 30443, deletion 5, backup pointer 30078</td><td role="cell"><span class="column" aria-hidden="true">Signed by</span>The account</td><td role="cell"><span class="column" aria-hidden="true">Stored when</span>The key is on the member list</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Event</span>Gift wrap 1059, the invitation</td><td role="cell"><span class="column" aria-hidden="true">Signed by</span>A one-time key</td><td role="cell"><span class="column" aria-hidden="true">Stored when</span>A <code>p</code> tag names a member or the owner, its content is NIP-44, and that key has had fewer than 30 in the last minute</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Event</span>Group message 445</td><td role="cell"><span class="column" aria-hidden="true">Signed by</span>A new one-time key for each event</td><td role="cell"><span class="column" aria-hidden="true">Stored when</span>Its tags are one <code>h</code> of 64 hex digits and at most one <code>expiration</code>, its content is base64 of at least 28 bytes, its key is no member's, and the group under that <code>h</code> has had fewer than 120 in the last minute</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Event</span>Guest room event 24810</td><td role="cell"><span class="column" aria-hidden="true">Signed by</span>A key the device makes when it joins the room</td><td role="cell"><span class="column" aria-hidden="true">Stored when</span>Its tags are one <code>h</code> of 64 lowercase hex digits, its content is padded base64 of at least 28 bytes, and the room under that <code>h</code> has had fewer than 120 in the last minute. Kept 300 seconds, as every ephemeral event</td>
+</tr>
+</tbody>
+</table>
+<p>Why a group message is taken from any key: Marmot signs each one with a key made for it alone,
+so no relay can tell a member's from a stranger's, and the binding leaves admission to the
+relay [33]. NIP-42 sign-in does not help on strfry 1.1.3: it asks a client to sign in only when
+an event marked protected arrives, and tells the write policy who signed in only for such an
+event (<code>src/apps/relay/RelayIngester.cpp</code> at the tag). A list of allowed group ids would break
+when a group's id changes, which the binding allows. The limit per group keeps a stranger who
+read a group's id from filling the Pi's card; such a flood still holds up that group's own
+messages for the minute.</p>
+<p>A position's event, kind 34830, is refused until the policy has a row for it, see
+<a class="spec" href="../../map/the-relays-for-positions/">The relays for positions</a>.</p>
+<p>A guest room's event is taken from any key for the same reason: a device signs it with a key it
+makes when it joins, and a guest has no account, see
+<a class="spec" href="../../guest-rooms/events-in-the-room/">Events in the room</a>. strfry 1.1.3 hands an ephemeral event to
+the write policy as it does any other (<code>src/apps/relay/RelayIngester.cpp</code> and <code>RelayWriter.cpp</code> at
+the tag), refuses one older than 60 seconds and deletes it after the 300 seconds of
+<code>ephemeralEventsLifetimeSeconds</code>, both as the kit's <code>strfry.conf</code> sets them. Whether a device
+that asks for the last 60 seconds of a room gets the Pi's copies of earlier events is not
+tested.</p>
+<p>The member list is <code>/etc/strfry/members</code> on the Pi, one npub per line, read again at every
+event. The admin account owns it, so a key is added over SSH with no sudo. A line
+<code>open-until &lt;unix time&gt;</code> lets every key in as a member until that time, for the relay test's
+throwaway accounts, and closes by itself.</p>
+<p>On 2026-12-12 the policy gave the expected answer to 34 checks of sample events, on the desktop
+and on the Pi. At 14:46 the kit's <code>setup.sh</code> installed it in the Pi's relay and switched on
+Funnel. Funnel's first start asked for an approval on Tailscale's admin page, which edited the
+tailnet's policy file to let its members use Funnel. From Akira's CachyOS desktop, which has no
+Tailscale, the relay's address resolved to Tailscale's Funnel servers and answered with its
+information document, and both Linux relay tests passed through it, see
+<a class="spec" href="../../design/what-the-linux-tests-showed/">What the Linux tests showed</a>.</p>
+<p>On 2026-12-16 the kit's policy with the row for kind 24810 gave the expected answer to 51
+checks on the desktop, and took a join, a leave and an offer with 32500 bytes of <code>sdp</code> that the
+guests' page's own code sealed. The kit's <code>setup.sh</code> installed it on the Pi at 14:40 the same
+day, where the 51 checks passed too, and the Linux relay tests of a host with a guest and of a
+host with the page passed with the Pi as their only relay.</p>
+<p>What Funnel exposes, from Tailscale's Funnel page [34], read 2026-12-12:</p>
+<ul>
+<li>The relay on port 443 of a public address. Tailscale's Funnel servers stand in front of it,
+so the home connection's address stays hidden, and they pass the TLS connection through to
+the Pi without reading it. Funnel's bandwidth has limits nobody can set; the figure is not
+checked.</li>
+<li>Every stored event, to anyone who has the address: strfry 1.1.3 limits no reads. That is the
+members' keys, profiles, relay lists and KeyPackages, who receives an invitation, each group's
+id, and the times and sizes of its messages. The contents stay encrypted. The name was public
+before Funnel: its certificate is in the certificate transparency logs.</li>
+<li>Against <code>relay.primal.net</code>, the same reads are open and the writes are tighter.</li>
+</ul>
+<p>Not checked: whether MDK answers a NIP-42 sign-in, which a read limit later would need
+(<code>restrictedReadKinds</code> is on strfry's master since commit b6f9284b, in no release). Not built:
+a copy of the relay's data that leaves the Pi.</p>
+<p>The alternative, the Pi shared to each member's tailnet, keeps strangers off it, at the cost of
+a Tailscale account and Tailscale switched on for every member on every device, one VPN at a
+time on a phone, and Akira seeing each member's Tailscale email address.</p>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/design.md">design.md on GitHub</a></footer>
+</main>
+</body>
+</html>

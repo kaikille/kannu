@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>The feed | Kannu's specs</title>
+<meta name="description" content="Part of Kannu's design, which holds the decisions and the order of work.">
+<meta property="og:title" content="The feed | Kannu's specs">
+<meta property="og:description" content="Part of Kannu's design, which holds the decisions and the order of work.">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../icon.png">
+<link rel="apple-touch-icon" href="../touch-icon.png">
+<link rel="stylesheet" href="../specs.css">
+<script src="../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="The feed | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../">Kannu's specs</a></li></ol></nav>
+<h1>The feed</h1>
+<div class="text">
+<p>Part of <a class="spec" href="../">Kannu's design</a>, which holds the decisions and the order of work.</p>
+<p>Planned, not built, as of 2026-12-23: no app has any code for it. It comes after
+<a class="spec" href="../map/">the live map</a>, whose work changes the same files of <code>kannu_core</code>, and after
+<a class="spec" href="../status/">the status</a>, which brings sending with a token and what a row says of a send, see
+<a class="spec" href="../design/order-of-work/">Order of work</a>. Posts of text need nothing else first. Pictures and videos
+need a media server, which is not chosen, and the public feed needs the group's feed and someone who
+answers reports, see <a class="spec" href="../feed/the-feeds-open-questions/">The feed's open questions</a>.</p>
+<p>Members post for their group, and everyone in it reads, reacts and comments in one list. Akira,
+2026-12-23: &quot;also implement mismeet there and social media feed like a mix of text and media stuff
+like primal does&quot;, then &quot;everyone also&quot;, to the question whether only the group should see the
+posts. Claude read that as two feeds kept apart: the group's, encrypted for its members, which this
+section specifies, and after it a public one, see <a class="spec" href="../feed/the-public-feed/">The public feed</a>.</p>
+<p>It is a spec that every platform implements alike, as <a class="spec" href="../design/the-voice-room/">The voice room</a> is
+for a group's room. Every rule, row and figure is Claude's of that day. &quot;Judgement&quot; marks one with
+no source. &quot;Tested&quot; means run that day with Marmot C 0.21.0, throwaway accounts and a relay on the
+same computer, see <a class="spec" href="../feed/what-the-feeds-tests-showed/">What the feed's tests showed</a>.</p>
+<p>Text posts are built first and need nothing new on any server. What depends on the media server
+stands under <a class="spec" href="../feed/pictures-and-videos-in-a-post/">Pictures and videos in a post</a> alone.</p>
+<table role="table">
+<thead role="rowgroup"><tr role="row"><th role="columnheader">Question</th><th role="columnheader">Decision</th><th role="columnheader">Why</th>
+</tr>
+</thead><tbody role="rowgroup">
+<tr role="row"><td role="cell"><span class="column" aria-hidden="true">Question</span>How many lists</td><td role="cell"><span class="column" aria-hidden="true">Decision</span>One over all the person's groups, each post with its group's name, and a filter for one group</td><td role="cell"><span class="column" aria-hidden="true">Why</span>A person with four groups would otherwise look in four places. The cost is a post sent to the wrong group, which <a class="spec" href="../feed/sending-a-post/">Sending a post</a> guards against</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Question</span>What carries a post</td><td role="cell"><span class="column" aria-hidden="true">Decision</span>A Nostr comment, kind 1111 [6], with a number of Kannu's own that says it belongs to the feed</td><td role="cell"><span class="column" aria-hidden="true">Why</span>Marmot lets an author edit such an event and send files with it, which it does for no kind of Kannu's own, and one without a lowercase <code>e</code> tag stays out of the chat's unread count, preview and notifications [7]. A chat message with a mark would show in every member's chat, and in other Marmot apps</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Question</span>Who can post</td><td role="cell"><span class="column" aria-hidden="true">Decision</span>Every member of the group</td><td role="cell"><span class="column" aria-hidden="true">Why</span>A small private group</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Question</span>Which device posts</td><td role="cell"><span class="column" aria-hidden="true">Decision</span>Any, phone or computer</td><td role="cell"><span class="column" aria-hidden="true">Why</span>Nothing in it needs a phone</td>
+</tr>
+</tbody>
+</table>
+<div class="level"><h2 class="bar"><a class="spec" href="../feed/what-a-person-does-in-the-feed/"><span>What a person does in the feed</span></a></h2></div>
+<div class="level"><h2 class="bar"><a class="spec" href="../feed/the-feeds-events/"><span>The feed's events</span></a></h2></div>
+<div class="level"><h2 class="bar"><a class="spec" href="../feed/sending-a-post/"><span>Sending a post</span></a></h2></div>
+<div class="level"><h2 class="bar"><a class="spec" href="../feed/the-list-and-its-order/"><span>The list and its order</span></a></h2></div>
+<div class="level"><h2 class="bar"><a class="spec" href="../feed/comments-and-reactions/"><span>Comments and reactions</span></a></h2></div>
+<div class="level"><h2 class="bar"><a class="spec" href="../feed/editing/"><span>Editing</span></a></h2></div>
+<div class="level"><h2 class="bar"><a class="spec" href="../feed/deleting-hiding-and-muting/"><span>Deleting, hiding and muting</span></a></h2></div>
+<div class="level"><h2 class="bar"><a class="spec" href="../feed/reports/"><span>Reports</span></a></h2></div>
+<div class="level"><h2 class="bar"><a class="spec" href="../feed/pictures-and-videos-in-a-post/"><span>Pictures and videos in a post</span></a></h2></div>
+<div class="level"><h2 class="bar"><a class="spec" href="../feed/descriptions-for-a-screen-reader/"><span>Descriptions for a screen reader</span></a></h2></div>
+<div class="level"><h2 class="bar"><a class="spec" href="../feed/what-the-feed-keeps/"><span>What the feed keeps</span></a></h2></div>
+<div class="level"><h2 class="bar"><a class="spec" href="../feed/several-devices-leaving-and-coming-back/"><span>Several devices, leaving and coming back</span></a></h2></div>
+<div class="level"><h2 class="bar"><a class="spec" href="../feed/the-feeds-texts/"><span>The feed's texts</span></a></h2></div>
+<div class="level"><h2 class="bar"><a class="spec" href="../feed/who-learns-what-of-a-post/"><span>Who learns what of a post</span></a></h2></div>
+<div class="level"><h2 class="bar"><a class="spec" href="../feed/the-feeds-limits-that-stay/"><span>The feed's limits that stay</span></a></h2></div>
+<div class="level"><h2 class="bar"><a class="spec" href="../feed/what-the-stores-ask-of-a-feed/"><span>What the stores ask of a feed</span></a></h2></div>
+<div class="level"><h2 class="bar"><a class="spec" href="../feed/what-the-feeds-tests-showed/"><span>What the feed's tests showed</span></a></h2></div>
+<div class="level"><h2 class="bar"><a class="spec" href="../feed/the-feeds-open-questions/"><span>The feed's open questions</span></a></h2></div>
+<div class="level"><h2 class="bar"><a class="spec" href="../feed/the-public-feed/"><span>The public feed</span></a></h2></div>
+<div class="level"><h2 class="bar"><a class="spec" href="../feed/sources/"><span>Sources</span></a></h2></div>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/feed.md">feed.md on GitHub</a></footer>
+</main>
+</body>
+</html>

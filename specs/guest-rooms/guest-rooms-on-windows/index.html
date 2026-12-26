@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Guest rooms on Windows | Kannu's specs</title>
+<meta name="description" content="Built on 2026-12-23: Claude, on the spec above, with the rules of kannu_core, as the Linux app has them, apart from where a row says otherwise. Every row is Claude's, 2026-12-23. A member's app is...">
+<meta property="og:title" content="Guest rooms on Windows | Kannu's specs">
+<meta property="og:description" content="Built on 2026-12-23: Claude, on the spec above, with the rules of kannu_core, as the Linux app has them, apart from where a row says otherwise. Every row is Claude's, 2026-12-23. A member's app is...">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="Guest rooms on Windows | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li><li><a href="../../guest-rooms/">Guest rooms</a></li></ol></nav>
+<h1>Guest rooms on Windows</h1>
+<div class="text">
+<p>Built on 2026-12-23: Claude, on the spec above, with the rules of <code>kannu_core</code>, as the Linux app
+has them, apart from where a row says otherwise. Every row is Claude's, 2026-12-23. A member's
+app is always a host, as on Linux.</p>
+<table role="table">
+<thead role="rowgroup"><tr role="row"><th role="columnheader">Part</th><th role="columnheader">Decision</th><th role="columnheader">Why</th>
+</tr>
+</thead><tbody role="rowgroup">
+<tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>Rules, keys and codes</td><td role="cell"><span class="column" aria-hidden="true">Decision</span><code>GuestRoomCall</code>, <code>GuestRooms</code> and <code>guest_crypto_windows.cpp</code> of <code>kannu_core</code>, unchanged</td><td role="cell"><span class="column" aria-hidden="true">Why</span>One set of rules for both apps</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>WebSocket</td><td role="cell"><span class="column" aria-hidden="true">Decision</span>WinHTTP's, in <code>win_http_relay_socket.cpp</code>, behind <code>RelaySocket</code>, whose one other implementation is the tests'</td><td role="cell"><span class="column" aria-hidden="true">Why</span>It ships with Windows since Windows 8, so nothing is added</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>Relays</td><td role="cell"><span class="column" aria-hidden="true">Decision</span><code>RelayGuestRoomTransport</code> in <code>kannu_win_models</code>, plain C++ over <code>RelaySocket</code> on a thread of its own, with the connections, retries, resend and checks of its Linux namesake. The 10 seconds of a send count from the call, also while a connection is still being opened. It asks a socket for the next message only once it has dealt with the last</td><td role="cell"><span class="column" aria-hidden="true">Why</span>The protocol is tested with a relay in memory and no network. A relay that sends without end is left waiting, so it fills no memory and holds up no send</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>Ping</td><td role="cell"><span class="column" aria-hidden="true">Decision</span>WinHTTP has no call that sends a ping or reports a pong. Every 30 seconds the transport asks a relay for the room again, by the same subscription id, and drops a connection on which nothing arrived since the ask before. NIP-01 has such an ask replace the subscription, and a relay ends the stored events it sends for it with <code>EOSE</code> [4]</td><td role="cell"><span class="column" aria-hidden="true">Why</span>WinHTTP sends a keep-alive packet every 30 seconds by itself, but <a href="https://learn.microsoft.com/en-us/windows/win32/winhttp/option-flags">WinHTTP's option flags</a>, as read on 2026-12-23, name no answer to it and no error without one. An event a relay hands over again is dropped by its id. strfry and nostr-rs-relay keep the old subscription until the new one stands, by their code on the same day</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>TLS</td><td role="cell"><span class="column" aria-hidden="true">Decision</span>Windows checks the certificate. The app sets no flag that skips a check, and offers TLS 1.2 and 1.3, or 1.2 alone where Windows knows no 1.3</td><td role="cell"><span class="column" aria-hidden="true">Why</span>By the same page WinHTTP on Windows 10 offers SSL 3.0, TLS 1.0 and TLS 1.1 too by default</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>What a connection may do</td><td role="cell"><span class="column" aria-hidden="true">Decision</span>No cookies, no redirects and no login to a server that asks for one. A message over 1 MB ends the connection. One that carries no messages 10 seconds after it was started is dropped and tried again, by the transport's own clock. Each address of a relay gets 3 seconds to take the connection, with WinHTTP's fast change from IPv6 to IPv4 on</td><td role="cell"><span class="column" aria-hidden="true">Why</span>A relay needs none of them, and none may lead the app elsewhere or fill its memory. WinHTTP's limits hold for one step each, not for the whole opening. On a network that drops IPv6 without a word, a relay with three such addresses would never be reached in the 10 seconds</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>Models</td><td role="cell"><span class="column" aria-hidden="true">Decision</span><code>GuestRoomsModel</code> in <code>kannu_win_models</code>, one for the account, which <code>SessionModel</code> makes when it is given a factory for it and an engine. What a click asks for is taken at once, on the window's thread, and only what waits for a relay runs on the thread pool</td><td role="cell"><span class="column" aria-hidden="true">Why</span>As on Linux. Two jobs of a pool may start in either order, and two quick clicks must count in theirs</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>One room at a time</td><td role="cell"><span class="column" aria-hidden="true">Decision</span><code>GuestRooms</code> with the account's <code>VoiceRoom</code>, through <code>VoiceRoom::setBeforeJoining</code>. Either room's bar says which room joining it leaves. While a room of either kind is being opened, both Join buttons and the button that makes a room are off. The voice room's Join and that button are off too in a chat the account cannot write to, and come on a moment after a chat opens, once Marmot has loaded the group. The text field stays on</td><td role="cell"><span class="column" aria-hidden="true">Why</span>The spec's rules</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>Views</td><td role="cell"><span class="column" aria-hidden="true">Decision</span><code>guest-room-bar.cpp</code>: the bar in a group's chat under the voice room's, and the microphone, leave and end below the chat list, with the texts of <code>GuestRoomBar.qml</code> and <code>GuestRoomControls.qml</code>. The buttons on a guest's row carry the guest's name for a screen reader, as in &quot;Mute guest Ville&quot;, and the two Join buttons say which room, as in &quot;Join the voice room&quot;. The list of who is here shows four and a half rows and then scrolls. Below the chat list a guest room's buttons have a row of their own under the group's name. A row stays while its person does, also when others come and go or change their names, and once a guest leaves whose row has the keyboard, it goes to the next row, or to the link when nobody is left. In the chat list too the keyboard stays on its chat while others move up. An error stands in the bar of the group it came from and goes with the next try. The window gets no smaller than 640 by 400, and in a low one the two bars scroll</td><td role="cell"><span class="column" aria-hidden="true">Why</span>A screen reader reads a button apart from its row. With 7 others the list pushed the messages out of the window, and three buttons beside the name cut it. A row made anew under a click loses it, and a guest could cause that at will by changing names. The row and not its button, so that a second press removes nobody else. At 560 the bars' titles broke into single letters</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>Closing the window</td><td role="cell"><span class="column" aria-hidden="true">Decision</span>The app leaves the room it is in, a voice room too, and waits for the leave to be sent, for up to 25 seconds, with the window already gone. It waits too for a join or a leave that was on its way, and gives up a room that is still being made. A sign-out has a rule of its own, see below. When Windows shuts down or signs the person out the app waits the same way and names the room as the reason on Windows' screen. Windows itself <a href="https://learn.microsoft.com/en-us/windows/win32/shutdown/shutdown-changes-for-windows-vista">ends a program that shows no window after 5 seconds</a>, as read on 2026-12-23, so a shutdown right after the window closed may cut the leave short</td><td role="cell"><span class="column" aria-hidden="true">Why</span>A leave has 10 seconds to reach a guest room's relays, and when the room ends with it the group is told meanwhile. Without it the others wait 30 seconds, and a room that has ended stays listed in the group for 12 hours. Which leave ends a room is in <a class="spec" href="../../guest-rooms/rules-in-the-room/">Rules in the room</a></td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>A second start</td><td role="cell"><span class="column" aria-hidden="true">Decision</span>It shows the window of the Kannu that is open and ends. While one whose window was closed is still leaving, it says so and opens once that one is done, for up to 30 seconds, and then offers to try again</td><td role="cell"><span class="column" aria-hidden="true">Why</span>Two processes cannot share Marmot's storage, and the first may leave for a while with no window</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>The clipboard</td><td role="cell"><span class="column" aria-hidden="true">Decision</span>A copy uses Windows' own calls, tries for a fifth of a second while another program holds the clipboard, and otherwise says in the dialog or the bar that nothing was copied. Copying from the field with a guest room's link with the keyboard goes the same way, with the marks that keep a text out of the clipboard's history. A text copied from Kannu stays once Kannu has ended</td><td role="cell"><span class="column" aria-hidden="true">Why</span>WinUI's call throws then, and what it copied goes when the app closes unless it is flushed</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>Leaving that would end the room</td><td role="cell"><span class="column" aria-hidden="true">Decision</span>Since 2026-12-23 the dialog &quot;End the guest room?&quot;, when Leave, or joining or making another room, would be a leave that ends the room by <a class="spec" href="../../guest-rooms/rules-in-the-room/">Rules in the room</a>. Its button says what follows, such as &quot;End the room and join&quot;, and Cancel has the focus. It closes when leaving would no longer end the room. End asks nothing, and neither does closing the window</td><td role="cell"><span class="column" aria-hidden="true">Why</span>As on the Mac</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>Colours</td><td role="cell"><span class="column" aria-hidden="true">Decision</span>Every colour is a style in <code>App.xaml</code>, which names Windows' own colours for light, dark and a contrast theme</td><td role="cell"><span class="column" aria-hidden="true">Why</span>A colour set in C++ stays as it was when Windows changes its theme while Kannu runs</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>The first key</td><td role="cell"><span class="column" aria-hidden="true">Decision</span>As on Linux, by the rules of <a class="spec" href="../../design/the-first-key/">The first key</a>, with &quot;Use another key&quot; above &quot;Sign out&quot; under &quot;Your key&quot;. Its dialog stays open until the other key is accepted, and says in place what is wrong with one that is not</td><td role="cell"><span class="column" aria-hidden="true">Why</span>The same library does the work</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>Signing out</td><td role="cell"><span class="column" aria-hidden="true">Decision</span>As on Linux, by the rules of <a class="spec" href="../../design/signing-out/">Signing out</a>: the question behind &quot;Sign out&quot; under &quot;Your key&quot;, then a screen that shows nothing else of the account, then what could not be done, and at a start after one that was cut off, whether to finish it. A device in both kinds of room leaves them beside each other, so that the voice room's microphone goes off while a guest room's last signal still waits for its relays, and the other way round. The copied key carries the three marks by which Windows keeps a text <a href="https://learn.microsoft.com/en-us/windows/win32/dataxchg/clipboard-formats">out of the clipboard's history and of other devices</a>, and while the key is on screen Windows is asked to leave the window out of screen pictures: before the key is shown, and until a frame without it was drawn. Beside the key Kannu puts a format of its own, <code>app.kannu.secret-key</code>, which holds nothing, and hears of each change of the clipboard: while that format is there, the key is the last one Kannu copied. So &quot;Your key&quot; says as on Linux to paste it somewhere safe before Kannu closes and then to copy something else, also once the key is hidden again. The mark <code>marmot.sign-out</code> and the lock <code>marmot.lock</code> lie beside the storage in <code>%LOCALAPPDATA%\kannu</code></td><td role="cell"><span class="column" aria-hidden="true">Why</span>The same library does the work. The account in a removed test version stays on the PC, so the uninstaller's page says to sign out first</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>Closing while signing out</td><td role="cell"><span class="column" aria-hidden="true">Decision</span>Claude, 2026-12-23, as on Linux: the window stays, says that Kannu closes by itself once it is done, and does so when the account and its data are gone and the storage is open again. It stays open when signing out failed or could not delete everything, and while the clipboard still holds a key Kannu copied: then it asks to paste that somewhere safe first, names it as that of an account signed out of earlier where it is one, and &quot;OK&quot; leads to the welcome screen, with no new key made, where the window is closed by hand. The words are Linux's, but for the one on the clipboard, which says that the key stays there only until something else is copied or the PC is turned off, and to paste it now, since on Windows it outlives Kannu and not the sign-in. After 60 seconds it also offers &quot;Close anyway&quot;, says that the key and the messages may still be on the device, and ends the app at once. The mark is written before the rooms are left, so the next start asks also when Kannu ended there. Signing out, closing the storage, deleting it and opening the next one are one job off the window's thread, so Windows shutting down waits for all of it, with no limit of Kannu's own and Windows' &quot;Shut down anyway&quot; beside the reason</td><td role="cell"><span class="column" aria-hidden="true">Why</span>An app that ended with its window left the storage until the next start, and for good where the person removed Kannu. A window that never closes would be as bad, and the next start asks to finish</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>Test relay</td><td role="cell"><span class="column" aria-hidden="true">Decision</span><code>--test-relay ws://127.0.0.1:7777</code> sends the chat and the guest rooms to that relay alone and asks no STUN server. Only a build with <code>-p:KannuTestRelay=true</code> has it, in <code>build\app-test-relay</code>, and that property refuses to go with <code>-p:KannuPackage=true</code></td><td role="cell"><span class="column" aria-hidden="true">Why</span>The project has one configuration, Release, whose libraries a Debug build could not link. No test event reaches a public relay</td>
+</tr>
+</tbody>
+</table>
+<p>Run on 2026-12-23 in the Windows container, in three rounds, each against a relay in a container of
+its own, with a second member and up to 6 guests in a program with no window, all with silent
+sound and no STUN server. What the app did was tried in the build that takes a test relay, which
+differs from the Release build in that alone. The Release build was compiled each time and never
+started, since it talks to public relays.</p>
+<ul>
+<li>In the first round, at 09:38 to 10:20: the app made a room and joined one the other member made.
+Each direct connection stood within a second or so and carried 50 sound packets a second each
+way. A muted guest got the message on every device, a removed one left the room, and ending the
+room put everyone out.</li>
+<li>A server that takes the connection and never answers was not given up at first. With WinHTTP's
+limit on receiving at 0 the wait went on for the 100 seconds the test ran, for <code>ws://</code> and in a
+TLS handshake alike, and <code>WINHTTP_OPTION_RECEIVE_RESPONSE_TIMEOUT</code> changed nothing. So the
+transport counts the 10 seconds itself. The limit on receiving is 10 seconds too, since a
+connection dropped in its TLS handshake stays open towards the server until that limit, and for
+ever at 0. An open WebSocket is not held to it: one stayed open through 100 seconds of silence,
+and a test keeps one silent for 15.</li>
+<li>In the second round, with the sources of 12:01: of the 271 tests of <code>ctest</code> 260 passed, 10 were
+skipped, the 6 over the public relays and 4 of rules that Windows does not have, and 1 failed. Its
+own server kept a connection open that WinHTTP then used again. With that put right the 15 tests
+of the WinHTTP socket passed at 12:34, a server that drips one message in thousands of pieces, a
+relay that sends without end, a redirect, a cookie and a login among them.</li>
+<li>Closing the window in that round, with the relay stopped in its tracks: while a room was being
+made the process was gone within 8 seconds, and in a room of five after 11, when a second start
+had said that it waits and then opened. Closed right after Leave, the guest got the room's end and
+a new start opened after 3 seconds. Windows was shut down with the app in a room as its host, and
+an event of the group reached the relay 2 seconds later.</li>
+<li>Both Join buttons and Make went off while a room opened. The focus went to the next guest after a
+removal, the colours followed Windows from dark to light, a locked clipboard was reported, and at
+640 by 400 nothing was cut. The width of 640 and the titles on one line came after 12:01, so they
+ran in the test relay's build of 12:34 alone.</li>
+<li>With the microphone turned off in Windows during a room and on again, a guest went on receiving 48
+packets a second. That says nothing about sound, since the container's microphone records silence.</li>
+<li>In the third round, at 17:45 to 18:45, with that day's shared engine and Linux's rules for signing
+out: Visual Studio compiled everything with no error, the Release build too. Of the 352 tests of
+<code>ctest</code> 340 passed, 12 were skipped, the 7 over a relay among them, and none failed.</li>
+<li>A relay behind TLS in that round, with an authority made for the test: Kannu connected in 1.0
+seconds once Windows trusted the authority, and not before. It refused a certificate of an unknown
+authority, one for another name and an expired one.</li>
+<li>After Unmute the first packet went out 71 to 143 ms later, over 10 tries, each up to 50 ms too
+late by the way it was measured. After Mute the last one went within 61 ms. Windows' own record of
+who uses the microphone named Kannu only while it was unmuted.</li>
+<li>Signing out in that round: the question stood whole at 640 by 400. Closed meanwhile, the window
+came back, asked to paste the key somewhere safe, and offered &quot;Close anyway&quot; within a minute,
+which ended the app in a second. The next start said that signing out did not finish, and finished
+it. With something else copied the app closed by itself. Ended by force 3 seconds after the click,
+in a voice room, the next start asked too. Sent the message that Windows sends as it ends, in the
+middle of a sign-out, the app answered after 13 seconds, and no file of the account was left.</li>
+<li>The secret key: films of the screen show no key as it is hidden. Windows' clipboard history held
+the public key and neither the secret key nor a guest room's link. A copied secret key was still
+on the clipboard after Kannu had ended, which is why Windows' words say so.</li>
+<li>Kannu stopped for 65 seconds, in a voice room and in a guest room, as a sleeping PC does: both
+others heard silence, and both had sound again by themselves afterwards.</li>
+<li>A contrast theme turned on while Kannu ran: every screen could be read, but a dialog kept a light
+background, with a dark plate behind each text. Dialogs name their colours themselves since then,
+and in the evening's run one stood dark as the window does.</li>
+<li>The keyboard: a dialog keeps its place while the window changes its size, and after a guest left
+it went to the next row. It did not stay on its chat when another one moved up, but went to the
+open chat, and after the last guest it went to the message field. With both changed, the evening's
+run found it on its chat and on the link.</li>
+<li>With three devices in the voice room, one of them muted from the start, the muted one still heard
+Kannu after the third had left. The taskbar showed no microphone 12 seconds after a mute.</li>
+<li>Text typed while messages came stayed as typed, and a screen reader's focus stayed on its button
+while rows moved.</li>
+<li>In the evening's run, at 19:28 to 20:09, with the Windows files changed since the third round:
+Visual Studio compiled the test relay's build with no error, and the 38 tests of <code>ctest</code> picked
+for the changes passed. A chat of more than 200 messages kept the reader's place as the oldest
+went: in the middle of a message taller than the window, at the very top, and one step above the
+end. The message that came stayed unread each time, and was read at the end.</li>
+<li>The fault that run found: a chat taken to its end in one jump, as with the scroll bar, did not
+follow new messages any more, so they stayed out of sight and unread. WinUI reports the jump
+before it has laid out the last row. Kannu asks again after each layout since then, and the chat
+followed in 3 tries of 3, and through a flood of messages.</li>
+<li>Taken out of the group during a voice room in that run: the call ended, and Join and &quot;Make a guest
+room&quot; went off. The two pages on a copied secret key, one for the account's own and one for that
+of an account signed out of earlier, stood whole at 640 by 400.</li>
+<li>Windows shut down in the middle of a sign-out in that run: it was off after 21 seconds.</li>
+<li>The test version's installer, made in that run's evening from 3246362: Visual Studio compiled the
+Release build, and of the 368 tests of <code>ctest</code> 355 passed, 13 were skipped, 8 of them over a
+relay, and none failed. The setup's first page showed its whole text. It installed, installed over
+itself, and its removal left no program, start menu entry or list entry, and kept the account's
+files. Without a window it left nothing either, 3 tries of 3.</li>
+<li>Reading, with that build: a message that came while the window was minimised, or after Kannu had
+been told that Windows was locked, stayed unread until the window was back or Windows unlocked.
+The newest message stayed in sight as the window went to 700 by 450 and back. A message sent from
+further up took the chat to its end. In a chat of more than 200 messages the picture moved down by
+one pixel once as a message came, and by nothing else.</li>
+<li>Of 30 messages sent right after the account had joined, none was lost, but the list showed no
+number beside them. The same 30 sent later were counted within 10 seconds, twice. See &quot;Unread from
+the start&quot; under <a class="spec" href="../../design/what-the-other-apps-lack-in-the-chat/">What the other apps lack in
+the chat</a>.</li>
+<li>The test version made from 2bf50a8, which counts them: of the 582 tests of <code>ctest</code> 565 passed, 17
+were skipped, 12 of them over a relay, and none failed. The list said &quot;30 unread messages&quot; within
+12 seconds of the sending, right after the account had joined and twice later. The checks of reading
+above passed again, but for the one in a long chat, which was not run.</li>
+<li>Its setup takes a while to show itself. Six copies Windows had not seen before were opened as a
+double-click opens them. Five started after 3 to 12 seconds. The first was not there after 24, and
+its window stood on the taskbar in a picture taken three minutes later. Why Windows waits is not
+known. The setup of an earlier run that &quot;did not show in time&quot; may have been as late.</li>
+</ul>
+<p>Not checked, with what would settle it:</p>
+<ul>
+<li>Firefox's page of a guest in a room with the Windows app: a room with one on the public relays.</li>
+<li>A real microphone and speakers, and a microphone that is unplugged during a room and comes back:
+a PC with a microphone that hears sound, and someone to listen at the other end.</li>
+<li>Two devices on different networks, Narrator itself, and the app by keyboard alone.</li>
+<li>A relay whose certificate a public authority signed: every relay of the app is one, and the tests
+used an authority of their own.</li>
+<li>A PC that really sleeps: the test stopped Kannu's process and not Windows.</li>
+<li>Whether an account is gone after Windows shut down in the middle of its sign-out: Windows was not
+started again after that test, <code>19-real-shutdown.sh</code>.</li>
+</ul>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/guest-rooms.md">guest-rooms.md on GitHub</a></footer>
+</main>
+</body>
+</html>

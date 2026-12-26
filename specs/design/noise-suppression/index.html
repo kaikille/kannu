@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Noise suppression | Kannu's specs</title>
+<meta name="description" content="WebRTC takes steady noise out of what the microphone records, as it did before, and a switch turns that off, on at first, as Discord's does [64]. It holds from the next 10 ms on. WebRTC's is not...">
+<meta property="og:title" content="Noise suppression | Kannu's specs">
+<meta property="og:description" content="WebRTC takes steady noise out of what the microphone records, as it did before, and a switch turns that off, on at first, as Discord's does [64]. It holds from the next 10 ms on. WebRTC's is not...">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="Noise suppression | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li><li><a href="../../design/the-voice-room/">The voice room</a></li><li><a href="../../design/voice-as-in-discord/">Voice as in Discord</a></li></ol></nav>
+<h1>Noise suppression</h1>
+<div class="text">
+<p>WebRTC takes steady noise out of what the microphone records, as it did before, and a switch turns
+that off, on at first, as Discord's does [64]. It holds from the next 10 ms on. WebRTC's is not
+Discord's Krisp, and leaves more of a keyboard or of another voice.</p>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/design.md">design.md on GitHub</a></footer>
+</main>
+</body>
+</html>

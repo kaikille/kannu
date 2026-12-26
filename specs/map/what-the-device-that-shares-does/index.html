@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>What the device that shares does | Kannu's specs</title>
+<meta name="description" content="When it sends:">
+<meta property="og:title" content="What the device that shares does | Kannu's specs">
+<meta property="og:description" content="When it sends:">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="What the device that shares does | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li><li><a href="../../map/">The live map</a></li></ol></nav>
+<h1>What the device that shares does</h1>
+<div class="text">
+<p>When it sends:</p>
+<ul>
+<li>When the share starts, when Kannu comes to the front and when the person asks. On an iPhone when
+the phone leaves a circle of 150 m around the newest position it measured, sent or not, on a
+significant change of location, and in a background refresh asked for 4 hours after the last send,
+or at the share's end when that comes first. While Kannu is on an iPhone's screen, ordinary
+location updates run too, and it sends 150 m from the last position it sent. On Android every 10
+minutes, as near as the system lets it, moved or not, so that the times say nothing of movement.
+The figures are Mismeet's [9], except that the ordinary updates are Claude's.</li>
+<li>Never twice within 60 seconds under one key, apart from the closing event. So the first position
+under a new key is not held back. A send that no relay took does not count.</li>
+<li>One look at the groups serves every share of the account, at most once in 60 seconds, so that two
+shares never have the phone connect to the same relay twice in a minute. Shares started at
+different times go out together from their second position on, which can hold one back for up to a
+minute more. These look for themselves at once: a start, the first position of a share, the first
+one under a new key, and a send that has a refused 4840 to send again.</li>
+<li>After a look in which a group's relays gave no answer, every share there waits until 60 seconds
+after that look, the first position and a refused 4840 included. Only a start always looks for
+itself.</li>
+<li>A position that the 60 seconds held back, or that no relay took, goes when they are over or at the
+next chance, as the newest position known by then. Otherwise a person who drives off within the 60
+seconds would stand at the start until the next wake, hours later.</li>
+<li>With shares in several groups, one position goes out as one event for each group, each under
+that share's own key.</li>
+<li>Before each send, and before a start, the group's relays have to answer in that very call, see
+<a class="spec" href="../../map/proof-that-a-relay-answered/">Proof that a relay answered</a>. Then it looks at the share events of
+its own account and at the group's roster: the members, the number of devices of each, and the
+group's epoch, which Marmot gives in one answer, <code>marmot_group_roster</code> in Marmot C and
+<code>groupRoster</code> in MarmotKit. If any of this fails for a group, it sends nothing there, and the
+share says that no relay answers when that was why.</li>
+<li>A position goes out only within 10 seconds of the relays' answer, Judgement, looked at right
+before it leaves. With several groups in one send, one whose turn comes later than that has got no
+answer. A position that has become more than an hour old while the relays were asked goes nowhere.</li>
+</ul>
+<p>When the share gets a new key:</p>
+<ul>
+<li>When the roster is not the one saved before its last 4840: a member, a number of devices or the
+epoch differs. Devices count, not only accounts: an account's new device cannot read an old 4840,
+and a device taken out still has the key. Every device that comes or goes raises the epoch, so a
+lost device swapped for a new one between two looks shows too. Marmot's own upkeep raises it as
+well, which costs one more 4840 each time.</li>
+<li>When its last 4840 is 6 days old, or dated more than 7 days ahead of the phone's clock, which a
+reader ignores.</li>
+<li>When the phone's clock was set back, so that it shows more than 600 seconds less than the last
+event under that key: a <code>created_at</code> above that one would be too far ahead for a reader.</li>
+</ul>
+<p>A new key goes in this order, and each step waits until the one before it is done:</p>
+<ol>
+<li>Save the new keys, with the roster looked at.</li>
+<li>Send the position under the new key. One relay is enough.</li>
+<li>Send a 4840 with the same <code>share</code> and <code>until</code> and the new <code>author</code> and <code>key</code>, and wait until it
+is published.</li>
+<li>Send the closing event under every older key that may still have a position out, and delete that
+key. First look again whether the group still has the newest key, or the share has ended: another
+send may have made a newer one meanwhile.</li>
+</ol>
+<p>Until the 4840 comes, nobody can ask for the new position and the old one counts. Once it comes, the
+new position is there. So a phone put to sleep at any point leaves the person on every map, one
+opened before it and one opened after it, and goes on from the saved keys at the next wake. When the
+roster changed again before the 4840 was published, it makes the keys anew, since someone who has
+left may get the 4840 that waits. The keys it gives up belong to step 4 too.</p>
+<p>A 4840 that Marmot holds back is not sent a second time while it waits, and the next positions go
+under the new key all the same. One that was refused or is marked <code>invalidated</code> goes again at the
+next send: under the same keys with a higher <code>at</code> when the roster is as it was, else under new ones.</p>
+<p>A share's first 4840 goes before the first position, which can take up to 45 seconds to measure, so
+that the group sees the share at once. A start that has a position in hand sends it in the same
+call, right after the 4840, by the relays' answer that the start already waited for. It does so only
+when:</p>
+<ul>
+<li>Marmot published the 4840 in that call.</li>
+<li>The roster, read again, is the one that the answer gave, its epoch too, and the device is still in
+the group.</li>
+<li>At most 10 seconds have passed since the answer, Judgement. A removal that reaches the relays in
+those seconds, and not yet the phone, is not seen, as one is not that comes right after the answer
+to any send.</li>
+<li>No Stop and no signing out came in between.</li>
+</ul>
+<p>Else the position goes with the next send, which is due at once and asks the relays itself.</p>
+<p>So a removed member can read nothing sent after the group's relays could have told the phone of the
+removal. What is left is under <a class="spec" href="../../map/proof-that-a-relay-answered/">Proof that a relay answered</a>.</p>
+<p>A start ends in one of three ways:</p>
+<ul>
+<li>No relay answers. Nothing was sent and nothing is shared, and the app says so.</li>
+<li>Sending the 4840 fails. The app ends the share at once and says that it could not start. The 4840
+may have gone out all the same, so a 4841 is owed as after any Stop.</li>
+<li>Marmot published the 4840 or holds it back. The share runs.</li>
+</ul>
+<p>How a share ends:</p>
+<ul>
+<li>Stop, in this order: note on the device that the share has ended; end the watching or the service
+when no other share needs it; send the 4841 and, at the same time, the closing event under each
+key that may still have a position out, since the group's relays can be silent while the
+positions' answer; delete the keys and then the note. All this waits for no look at the group.
+Beside it the app looks whether another device of the account has a newer share there, which the
+Stop ends too. What is left goes at the next wake or start.</li>
+<li>Stop and signing out wait for no start and no send that is under way. Each of those looks again,
+after every wait and right before each thing that leaves the phone, whether the share was stopped
+meanwhile, and sends nothing more if so.</li>
+<li>Stop says how far it came: the group was told and no position is left on a relay; it ended here
+and the rest goes later; or something is left and the phone could not write that down, which every
+later step tries again. After the last one the app must not say that all is done. The first one
+is never said of a 4841 or a closing event that did not go out, whatever the clock shows.</li>
+<li>The 4841 is done when it is published. A closing event is done when every relay in the list has
+taken it: one relay is enough for a position, and the other would go on handing out the old one.
+After a Stop both are tried until they went out, whatever the phone's clock says, since that clock
+can be ahead: a closing event whose position has expired by it is dated one second after the last
+event, and dated now when no relay takes that. After any other end, and after a restart of the
+app, each is given up once it changes nothing by the clock: a closing event when the last position
+under that key has expired, a 4841 when its 4840 no longer counts.</li>
+<li>Until the note is gone, one way to wake stays: the background refresh request on an iPhone, and a
+job that waits for a network on Android.</li>
+<li>A start whose 4840 could not be sent is stopped the same way, at once and by the app, since the
+4840 may have gone out all the same.</li>
+<li>At its own time a share ends without a 4841, since every reader knows <code>until</code>. The last position
+has up to a day left on the relays, so the closing event goes at the next wake: on an iPhone the
+refresh asked for at the share's end, on Android the next alarm. It does not go at the second of
+the end, which would write the phone's midnight again.</li>
+<li>A newer 4840 of its own account with another <code>share</code> ends its share: it sends the closing events
+and deletes the keys. It sends no 4841, since the newer 4840 has taken the share's place.</li>
+<li>A 4841 for its share has it do the same, its own one too from the moment Marmot has it, sent or
+still held back.</li>
+<li>Leaving a group: Stop first, then leave, since nothing can be sent after it.</li>
+<li>Being removed, or this device being taken out while the account stays: the closing events, which
+need no group, then the keys go. The 4841 cannot be sent, so the note stays, without a key, until
+the 4840 no longer counts. When the device is in the group again before that, it sends the 4841.
+Otherwise the old 4840 would show the person as sharing after a new invitation, with no device
+that shares. Where the account stays, Stop on another device of it does the same at once.</li>
+<li>The permission taken away: a Stop, made when Kannu next runs, since an iPhone tells only an app
+that runs [10] and starts none without it, and Android ends the app. Until then the others see the
+share and its last position. A change from Always to While Using, or to a rough position, ends
+nothing.</li>
+<li>Signing out: write the mark of <a class="spec" href="../../design/signing-out/">Signing out</a>, and right after it end every
+share on the device, so that no position leaves from then on. Telling the groups and the relays
+runs beside leaving the voice rooms, neither waiting for the other, before the library's call and
+for at most 10 seconds in all. Then the keys, the notes and the map's pictures go in any case, and
+the iPhone's circle, significant changes and refresh request end, so that nothing wakes the app.
+What was not taken back is named in the notice: &quot;Your last position can stay readable to the group
+for up to a day&quot;. A share on another device of the account goes on.</li>
+<li>Deleting the app sends nothing. Relays are asked to drop the last position after 24 hours. Not
+checked: whether the shares' keys stay in the iPhone's Keychain after that, and what a start does
+with shares it finds there without the group's storage.</li>
+</ul>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/map.md">map.md on GitHub</a></footer>
+</main>
+</body>
+</html>

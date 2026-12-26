@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Relays | Kannu's specs</title>
+<meta name="description" content="wss://relay.primal.net, wss://nos.lol and wss://nostr.mom, the three that delivered fastest in the test above, and the Pi relay, wss://raspi5.tailfe8ffc.ts.net, whose write policy takes kind 24810...">
+<meta property="og:title" content="Relays | Kannu's specs">
+<meta property="og:description" content="wss://relay.primal.net, wss://nos.lol and wss://nostr.mom, the three that delivered fastest in the test above, and the Pi relay, wss://raspi5.tailfe8ffc.ts.net, whose write policy takes kind 24810...">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="Relays | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li><li><a href="../../guest-rooms/">Guest rooms</a></li><li><a href="../../guest-rooms/a-guest-rooms-events-and-rules/">A guest room's events and rules</a></li></ol></nav>
+<h1>Relays</h1>
+<div class="text">
+<p><code>wss://relay.primal.net</code>, <code>wss://nos.lol</code> and <code>wss://nostr.mom</code>, the three that delivered
+fastest in the test above, and the Pi relay, <code>wss://raspi5.tailfe8ffc.ts.net</code>, whose write
+policy takes kind 24810 by its shape since 2026-12-16, limited for each room as kind 445 is for
+each group, see <a class="spec" href="../../design/the-pi-relay/">The Pi relay</a>.</p>
+<p>Not built, and not in this spec: screen sharing in a guest room, more than one open guest room
+in a group, a host that hands the room on when its app quits, and a volume for each device on
+the guests' page and in the Mac and iPhone app.</p>
+<p>Found in the first build: a device that joined after a <code>mute</code> never learned of it and played the
+silenced device, since no host said the <code>mute</code> again; and of two <code>mute</code> events for one device
+that relays delivered in the wrong order, the older one stood. Akira, 2026-12-16: &quot;a, newest
+decision&quot;, the answer to &quot;Which rule should settle a Kannu guest room's mutes?&quot;, which offered
+the <code>at</code> of <a class="spec" href="../../guest-rooms/rules-in-the-room/">Rules in the room</a> as the recommended answer a; b was a host
+saying its silenced devices again at a join with the newest <code>created_at</code> standing, which lets a
+host that missed a lift silence the guest again and leaves two <code>mute</code> events in one second to
+chance; c was leaving the gap open. The rule's cost is one event for each such device for every
+device that joins. The device that joins and those the host has a link to, in place of every
+device a host holds a decision for, is Claude's, not put to Akira.</p>
+<p>Found in the Linux build, 2026-12-16: a device that joined a room after a host learned of that
+host only from the host's offer, which carried no <code>name</code>. The host's join went out before the
+newcomer asked the relays for the room's events, and relays keep no event of kind 24810. So a
+guest showed a host it joined after without a name, and the Linux views showed it as &quot;A
+member&quot;. The same held for a guest that was in the room before the newcomer. The Mac's relay
+test checked names on the host's side alone, where the guest joins last, and checks both sides
+since 2026-12-23; the Linux test on the guest's side found the name empty. Akira, 2026-12-16:
+&quot;a, name in offers&quot;, the answer to &quot;Should every offer carry the sender's name, so a newcomer
+learns everyone's name?&quot;, which offered the <code>name</code> in every offer as the recommended answer a,
+one field more per offer and no event more; b was a host saying its join again at every join,
+one event more per host per join, with a second join from a known device for the rules to
+ignore; c was leaving the gap open, with every host shown as &quot;A member&quot;.</p>
+<p>It was to be built once the Linux app had its voice room: Akira, 2026-12-08, &quot;After Linux
+voice&quot;, when asked whether then or as a page of its own right away. The room in the Mac and
+iPhone apps was built on the Mac on 2026-12-14, as the next section has it, and the Linux app's
+side on the CachyOS desktop on 2026-12-16, and the page there the same day, see
+<a class="spec" href="../../guest-rooms/the-guests-page/">The guests' page</a>.</p>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/guest-rooms.md">guest-rooms.md on GitHub</a></footer>
+</main>
+</body>
+</html>

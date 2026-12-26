@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Sending while Kannu is closed | Kannu's specs</title>
+<meta name="description" content="On an iPhone:">
+<meta property="og:title" content="Sending while Kannu is closed | Kannu's specs">
+<meta property="og:description" content="On an iPhone:">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="Sending while Kannu is closed | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li><li><a href="../../map/">The live map</a></li></ol></nav>
+<h1>Sending while Kannu is closed</h1>
+<div class="text">
+<p>On an iPhone:</p>
+<table role="table">
+<thead role="rowgroup"><tr role="row"><th role="columnheader">Part</th><th role="columnheader">How</th>
+</tr>
+</thead><tbody role="rowgroup">
+<tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>Permission</td><td role="cell"><span class="column" aria-hidden="true">How</span>&quot;While Using&quot; first, then &quot;Always&quot;. Only Always lets the system start a closed app for a significant change or a region, and an app can ask for it once [10]</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>Waking</td><td role="cell"><span class="column" aria-hidden="true">How</span>Significant changes, after 500 m or more and at most every five minutes [11], and one circle of 150 m around the last position with <code>CLMonitor</code>, made again under the same name at every start [12]. A <code>CLServiceSession</code> for Always, made again at once when the system starts the app [13]</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>Time at a wake</td><td role="cell"><span class="column" aria-hidden="true">How</span>About 10 seconds, more with <code>beginBackgroundTask</code>, by Apple's archived guide [14]. Whether that is enough to open MarmotKit, catch up and send is measured first</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>Background App Refresh</td><td role="cell"><span class="column" aria-hidden="true">How</span>With it off for Kannu or the whole phone, the system wakes no app for a region [14] or a significant change, and hands over neither while the app is open [27]. Low Power Mode turns it off too [28]. So Kannu reads <code>backgroundRefreshStatus</code> when a share starts and when it comes to the front. While that is denied or restricted, the share's row says that others see the person move only while Kannu is open, which the ordinary location updates see to. For denied it says where the setting is. For restricted it asks for nothing, as Apple's page has it [28]</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>After a restart</td><td role="cell"><span class="column" aria-hidden="true">How</span>The circle is gone [12], and Apple's page on significant changes says nothing of a start after one [11]. Kannu makes the circle again when it next runs. Tested on the phone before the texts are final</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>Rough position only</td><td role="cell"><span class="column" aria-hidden="true">How</span>With Precise Location off, circles cannot be watched [15]. Significant changes and the refresh are what is left</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>A phone that stays put</td><td role="cell"><span class="column" aria-hidden="true">How</span><code>BGAppRefreshTask</code> [16]. The system picks the time</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>Settings</td><td role="cell"><span class="column" aria-hidden="true">How</span><code>UIBackgroundModes</code> gets <code>location</code> and <code>fetch</code>; <code>BGTaskSchedulerPermittedIdentifiers</code>; the two texts for While Using and Always</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>Keys</td><td role="cell"><span class="column" aria-hidden="true">How</span>In the keychain, readable after the first unlock and on this device only, as MDK keeps the account's [4]</td>
+</tr>
+</tbody>
+</table>
+<p>An iPhone sends when it moves, so a relay can see from the times that this share's phone moves.
+Mismeet names the same leak [9]. If a wake proves too short, a share with an end can run on a
+<code>CLBackgroundActivitySession</code> [17] in place of the wakes, which needs no Always and keeps the
+location running all that time.</p>
+<p>On Android:</p>
+<table role="table">
+<thead role="rowgroup"><tr role="row"><th role="columnheader">Part</th><th role="columnheader">How</th>
+</tr>
+</thead><tbody role="rowgroup">
+<tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>Service</td><td role="cell"><span class="column" aria-hidden="true">How</span>A foreground service of type <code>location</code>, started by the person's tap while Kannu is on the screen, which Android counts as location in the foreground [18]. <code>START_NOT_STICKY</code></td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>Permissions</td><td role="cell"><span class="column" aria-hidden="true">How</span><code>ACCESS_FINE_LOCATION</code>, <code>ACCESS_COARSE_LOCATION</code>, <code>FOREGROUND_SERVICE_LOCATION</code>, <code>RECEIVE_BOOT_COMPLETED</code>, <code>WAKE_LOCK</code>, and <code>POST_NOTIFICATIONS</code>, asked for with the location at the first share from Android 13 on. Not <code>ACCESS_BACKGROUND_LOCATION</code>: without it Android refuses to start such a service from the background [19], so a share pauses after a reboot, an update of Kannu and a stop by the system, with a notification to tap</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>Notifications refused</td><td role="cell"><span class="column" aria-hidden="true">How</span>The share runs all the same. Its notice then stands only in the system's Task Manager and a paused share gets none [29], so the page before the question says so, and a paused share is shown at the top of Kannu when it opens</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>Stop in the Task Manager</td><td role="cell"><span class="column" aria-hidden="true">How</span>Android ends the whole app without telling it [30]. The next start reads <code>ApplicationExitInfo</code>, and <code>REASON_USER_REQUESTED</code> [31] counts as the person's own Stop. Any other reason leaves the share paused</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>Position</td><td role="cell"><span class="column" aria-hidden="true">How</span>The system's <code>LocationManager</code>, satellites and network at once, no Google services. A network answer good to 100 m is taken after 10 seconds, else up to 45, then the last known one if it is at most an hour old. Judgement on the 100 m and the 10 seconds</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>Timer</td><td role="cell"><span class="column" aria-hidden="true">How</span><code>AlarmManager.setAndAllowWhileIdle</code> for each send, and a wake lock from the alarm until the relay answers. In Doze such an alarm comes at most once in nine minutes and can come late [20]</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>Network in Doze</td><td role="cell"><span class="column" aria-hidden="true">How</span>Android's page on Doze names no exception for a foreground service [20], and its code has one, read and not run. Tested before release with <code>dumpsys deviceidle force-idle</code></td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>Keys</td><td role="cell"><span class="column" aria-hidden="true">How</span>In a file under <code>no_backup</code>, encrypted with a key of the system's key store</td>
+</tr>
+</tbody>
+</table>
+<p>Android's own page names a family's lasting share as a feature that needs the background permission
+[18]. If Google's review or the tests say so, &quot;until I stop&quot; goes on Android, or that permission
+comes.</p>
+<p>The battery's cost is not measured on either phone, and no store text gives a figure before it is.</p>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/map.md">map.md on GitHub</a></footer>
+</main>
+</body>
+</html>

@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Sending while the person speaks | Kannu's specs</title>
+<meta name="description" content="Without push to talk a device sends the microphone's sound only while the person speaks, as Discord's voice activity does [62]. Before, everything the microphone recorded went out.">
+<meta property="og:title" content="Sending while the person speaks | Kannu's specs">
+<meta property="og:description" content="Without push to talk a device sends the microphone's sound only while the person speaks, as Discord's voice activity does [62]. Before, everything the microphone recorded went out.">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="Sending while the person speaks | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li><li><a href="../../design/the-voice-room/">The voice room</a></li><li><a href="../../design/voice-as-in-discord/">Voice as in Discord</a></li></ol></nav>
+<h1>Sending while the person speaks</h1>
+<div class="text">
+<p>Without push to talk a device sends the microphone's sound only while the person speaks, as Discord's
+voice activity does [62]. Before, everything the microphone recorded went out.</p>
+<ul>
+<li>At first the device finds speech by itself, as Discord's &quot;Automatically determine input
+sensitivity&quot; does. WebRTC's own detector reads each 10 ms of what the echo canceller, the noise
+suppression and the gain control left. Speech begins with one of more than 80 percent certainty,
+and lasts while they stay above 50, and for 0.6 seconds after the last such.</li>
+<li>With that choice off, everything as loud as a slider says goes out, and what follows within 0.6
+seconds. The slider goes from 20 to 100 decibels below the loudest there is and stands at 50 at
+first. At 100 all sound goes out, also the quietest: for music, or a voice the detector misses.</li>
+<li>What goes out is 60 ms late, so that the start of the first word is in it. Discord names 200 ms for
+its own. With push to talk, and with everything sent, nothing is held back.</li>
+<li>In between the device sends packets of silence, 50 a second. So the others do not take the person
+for muted, and a phone or a guest needs to know nothing of it.</li>
+<li>The person's own mark for speaking shows only while their sound goes out.</li>
+<li>Beside the slider a bar shows how loud the microphone is, by the same measure, and whether the
+sound goes out. It moves while the device is in a room or a test runs. The microphone is never
+opened for the bar alone.</li>
+</ul>
+<p>Measured on 2026-12-26, on one recorded voice of 11 seconds at four levels, 40 decibels apart, with
+and without noise under it, and on both moved up and down in pitch: 0.4 percent of the speech is lost
+on average and 1.2 at most. 9 of 10 words lose 10 ms of their start or less, the worst 30. Clicks of
+a keyboard open it for up to 8 percent of the time. A steady hum passed for speech in some of the
+made-up cases, and is then sent, as before. It was not tried on other people's voices or languages.</p>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/design.md">design.md on GitHub</a></footer>
+</main>
+</body>
+</html>

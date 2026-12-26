@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>What is authenticated | Kannu's specs</title>
+<meta name="description" content="What is not: who a guest is, and which member a host is. A name is the device's own claim.">
+<meta property="og:title" content="What is authenticated | Kannu's specs">
+<meta property="og:description" content="What is not: who a guest is, and which member a host is. A name is the device's own claim.">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="What is authenticated | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li><li><a href="../../guest-rooms/">Guest rooms</a></li><li><a href="../../guest-rooms/a-guest-rooms-events-and-rules/">A guest room's events and rules</a></li></ol></nav>
+<h1>What is authenticated</h1>
+<div class="text">
+<ul>
+<li>The device behind an event, by the signature under the device's key, and the certificate at
+the other end of a link, by the fingerprint in a signed description, as in the voice room.</li>
+<li>That a device is a host: it holds the room's secret key, which only the group's members
+were given, inside the group.</li>
+<li>So nobody without the code can open, read or alter a link, a relay included; anybody with
+the code can join as a guest while a host is in the room; and only a member can remove,
+mute or end.</li>
+</ul>
+<p>What is not: who a guest is, and which member a host is. A name is the device's own claim.</p>
+<p>What everyone with the code learns: when each device joins and leaves, and the network
+addresses in each description, as Akira decided on 2026-12-08. What a relay learns: the room's
+id, the device keys, the time and size of each event, and the network address each device
+connects from.</p>
+<p>After a room has ended, people who have its code can still send each other events under its
+id. No host answers them, and each page leaves within 30 seconds. A removed guest can join
+anew until the room ends, as decided above.</p>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/guest-rooms.md">guest-rooms.md on GitHub</a></footer>
+</main>
+</body>
+</html>

@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>What the other apps lack in the chat | Kannu's specs</title>
+<meta name="description" content="Read on 2026-12-23 in src/linux/core, src/linux/models, src/windows/models, the views beside them and src/android, and not run. The rows on the read marker and on a new message were read at...">
+<meta property="og:title" content="What the other apps lack in the chat | Kannu's specs">
+<meta property="og:description" content="Read on 2026-12-23 in src/linux/core, src/linux/models, src/windows/models, the views beside them and src/android, and not run. The rows on the read marker and on a new message were read at...">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="What the other apps lack in the chat | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li><li><a href="../../design/the-mac-and-iphone-app/">The Mac and iPhone app</a></li><li><a href="../../design/the-chat/">The chat</a></li></ol></nav>
+<h1>What the other apps lack in the chat</h1>
+<div class="text">
+<p>Read on 2026-12-23 in <code>src/linux/core</code>, <code>src/linux/models</code>, <code>src/windows/models</code>, the views beside
+them and <code>src/android</code>, and not run. The rows on the read marker and on a new message were read at
+bfb3cd4, after Linux and Windows had changed both, and brought up to 4e993e6 from its changes:</p>
+<table role="table">
+<thead role="rowgroup"><tr role="row"><th role="columnheader">Rule</th><th role="columnheader">Linux and Windows</th><th role="columnheader">Android</th>
+</tr>
+</thead><tbody role="rowgroup">
+<tr role="row"><td role="cell"><span class="column" aria-hidden="true">Rule</span>Older messages</td><td role="cell"><span class="column" aria-hidden="true">Linux and Windows</span>Built on 2026-12-24, <code>MessageHistory</code> and <code>OpenChat</code> in the shared core. Tested over a relay on Linux. Seen in a Windows VM: scrolling up loads more, by a jump and by steps, and the place holds, also as a message comes</td><td role="cell"><span class="column" aria-hidden="true">Android</span>Built on 2026-12-24, <code>MessageHistory</code> and <code>OpenChats</code>. Not run on a device or over a relay</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Rule</span>Lost message</td><td role="cell"><span class="column" aria-hidden="true">Linux and Windows</span>Built on 2026-12-24, <code>mapping::delivery</code></td><td role="cell"><span class="column" aria-hidden="true">Android</span>Built that day, <code>Mapping.delivery</code></td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Rule</span>Send again, Copy and Delete</td><td role="cell"><span class="column" aria-hidden="true">Linux and Windows</span>Built on 2026-12-24, <code>ChatWriting</code> in the shared core. All three seen in a Windows VM, with a relay that refuses messages</td><td role="cell"><span class="column" aria-hidden="true">Android</span>Built that day, <code>ConversationModel</code></td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Rule</span>A failed text goes back in front of what was written since</td><td role="cell"><span class="column" aria-hidden="true">Linux and Windows</span>Built that day, there too</td><td role="cell"><span class="column" aria-hidden="true">Android</span>Built, and in the order they were written since that day</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Rule</span>No relay connected</td><td role="cell"><span class="column" aria-hidden="true">Linux and Windows</span>Built on 2026-12-24, <code>ConnectionWatch</code> in the shared core and a <code>ConnectionModel</code> in each app. Seen in a Windows VM with the way to the relay cut: the line stood in the chat list and the open chat after 14 seconds and was gone 2 seconds after the way was back. Not seen in Linux's window yet</td><td role="cell"><span class="column" aria-hidden="true">Android</span>Built that day, <code>ConnectionModel</code>. Seen in the emulator with the test relay stopped and started again: the line came after 16 seconds and was gone 8 seconds after the start</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Rule</span>Drafts</td><td role="cell"><span class="column" aria-hidden="true">Linux and Windows</span>Built that day, in Marmot's store, with &quot;Draft:&quot; in the chat list. Seen after a restart in a Windows VM</td><td role="cell"><span class="column" aria-hidden="true">Android</span>As there, in MarmotKit's store</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Rule</span>Closing the app waits for the draft and the messages on their way</td><td role="cell"><span class="column" aria-hidden="true">Linux and Windows</span>Built on 2026-12-24, <code>finish</code> of <code>ChatWriting</code> and of each <code>SessionModel</code>, 5 seconds at most, the leave of a room among it. The window goes at once. An app opened meanwhile waits for it. As Windows shuts down only the leave is waited for. Tried in a Windows VM that day: a text typed right before the window closed was a draft at the next start, one sent as it closed was in the chat with the field empty, also with the way to the relay cut</td><td role="cell"><span class="column" aria-hidden="true">Android</span>Missing: where Android ends the app right after MarmotKit took a message, before the draft is stored without it, the text can stand in the field although it goes out. No wait on the network lies between the two, as Kannu's code and MDK 0.21.0's read. As the app leaves the screen the draft is stored</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Rule</span>Whose group lines are drawn</td><td role="cell"><span class="column" aria-hidden="true">Linux and Windows</span>Built on 2026-12-24, in the chat and the chat list, <code>mapping::content</code>. One Marmot took back is hidden since the evening before</td><td role="cell"><span class="column" aria-hidden="true">Android</span>As there, <code>Mapping.content</code></td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Rule</span>Reading a last row that is no text</td><td role="cell"><span class="column" aria-hidden="true">Linux and Windows</span>Missing: the model marks a text only, so the number stays</td><td role="cell"><span class="column" aria-hidden="true">Android</span>Missing, as there</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Rule</span>The read marker passes own rows over</td><td role="cell"><span class="column" aria-hidden="true">Linux and Windows</span>Missing: the newest text is marked, an own one too</td><td role="cell"><span class="column" aria-hidden="true">Android</span>Missing, as there</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Rule</span>The read marker waits for the end of the chat</td><td role="cell"><span class="column" aria-hidden="true">Linux and Windows</span>Built</td><td role="cell"><span class="column" aria-hidden="true">Android</span>It waits until the newest message is the lowest one on the screen, also when that message goes on below it</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Rule</span>The read marker waits for the app to be in front</td><td role="cell"><span class="column" aria-hidden="true">Linux and Windows</span>Linux waits for a frame that shows the chat, with the focus or without. Windows waits while the window is minimised, the screen off or Windows locked, and takes a window behind another one for one that is seen</td><td role="cell"><span class="column" aria-hidden="true">Android</span>Missing: the view does not ask</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Rule</span>A new message moves nothing for a reader further up</td><td role="cell"><span class="column" aria-hidden="true">Linux and Windows</span>Built</td><td role="cell"><span class="column" aria-hidden="true">Android</span>One whose lowest message is the newest or the one before it is taken to the end, also from inside a tall one</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Rule</span>Unread from the start</td><td role="cell"><span class="column" aria-hidden="true">Linux and Windows</span>Built that evening, <code>KannuClient::countUnread</code>, and run over a local relay</td><td role="cell"><span class="column" aria-hidden="true">Android</span>Built</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Rule</span>The number read aloud</td><td role="cell"><span class="column" aria-hidden="true">Linux and Windows</span>Windows says &quot;3 unread messages&quot;, Linux the chat's name and &quot;3 unread&quot;</td><td role="cell"><span class="column" aria-hidden="true">Android</span>Built</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Rule</span>Opening again</td><td role="cell"><span class="column" aria-hidden="true">Linux and Windows</span>Missing: a list or chat that Marmot closes stays as it is, and one that fails says so and stays</td><td role="cell"><span class="column" aria-hidden="true">Android</span>The list opens again after a failure, and a chat once the error is read. Neither does after a close</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Rule</span>Links and days</td><td role="cell"><span class="column" aria-hidden="true">Linux and Windows</span>Built on 2026-12-25, <code>message_text.h</code> in the shared core. Seen in a Windows VM: a screen reader's click and Return each gave the browser the address, and the date stood above the first message after midnight</td><td role="cell"><span class="column" aria-hidden="true">Android</span>Missing</td>
+</tr>
+</tbody>
+</table>
+<p>What was built on 2026-12-24 passed its tests on Linux and Android, and the Windows view models'
+tests on Linux. Over a local relay that refuses messages, on Linux, a text Marmot reported as failed
+was taken from the chat, and the chat list showed the draft stored beside it. The table says what
+was seen in a Windows VM after that. Not run: the Android app on a device.</p>
+<p>A limit of Marmot, so likely one on every platform, found on 2026-12-23 by the relay test of the row
+&quot;Unread from the start&quot;: someone who has just joined misses a message whose sender's device had not
+yet taken in that they joined. With two texts sent at once, the one who joined had neither after 60
+seconds in 12 runs of 13, while the group's maker had both. Sent once the sender's member list named
+the new member, both came in 7 runs of 7. That fits MLS, where a message is encrypted to the members
+its sender's device knows of (Claude's reading). No app says so to either of the two. Run on Linux
+alone, with Marmot C 0.21.0.</p>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/design.md">design.md on GitHub</a></footer>
+</main>
+</body>
+</html>

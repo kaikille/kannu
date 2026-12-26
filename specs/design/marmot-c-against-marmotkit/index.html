@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Marmot C against MarmotKit | Kannu's specs</title>
+<meta name="description" content="Every MarmotKit call src/apple/KannuCore/Sources/KannuCore/Client/KannuClient.swift makes, with its counterpart in marmot.h of Marmot C 0.21.0. None is missing. Two differences hold throughout: an...">
+<meta property="og:title" content="Marmot C against MarmotKit | Kannu's specs">
+<meta property="og:description" content="Every MarmotKit call src/apple/KannuCore/Sources/KannuCore/Client/KannuClient.swift makes, with its counterpart in marmot.h of Marmot C 0.21.0. None is missing. Two differences hold throughout: an...">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="Marmot C against MarmotKit | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li><li><a href="../../design/the-linux-app/">The Linux app</a></li></ol></nav>
+<h1>Marmot C against MarmotKit</h1>
+<div class="text">
+<p>Every MarmotKit call <code>src/apple/KannuCore/Sources/KannuCore/Client/KannuClient.swift</code> makes, with
+its counterpart in <code>marmot.h</code> of Marmot C 0.21.0. None is missing. Two differences hold
+throughout: an error is a <code>MarmotStatus</code> with its text from <code>marmot_last_error_message</code>, and a
+subscription has a blocking <code>next</code> with a timeout, or a callback, in place of <code>nextCancellable</code>.</p>
+<table role="table">
+<thead role="rowgroup"><tr role="row"><th role="columnheader">MarmotKit</th><th role="columnheader">Marmot C</th>
+</tr>
+</thead><tbody role="rowgroup">
+<tr role="row"><td role="cell"><span class="column" aria-hidden="true">MarmotKit</span><code>marmotDeploymentNeutral()</code>, <code>keychainService</code></td><td role="cell"><span class="column" aria-hidden="true">Marmot C</span><code>marmot_deployment_neutral</code>, <code>marmot_deployment_set_keychain_service</code></td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">MarmotKit</span><code>MarmotOptions</code> with a <code>SecretStore</code>, <code>.hostManaged</code> attachments, <code>disablePublicAvatarAcquisition</code></td><td role="cell"><span class="column" aria-hidden="true">Marmot C</span><code>MarmotClientOptions</code> with a <code>MarmotSecretStore</code> table of callbacks, <code>MARMOT_ATTACHMENT_ACQUISITION_MODE_HOST_MANAGED</code>, <code>disable_public_avatar_acquisition</code></td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">MarmotKit</span><code>Marmot.newWithConfiguration</code></td><td role="cell"><span class="column" aria-hidden="true">Marmot C</span><code>marmot_client_new_with_configuration</code></td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">MarmotKit</span><code>start</code>, <code>shutdownAndClose</code>, <code>storageIsClosed</code>, <code>notifyConnectivityRestored</code></td><td role="cell"><span class="column" aria-hidden="true">Marmot C</span><code>marmot_client_start</code>, <code>marmot_client_shutdown_and_close</code>, <code>marmot_storage_is_closed</code>, <code>marmot_notify_connectivity_restored</code></td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">MarmotKit</span><code>subscribeEvents</code></td><td role="cell"><span class="column" aria-hidden="true">Marmot C</span><code>marmot_subscribe_events</code>, <code>marmot_events_subscription_next</code></td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">MarmotKit</span><code>listAccounts</code>, <code>createIdentityWithProfile</code>, <code>accountSetupReadiness</code>, <code>removeAccount</code></td><td role="cell"><span class="column" aria-hidden="true">Marmot C</span><code>marmot_list_accounts</code>, <code>marmot_create_identity_with_profile</code>, <code>marmot_account_setup_readiness</code>, <code>marmot_remove_account</code></td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">MarmotKit</span><code>npub</code>, <code>displayName</code>, <code>defaultProfilePseudonym</code>, <code>normalizeMemberRef</code></td><td role="cell"><span class="column" aria-hidden="true">Marmot C</span><code>marmot_npub</code>, <code>marmot_display_name</code>, <code>marmot_default_profile_pseudonym</code>, <code>marmot_normalize_member_ref</code></td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">MarmotKit</span><code>beginOnboarding</code> with <code>OnboardingOptionsFfi</code></td><td role="cell"><span class="column" aria-hidden="true">Marmot C</span><code>marmot_begin_onboarding_with_options</code> with its two flags</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">MarmotKit</span><code>onboardingSnapshot</code>, <code>subscribeOnboarding</code>, <code>runOnboarding</code></td><td role="cell"><span class="column" aria-hidden="true">Marmot C</span><code>marmot_onboarding_snapshot</code>, <code>marmot_subscribe_onboarding</code> with <code>marmot_onboarding_subscription_snapshot</code> and <code>_next</code>, <code>marmot_run_onboarding</code></td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">MarmotKit</span><code>retryOnboardingStep</code>, <code>continueOnboardingWithout</code>, <code>proposeOnboardingRecommendedRelays</code>, <code>cancelOnboardingRepair</code></td><td role="cell"><span class="column" aria-hidden="true">Marmot C</span><code>marmot_retry_onboarding_step</code>, <code>marmot_continue_onboarding_without</code>, <code>marmot_propose_onboarding_recommended_relays</code>, <code>marmot_cancel_onboarding_repair</code></td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">MarmotKit</span><code>approveOnboardingRepair</code>, <code>approveOnboardingRepairInEpoch</code></td><td role="cell"><span class="column" aria-hidden="true">Marmot C</span><code>marmot_approve_onboarding_repair</code>, <code>marmot_approve_onboarding_repair_in_epoch</code></td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">MarmotKit</span><code>acknowledgeOnboardingSingleDevice</code>, <code>acknowledgeOnboardingSingleDeviceInEpoch</code></td><td role="cell"><span class="column" aria-hidden="true">Marmot C</span><code>marmot_acknowledge_onboarding_single_device</code>, <code>marmot_acknowledge_onboarding_single_device_in_epoch</code></td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">MarmotKit</span><code>cancelOnboarding</code></td><td role="cell"><span class="column" aria-hidden="true">Marmot C</span><code>marmot_cancel_onboarding</code></td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">MarmotKit</span><code>createGroup</code>, <code>inviteMembers</code>, <code>acceptGroupInvite</code>, <code>declineGroupInvite</code>, <code>groupMembers</code></td><td role="cell"><span class="column" aria-hidden="true">Marmot C</span><code>marmot_create_group</code>, <code>marmot_invite_members</code>, <code>marmot_accept_group_invite</code>, <code>marmot_decline_group_invite</code>, <code>marmot_group_members</code></td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">MarmotKit</span><code>openChatListWindow</code></td><td role="cell"><span class="column" aria-hidden="true">Marmot C</span><code>marmot_open_chat_list_window</code>, <code>marmot_chat_list_window_subscription_snapshot</code> and <code>_next</code></td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">MarmotKit</span><code>openConversationWindow</code></td><td role="cell"><span class="column" aria-hidden="true">Marmot C</span><code>marmot_open_conversation_window</code>, <code>marmot_conversation_window_subscription_snapshot</code>, <code>_next</code> and <code>_cancel</code></td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">MarmotKit</span><code>sendTextWithClientToken</code>, <code>markTimelineMessageRead</code>, <code>sendCustomEvent</code></td><td role="cell"><span class="column" aria-hidden="true">Marmot C</span><code>marmot_send_text_with_client_token</code>, <code>marmot_mark_timeline_message_read</code>, <code>marmot_send_custom_event</code></td>
+</tr>
+</tbody>
+</table>
+<p><code>kannu_core</code> calls all of them, the sign-in ones since 2026-12-09. The Mac's relay test also calls
+<code>createIdentity</code> and <code>revealNsec</code>, which are <code>marmot_create_identity</code> and <code>marmot_reveal_nsec</code>.</p>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/design.md">design.md on GitHub</a></footer>
+</main>
+</body>
+</html>

@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>The feed's texts | Kannu's specs</title>
+<meta name="description" content="In English, as every text of the apps. An app puts the group's or the person's name in the place of Cabin and Anna.">
+<meta property="og:title" content="The feed's texts | Kannu's specs">
+<meta property="og:description" content="In English, as every text of the apps. An app puts the group's or the person's name in the place of Cabin and Anna.">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="The feed's texts | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li><li><a href="../../feed/">The feed</a></li></ol></nav>
+<h1>The feed's texts</h1>
+<div class="text">
+<p>In English, as every text of the apps. An app puts the group's or the person's name in the place of
+Cabin and Anna.</p>
+<table role="table">
+<thead role="rowgroup"><tr role="row"><th role="columnheader">When</th><th role="columnheader">Text</th>
+</tr>
+</thead><tbody role="rowgroup">
+<tr role="row"><td role="cell"><span class="column" aria-hidden="true">When</span>The account is in no group</td><td role="cell"><span class="column" aria-hidden="true">Text</span>&quot;No groups yet. Create one or ask a friend to invite you, and your group's posts show up here.&quot;</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">When</span>No post in any group</td><td role="cell"><span class="column" aria-hidden="true">Text</span>&quot;No posts yet. Write the first one.&quot; and below it &quot;Posts from before you joined are not shown.&quot;</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">When</span>No post with the filter on a group</td><td role="cell"><span class="column" aria-hidden="true">Text</span>&quot;No posts in Cabin yet.&quot; and the same line below</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">When</span>Two groups have the same name</td><td role="cell"><span class="column" aria-hidden="true">Text</span>&quot;Cabin, with Anna, Bob and 3 others&quot; wherever the group is named</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">When</span>Reading takes longer than a second</td><td role="cell"><span class="column" aria-hidden="true">Text</span>&quot;Loading posts...&quot;</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">When</span>The storage could not be read</td><td role="cell"><span class="column" aria-hidden="true">Text</span>&quot;Could not load the feed.&quot; with Try again</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">When</span>No relay answers</td><td role="cell"><span class="column" aria-hidden="true">Text</span>A line above the list: &quot;No connection. You see what this device already has.&quot;</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">When</span>Under the button of the editor</td><td role="cell"><span class="column" aria-hidden="true">Text</span>&quot;Everyone in Cabin can read this, and only they can.&quot;</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">When</span>The text is within 200 characters of the limit, or over it</td><td role="cell"><span class="column" aria-hidden="true">Text</span>&quot;150 left&quot;, or &quot;20 too many&quot;, and the button does nothing</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">When</span>With files, the event would be too large</td><td role="cell"><span class="column" aria-hidden="true">Text</span>&quot;This post is too long. Shorten the text or a description.&quot;</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">When</span>The same words twice in a second, also after the second try</td><td role="cell"><span class="column" aria-hidden="true">Text</span>&quot;You just posted the same text. Wait a moment and try again.&quot;</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">When</span>The queue is full</td><td role="cell"><span class="column" aria-hidden="true">Text</span>&quot;Too many messages are waiting for a connection. Try again once some are sent.&quot;</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">When</span>The account is not in the group any more</td><td role="cell"><span class="column" aria-hidden="true">Text</span>&quot;You are no longer in Cabin. Your text is still here.&quot;</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">When</span>Any other failure of the call</td><td role="cell"><span class="column" aria-hidden="true">Text</span>&quot;Could not post. Your text is still here, try again.&quot;</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">When</span>Discard or Try again for a post that did go out</td><td role="cell"><span class="column" aria-hidden="true">Text</span>&quot;This was sent after all.&quot;</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">When</span>Something waits, or was marked not sent</td><td role="cell"><span class="column" aria-hidden="true">Text</span>The lines in the two tables of <a class="spec" href="../../feed/sending-a-post/">Sending a post</a></td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">When</span>Closing with a post being written</td><td role="cell"><span class="column" aria-hidden="true">Text</span>&quot;Throw this post away?&quot; with Throw away and Keep writing</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">When</span>Delete, for a post that was sent</td><td role="cell"><span class="column" aria-hidden="true">Text</span>&quot;Delete this post for everyone in Cabin? It goes from Kannu, but a copy stays in each member's app storage, and someone may have saved it.&quot;</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">When</span>Delete, for one that waits</td><td role="cell"><span class="column" aria-hidden="true">Text</span>&quot;This post is already on its way. It will be sent and deleted right after, and a copy stays in each member's app storage.&quot;</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">When</span>Any other change of a post failed and left no line</td><td role="cell"><span class="column" aria-hidden="true">Text</span>&quot;Could not change this. Try again.&quot;</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">When</span>A post with files, until an app can show them</td><td role="cell"><span class="column" aria-hidden="true">Text</span>&quot;1 file this version of Kannu cannot show&quot;, or &quot;3 files this version of Kannu cannot show&quot;</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">When</span>A deleted comment</td><td role="cell"><span class="column" aria-hidden="true">Text</span>&quot;Comment deleted&quot;</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">When</span>A quote whose post is not there</td><td role="cell"><span class="column" aria-hidden="true">Text</span>&quot;Deleted post&quot;, &quot;Hidden post&quot;, &quot;A post from someone you muted&quot; or &quot;This post is not on this device&quot;</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">When</span>Hide for everyone</td><td role="cell"><span class="column" aria-hidden="true">Text</span>&quot;Hide this for everyone in Cabin? Anna will see that an admin hid it. It stays hidden while you are an admin, and an admin can show it again.&quot;</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">When</span>A hidden post, for its author</td><td role="cell"><span class="column" aria-hidden="true">Text</span>&quot;Hidden by an admin&quot;</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">When</span>The same, for another admin</td><td role="cell"><span class="column" aria-hidden="true">Text</span>&quot;Hidden by Bob&quot;, or &quot;Hidden by you&quot;, with Read it, and then Show again and Keep hidden</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">When</span>Before an admin steps down, leaves or signs out</td><td role="cell"><span class="column" aria-hidden="true">Text</span>&quot;Posts you hid may be shown again.&quot;</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">When</span>Before another admin is taken off the list or out of the group</td><td role="cell"><span class="column" aria-hidden="true">Text</span>&quot;Posts Bob hid may be shown again.&quot;</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">When</span>Signing out or leaving a group while a delete waits</td><td role="cell"><span class="column" aria-hidden="true">Text</span>&quot;1 post you deleted may still be visible to the others. After this you can no longer delete it. Connect first, and wait until it is sent.&quot;</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">When</span>The same while anything else waits</td><td role="cell"><span class="column" aria-hidden="true">Text</span>&quot;3 posts, comments, edits, hides or reports have not been sent yet and will be lost.&quot;</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">When</span>Before a report</td><td role="cell"><span class="column" aria-hidden="true">Text</span>&quot;Everyone in Cabin can see that you reported this, and why.&quot;</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">When</span>After it</td><td role="cell"><span class="column" aria-hidden="true">Text</span>&quot;Reported. The admins of Cabin see it once it is sent.&quot;</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">When</span>Mute</td><td role="cell"><span class="column" aria-hidden="true">Text</span>&quot;You no longer see Anna's posts on this device. Anna is not told.&quot; with Undo</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">When</span>Block</td><td role="cell"><span class="column" aria-hidden="true">Text</span>&quot;Block Anna? You no longer see Anna's messages, posts and comments in any group. Anna is not told.&quot; For an admin also: &quot;You see no reports about Anna either.&quot;</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">When</span>Block with no relay</td><td role="cell"><span class="column" aria-hidden="true">Text</span>&quot;Could not block Anna. Check the connection and try again.&quot;</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">When</span>With files, before the post is in Marmot's queue</td><td role="cell"><span class="column" aria-hidden="true">Text</span>&quot;Preparing...&quot; and &quot;Uploading...&quot;, with no percentage, since Marmot says that its count of bytes is none</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">When</span>The upload failed</td><td role="cell"><span class="column" aria-hidden="true">Text</span>&quot;Could not upload the files. Your post is still here, try again.&quot;</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">When</span>A picture the device cannot read, or one over the limit</td><td role="cell"><span class="column" aria-hidden="true">Text</span>&quot;Kannu cannot read this picture.&quot; or &quot;This file is too large. The limit is 100 MB.&quot;, with the limit that holds</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">When</span>A picture on a server that is not the group's</td><td role="cell"><span class="column" aria-hidden="true">Text</span>&quot;This picture is on another server: example.com&quot; with Load, and below it &quot;That server will see this device's address.&quot;</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">When</span>A file in a group without a server</td><td role="cell"><span class="column" aria-hidden="true">Text</span>&quot;This group is text only. It was made before Kannu could send pictures. A new group can.&quot;</td>
+</tr>
+</tbody>
+</table>
+<p>For a comment the texts say comment in place of post. A new text comes into this table first, so
+that four apps say the same.</p>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/feed.md">feed.md on GitHub</a></footer>
+</main>
+</body>
+</html>

@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>A share's events in the group | Kannu's specs</title>
+<meta name="description" content="Two custom events in the group, sent and read as the voice room's are: no tags, a JSON object with its keys in alphabetical order as content.">
+<meta property="og:title" content="A share's events in the group | Kannu's specs">
+<meta property="og:description" content="Two custom events in the group, sent and read as the voice room's are: no tags, a JSON object with its keys in alphabetical order as content.">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="A share's events in the group | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li><li><a href="../../map/">The live map</a></li></ol></nav>
+<h1>A share's events in the group</h1>
+<div class="text">
+<p>Two custom events in the group, sent and read as the voice room's are: no tags, a JSON object with
+its keys in alphabetical order as content.</p>
+<table role="table">
+<thead role="rowgroup"><tr role="row"><th role="columnheader">Kind</th><th role="columnheader">Name</th><th role="columnheader">Sent</th><th role="columnheader">Fields</th>
+</tr>
+</thead><tbody role="rowgroup">
+<tr role="row"><td role="cell"><span class="column" aria-hidden="true">Kind</span>4840</td><td role="cell"><span class="column" aria-hidden="true">Name</span>location share on</td><td role="cell"><span class="column" aria-hidden="true">Sent</span>when a share starts, when it gets a new key, and before the last one is 7 days old</td><td role="cell"><span class="column" aria-hidden="true">Fields</span><code>v</code>, <code>at</code>, <code>share</code>, <code>author</code>, <code>key</code>, <code>until</code></td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Kind</span>4841</td><td role="cell"><span class="column" aria-hidden="true">Name</span>location share off</td><td role="cell"><span class="column" aria-hidden="true">Sent</span>when a share ends before its time</td><td role="cell"><span class="column" aria-hidden="true">Fields</span><code>v</code>, <code>share</code></td>
+</tr>
+</tbody>
+</table>
+<table role="table">
+<thead role="rowgroup"><tr role="row"><th role="columnheader">Field</th><th role="columnheader">Value</th>
+</tr>
+</thead><tbody role="rowgroup">
+<tr role="row"><td role="cell"><span class="column" aria-hidden="true">Field</span><code>v</code></td><td role="cell"><span class="column" aria-hidden="true">Value</span>1</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Field</span><code>at</code></td><td role="cell"><span class="column" aria-hidden="true">Value</span>When it was sent, in whole milliseconds since 1970-01-01 UTC, from 0 to 2^53 - 1</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Field</span><code>share</code></td><td role="cell"><span class="column" aria-hidden="true">Value</span>The share's id: 16 random bytes in lowercase hex, the same through every change of key</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Field</span><code>author</code></td><td role="cell"><span class="column" aria-hidden="true">Value</span>The public key that signs the positions, 64 lowercase hex digits. Its secret half never leaves the phone</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Field</span><code>key</code></td><td role="cell"><span class="column" aria-hidden="true">Value</span>32 random bytes in lowercase hex, which the positions are encrypted with</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Field</span><code>until</code></td><td role="cell"><span class="column" aria-hidden="true">Value</span>The share's end in whole seconds since 1970, from 0 to 2^53 - 1. Left out when the person stops it themselves</td>
+</tr>
+</tbody>
+</table>
+<p>A 4840 reads, on one line and with every digit written out:</p>
+<pre tabindex="0"><code>{&quot;at&quot;:1766480000000,&quot;author&quot;:&quot;9c..&quot;,&quot;key&quot;:&quot;4f..&quot;,&quot;share&quot;:&quot;a1..&quot;,&quot;until&quot;:1766483600,&quot;v&quot;:1}
+</code></pre>
+<ul>
+<li>An event of either kind with more than 1024 bytes of content is ignored before anything in it is
+read. Kannu's own have under 300.</li>
+<li>The keys can come in any order, and an app ignores a field it does not know. It ignores an event
+with another <code>v</code>, with a field missing or of another type, or with one outside these limits; one
+whose text is not valid UTF-8; and one with an object that has a key twice. An <code>until</code> before
+<code>at</code> is within the limits, since another phone's fast clock can push <code>at</code> ahead, see below.</li>
+<li>MLS vouches for the sender. A 4841 counts only for a share of the account that sent it.</li>
+<li>A 4840 or 4841 is sent once Marmot says that it was published, and not before:
+<code>MARMOT_SEND_ACCEPT_DISPOSITION_PUBLISHED</code> in Marmot C, <code>Published</code> of <code>SendAcceptDispositionFfi</code>
+in uniffi. Its two other answers, accepted and pending, and completion unknown, both count as held
+back here. Marmot holds an event back while the group settles, which is for a second or more after
+it took in a change of members, and drops it without another try when the settled group refuses it
+[1]. An event held back is not sent again. The device that sent it finds out at a later wake, from
+its own row in Marmot's storage: the row has a <code>source_epoch</code> once the event is published. Run on
+2026-12-23: the row of an event that was published at once has one. Read in MDK's code at 0.21.0
+and not run: that a held back one gets it later, and that Marmot does not mark the row of one it
+dropped. So a row that has none an hour after it was sent counts as refused. The hour is
+Judgement.</li>
+<li>A row in Marmot's storage marked <code>invalidated</code> counts for nobody. Marmot marks one so when the
+group went on without the change it was sent after. So an app judges a group's stored rows again
+when it opens the map and when the group changes, and keeps no 4840 or 4841 only because it once
+arrived.</li>
+<li>Of one account's 4840s in a group the one with the highest <code>at</code> counts, and of two with the same
+<code>at</code> the one with the higher <code>author</code>. An older one that arrives late, or a repeat, changes
+nothing. When the one that counts has ended, no older one takes its place.</li>
+<li>A device sends an <code>at</code> above the highest it knows from its own account in that group, whichever
+device sent that one, also when its own clock is behind. The guest rooms' mute has the same rule.</li>
+<li>A 4841 ends the share with that id under every key it had or gets, also when it arrives before
+the 4840. That is why the id is not the key: a Stop on a computer can cross a change of key on
+the phone.</li>
+<li>A 4840 no longer counts once its <code>until</code> is reached or its <code>at</code> is 7 days old, by the reader's
+clock. One whose <code>at</code> lies more than 7 days ahead is ignored when it is read, for <code>at</code> too.</li>
+<li>An app that starts later reads both kinds from Marmot's storage: <code>marmot_messages</code> with <code>kinds</code>
+in Marmot C, <code>messages(accountRef:groupIdHex:limit:kinds:)</code> in MarmotKit.</li>
+</ul>
+<p>4840 and 4841 stand for nothing in the registry of kinds [3], read on 2026-12-23. Kannu uses 4810
+to 4813, 4820 and 4821, the feed's design takes 4830 and 4831, <a class="spec" href="../../status/">the status</a> 4850, and
+<a class="spec" href="../../money/">money between friends</a> 4860 to 4863.</p>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/map.md">map.md on GitHub</a></footer>
+</main>
+</body>
+</html>

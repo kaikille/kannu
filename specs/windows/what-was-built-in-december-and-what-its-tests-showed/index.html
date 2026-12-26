@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>What was built in December, and what its tests showed | Kannu's specs</title>
+<meta name="description" content="What was built in December, and what its tests showed">
+<meta property="og:title" content="What was built in December, and what its tests showed | Kannu's specs">
+<meta property="og:description" content="What was built in December, and what its tests showed">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="What was built in December, and what its tests showed | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li><li><a href="../../windows/">The Windows app</a></li></ol></nav>
+<h1>What was built in December, and what its tests showed</h1>
+<div class="text">
+<ul>
+<li>Built on 2026-12-16 as <code>kannu_win_models</code>: <code>SessionModel</code>, <code>SignInModel</code>, <code>ChatListModel</code>,
+<code>ConversationModel</code>, <code>NewGroupModel</code> and <code>InviteModel</code>, with the rules of their Linux
+namesakes, and on 2026-12-17 <code>VoiceRoomModel</code>, below. Each gives typed values and a <code>changed</code>
+signal, never sentences. Its work runs through a <code>Dispatcher</code>, which hands each call to
+<code>ChatService</code> off the app's thread and brings the answer back to it, and drops the answer
+when the screen's model is gone by then; the app is to make one on WinUI's
+<code>DispatcherQueue</code>, and the tests make one that keeps the answers until the test runs them.
+A list of rows reports which rows it appended or changed, so a list on screen keeps its
+place when a message arrives. 29 tests, ported from the Linux model tests, passed on
+Windows in the container with the library's, 146 of 149 run and 3 skipped, and on Linux
+with AddressSanitizer and UndefinedBehaviorSanitizer.</li>
+<li>Built on 2026-12-17 as <code>Kannu.exe</code>: the window and chat's views, the welcome screen, the
+sign-in with a key, the list of chats and invitations, a conversation, and the dialogs for a
+new group, an invitation and the account's key, over the models above. It compiled at
+warning level 4 with no warning in the container, and the 149 tests ran there again, 146
+passed and 3 skipped.</li>
+<li>Built on 2026-12-17 for the voice room: <code>VoiceRoomModel</code> in <code>kannu_win_models</code>, which runs
+the library's <code>VoiceRoom</code> for the signed-in account, as <code>VoiceRoomModel</code> runs it on Linux,
+and in <code>Kannu.exe</code> the room's bar in a group's chat, with join, who is here with each
+device's link and who was seen in a room the device is not in, and below the chat list,
+while the device is in a room, its name, the microphone and leave, as <code>VoiceRoomBar.qml</code>
+and <code>VoiceRoomControls.qml</code> show them. The app makes <code>WebRTCCallEngine</code> with its default
+options, so a join opens the default microphone and speakers and tells the STUN servers of
+<code>Configuration::defaultStunServers()</code> the machine's address. 4 tests, 3 of the room's
+model ported from Linux and one that an account gets a voice room only with an engine,
+passed on Linux with AddressSanitizer and UndefinedBehaviorSanitizer and in the container,
+where 150 of the 153 tests ran and 3 were skipped, and the app compiled at warning level 4
+with no warning. Not checked: a real microphone and speakers on Windows, since no test
+opens them.</li>
+<li>First started on 2026-12-17, at Akira's &quot;Yes, start it&quot;, in the container, on the desktop
+of its signed-in user: the window showed the welcome screen, with the app's icon in its
+title bar and on the taskbar, and the app made <code>%LOCALAPPDATA%\kannu\marmot</code>, ran a
+minute at 79 MB and left no fault in Windows' Application log.</li>
+<li>Tried with a group on 2026-12-17, at Akira's &quot;Yes, test it&quot;, the answer to &quot;Shall I test
+chat and the voice room in the VM with throwaway keys on the public relays?&quot;. The app in
+the container made a key, and a throwaway account on the CachyOS desktop, in a program with
+no window that ran <code>KannuClient</code>, <code>VoiceRoom</code> and <code>WebRTCCallEngine</code> with the silent device
+and no STUN server, invited it to a group over <code>relay.primal.net</code>. UI Automation drove the
+app from a task on Windows' desktop, and QEMU's monitor took its pictures. The invitation
+showed, Accept opened the group, a message from the app reached the desktop and showed
+Sent, and the desktop's answer showed under its sender's name. Before a join the room's bar
+showed &quot;In the room:&quot; with the desktop's account. Both sides reported the link connected
+within 4 seconds of Join, though Windows sat behind two address translations, QEMU's
+user-mode networking inside rootless Docker, and neither side asked a STUN server: a rule
+of Windows' firewall kept <code>Kannu.exe</code> from ports 3478, 5349 and 19302. The packets of the
+silent microphone reached the desktop at 50 a second. Mute stopped them and turned the
+button red, Unmute started them again, and Leave emptied the desktop's room. Not checked:
+sound arriving in Windows, which the app does not count, and a real microphone and
+speakers.</li>
+<li>Found by that test: Windows in the container ran 8 hours ahead, since its setup chose
+Pacific time and read QEMU's clock, which runs on UTC, as local time. The relays refused the
+first account's events, Marmot reported its publication as retried, then deferred, for
+<code>transport</code>, and the app went on saying it was publishing, still a minute after a restart
+once the clock was right. With Windows on UTC the library's relay test of chat, the voice
+room and a shared screen passed there in 12.5 seconds, the first relay test run on Windows,
+and a new key in the app was published within 8 seconds. Each row of the app's lists gave
+UI Automation, and so a screen reader, the group's or the message's id as its name, and
+neither list had a name. Since 2026-12-17 a row is named by the texts it shows, in order,
+and a list by the heading above it: in that group's history UI Automation read &quot;Kannu
+Windows test, 11:53 AM, Stellar Kingfisher: Hei Windows 0987ede8&quot; for the chat, &quot;Hello
+from Kannu on Windows, 11:53 AM, Sent&quot; for the app's message and &quot;Stellar Kingfisher, Hei
+Windows 0987ede8, 11:53 AM&quot; for the answer, and &quot;Chats&quot; and &quot;Kannu Windows test&quot; for the
+two lists. Not checked: Narrator itself, and moving through the app with the keyboard
+alone.</li>
+<li>Voice between Linux and Windows both ways, on 2026-12-17, at Akira's &quot;does linux and windows
+voice connection work already?&quot;: the app counts no sound that arrives, so a windowless
+program in the container, built beside the tests, made a throwaway account and accepted the
+invitation of the CachyOS desktop's, both running <code>VoiceRoom</code> and <code>WebRTCCallEngine</code> with
+the silent device and no STUN server over the default relays. Both offered at once, the
+offer of the lower device stood, and the link connected a second after the joins. In 60
+seconds 3008 packets reached Linux and 2998 reached Windows, 50 a second each way. Windows
+logged &quot;failed while negotiating: WebRTC failed&quot; for its own offer, which the room had
+closed while the engine still made it; nothing failed. Not checked: real microphones and
+speakers, the Linux app's views in such a call, and two devices on different networks,
+since both ran on the CachyOS desktop.</li>
+<li>What the app's folder needs from outside it, on 2026-12-17, at Akira's &quot;so can windows
+users now run kannu?&quot;: of the DLLs that its 34 programs and libraries import, <code>dumpbin /dependents</code> found every one but three in the folder or among Windows' own in System32.
+The three were the Visual C++ runtime's, which Kannu.exe alone imports and which were in
+System32 only because Visual Studio had installed them. The build now copies the runtime
+into the folder, 8 files, and a Kannu.exe started from it loaded <code>VCRUNTIME140.dll</code>,
+<code>VCRUNTIME140_1.dll</code> and <code>MSVCP140.dll</code> from the folder. Not checked: a start on a Windows
+that never had the runtime installed.</li>
+</ul>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/windows.md">windows.md on GitHub</a></footer>
+</main>
+</body>
+</html>

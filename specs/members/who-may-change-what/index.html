@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Who may change what | Kannu's specs</title>
+<meta name="description" content="Who may change what">
+<meta property="og:title" content="Who may change what | Kannu's specs">
+<meta property="og:description" content="Who may change what">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="Who may change what | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li><li><a href="../../members/">A group's members</a></li></ol></nav>
+<h1>Who may change what</h1>
+<div class="text">
+<table role="table">
+<thead role="rowgroup"><tr role="row"><th role="columnheader">Act</th><th role="columnheader">Who may</th><th role="columnheader">What stops the others</th>
+</tr>
+</thead><tbody role="rowgroup">
+<tr role="row"><td role="cell"><span class="column" aria-hidden="true">Act</span>Add or remove someone, make or unmake an admin</td><td role="cell"><span class="column" aria-hidden="true">Who may</span>An admin, towards any other admin too, and towards whoever made the group</td><td role="cell"><span class="column" aria-hidden="true">What stops the others</span>Every member's device refuses such a change from someone who is no admin, by the same check that the sender's own device makes: the engine's <code>src/commit_class.rs</code></td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Act</span>Stop being an admin</td><td role="cell"><span class="column" aria-hidden="true">Who may</span>An admin, while there is another one</td><td role="cell"><span class="column" aria-hidden="true">What stops the others</span><code>MARMOT_STATUS_WOULD_REMOVE_LAST_ADMIN</code> in the header</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Act</span>Leave</td><td role="cell"><span class="column" aria-hidden="true">Who may</span>Everyone but the only admin</td><td role="cell"><span class="column" aria-hidden="true">What stops the others</span>The header, at <code>marmot_leave_group</code></td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>The app shows an act where the header's <code>MarmotGroupManagementState</code> allows it: <code>can_invite</code>,
+<code>can_leave</code>, and each other member's <code>can_remove</code>, <code>can_promote</code> and <code>can_demote</code>. The last is
+always false on one's own row, by the app layer's <code>src/conversation_presentation/capabilities.rs</code>.
+So Stop being an admin shows there while <code>can_invite</code> holds and <code>is_last_admin</code> does not. Claude.</li>
+<li>A hidden button guards nothing, the members' devices do, so a refusal is shown in words. Claude.</li>
+<li>A member who is no admin sees the same list, who the admins are, Leave, and the line &quot;Only an
+admin can add or remove people.&quot; The other acts are left out, not greyed. Claude.</li>
+<li>Whoever makes a group is its only admin until they make another: no app names more at the start.</li>
+</ul>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/members.md">members.md on GitHub</a></footer>
+</main>
+</body>
+</html>

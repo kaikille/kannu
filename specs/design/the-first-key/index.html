@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>The first key | Kannu's specs</title>
+<meta name="description" content="A person who opens Kannu for the first time gets a key without being asked, and one who has a key of their own can use it instead. The rules below are Claude's, 2026-12-25, from Akira's answers in...">
+<meta property="og:title" content="The first key | Kannu's specs">
+<meta property="og:description" content="A person who opens Kannu for the first time gets a key without being asked, and one who has a key of their own can use it instead. The rules below are Claude's, 2026-12-25, from Akira's answers in...">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="The first key | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li><li><a href="../../design/relays-and-direct-connections/">Relays and direct connections</a></li></ol></nav>
+<h1>The first key</h1>
+<div class="text">
+<p>A person who opens Kannu for the first time gets a key without being asked, and one who has a key of
+their own can use it instead. The rules below are Claude's, 2026-12-25, from Akira's answers in
+<a class="spec" href="../../design/decisions/">Decisions</a>. Linux and Windows follow them. Android, the Mac and the iPhone do not yet:
+they ask at the first start.</p>
+<ul>
+<li>An app that finds no account makes a key, signs in with it and opens the chats, which say that the
+account is still being published. A sign-out goes on the same way at once, while the app is open,
+and its question says so. Neither needs a connection: the key and the account are made on the
+device, in 0.7 seconds on Linux with no relay reachable, run on 2026-12-25 with Marmot C 0.21.0,
+and are published once there is one.</li>
+<li>No key is made where an account may still be there, since the new one would take its place:
+<ul>
+<li>another Kannu has the storage open, or it does not open for another reason, such as an account
+whose record cannot be read;</li>
+<li>the keys cannot be read, as with a password store that is locked or missing;</li>
+<li>a start finds the mark of a sign-out, whether that one finished or not, see
+<a class="spec" href="../../design/signing-out/">Signing out</a>. The mark does not say whether another key was to follow, so with no
+account there the welcome screen asks, and the start after it makes a key;</li>
+<li>a sign-out could not delete everything: only a start that finds no account deletes the rest;</li>
+<li>a sign-in with another key is still going on, which the start goes on with.</li>
+</ul>
+</li>
+<li>Nor is one made where the window was closed while signing out ran: whoever leaves gets no new
+public account on the relays. The next start makes it.</li>
+<li>The welcome screen, with &quot;Create a new key&quot; and &quot;Sign in with an existing key&quot;, is left for those
+cases, for a key that could not be made, whose error it shows, and for a cancelled sign-in.</li>
+<li>&quot;Use another key&quot; stands beside &quot;Sign out&quot; under &quot;Your key&quot;. A device holds one account, so it
+signs out by the rules of <a class="spec" href="../../design/signing-out/">Signing out</a> and then signs in with the other key. Its
+question says so, names the chats that would stay without an admin and leads to the key the device
+has now, as the one before signing out does.</li>
+<li>The other key is typed into that question and checked before anything is deleted: it has to be a
+secret key, and not the account's own.</li>
+<li>What the sign-out has to tell comes first, and so does a key that only the clipboard still holds:
+the new key is made, or the sign-in with the other one begins, once the person has read it. Until
+that sign-in has begun the mark of the sign-out stays, so an app that ends in between makes no key
+at its next start.</li>
+<li>Where the sign-out fails the account stays and the other key is forgotten. Where the sign-in cannot
+begin the welcome screen shows the error, and no key is made.</li>
+<li>A window closed meanwhile closes once the sign-in has begun, and the next start goes on with it.</li>
+<li>The other key is kept in memory alone until Marmot has it, and is wiped from there. What the
+toolkit keeps of the typed text is not.</li>
+</ul>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/design.md">design.md on GitHub</a></footer>
+</main>
+</body>
+</html>

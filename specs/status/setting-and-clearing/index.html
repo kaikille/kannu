@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Setting and clearing | Kannu's specs</title>
+<meta name="description" content="Set sends the status to every ticked group, and a clear to every other group that shows one of the person's. Clear sends a clear to every group that shows one, whatever is ticked. A group shows...">
+<meta property="og:title" content="Setting and clearing | Kannu's specs">
+<meta property="og:description" content="Set sends the status to every ticked group, and a clear to every other group that shows one of the person's. Clear sends a clear to every group that shows one, whatever is ticked. A group shows...">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="Setting and clearing | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li><li><a href="../../status/">The status</a></li></ol></nav>
+<h1>Setting and clearing</h1>
+<div class="text">
+<p>Set sends the status to every ticked group, and a clear to every other group that shows one of the
+person's. Clear sends a clear to every group that shows one, whatever is ticked. A group shows one
+here also while the row waits or was marked not sent.</p>
+<ol>
+<li>All events of one press have the same <code>at</code>: the clock, or the highest <code>at</code> of the account's own
+events in any group, those marked not sent included, plus a random number from 1 to 1000,
+whichever is higher. The random step makes it unlikely that two devices pick the same <code>at</code> while
+the highest lies ahead of their clocks. <code>until</code> is counted from the same reading of the clock,
+rounded down to a whole second, and not from an <code>at</code> that is higher than the clock. An end kept
+from the status before stays as it was.</li>
+<li>The app sends the clears first and then the statuses, each as <a class="spec" href="../../feed/sending-a-post/">Sending a
+post</a> sends a post: with <code>marmot_send_custom_event_with_client_token</code> and
+a token of its own for each event, and with the feed's rules for the same content twice within a
+second and for a full queue. No note is written.</li>
+<li>The sheet closes once every call has been answered with yes. Otherwise it stays open and names
+each group whose call failed. Set and Clear do nothing while the calls run. Pressing again is a
+new press with a new <code>at</code>, for every group.</li>
+</ol>
+<p>One more rule keeps it at one status when a press was cut short, or when an older status arrives
+late, such as one set on a phone without a connection. When the app starts, when it comes to the
+front, and when an event of the account's arrives from another device, it waits 10 to 20 seconds,
+picked at random, Judgement, and reads the rows. Each group that then shows a status of the account
+with an <code>at</code> lower than the highest of the account's events in any group gets a clear with exactly
+that highest <code>at</code>.</p>
+<ul>
+<li>That clear can do no harm to a status of the newest press that is still on its way to the group:
+at the same <code>at</code> the status goes before the clear.</li>
+<li>It ends by itself: after it, the group shows nothing older than the highest <code>at</code>. Two devices
+that both send one change nothing either.</li>
+<li>When the call fails, or the app is closed during the wait, the next such moment does it. A moment
+during a wait starts no second one.</li>
+</ul>
+<p>When the person accepts an invitation to a group that already holds events of the account, the app
+sends one clear there with exactly the highest <code>at</code> of the account's events in any group, whatever
+that group shows. An event sent after the removal and before the device had heard of it reached
+nobody and still shows as sent, and a status changed in other groups meanwhile left the old one
+here. A current status is not lost, since it goes before a clear with the same <code>at</code>. The app sends
+it before it tells Marmot of the acceptance, which works, tested with a comment on a first
+invitation: closed in between, it sends one again at the next press on Accept. A call that fails
+holds up no acceptance.</p>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/status.md">status.md on GitHub</a></footer>
+</main>
+</body>
+</html>

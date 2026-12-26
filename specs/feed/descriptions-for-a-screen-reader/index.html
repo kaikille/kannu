@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Descriptions for a screen reader | Kannu's specs</title>
+<meta name="description" content="Descriptions for a screen reader">
+<meta property="og:title" content="Descriptions for a screen reader | Kannu's specs">
+<meta property="og:description" content="Descriptions for a screen reader">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="Descriptions for a screen reader | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li><li><a href="../../feed/">The feed</a></li></ol></nav>
+<h1>Descriptions for a screen reader</h1>
+<div class="text">
+<ul>
+<li>Every picture and video has a field &quot;Describe this for people who cannot see it&quot;, never required.
+A screen reader says the description, or &quot;Picture 1 of 3 from Anna, no description&quot;.</li>
+<li>A post is one thing to a screen reader, read in this order: the author, the group, the time,
+&quot;edited&quot;, the text, the number of files, reactions and comments. Its buttons and its menu are
+reached from it.</li>
+<li>A covered post says &quot;Reported post&quot; and the reason, and never its text.</li>
+<li>A reaction says its emoji's name, its number and whether the person gave it. The button for new
+posts and each change from sending to not sent are announced and never take the focus.</li>
+<li>The dot has words too: &quot;Feed, new posts&quot;.</li>
+</ul>
+<table role="table">
+<thead role="rowgroup"><tr role="row"><th role="columnheader">Platform</th><th role="columnheader">Set through</th>
+</tr>
+</thead><tbody role="rowgroup">
+<tr role="row"><td role="cell"><span class="column" aria-hidden="true">Platform</span>Linux</td><td role="cell"><span class="column" aria-hidden="true">Set through</span><code>Accessible.name</code> and <code>Accessible.description</code> in QML, and <code>Accessible.announce</code> for what is announced</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Platform</span>Windows</td><td role="cell"><span class="column" aria-hidden="true">Set through</span><code>AutomationProperties.Name</code>, and <code>LiveSetting</code> for what is announced</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Platform</span>Android</td><td role="cell"><span class="column" aria-hidden="true">Set through</span><code>contentDescription</code>, and <code>liveRegion</code> in the semantics</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Platform</span>Mac and iPhone</td><td role="cell"><span class="column" aria-hidden="true">Set through</span><code>accessibilityLabel</code>, and an announcement through <code>AccessibilityNotification</code></td>
+</tr>
+</tbody>
+</table>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/feed.md">feed.md on GitHub</a></footer>
+</main>
+</body>
+</html>

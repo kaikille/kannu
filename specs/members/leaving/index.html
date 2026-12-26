@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Leaving | Kannu's specs</title>
+<meta name="description" content="Leaving">
+<meta property="og:title" content="Leaving | Kannu's specs">
+<meta property="og:description" content="Leaving">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="Leaving | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li><li><a href="../../members/">A group's members</a></li></ol></nav>
+<h1>Leaving</h1>
+<div class="text">
+<ul>
+<li>First the location shares stop and both rooms are left, then comes <code>marmot_leave_group</code>. An open
+guest room goes on, though the person keeps its key, unless they are in it as the only host. Then
+leaving ends it, by <a class="spec" href="../../guest-rooms/rules-in-the-room/">Rules in the room</a>, after the look at
+Marmot in step 2 of a removal, and the 4821 goes out before the call, since the device cannot send
+in the group afterwards. Claude.</li>
+<li>Leaving can be refused: a member's with <code>GROUP_COMMIT_PENDING</code>, an admin's with
+<code>GROUP_CATCHING_UP</code> or <code>GROUP_COMMIT_UNDELIVERED</code>. The notice uses the words of the table above,
+then &quot;You are still in the group. Your location sharing and the calls have ended.&quot; Claude.</li>
+<li>A member's leave is a request that another member's device carries out, so the others list the
+person until one of them is online: the engine's spec, &quot;Auto-publish lifecycle&quot;. An admin's is
+only recorded by the call. The step down from the admin list goes out afterwards, then the
+request, also after a restart: <code>crates/traits/src/engine.rs</code>.</li>
+</ul>
+<table role="table">
+<thead role="rowgroup"><tr role="row"><th role="columnheader"><code>marmot_leave_group</code> answers</th><th role="columnheader">What it means</th><th role="columnheader"><code>leaveGroup</code> gives</th>
+</tr>
+</thead><tbody role="rowgroup">
+<tr role="row"><td role="cell"><span class="column" aria-hidden="true">marmot_leave_group answers</span><code>PUBLISHED</code>, with <code>published</code> at least 1</td><td role="cell"><span class="column" aria-hidden="true">What it means</span>A relay took a member's request</td><td role="cell"><span class="column" aria-hidden="true">leaveGroup gives</span><code>sent</code></td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">marmot_leave_group answers</span><code>COMPLETION_UNKNOWN</code></td><td role="cell"><span class="column" aria-hidden="true">What it means</span>No relay has confirmed it</td><td role="cell"><span class="column" aria-hidden="true">leaveGroup gives</span><code>notConfirmed</code></td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">marmot_leave_group answers</span><code>PUBLISHED</code>, with <code>published</code> 0</td><td role="cell"><span class="column" aria-hidden="true">What it means</span>An admin's leave is recorded</td><td role="cell"><span class="column" aria-hidden="true">leaveGroup gives</span><code>recorded</code></td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">marmot_leave_group answers</span><code>ACCEPTED_PENDING</code></td><td role="cell"><span class="column" aria-hidden="true">What it means</span>It waits behind an earlier change</td><td role="cell"><span class="column" aria-hidden="true">leaveGroup gives</span><code>recorded</code></td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">marmot_leave_group answers</span><code>MARMOT_STATUS_PUBLISH</code></td><td role="cell"><span class="column" aria-hidden="true">What it means</span>Every relay refused it. It stays recorded, and MDK asks again after the group's next change</td><td role="cell"><span class="column" aria-hidden="true">leaveGroup gives</span><code>recorded</code></td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>None of these says that the person has left, nor does <code>self_membership</code>, which is <code>LEFT</code> from the
+call on. So the app goes by <code>leave_request_pending</code>, and the chat reads as left only once it
+clears. A leave that waits gets that flag when MDK reaches it, and the app's note stands in until
+then. Claude.</li>
+<li>A request that crosses a change to the group made without it counts for nothing. While the account
+is on this device, MDK asks again under the new epoch, also after a restart:
+<code>auto_repropose_leave_request</code> in the engine's <code>src/message_processor/send.rs</code>, and its test
+<code>selfremove_leave_request_reproposes_when_later_epoch_keeps_member</code>. <code>leave_request_pending</code> holds
+all that time, so the chat's words stay true.</li>
+<li>At <a class="spec" href="../../design/signing-out/">signing out</a> such a leave is lost. MDK sends a member's request once,
+counts the group in <code>groups_left</code>, and deletes the account with the request in it:
+<code>sign_out_and_wipe</code> in the app layer's <code>src/runtime/mod.rs</code>. So the question before signing out
+says that the others may still see one afterwards, and with step 4 it adds &quot;An admin there can
+remove you.&quot; Claude.</li>
+<li><code>leave_blocked</code> comes when the last two admins leave at once. Cancel leaving calls
+<code>marmot_cancel_leave</code> while <code>can_cancel_leave</code> holds: the guide, &quot;Linked devices&quot;.</li>
+<li>The only admin among others gets a choice first: &quot;You are the only admin of Friends. Choose who
+takes over, then you can leave.&quot;, with the Leave question's sentences after its first, and the
+button Make admin and leave. The app leaves only once the promotion is settled. If it closes
+before that, the next start says &quot;Bob is now an admin. You are still in Friends.&quot;, with Leave, and
+never leaves by itself. Claude.</li>
+<li>That choice leaves out someone whose invitation was not delivered. It puts first those from whom
+this device has a message or another event in the group. Anyone else carries &quot;Has not been seen in
+the group yet&quot;, since a delivered invitation does not show that they joined, and choosing them
+asks: &quot;Bob may not have joined yet. If Bob never does, nobody can add or remove people in Friends.
+Make Bob an admin and leave?&quot; Claude.</li>
+<li>The only admin of a group with nobody else in it is offered Delete chat in place of Leave, only
+while no change of the group is pending, since it would drop an unsent removal. Claude.</li>
+<li>Closing a group for everyone, <code>marmot_disband_group</code>, is not offered: it cannot be undone, and an
+admin has to turn it on in the group first. Claude.</li>
+<li>Leaving takes along the devices that Marmot holds in the account's device group. The same key
+typed in on two devices makes no such group, and then this device leaves alone: the guide, &quot;Linked
+devices&quot;. Kannu links no devices yet, so the question names the other device. It stops being an
+admin with this one, since the admin list names accounts. Claude.</li>
+<li>Taking out one device of one's own, <code>marmot_remove_linked_device</code>, belongs to a list of the
+account's devices, which Kannu does not have. Claude.</li>
+</ul>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/members.md">members.md on GitHub</a></footer>
+</main>
+</body>
+</html>

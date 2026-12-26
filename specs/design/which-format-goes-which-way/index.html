@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Which format goes which way | Kannu's specs</title>
+<meta name="description" content="Claude, 2026-12-23. Not built yet. The apps of that day keep rules 1 to 3 as they are: Linux, Windows and Android list VP8 alone, the Mac and the iPhone H.264 and then VP8, and each can decode...">
+<meta property="og:title" content="Which format goes which way | Kannu's specs">
+<meta property="og:description" content="Claude, 2026-12-23. Not built yet. The apps of that day keep rules 1 to 3 as they are: Linux, Windows and Android list VP8 alone, the Mac and the iPhone H.264 and then VP8, and each can decode...">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="Which format goes which way | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li><li><a href="../../design/screen-sharing/">Screen sharing</a></li></ol></nav>
+<h1>Which format goes which way</h1>
+<div class="text">
+<p>Claude, 2026-12-23. Not built yet. The apps of that day keep rules 1 to 3 as they are: Linux,
+Windows and Android list VP8 alone, the Mac and the iPhone H.264 and then VP8, and each can decode
+what it lists. A Linux app built before that day lists H.264 first, unmarked, and can draw it.</p>
+<p>A graphics card can make a format that its own device cannot show, such as H.264 on Linux. The one
+video section stays, open both ways, and each device says in its own offer or answer what it shows:</p>
+<ol>
+<li>
+<p><strong>VP8 is in every list, first and never marked</strong>, also on a device that draws no screen yet. Only
+a Mac and an iPhone put H.264 before it. A sharer that picks nothing sends the first format of
+the watcher's list that it can encode. The Apple library cannot pick for each watcher, and this
+order alone has it send H.264 between a Mac and an iPhone and VP8 to everyone else.</p>
+</li>
+<li>
+<p><strong>After it, every other format the device can send or show</strong>, one of the two being enough.</p>
+<ul>
+<li>It can show a format once a device of its kind has drawn 1920 by 1080 at 30 pictures a second
+in it. AV1, which every library decodes in software, has not been measured so on any platform.</li>
+<li>It can send a card's format once the card has passed a check as the app starts, off the
+interface thread: the driver's libraries load, an encoder opens and encodes one picture. The
+format is then listed whether the card is chosen or not, since a list holds as long as its
+link.</li>
+<li>H.264 is listed in its Constrained Baseline profile with packetization mode 1 and
+<code>level-asymmetry-allowed=1</code>, on a Mac and an iPhone after the Constrained High they have today.
+Android and Windows list it without the mark only when the device's decoder takes level 5.1 or
+higher, and name that level. It covers the largest share, 1920 by 1920 at 60 pictures a second.
+The level 3.1 that WebRTC names for every Android device ends at 1280 by 720.</li>
+</ul>
+</li>
+<li>
+<p><strong>The mark.</strong> A format the device lists and cannot show carries <code>x-kannu-shown=0</code> in its <code>a=fmtp</code>
+line. Without the mark the device can decode it, and shows it once it draws screens at all. An
+app takes the mark off in the build that can show the format, never before. An example:</p>
+<pre tabindex="0"><code>a=fmtp:98 level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=42e02a;x-kannu-shown=0
+</code></pre>
+</li>
+<li>
+<p><strong>The sharer picks for each watcher</strong>, on Linux and Windows. With the card chosen, it sends the
+card's format, AV1 or on an older card H.264, to a watcher that lists it unmarked, and VP8 to
+everyone else. It compares the name and, for H.264, the profile and the packetization mode, never
+the level, since each side names its own. It names its pick to WebRTC in one step with the
+quality's limits, VP8 too, since a Mac's list would otherwise choose H.264. It does so once the
+link's answer is in place, before the share goes on the link, and again when a share starts or
+the quality or the card changes, with no event and no new offer. If WebRTC refuses the pick, the
+limits are refused with it, so the app then sets VP8 with the limits.</p>
+</li>
+<li>
+<p><strong>When the card's encoder breaks</strong>, the app names VP8 and the lighter quality in one step, on
+every link. The card then counts as not chosen, also on a link opened later, until the next share
+starts or the person chooses the card again. After a VP8 encoder that breaks, the share comes off
+that link. The app tells the sharer of each once. It does all this itself, on Linux and Windows,
+because WebRTC's own way takes another format of the list and does not know the mark.</p>
+</li>
+<li>
+<p><strong>A picture in a marked format is a fault of the app that sent it.</strong> The watcher's screen stays
+off, as with no share, and its app writes a line in its log.</p>
+</li>
+</ol>
+<p>An app that encodes and shows VP8 alone keeps every rule by listing VP8 alone.</p>
+<p><strong>Why not two one-way sections</strong>, my screen and your screen, which this file asked for until
+2026-12-23. In them WebRTC itself refuses a format the watcher does not list. But no order of the
+two works both ways with an app of today. Three ways around that, none of them run:</p>
+<ul>
+<li>A field in the events that says which offers an app takes, and two kinds of offer.</li>
+<li>Today's section first and one-way sections for a card's formats after it. Every offer grows, and
+each app has to find the screen among several sections.</li>
+<li>A new offer under a new <code>link</code> once an answer shows an old app. That link opens later.</li>
+</ul>
+<p>With one section no app has to know how old another is, and the Mac, the iPhone and the guests' page
+change nothing. The price is that Kannu's own code keeps a format from a device that cannot show it,
+and that a program without these rules takes a marked format for one that is shown. With VP8 first
+it sends that format only once its VP8 encoder has broken. A Mac does so too, and its watcher then
+sees nothing, as with VP8 alone, where WebRTC has nothing else to take. For H.264 the standard has a
+receiver ignore a parameter it does not know
+(<a href="https://www.rfc-editor.org/rfc/rfc6184#section-8.2">RFC 6184</a>, section 8.2).</p>
+<p>Run on 2026-12-23 with a changed copy of the Linux engine, over loopback, a picture of 640 by 360
+and silent sound, two devices at a time. Software encoders stood in for the cards, and the Mac and
+the Android device were their lists of formats in the Linux library:</p>
+<ul>
+<li>20 links: a card with H.264, one with AV1, a Mac, an Android device, and the Linux library of that
+day unchanged, most pairs with each side offering once. All 40 shares were drawn, each of their
+100 pictures too. The Mac and Android got H.264 from the card, Linux got VP8, or AV1 where it
+listed it, and the Mac sent VP8 to all but a Mac.</li>
+<li>8 links with the Linux app of 16 December, which lists H.264 first. All 16 shares were drawn.</li>
+<li>A sharer made to ignore the mark sent 100 pictures and none was drawn. The sound went on.</li>
+<li>A card that broke during a share, 10 times, to the Mac's and Android's lists. The quality was then
+changed twice and a second watcher joined. The card's encoder was not made again, the limits were
+the new ones, and every picture after the change to VP8 was drawn. The watcher's picture stood
+still for 0.1 seconds with a card that failed at once and for 2.1 with one that hung for a second
+a picture. Where the broken card still counted as chosen, the hanging one was tried again at every
+change: the picture stood still for 6 seconds and the screen went off.</li>
+<li>A VP8 encoder that broke: the share came off the link and the sound went on.</li>
+<li>A share that ran before the offer, its quality changed before the answer: every picture was drawn.</li>
+<li>The card was chosen and dropped during a share, and every picture was drawn.</li>
+<li>An offer grew from 2.9 to 3.2 kB with H.264 and to 3.5 kB with AV1 too.</li>
+</ul>
+<p>Not run: a Mac, an iPhone, an Android device, Windows, a card itself, a picture larger than 640 by
+360. The rules rest on three things WebRTC m150 does and, in what was read of it, promises nowhere:
+it keeps a parameter it does not know, it takes a listed format that has no decoder, and it lets the
+encoders listed differ from those there are. Each gets a test, which a new WebRTC has to pass.</p>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/design.md">design.md on GitHub</a></footer>
+</main>
+</body>
+</html>

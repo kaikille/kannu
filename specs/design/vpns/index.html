@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>VPNs | Kannu's specs</title>
+<meta name="description" content="A member or a guest may run a VPN on their device. Akira, 2026-12-17: &quot;some people can use vpn if they so choose to&quot;. With a VPN on, what the device sends goes through the VPN's server: to the...">
+<meta property="og:title" content="VPNs | Kannu's specs">
+<meta property="og:description" content="A member or a guest may run a VPN on their device. Akira, 2026-12-17: &quot;some people can use vpn if they so choose to&quot;. With a VPN on, what the device sends goes through the VPN's server: to the...">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="VPNs | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li><li><a href="../../design/relays-and-direct-connections/">Relays and direct connections</a></li></ol></nav>
+<h1>VPNs</h1>
+<div class="text">
+<p>A member or a guest may run a VPN on their device. Akira, 2026-12-17: &quot;some people can use vpn
+if they so choose to&quot;. With a VPN on, what the device sends goes through the VPN's server: to
+the relays, to the STUN server and to the other devices alike, which see the server's address
+instead of the device's. Without one, every device in a call learns the public address of every
+other from the offers and answers, a guest's too, see <a class="spec" href="../../guest-rooms/">Guest rooms</a>. Not tested:
+a call in which a device runs a VPN, and whether the direct connection forms through the VPN's
+server.</p>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/design.md">design.md on GitHub</a></footer>
+</main>
+</body>
+</html>

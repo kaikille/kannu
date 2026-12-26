@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>The public feed | Kannu's specs</title>
+<meta name="description" content="Built after the group's feed. Akira, 2026-12-23: &quot;everyone also&quot;. What stands here is settled as far as it goes, by Claude the same day, and is no full spec yet: fields, limits, texts and tests...">
+<meta property="og:title" content="The public feed | Kannu's specs">
+<meta property="og:description" content="Built after the group's feed. Akira, 2026-12-23: &quot;everyone also&quot;. What stands here is settled as far as it goes, by Claude the same day, and is no full spec yet: fields, limits, texts and tests...">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="The public feed | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li><li><a href="../../feed/">The feed</a></li></ol></nav>
+<h1>The public feed</h1>
+<div class="text">
+<p>Built after the group's feed. Akira, 2026-12-23: &quot;everyone also&quot;. What stands here is settled as
+far as it goes, by Claude the same day, and is no full spec yet: fields, limits, texts and tests
+are written before the first line of its code.</p>
+<ul>
+<li>A person can post in public on Nostr, where anyone can read it with any Nostr app, for good. It
+is off until the person turns it on and makes a public name.</li>
+<li>Its key is one of its own, new unless the person brings one. It is never the Kannu account's:
+that key is in every group and on the relay's list of members, so a public post under it would
+tie the person's groups to all they say in public. It is no Marmot account and has no KeyPackage,
+so nobody can invite it to a group. It lies in the same keychain as the account's under a name of
+its own, and has its own copy to save and its own place in the question at signing out.</li>
+<li>A person who signs in there with a key they already have can use any but that of a Kannu account
+on the device, which is refused. The other way round, Kannu refuses to sign in as a member with
+the key that is the public one on the device.</li>
+<li>Whom the person muted there goes out only in the encrypted part of the list of kind 10000, which
+its rules allow [20], and never in its tags, which anyone can read.</li>
+</ul>
+<table role="table">
+<thead role="rowgroup"><tr role="row"><th role="columnheader">What</th><th role="columnheader">Kind</th><th role="columnheader">From</th>
+</tr>
+</thead><tbody role="rowgroup">
+<tr role="row"><td role="cell"><span class="column" aria-hidden="true">What</span>Post, and an answer to one</td><td role="cell"><span class="column" aria-hidden="true">Kind</span>1</td><td role="cell"><span class="column" aria-hidden="true">From</span>[15]</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">What</span>Pictures and their descriptions</td><td role="cell"><span class="column" aria-hidden="true">Kind</span><code>imeta</code> with <code>alt</code> in the post</td><td role="cell"><span class="column" aria-hidden="true">From</span>[16]</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">What</span>Sending on, like, delete, report</td><td role="cell"><span class="column" aria-hidden="true">Kind</span>6, 7, 5, 1984</td><td role="cell"><span class="column" aria-hidden="true">From</span>[1]</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">What</span>Name, people followed, relays, muted people, media servers</td><td role="cell"><span class="column" aria-hidden="true">Kind</span>0, 3, 10002, 10000, 10063</td><td role="cell"><span class="column" aria-hidden="true">From</span>[1]</td>
+</tr>
+</tbody>
+</table>
+<p>What everyone sees, and the page before the first post says it: every word, picture and time, whom
+the person likes and follows, and that all of it is one person's. A relay and a picture's server
+also see the device's address and what it reads. Deleting is a request that others may ignore
+[17].</p>
+<p>How the two are kept apart, so that nothing private goes public by mistake:</p>
+<ul>
+<li>They are two places in the app, &quot;Feed&quot; for the groups and &quot;Public&quot; for the other, never one list.
+No filter mixes them.</li>
+<li>The public side has its own colour, and a line that stays at the top: &quot;Public. Anyone can read
+this, for good.&quot;</li>
+<li>An editor belongs to the side it was opened on. It has no switch between them, and no text or
+file moves from one to the other.</li>
+<li>The button reads &quot;Post to everyone&quot;, with the public name beside it, and the first post asks once
+more.</li>
+<li>Nothing of a group can be quoted, sent on or shared to the public side: those menus have no such
+row.</li>
+<li>In the code the two have separate types, stores and connections. What sends in public takes no
+group and no Kannu account, and tests hold that.</li>
+<li>A group's posts, members or name never stand in a public event. The Pi relay stays for groups,
+and the public relays are others than the group's: a relay that serves both could match the two
+keys by the device's address. relay.primal.net is the group's today, so the public side starts
+with <code>wss://relay.damus.io</code> and <code>wss://nos.lol</code>. Both also answer a sign-in's lookup of the
+account's lists, and nos.lol carries guest rooms and positions, so this narrows what one server
+can match and does not end it. relay.damus.io answered neither of Kannu's tests, see
+<a class="spec" href="../../design/relays/">Relays</a>, so the list is tried before it is built. The person can change it.</li>
+</ul>
+<p>Its pictures go to a media server that takes them as they are, since nothing hides them. Which one
+is part of its full spec.</p>
+<p>What it shows at first: posts of the people the person follows, newest first. No trending, no
+strangers' answers by default, and pictures load by themselves only from people the person follows.
+True counts, search and suggestions need a server that reads all of Nostr, as Primal runs one, and
+Kannu has none.</p>
+<p>What it brings with it:</p>
+<ul>
+<li>Strangers' words come into Kannu, so the duties in
+<a class="spec" href="../../feed/what-the-stores-ask-of-a-feed/">What the stores ask of a feed</a> fall on Kannu's makers in full:
+someone reads the reports and answers in time. Who that is is <a class="spec" href="../../design/open/">open</a>.</li>
+<li>The age rating in each store is answered anew, and the privacy policy names the public relays.
+What the law asks of whoever publishes such an app is not checked.</li>
+<li>A client for public relays, a list of people followed, handling of spam, and a second key to look
+after.</li>
+<li>Its events are the first thing Kannu sends that anyone can read on purpose. <code>src/CLAUDE.md</code> has
+the exception.</li>
+</ul>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/feed.md">feed.md on GitHub</a></footer>
+</main>
+</body>
+</html>

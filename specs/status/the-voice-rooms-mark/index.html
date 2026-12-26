@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>The voice room's mark | Kannu's specs</title>
+<meta name="description" content="A member without a status has the mark &quot;Joined the voice room at 20:10&quot; while they may be in the voice room. Nothing is sent for it: it comes from the stored events of kinds 4810 and 4811.">
+<meta property="og:title" content="The voice room's mark | Kannu's specs">
+<meta property="og:description" content="A member without a status has the mark &quot;Joined the voice room at 20:10&quot; while they may be in the voice room. Nothing is sent for it: it comes from the stored events of kinds 4810 and 4811.">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="The voice room's mark | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li><li><a href="../../status/">The status</a></li></ol></nav>
+<h1>The voice room's mark</h1>
+<div class="text">
+<p>A member without a status has the mark &quot;Joined the voice room at 20:10&quot; while they may be in
+<a class="spec" href="../../design/the-voice-room/">the voice room</a>. Nothing is sent for it: it comes from the stored events
+of kinds 4810 and 4811.</p>
+<ul>
+<li>A session counts while its latest join is less than 4 hours old, Judgement, and the group has no
+leave of it. Of a member's several sessions the one that joined last counts.</li>
+<li>The time shown is that of the session's first join, since a device can send its join again after
+a pause. The time of a join is the earlier of its <code>recorded_at</code> and <code>received_at</code>.</li>
+<li>The app reads these rows with a call of their own: the newest 500 without a group, and twice as
+many while as many came as it asked for and the oldest <code>recorded_at</code> is less than one day old.</li>
+<li>The mark says when somebody came and never that they are still there. A device that crashed keeps
+it for up to 4 hours, and it goes after 4 hours though the person may still be talking. One's own
+entry has none.</li>
+</ul>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/status.md">status.md on GitHub</a></footer>
+</main>
+</body>
+</html>

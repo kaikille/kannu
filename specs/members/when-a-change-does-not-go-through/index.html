@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>When a change does not go through | Kannu's specs</title>
+<meta name="description" content="&quot;Removed&quot; is said only once the change is settled: the call answered PUBLISHED, or Marmot later has no commit under way, no record of a failure, and a list that has the change. PUBLISHED means...">
+<meta property="og:title" content="When a change does not go through | Kannu's specs">
+<meta property="og:description" content="&quot;Removed&quot; is said only once the change is settled: the call answered PUBLISHED, or Marmot later has no commit under way, no record of a failure, and a list that has the change. PUBLISHED means...">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="When a change does not go through | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li><li><a href="../../members/">A group's members</a></li></ol></nav>
+<h1>When a change does not go through</h1>
+<div class="text">
+<p>&quot;Removed&quot; is said only once the change is settled: the call answered <code>PUBLISHED</code>, or Marmot later
+has no commit under way, no record of a failure, and a list that has the change. <code>PUBLISHED</code> means
+that a relay took the change, or that there was nothing to send: the app layer's <code>src/groups.rs</code>.
+Until then the row stays, with these words. Claude, all of them:</p>
+<table role="table">
+<thead role="rowgroup"><tr role="row"><th role="columnheader">Act</th><th role="columnheader">Not confirmed</th><th role="columnheader">Not done</th><th role="columnheader">Cannot tell</th>
+</tr>
+</thead><tbody role="rowgroup">
+<tr role="row"><td role="cell"><span class="column" aria-hidden="true">Act</span>Remove</td><td role="cell"><span class="column" aria-hidden="true">Not confirmed</span>&quot;Removing Bob, not confirmed yet&quot;</td><td role="cell"><span class="column" aria-hidden="true">Not done</span>&quot;Bob was not removed&quot;</td><td role="cell"><span class="column" aria-hidden="true">Cannot tell</span>&quot;Kannu could not tell whether Bob was removed.&quot;</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Act</span>Make admin</td><td role="cell"><span class="column" aria-hidden="true">Not confirmed</span>&quot;Making Bob an admin, not confirmed yet&quot;</td><td role="cell"><span class="column" aria-hidden="true">Not done</span>&quot;Bob was not made an admin&quot;</td><td role="cell"><span class="column" aria-hidden="true">Cannot tell</span>&quot;Kannu could not tell whether Bob is an admin.&quot;</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Act</span>Remove as admin</td><td role="cell"><span class="column" aria-hidden="true">Not confirmed</span>&quot;Removing Bob as an admin, not confirmed yet&quot;</td><td role="cell"><span class="column" aria-hidden="true">Not done</span>&quot;Bob is still an admin&quot;</td><td role="cell"><span class="column" aria-hidden="true">Cannot tell</span>&quot;Kannu could not tell whether Bob is still an admin.&quot;</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Act</span>Stop being an admin</td><td role="cell"><span class="column" aria-hidden="true">Not confirmed</span>&quot;Stopping being an admin, not confirmed yet&quot;</td><td role="cell"><span class="column" aria-hidden="true">Not done</span>&quot;You are still an admin&quot;</td><td role="cell"><span class="column" aria-hidden="true">Cannot tell</span>&quot;Kannu could not tell whether you are still an admin.&quot;</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Act</span>Leave</td><td role="cell"><span class="column" aria-hidden="true">Not confirmed</span>The chat's words above</td><td role="cell"><span class="column" aria-hidden="true">Not done</span>&quot;You are still in the group&quot;</td><td role="cell"><span class="column" aria-hidden="true">Cannot tell</span>&quot;Kannu could not tell whether you left.&quot;</td>
+</tr>
+</tbody>
+</table>
+<table role="table">
+<thead role="rowgroup"><tr role="row"><th role="columnheader">Marmot answers or tells</th><th role="columnheader">The row or the notice says</th><th role="columnheader">What happens next</th>
+</tr>
+</thead><tbody role="rowgroup">
+<tr role="row"><td role="cell"><span class="column" aria-hidden="true">Marmot answers or tells</span><code>ACCEPTED_PENDING</code> or <code>COMPLETION_UNKNOWN</code></td><td role="cell"><span class="column" aria-hidden="true">The row or the notice says</span>Not confirmed</td><td role="cell"><span class="column" aria-hidden="true">What happens next</span>Nothing is sent again, as the header asks. The app reads <code>marmot_group_pending_commit</code> every 5 seconds while the list is open, since no event says that it ended well</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Marmot answers or tells</span>That commit is <code>STUCK</code>: ten minutes, and no relay has confirmed it</td><td role="cell"><span class="column" aria-hidden="true">The row or the notice says</span>&quot;No relay has confirmed this yet. Kannu keeps trying.&quot;, and the relays' names</td><td role="cell"><span class="column" aria-hidden="true">What happens next</span>MDK sends it on and never gives it up: the guide. Until it ends, no act here works from this device, nor the leave of a member who is no admin, who is offered Delete chat instead. Messages still go out</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Marmot answers or tells</span><code>PUBLISH</code>, <code>GROUP_CHANGE_NOT_DELIVERED</code>, or a record or refusal with <code>not_delivered</code> or <code>refused</code></td><td role="cell"><span class="column" aria-hidden="true">The row or the notice says</span>Not done, then &quot;: no relay took it.&quot;</td><td role="cell"><span class="column" aria-hidden="true">What happens next</span>Try again, a new press</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Marmot answers or tells</span><code>EVENT_TOO_LARGE</code>, or a record or refusal with <code>event_too_large</code></td><td role="cell"><span class="column" aria-hidden="true">The row or the notice says</span>Not done, then &quot;: the change is too large for the group's relays.&quot;</td><td role="cell"><span class="column" aria-hidden="true">What happens next</span>No Try again</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Marmot answers or tells</span><code>NO_USABLE_RELAY</code></td><td role="cell"><span class="column" aria-hidden="true">The row or the notice says</span>Not done, then &quot;: this device may not use any of the group's relays.&quot;</td><td role="cell"><span class="column" aria-hidden="true">What happens next</span>No Try again: it fails the same way while the relays stay the same, by the header</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Marmot answers or tells</span><code>GROUP_COMMIT_PENDING</code></td><td role="cell"><span class="column" aria-hidden="true">The row or the notice says</span>&quot;Another change of yours is still on its way.&quot;, or, when that commit has no <code>intent_kind</code>, &quot;A change is still on its way to the group.&quot;</td><td role="cell"><span class="column" aria-hidden="true">What happens next</span>The acts are off until it ends</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Marmot answers or tells</span><code>GROUP_CATCHING_UP</code></td><td role="cell"><span class="column" aria-hidden="true">The row or the notice says</span>&quot;This device is still catching up with the group.&quot;</td><td role="cell"><span class="column" aria-hidden="true">What happens next</span>Try again. The app does not offer to go on: the header warns that it can split the group</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Marmot answers or tells</span><code>GROUP_COMMIT_UNDELIVERED</code></td><td role="cell"><span class="column" aria-hidden="true">The row or the notice says</span>&quot;Your last change has not reached every relay. Some members may not follow the next one.&quot;, and the relays' names, from <code>marmot_group_commit_delivery</code></td><td role="cell"><span class="column" aria-hidden="true">What happens next</span>Wait, only while its <code>refused_relays</code> is empty, since MDK never sends the change again to a relay that refused it. Or Go on, which calls <code>marmot_acknowledge_group_commit_undelivered</code> and makes the change again at once. That lets one attempt through, also when it fails</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Marmot answers or tells</span><code>NOT_GROUP_ADMIN</code>, or <code>QUEUED_INTENT_REFUSED</code> with <code>not_group_admin</code></td><td role="cell"><span class="column" aria-hidden="true">The row or the notice says</span>Not done, then &quot;: you are no longer an admin.&quot;</td><td role="cell"><span class="column" aria-hidden="true">What happens next</span>The list is read again</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Marmot answers or tells</span><code>WOULD_REMOVE_LAST_ADMIN</code></td><td role="cell"><span class="column" aria-hidden="true">The row or the notice says</span>Not done, then &quot;: the group needs another admin first.&quot;</td><td role="cell"><span class="column" aria-hidden="true">What happens next</span>The list is read again</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Marmot answers or tells</span><code>MEMBER_NOT_IN_GROUP</code> at a removal, <code>ALREADY_ADMIN</code>, <code>NOT_ADMIN</code></td><td role="cell"><span class="column" aria-hidden="true">The row or the notice says</span>Nothing</td><td role="cell"><span class="column" aria-hidden="true">What happens next</span>The list is read again: the change is there already</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Marmot answers or tells</span><code>MEMBER_NOT_IN_GROUP</code> at an admin change</td><td role="cell"><span class="column" aria-hidden="true">The row or the notice says</span>&quot;Bob is no longer in the group.&quot;</td><td role="cell"><span class="column" aria-hidden="true">What happens next</span>The list is read again</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Marmot answers or tells</span><code>GROUP_REMOVED</code></td><td role="cell"><span class="column" aria-hidden="true">The row or the notice says</span>What a removed device shows</td><td role="cell"><span class="column" aria-hidden="true">What happens next</span>No Try again</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Marmot answers or tells</span>Anything else, a timeout too</td><td role="cell"><span class="column" aria-hidden="true">The row or the notice says</span>Cannot tell</td><td role="cell"><span class="column" aria-hidden="true">What happens next</span>The list is read again, and it decides. Try again while the change is not in it</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>A record is one of <code>marmot_group_changes_not_delivered</code>, a refusal is <code>QUEUED_INTENT_REFUSED</code>. The
+app acknowledges a record once shown. An error that the call itself gives leaves none: the guide.</li>
+<li>The app keeps a note of its own from the press: the group, the act, the person, the time, how far
+it came (asked, guest room ended, called, queued) and whether a leave follows. The row is drawn
+from it: MDK's records and events name no person, and Marmot's list leaves the person out once the
+change is made, and puts them back if it fails. Signing out deletes the notes. Claude.</li>
+<li>No commit under way proves nothing: after <code>ACCEPTED_PENDING</code> the change may still wait to be made.
+So with no commit and no record the list decides. With the change in it, it is done, also after a
+refusal. Without it, it still waits. But a refusal can be lost when the app ends at that moment,
+so at the next start the row says what the list shows, such as &quot;Bob is still in the group.&quot;, with
+Try again, and the note ends. A second removal does no harm. Claude.</li>
+<li>A note that never came to the call says at the next start Not done, then &quot;: Kannu was closed
+first.&quot;, with Try again. Wherever a removal fails after a guest room has ended, the notice says
+that too. Claude.</li>
+<li>Two admins at once: one change wins, and MDK withdraws the other, also after it was published, up
+to 5 changes back. It sends a removal again while the person is still a member, twice at most, and
+an admin change only if the admin list is still as it was: the engine's spec,
+<code>docs/marmot-architecture/cgka-engine-spec.md</code>, &quot;Superseded own commits&quot;. A device that had
+already taken a removal withdrawn later stays out until a new invitation: the guide, &quot;Device-local
+membership events&quot;.</li>
+<li>So a done note stays, with the group's epoch, until the group is more than 5 changes past it. At
+<code>GROUP_CHANGE_SUPERSEDED</code>, and at each start, the app reads the list again. Someone noted as
+removed who is listed was not removed after all if their &quot;removed&quot; line has an
+<code>invalidation_status</code>. If not, they were invited again, and the note goes. For an admin change the
+list of admins counts the same way. Claude.</li>
+<li>That event's outcome gives the words: <code>reissued</code> Not confirmed, <code>already_satisfied</code> nothing,
+<code>not_member</code> what a removed device shows, and any other Not done, then &quot;: the group changed at the
+same time.&quot; with Try again. For the kind <code>invite</code>, MDK invites the person again by itself at
+<code>reinvite_required</code>, and the app says nothing. At <code>abandoned</code> it says &quot;Someone you invited is not
+in the group: the group changed at the same time. Invite them again.&quot;, since the event names
+nobody. Claude.</li>
+<li>A device that never gets its removal shows the group as before, and nobody is told. Claude.</li>
+</ul>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/members.md">members.md on GitHub</a></footer>
+</main>
+</body>
+</html>

@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>The Android app | Kannu's specs</title>
+<meta name="description" content="Part of Kannu's design, which holds the decisions and the order of work.">
+<meta property="og:title" content="The Android app | Kannu's specs">
+<meta property="og:description" content="Part of Kannu's design, which holds the decisions and the order of work.">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../icon.png">
+<link rel="apple-touch-icon" href="../touch-icon.png">
+<link rel="stylesheet" href="../specs.css">
+<script src="../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="The Android app | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../">Kannu's specs</a></li></ol></nav>
+<h1>The Android app</h1>
+<div class="text">
+<p>Part of <a class="spec" href="../">Kannu's design</a>, which holds the decisions and the order of work.</p>
+<p>Started on 2026-12-23 under <code>src/android/</code>. The plan and every decision below: Claude, 2026-12-23,
+unless a row names Akira. Akira has no working Android phone, so an emulator in a container is the
+test device.</p>
+<p>As of 2026-12-26 the chat, the voice room with the first round of
+<a class="spec" href="../design/voice-as-in-discord/">Voice as in Discord</a>, and watching a shared screen are built, and
+guest rooms are not. The library's 269 unit tests pass. In the emulator, on Android 17, so do its 46
+tests against the real MarmotKit and the real WebRTC: two throwaway accounts chat over a local
+relay, two engines link over loopback, and a screen of generated pictures arrives.</p>
+<p>The app itself was used by hand there on 2026-12-26, on the test relay, with a second device in the
+same emulator that has a made-up voice. Each saw the other come, mute, unmute and deafen, and the
+app saw the second one speak. Android listed no open microphone while the app was muted or deafened,
+also when it had joined muted, and one otherwise. With every UDP packet dropped both showed
+&quot;Connecting again&quot;. The packets went through again after 75 seconds, and within 2 more the two were
+connected. A mute and a volume of 40 % were still there after the app was ended and started anew.</p>
+<p>No phone has run it, nobody has listened to a call, the sounds when people come and go included, and
+no other platform's app has been in a room with it.</p>
+<table role="table">
+<thead role="rowgroup"><tr role="row"><th role="columnheader">Part</th><th role="columnheader">Decision</th><th role="columnheader">Why</th>
+</tr>
+</thead><tbody role="rowgroup">
+<tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>Toolkit</td><td role="cell"><span class="column" aria-hidden="true">Decision</span>Kotlin and Jetpack Compose with Material 3, no cross-platform toolkit and no web view</td><td role="cell"><span class="column" aria-hidden="true">Why</span>&quot;no flutter. native only&quot; (Akira, 2026-12-05), see <a class="spec" href="../design/decisions/">Decisions</a></td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>Modules</td><td role="cell"><span class="column" aria-hidden="true">Decision</span><code>marmotkit</code>, MarmotKit's generated Kotlin and its libraries, unpacked by the build; <code>core</code>, everything that is not a view, which corresponds to <code>KannuCore</code>; <code>testing</code>, the fakes that the tests and the pictures share; <code>app</code>, the Compose views and the system's parts, such as the service a call runs in</td><td role="cell"><span class="column" aria-hidden="true">Why</span>As <code>KannuCore</code> and <code>Kannu</code> are on the Mac. MarmotKit's Kotlin is one file of 2.5 MB, so a module of its own keeps it from being compiled again on every change to <code>core</code></td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>Lowest Android version</td><td role="cell"><span class="column" aria-hidden="true">Decision</span>Android 8.0, API level 26</td><td role="cell"><span class="column" aria-hidden="true">Why</span>MarmotKit's libraries are built for API level 26 (<code>android_api</code> in the archive's <code>manifest.json</code>). Compose UI 1.13.1 asks for 24 and WebRTC for 21 (the manifests in their archives)</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>Target version</td><td role="cell"><span class="column" aria-hidden="true">Decision</span>API level 37 (<code>targetSdk</code>), compiled against 37.1</td><td role="cell"><span class="column" aria-hidden="true">Why</span>The newest the Android plugin 9.4 supports. Compose UI 1.13.1 refuses to be compiled against anything older than 37.1</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>ABIs</td><td role="cell"><span class="column" aria-hidden="true">Decision</span>arm64-v8a, which phones have, and x86_64, which the emulator has</td><td role="cell"><span class="column" aria-hidden="true">Why</span>MarmotKit's archive also has armeabi-v7a and x86, 44 MB and 78 MB more. 32-bit phones that run Android 8 or newer are left out</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>Build tools</td><td role="cell"><span class="column" aria-hidden="true">Decision</span>Gradle 9.8.1, Android plugin 9.4.1, Kotlin 2.5.0, Compose BOM 2026.12.00 (Compose UI 1.13.1, Material 3 1.5.0), JDK 21</td><td role="cell"><span class="column" aria-hidden="true">Why</span>The newest that <a href="https://kotlinlang.org/docs/gradle-configure-project.html">Kotlin's own table</a> calls fully supported together: Kotlin 2.5.0 goes up to Gradle 9.8.1 and the Android plugin 9.4.1. Gradle 9.9.4 and the Android plugin 9.5.3 are newer and past that table</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>MarmotKit</td><td role="cell"><span class="column" aria-hidden="true">Decision</span><code>marmotkit-android-0.21.0.zip</code> of the release <code>marmotkit-v0.21.0</code>, the version of the Mac's MarmotKit and Linux's Marmot C</td><td role="cell"><span class="column" aria-hidden="true">Why</span>One runtime on every platform</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>WebRTC</td><td role="cell"><span class="column" aria-hidden="true">Decision</span><code>libwebrtc.aar</code> of <code>webrtc-sdk/android</code> release v150.7871.10, with the software codecs and the package name <code>org.webrtc</code></td><td role="cell"><span class="column" aria-hidden="true">Why</span>Built from commit <code>45da21b2e4</code>, the Mac's, <a class="spec" href="../design/sources/">source 18 of the design</a>. The release also holds a build without software codecs, which has no VP8 of its own, and one under LiveKit's package name</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>Pinned downloads</td><td role="cell"><span class="column" aria-hidden="true">Decision</span>Gradle fetches both archives from their GitHub releases as dependencies, and <code>gradle/verification-metadata.xml</code> holds the SHA-256 of these and of every other file the build downloads. A file with another checksum stops the build. The wrapper checks Gradle itself against the checksum in <code>gradle-wrapper.properties</code></td><td role="cell"><span class="column" aria-hidden="true">Why</span>Gradle's own mechanism does what <code>CMakeLists.txt</code> does on Linux, for every dependency and with no code of Kannu's</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>Icons</td><td role="cell"><span class="column" aria-hidden="true">Decision</span>Google's Material Symbols, as vector drawables under <code>app/src/main/res/drawable/</code>, under the Apache License 2.0. <code>app/src/main/assets/licenses/material-symbols.txt</code> names the files and holds the licence, and travels inside the app</td><td role="cell"><span class="column" aria-hidden="true">Why</span>The system's own style, with no icon library to add</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>Where it builds</td><td role="cell"><span class="column" aria-hidden="true">Decision</span>In a container, <code>src/android/container/</code>, with the JDK, the Android SDK, the emulator and one system image, Android 17 without Google's services. Android Studio opens <code>src/android</code> with the same files</td><td role="cell"><span class="column" aria-hidden="true">Why</span>Nothing is installed on Akira's desktop</td>
+</tr>
+</tbody>
+</table>
+<div class="level"><h2 class="bar"><a class="spec" href="../android/accounts-and-storage-on-android/"><span>Accounts and storage on Android</span></a></h2></div>
+<div class="level"><h2 class="bar"><a class="spec" href="../android/the-voice-room-on-android/"><span>The voice room on Android</span></a></h2></div>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/android.md">android.md on GitHub</a></footer>
+</main>
+</body>
+</html>

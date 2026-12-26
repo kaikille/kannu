@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>The offer from a Focus | Kannu's specs</title>
+<meta name="description" content="Kannu looks when it comes to the front and when the sheet opens, and at no other time. While no group shows a status of the person's, their entry then has the offer, with Not now beside it. A...">
+<meta property="og:title" content="The offer from a Focus | Kannu's specs">
+<meta property="og:description" content="Kannu looks when it comes to the front and when the sheet opens, and at no other time. While no group shows a status of the person's, their entry then has the offer, with Not now beside it. A...">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="The offer from a Focus | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li><li><a href="../../status/">The status</a></li></ol></nav>
+<h1>The offer from a Focus</h1>
+<div class="text">
+<p>Kannu looks when it comes to the front and when the sheet opens, and at no other time. While no
+group shows a status of the person's, their entry then has the offer, with Not now beside it. A
+press on it opens the sheet with the words filled in. Nothing is sent before Set, and what is sent
+is a status like any other: it ends when the person said, not when the Focus does.</p>
+<table role="table">
+<thead role="rowgroup"><tr role="row"><th role="columnheader">Platform</th><th role="columnheader">What Kannu reads</th><th role="columnheader">What it offers</th>
+</tr>
+</thead><tbody role="rowgroup">
+<tr role="row"><td role="cell"><span class="column" aria-hidden="true">Platform</span>iPhone and Mac</td><td role="cell"><span class="column" aria-hidden="true">What Kannu reads</span>Its own Focus filter, with <code>SetFocusFilterIntent.current</code> [7]. The person adds Kannu's filter to a Focus in the system's settings [8] and types the words there</td><td role="cell"><span class="column" aria-hidden="true">What it offers</span>Those words, cleaned and cut to 80 characters. Nothing for a Focus without the filter or without words, or when the call fails</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Platform</span>Android</td><td role="cell"><span class="column" aria-hidden="true">What Kannu reads</span><code>getCurrentInterruptionFilter()</code>, for which the page names no permission [5]</td><td role="cell"><span class="column" aria-hidden="true">What it offers</span>&quot;Notifications silenced&quot; for priority, alarms and none. Nothing for all and unknown</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Platform</span>Linux and Windows</td><td role="cell"><span class="column" aria-hidden="true">What Kannu reads</span>Nothing</td><td role="cell"><span class="column" aria-hidden="true">What it offers</span>Nothing</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>After Not now or a Clear, the entry offers nothing for 12 hours, Judgement, or until Kannu has
+looked and found nothing to offer, whichever comes first. The sheet still has the words as a
+choice. The app keeps only the time of that press, among its settings.</li>
+<li>On Android the sheet has a switch, &quot;Offer this when notifications are silenced&quot;, on at first. On
+an iPhone and a Mac the filter is that switch, and a line in the sheet says how to add it.</li>
+<li>The filter says which words the person chose and not whether notifications are silenced, so there
+Kannu never says so. Apple's other way, the Focus status, says only yes or no, and needs the
+person's permission for it and for notifications [9].</li>
+</ul>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/status.md">status.md on GitHub</a></footer>
+</main>
+</body>
+</html>

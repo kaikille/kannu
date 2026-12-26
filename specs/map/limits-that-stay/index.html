@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Limits that stay | Kannu's specs</title>
+<meta name="description" content="Each of these would take a rule that costs more than it gives. Judgement, Claude, 2026-12-23:">
+<meta property="og:title" content="Limits that stay | Kannu's specs">
+<meta property="og:description" content="Each of these would take a rule that costs more than it gives. Judgement, Claude, 2026-12-23:">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="Limits that stay | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li><li><a href="../../map/">The live map</a></li></ol></nav>
+<h1>Limits that stay</h1>
+<div class="text">
+<p>Each of these would take a rule that costs more than it gives. Judgement, Claude, 2026-12-23:</p>
+<ul>
+<li>A 4840 that Marmot held back and then dropped is sent again only after the hour that its row is
+waited for. Until then the others get no position under the new key. Marmot tells of the refusal
+with <code>QueuedIntentRefused</code>, which names the group and not the event, and Kannu does not use it
+yet. Read in MDK's code at 0.21.0, not run.</li>
+<li>Every look at a group reads every 4840 and 4841 it has stored, and Marmot keeps them. A member
+with an app of their own could send thousands and slow the map, the sends and the starts of the
+whole group for good. What bounds it: an event is at most 1024 bytes, looks that come together
+become one, and a Stop's closing events wait for none; its 4841 waits for one such read. How slow
+it gets was not measured. An app that reads only what came since its last look would not have
+this.</li>
+<li>A new key that the first phone makes by itself, in the seconds in which the person starts a share
+on a second phone, can get the higher <code>at</code>. The first phone's share then goes on and the second
+one's ends, which the bar on each phone shows. A start brings the groups up to date first, so it
+takes a crossing of seconds.</li>
+<li>A 4840 dated over 7 days ahead is ignored, and counts for an app that reads it once its date is
+nearer than that. It takes a phone whose clock is more than a week ahead and a relay that takes
+its events all the same.</li>
+<li>An event is ignored as a whole when any number in it is one that a double cannot hold, such as
+<code>1e999</code> or <code>1e-999</code>, or when a value in it lies inside more than 32 objects and lists, also in a
+field that the app does not know. Kannu writes neither.</li>
+<li>When a phone cannot write a stop down, it first tries to keep an empty list of shares in place of
+the one that has the share running, which a full disk may still allow. An app closed then has
+forgotten its shares in other groups too: they send nothing more, and count for the group until
+their <code>until</code> or for 7 days at most.</li>
+<li>When not even that works and Marmot does not have the 4841 either, an app that is closed before a
+later step succeeds runs the share again at its next start. It says so at the Stop. A Stop that
+was written down and did not reach anyone goes on after a restart, but then the clock decides, and
+one that is far ahead gives it up.</li>
+<li>After a restart, a share whose Stop could not be written down and whose 4841 Marmot still holds
+back is listed as running until the first look at the group. So an app goes on with what is left
+before it shows its own shares.</li>
+<li>A removal, or an invitation's acceptance, that this device could not write down before it was
+closed: the share runs again after the next start until the first look at the group. That look
+ends it while the invitation still waits for its answer, and no longer once it is accepted.</li>
+<li>Kannu sets no retention of messages. In a group where another Marmot client turned one on that is
+shorter than a share, Marmot deletes the 4840 with the messages, so an app that starts later shows
+nobody until the next 4840. Read in MDK's code at 0.21.0, not run.</li>
+<li>A phone whose clock is far ahead shows nobody its position. A relay may refuse such an event, at
+15 minutes in the settings strfry comes with [34], and the text for a position no relay takes
+helps.</li>
+</ul>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/map.md">map.md on GitHub</a></footer>
+</main>
+</body>
+</html>

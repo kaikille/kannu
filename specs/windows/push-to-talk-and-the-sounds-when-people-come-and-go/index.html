@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Push to talk, and the sounds when people come and go | Kannu's specs</title>
+<meta name="description" content="Push to talk, and the sounds when people come and go">
+<meta property="og:title" content="Push to talk, and the sounds when people come and go | Kannu's specs">
+<meta property="og:description" content="Push to talk, and the sounds when people come and go">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="Push to talk, and the sounds when people come and go | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li><li><a href="../../windows/">The Windows app</a></li></ol></nav>
+<h1>Push to talk, and the sounds when people come and go</h1>
+<div class="text">
+<ul>
+<li>Push to talk on Windows, Claude, 2026-12-25: a check box under the microphones in the menu of
+the button with a headset, and under it a button with the key. Turned on without a key it asks
+for one at once: the next key or mouse button that is pressed and let go. Escape leaves things
+as they were, and push to talk is never on without a key. A line in the room's bar and in the
+box under the chat list says which of the three states it is, and is hidden while push to talk
+is off. It keeps the height of its longest text, so that nothing moves as the key is pressed,
+and a screen reader is not told of each press. The key has the name Windows gives it on that
+keyboard. Run in a Windows VM on 2026-12-25 with keys pressed by a program: with the key up no
+packet of sound left Windows, and with it held behind another program's window as many did as
+without push to talk, also with Shift held. Muted, the key let nothing out. After the room was
+left the key did nothing, in the next one it worked again, and the setting and the key held
+after a restart. A mouse button as the key has not been run.</li>
+<li>Which keys, Claude, 2026-12-25: any key but Escape, Enter and Pause, and the middle and the two
+side buttons of a mouse. Escape and Enter work the menu, Pause sends no release, and the left
+and the right button work everything else. A key is kept by its place on the keyboard, its scan
+code, so it stays the same key when the layout changes. The left and the right of a pair, such
+as Ctrl, are two keys. Keys held beside it change nothing.</li>
+<li>How the key is read on Windows, Claude, 2026-12-25: raw input at Kannu's window with
+<code>RIDEV_INPUTSINK</code>, which tells of keys while another program is in front, and no keyboard hook.
+The program in front gets the key as before. Windows gives raw input by the kind of device and
+not by the key, so while the device is in a room with push to talk on, Windows hands Kannu each
+key that is pressed, or each move of the mouse when the key is a mouse button. <code>TalkKeys</code> drops
+all but the chosen one at once, and nothing of the others is kept or logged. Only the kind of
+device that the key is on is asked for, and the asking ends with the room, with push to talk or
+with the app. <code>TalkKeys</code> in <code>kannu_win_models</code> holds the rules and is tested on Linux over a
+made-up source of keys, <code>RawTalkKeySource</code> in the app is the part that Windows calls.</li>
+<li>A release that never comes on Windows, Claude, 2026-12-25: the key counts as let go when the
+screen locks or another session takes the screen, which Windows tells the window. Nothing tells of
+Ctrl+Alt+Del and the administrator question, so while the key is held Kannu also asks Windows
+every 200 milliseconds whether that one key is down. By Microsoft's page on
+<a href="https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getasynckeystate">GetAsyncKeyState</a>
+Windows says no while either is on screen, which has not been run here. In a Windows VM on
+2026-12-25 the window was sent Windows' message of a locked screen with the key down, and nothing
+left Windows after it; the screen itself was not locked.</li>
+<li>Not handled: push to talk while a program that runs as administrator is in front, Claude,
+2026-12-25. Windows keeps that program's keys from Kannu, so nobody hears the person until they go
+to another window.
+<a href="https://learn.microsoft.com/en-us/previous-versions/dotnet/articles/bb625963(v=msdn.10)">Microsoft</a>
+lets only a signed program with the UIAccess right read them.
+<a href="https://support.discord.com/hc/en-us/articles/205082178">Discord</a> says the same of its own push
+to talk, and has its users run Discord as administrator too. Not run here.</li>
+<li>Where these choices are kept on Windows, Claude, 2026-12-25: <code>marmot.call-choices</code> beside
+<code>marmot.audio-devices</code>, in lines of text: push to talk, the key, the sounds when they are off,
+and each account whose volume is not 100 with its percent. A change is written within half a
+second. Signing out deletes it, since the volumes name people, and so does a start that finds no
+account.</li>
+<li>The switch for the sounds when people come and go on Windows, Claude, 2026-12-25: a check box
+under the speakers in the same menu. In a Windows VM on 2026-12-25 the sound of a partner who
+left and came back was played with it on, and nothing with it off.</li>
+</ul>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/windows.md">windows.md on GitHub</a></footer>
+</main>
+</body>
+</html>

@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>What each side sees | Kannu's specs</title>
+<meta name="description" content="The others see a line in the chat, from the kind 1210 row MDK writes on each device. Claude's words:">
+<meta property="og:title" content="What each side sees | Kannu's specs">
+<meta property="og:description" content="The others see a line in the chat, from the kind 1210 row MDK writes on each device. Claude's words:">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="What each side sees | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li><li><a href="../../members/">A group's members</a></li></ol></nav>
+<h1>What each side sees</h1>
+<div class="text">
+<p>The others see a line in the chat, from the kind 1210 row MDK writes on each device. Claude's words:</p>
+<table role="table">
+<thead role="rowgroup"><tr role="row"><th role="columnheader"><code>system_type</code></th><th role="columnheader">Line</th><th role="columnheader">When Marmot names no actor</th>
+</tr>
+</thead><tbody role="rowgroup">
+<tr role="row"><td role="cell"><span class="column" aria-hidden="true">system_type</span><code>member_removed</code></td><td role="cell"><span class="column" aria-hidden="true">Line</span>&quot;Alice removed Bob.&quot;</td><td role="cell"><span class="column" aria-hidden="true">When Marmot names no actor</span>&quot;Bob was removed.&quot;</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">system_type</span><code>member_left</code></td><td role="cell"><span class="column" aria-hidden="true">Line</span>&quot;Bob left.&quot;</td><td role="cell"><span class="column" aria-hidden="true">When Marmot names no actor</span>the same</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">system_type</span><code>member_added</code></td><td role="cell"><span class="column" aria-hidden="true">Line</span>&quot;Alice added Bob.&quot;</td><td role="cell"><span class="column" aria-hidden="true">When Marmot names no actor</span>&quot;Bob joined.&quot;</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">system_type</span><code>admin_added</code></td><td role="cell"><span class="column" aria-hidden="true">Line</span>&quot;Alice made Bob an admin.&quot;</td><td role="cell"><span class="column" aria-hidden="true">When Marmot names no actor</span>&quot;Bob is now an admin.&quot;</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">system_type</span><code>admin_removed</code></td><td role="cell"><span class="column" aria-hidden="true">Line</span>&quot;Alice removed Bob as an admin.&quot;, or, when Bob did it, &quot;Bob is no longer an admin.&quot;</td><td role="cell"><span class="column" aria-hidden="true">When Marmot names no actor</span>&quot;Bob is no longer an admin.&quot;</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>The last two read &quot;The group changed.&quot; today. One's own account is &quot;you&quot; in every line, found by
+its id and not its name. The app never guesses an actor. Claude.</li>
+<li>Removing an admin gives two rows from one change, <code>admin_removed</code> and <code>member_removed</code>, with the
+same actor and person. When they stand side by side, in either order, the app draws only &quot;Alice
+removed Bob.&quot; Claude.</li>
+<li>A line is drawn only for a row with the provenance <code>AUTHENTICATED_GROUP_STATE</code>, since the other
+kind is a member's own claim: the guide, &quot;Group-system previews&quot;. And none is drawn for a row
+with an <code>invalidation_status</code>, so a withdrawn removal loses its line. Since
+2026-12-23 the Mac and iPhone app does both, and Android, Linux and Windows only the second.
+Claude.</li>
+</ul>
+<p>A device whose account is out of the group, or on its way out:</p>
+<ul>
+<li>It learns that it is out from <code>LOCAL_GROUP_COPY_TERMINATED</code>, <code>GroupLeft</code> in <code>kannu_core</code>. It ends
+its voice room, and leaves the group's guest room with a <code>leave</code>, never an <code>end</code>. Claude.</li>
+<li>Today the chat would then vanish without a word: every app opens Marmot's list <code>CHATS</code>, which
+leaves such a group out, by <code>crates/storage-sqlite/src/app/chat_list/pages.rs</code>. So the app also
+shows the list <code>LEFT</code>, folded, after its own, as &quot;Groups you are no longer in&quot;. <code>LEFT</code> also holds
+a group whose leave is under way, and the app keeps that one among the chats. Claude.</li>
+<li>In place of the text field stands the first row here that holds. What else is off then is in
+<a class="spec" href="../../design/rules/">the voice room's rules</a>. Claude:</li>
+</ul>
+<table role="table">
+<thead role="rowgroup"><tr role="row"><th role="columnheader">Marmot says</th><th role="columnheader">The chat says</th>
+</tr>
+</thead><tbody role="rowgroup">
+<tr role="row"><td role="cell"><span class="column" aria-hidden="true">Marmot says</span><code>disbanded</code> in the group's record, which an admin with another Marmot app can bring about</td><td role="cell"><span class="column" aria-hidden="true">The chat says</span>&quot;This group was closed for everyone.&quot;</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Marmot says</span><code>self_membership</code> is <code>REMOVED</code></td><td role="cell"><span class="column" aria-hidden="true">The chat says</span>&quot;Alice removed you from this group.&quot;, or with no actor &quot;You were removed from this group.&quot;</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Marmot says</span><code>DEVICE_REMOVED</code></td><td role="cell"><span class="column" aria-hidden="true">The chat says</span>&quot;This device was taken out of the group. Your account is still in it on another.&quot;</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Marmot says</span><code>disbanding</code></td><td role="cell"><span class="column" aria-hidden="true">The chat says</span>&quot;This group is being closed for everyone.&quot;</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Marmot says</span><code>leave_blocked</code></td><td role="cell"><span class="column" aria-hidden="true">The chat says</span>&quot;You are now the only admin, so you are still in the group.&quot;, with Cancel leaving</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Marmot says</span><code>leave_request_pending</code>, or the app's own note of a leave that waits</td><td role="cell"><span class="column" aria-hidden="true">The chat says</span>&quot;Leaving this group, not confirmed yet. The others may still see you in the group. An admin can remove you.&quot;</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Marmot says</span><code>LEFT</code></td><td role="cell"><span class="column" aria-hidden="true">The chat says</span>&quot;You left this group.&quot;</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>Old messages stay readable, since MDK keeps the history: the engine's
+<code>src/message_processor/ingest.rs</code>. Members shows who the others were, and says so. Claude.</li>
+<li>Delete chat calls <code>marmot_forget_group_local</code>: the messages and the group's keys go from this
+device, nothing is sent, a leave under way is dropped, and only a later invitation brings the
+group back. After <code>marmot_delete_group_local</code> a late event could. By the header and the engine's
+<code>src/engine.rs</code>. It is offered during a leave too, or the chat would stay for good when nobody
+carries the leave out. Claude.</li>
+</ul>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/members.md">members.md on GitHub</a></footer>
+</main>
+</body>
+</html>

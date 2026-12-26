@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>The Mac and iPhone app | Kannu's specs</title>
+<meta name="description" content="Decided while building chat, the first slice. All rows: Claude, 2026-12-05.">
+<meta property="og:title" content="The Mac and iPhone app | Kannu's specs">
+<meta property="og:description" content="Decided while building chat, the first slice. All rows: Claude, 2026-12-05.">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="The Mac and iPhone app | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li></ol></nav>
+<h1>The Mac and iPhone app</h1>
+<div class="text">
+<p>Decided while building chat, the first slice. All rows: Claude, 2026-12-05.</p>
+<table role="table">
+<thead role="rowgroup"><tr role="row"><th role="columnheader">Part</th><th role="columnheader">Decision</th><th role="columnheader">Why</th>
+</tr>
+</thead><tbody role="rowgroup">
+<tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>Systems</td><td role="cell"><span class="column" aria-hidden="true">Decision</span>iOS 18.0 and macOS 15.0, the Mac on Apple silicon only</td><td role="cell"><span class="column" aria-hidden="true">Why</span>MarmotKit's minimums, and its Mac binary has no Intel slice [11]</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>Bundle identifiers</td><td role="cell"><span class="column" aria-hidden="true">Decision</span><code>app.kannu.ios</code> and <code>app.kannu.mac</code>, two targets built from one set of sources</td><td role="cell"><span class="column" aria-hidden="true">Why</span>The identifiers a signing team registers stay apart per platform</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>Project</td><td role="cell"><span class="column" aria-hidden="true">Decision</span>XcodeGen spec <code>src/apple/project.yml</code>, Swift 6, as in Mismeet</td><td role="cell"><span class="column" aria-hidden="true">Why</span>The project file is generated, so it is never merged by hand</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>MarmotKit</td><td role="cell"><span class="column" aria-hidden="true">Decision</span>Release 0.21.0, pinned by checksum: its binary for each platform, its generated Swift and its privacy manifest, in the local package <code>KannuCore</code></td><td role="cell"><span class="column" aria-hidden="true">Why</span>The way its distribution guide gives for a Swift package [11]</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>Where MarmotKit is used</td><td role="cell"><span class="column" aria-hidden="true">Decision</span>One object, <code>KannuClient</code>, behind the protocol <code>ChatService</code>. Views and view models never import MarmotKit</td><td role="cell"><span class="column" aria-hidden="true">Why</span>View models are tested against a fake, with no relay and no keychain</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>Group events</td><td role="cell"><span class="column" aria-hidden="true">Decision</span>One stream in, <code>groupEvents()</code>, and one call out, <code>sendGroupEvent</code>, both on <code>ChatService</code></td><td role="cell"><span class="column" aria-hidden="true">Why</span>The voice room's events travel this way, and a location share's start and end. Positions do not, see <a class="spec" href="../../map/">The live map</a>. The feed's posts, comments and hides, and <a class="spec" href="../../status/">statuses</a>, go another way, since they need a token and every change of a row, see <a class="spec" href="../../feed/the-list-and-its-order/">The list and its order</a></td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>Storage</td><td role="cell"><span class="column" aria-hidden="true">Decision</span>MarmotKit's databases under <code>Application Support/Kannu/marmot</code>, kept out of backups. The app keeps no store of its own, apart from the keys and notes of the shares this device runs and of the Stops still to be told, in the Keychain, once it has <a class="spec" href="../../map/">the live map</a>, the notes on <a class="spec" href="../../money/">money</a>, the few notes of <a class="spec" href="../../feed/what-the-feed-keeps/">the feed</a>, which hold no post but one being written or sent, and those of <a class="spec" href="../../members/when-a-change-does-not-go-through/">changes to a group</a></td><td role="cell"><span class="column" aria-hidden="true">Why</span>A second store drifts from the first. The database keys stay on the device, so a restored copy could not be read</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>Account keys</td><td role="cell"><span class="column" aria-hidden="true">Decision</span>In the system keychain, through MarmotKit, under the service <code>app.kannu</code></td><td role="cell"><span class="column" aria-hidden="true">Why</span>MarmotKit's default on both platforms [2]</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>Services</td><td role="cell"><span class="column" aria-hidden="true">Decision</span>MarmotKit's neutral settings: none of White Noise's media, picture, ranking or recovery services. A new group is text only until Kannu names a media server</td><td role="cell"><span class="column" aria-hidden="true">Why</span>Nothing falls back to another project's servers [2]</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>What others can see</td><td role="cell"><span class="column" aria-hidden="true">Decision</span>No client name on the published KeyPackage, and no fetching of profile pictures or attachments</td><td role="cell"><span class="column" aria-hidden="true">Why</span>A client name tells every relay which app a key uses; a fetch tells a server who looks at whom</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>New account</td><td role="cell"><span class="column" aria-hidden="true">Decision</span>A new key gets MarmotKit's generated name. Until its relay lists and KeyPackage are published, the chat list and the key sheet say that it cannot be invited yet</td><td role="cell"><span class="column" aria-hidden="true">Why</span>Before that nobody can invite it [2]</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>Signing in with a key</td><td role="cell"><span class="column" aria-hidden="true">Decision</span>MarmotKit's step by step sign-in. The key's published relay lists change only through a repair the person approves, the person is told when the key may be in use on another device, and a cancelled sign-in leaves no account and no key behind</td><td role="cell"><span class="column" aria-hidden="true">Why</span>An existing key may already have relay lists and other devices that a blind publish would overwrite [2]</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>Chat list and chat view</td><td role="cell"><span class="column" aria-hidden="true">Decision</span>MarmotKit's live windows: 100 chats, and the latest 200 rows of a chat. Since 2026-12-23 the older rows of a chat come from MarmotKit's store, see <a class="spec" href="../../design/the-chat/">The chat</a>. The chat list has no paging</td><td role="cell"><span class="column" aria-hidden="true">Why</span>The window holds 200 rows at most, and a voice room's events are rows too, so an evening of calls fills it</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>Drafts</td><td role="cell"><span class="column" aria-hidden="true">Decision</span>Since 2026-12-23 in MarmotKit's own store, one for each chat</td><td role="cell"><span class="column" aria-hidden="true">Why</span>The app keeps no store of its own</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>Mac window</td><td role="cell"><span class="column" aria-hidden="true">Decision</span>Since 2026-12-23 one, a <code>Window</code> scene. Closing it quits the app</td><td role="cell"><span class="column" aria-hidden="true">Why</span>Two windows had models of their own, so they could be in two rooms with two microphones on</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>Sending</td><td role="cell"><span class="column" aria-hidden="true">Decision</span>MarmotKit's durable local send: the message shows at once and is marked sent or failed afterwards</td><td role="cell"><span class="column" aria-hidden="true">Why</span>A message typed offline is not lost [2]</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>Texts</td><td role="cell"><span class="column" aria-hidden="true">Decision</span>English, in a string catalog, with the sentences written in the views</td><td role="cell"><span class="column" aria-hidden="true">Why</span>Finnish is added as a second language of the same catalog</td>
+</tr>
+</tbody>
+</table>
+<div class="level"><h2 class="bar"><a class="spec" href="../../design/the-chat/"><span>The chat</span></a></h2></div>
+<div class="level"><h2 class="bar"><a class="spec" href="../../design/relays/"><span>Relays</span></a></h2></div>
+<div class="level"><h2 class="bar"><a class="spec" href="../../design/a-test-relay-on-the-mac/"><span>A test relay on the Mac</span></a></h2></div>
+<div class="level"><h2 class="bar"><a class="spec" href="../../design/the-pi-relay/"><span>The Pi relay</span></a></h2></div>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/design.md">design.md on GitHub</a></footer>
+</main>
+</body>
+</html>

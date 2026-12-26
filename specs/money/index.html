@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Money between friends | Kannu's specs</title>
+<meta name="description" content="Part of Kannu's design, which holds the decisions and the order of work.">
+<meta property="og:title" content="Money between friends | Kannu's specs">
+<meta property="og:description" content="Part of Kannu's design, which holds the decisions and the order of work.">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../icon.png">
+<link rel="apple-touch-icon" href="../touch-icon.png">
+<link rel="stylesheet" href="../specs.css">
+<script src="../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="Money between friends | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../">Kannu's specs</a></li></ol></nav>
+<h1>Money between friends</h1>
+<div class="text">
+<p>Part of <a class="spec" href="../">Kannu's design</a>, which holds the decisions and the order of work.</p>
+<p>Planned, not built, as of 2026-12-23: no app has any code for it, no account was made, no money was
+moved and nothing was tried on a phone. First come <a class="spec" href="../map/">the live map</a>, which brings
+<a class="spec" href="../map/proof-that-a-relay-answered/">the proof that a relay answered</a>, then <a class="spec" href="../status/">the status</a>
+and the group's <a class="spec" href="../feed/">feed</a>, see <a class="spec" href="../design/order-of-work/">Order of work</a>. Which steps wait for
+an answer from Akira is under <a class="spec" href="../money/the-open-questions-on-money/">The open questions on money</a>.</p>
+<p>Akira, 2026-12-23: &quot;kannu shoudl also ahve mobilepay like bitcoin wallet you can send money to
+friends&quot;, and later that day &quot;maybe lightning/cashu and mobilepay&quot;, the answer to a question about
+a wallet inside Kannu on Spark, another network for bitcoin. Akira has decided no more than that.
+It reads two ways: friends pay from their own apps, or Kannu gets a wallet inside. The common part
+below serves both, since a wallet would be one more way to pay on the same sheet.</p>
+<p>Everything else here is Claude's of 2026-12-23 and not put to Akira, the texts on screen among it.
+&quot;Judgement&quot; marks a figure with no source, and &quot;read&quot; means the page's own text that day. In every
+reading:</p>
+<ul>
+<li>Kannu never holds friends' money and runs no mint. In the common part it has no key to any money,
+sees no balance and starts no payment.</li>
+<li>A person asks for money in the chat, and each one who owes pays in an app of their own.</li>
+</ul>
+<p>The words used: <strong>Lightning</strong> is the network that most bitcoin wallets pay each other over. A
+<strong>Lightning address</strong> looks like an email address and belongs to one person's wallet. An
+<strong>invoice</strong> is a payment code for one sum that runs out. A <strong>sat</strong> is the smallest unit of bitcoin.
+<strong>Cashu</strong> is bitcoin as digital coins, and the <strong>mint</strong> that issues them keeps the real bitcoin and
+promises to pay it out. A <strong>bill</strong> is one request or one split.</p>
+<div class="level"><h2 class="bar"><a class="spec" href="../money/what-each-way-can-do/"><span>What each way can do</span></a></h2></div>
+<div class="level"><h2 class="bar"><a class="spec" href="../money/what-a-person-does-with-a-bill/"><span>What a person does with a bill</span></a></h2></div>
+<div class="level"><h2 class="bar"><a class="spec" href="../money/the-bills-events/"><span>The bill's events</span></a></h2></div>
+<div class="level"><h2 class="bar"><a class="spec" href="../money/the-order-before-every-payment/"><span>The order before every payment</span></a></h2></div>
+<div class="level"><h2 class="bar"><a class="spec" href="../money/when-something-is-off-with-a-payment/"><span>When something is off with a payment</span></a></h2></div>
+<div class="level"><h2 class="bar"><a class="spec" href="../money/who-learns-what-of-a-payment/"><span>Who learns what of a payment</span></a></h2></div>
+<div class="level"><h2 class="bar"><a class="spec" href="../money/a-wallet-inside-kannu/"><span>A wallet inside Kannu</span></a></h2></div>
+<div class="level"><h2 class="bar"><a class="spec" href="../money/law-and-stores-for-money/"><span>Law and stores for money</span></a></h2></div>
+<div class="level"><h2 class="bar"><a class="spec" href="../money/the-order-of-building-money/"><span>The order of building money</span></a></h2></div>
+<div class="level"><h2 class="bar"><a class="spec" href="../money/the-open-questions-on-money/"><span>The open questions on money</span></a></h2></div>
+<div class="level"><h2 class="bar"><a class="spec" href="../money/tests-money-needs/"><span>Tests money needs</span></a></h2></div>
+<div class="level"><h2 class="bar"><a class="spec" href="../money/sources/"><span>Sources</span></a></h2></div>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/money.md">money.md on GitHub</a></footer>
+</main>
+</body>
+</html>

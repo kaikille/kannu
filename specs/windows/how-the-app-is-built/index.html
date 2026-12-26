@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>How the app is built | Kannu's specs</title>
+<meta name="description" content="How the app itself is built, Claude's choice of 2026-12-16, not put to Akira:">
+<meta property="og:title" content="How the app is built | Kannu's specs">
+<meta property="og:description" content="How the app itself is built, Claude's choice of 2026-12-16, not put to Akira:">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="How the app is built | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li><li><a href="../../windows/">The Windows app</a></li></ol></nav>
+<h1>How the app is built</h1>
+<div class="text">
+<p>How the app itself is built, Claude's choice of 2026-12-16, not put to Akira:</p>
+<ul>
+<li>The app is an MSBuild project in <code>src/windows/app/</code>, made from Visual Studio 2026's C++
+template for a WinUI 3 app with one project, since only MSBuild runs WinUI's XAML compiler.
+It links <code>kannu_core</code> and the view models from the CMake build, which writes their paths
+into <code>kannu-app.props</code> for the project to import, and the build puts <code>marmot_c.dll</code>,
+<code>libunwind.dll</code>, <code>kannu_webrtc.dll</code> and the Visual C++ runtime that CMake's
+<code>InstallRequiredSystemLibraries</code> finds beside <code>Kannu.exe</code>. It is self-contained, so no
+Windows App Runtime is installed for it: the build's folder runs as it is, unpackaged, and
+the same app packed as MSIX, below, runs from its package. Its packages are pinned in
+<code>packages.config</code>, as the template does: of nuget.org's latest releases on 2026-12-16, the
+Windows App SDK 2.7.2, C++/WinRT 3.1.261203.4, the Windows SDK build tools 10.0.28000.3231
+and the Windows Implementation Library 1.0.260126.7. The SDK's package
+<code>Microsoft.WindowsAppSDK</code> pulls in its AI, ML, search and widget parts too, so the project
+takes WinUI's package alone with the ones its package names, Base, Foundation,
+InteractiveExperiences and WebView2 1.0.3719.77, and the SDK's Runtime package, by their
+<code>.nuspec</code> files read in the container on 2026-12-17.</li>
+<li>The view models are plain C++ in <code>src/windows/models/</code>, one per screen over <code>ChatService</code>,
+as <code>kannu_models</code> holds them in Qt on Linux. CMake builds them with GoogleTest tests against
+<code>FakeChatService</code>, which open no window.</li>
+<li>The views are built in C++ over the view models, one class per screen, and hold no rule:
+they show the models' values and call into them, as the QML views do on Linux. Claude's
+choice of 2026-12-17: no view is a XAML page, so <code>App.xaml</code>, which loads WinUI's styles and
+holds Kannu's own, is the one file the XAML compiler reads and no type of the app needs an IDL
+file. A list of
+chats or messages fills each row it shows from the model's rows, and follows which rows the
+model appended, changed or, past the newest 200 messages, dropped. Every text a person reads is
+in the views and in <code>texts.cpp</code>, which turns the models' typed values into words, with the
+wording of the Linux app's <code>Texts.qml</code>.</li>
+<li>A text field that first shows later than its view, Claude, 2026-12-25: it is made when it is to
+show. The guest room's link stood in the start theme's text colour, white on white or black on
+black, when Windows' theme or a contrast theme changed between the start and the room's first
+link. A field that had been shown once took later changes. Calling <code>ApplyTemplate</code> on the hidden
+field did not help. <code>GuestRoomBar</code> makes the link's field at the first link, and pictures in a
+Windows VM show it readable after a change either way, after a contrast theme and in a second
+room.</li>
+<li>When a message counts as read, Claude's choice of 2026-12-23: once the end of the chat was on
+screen. <a class="spec" href="../../design/the-chat/">The chat</a> has the rule for every app, which goes further than Windows
+does so far: it marks more rows than the newest, and asks that the app is in front. The view gives
+<code>ConversationModel::see</code> two facts, the chat's last row when its end is on screen and whether the
+window is shown, and the model marks the newest message. The window is not shown while it is
+minimised, the screen is off or Windows is locked. One that lies behind another program's window
+counts as shown. The list stays at its end as messages come, also when one is taller than the
+window, until the person scrolls up. Then it stays where they read, until they scroll back or send
+one from here, also while the oldest of the 200 messages go. Once none of the rows it showed is
+left, it stands at the first one, never at the end. The model's part has tests, and most of the
+view's was tried in the container on 2026-12-23.</li>
+<li>The icon is the Mac app's: <code>tools/make-icon.cpp</code> packs five of its pictures, 16 to 256
+pixels, into <code>kannu.ico</code> during the CMake build, and <code>Kannu.exe</code> carries it as its first
+icon resource, which Explorer and the window's title bar show.</li>
+</ul>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/windows.md">windows.md on GitHub</a></footer>
+</main>
+</body>
+</html>

@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Places on the map | Kannu's specs</title>
+<meta name="description" content="Planned, not built, as of 2026-12-23. No app shows a place, no program in the repository makes the file, and its weekly job is neither built nor scheduled. The map's panel with the people of the...">
+<meta property="og:title" content="Places on the map | Kannu's specs">
+<meta property="og:description" content="Planned, not built, as of 2026-12-23. No app shows a place, no program in the repository makes the file, and its weekly job is neither built nor scheduled. The map's panel with the people of the...">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="Places on the map | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li><li><a href="../../map/">The live map</a></li></ol></nav>
+<h1>Places on the map</h1>
+<div class="text">
+<p>Planned, not built, as of 2026-12-23. No app shows a place, no program in the repository makes the
+file, and its weekly job is neither built nor scheduled. The map's panel with the people of
+<a class="spec" href="../../map/">the live map</a> comes first, see <a class="spec" href="../../design/order-of-work/">Order of work</a>. Publishing
+the file also waits for its repository, see the first of
+<a class="spec" href="../../map/the-maps-open-questions/">the map's open questions</a>.</p>
+<p>The first part of the map that <a class="spec" href="../../design/decisions/">Decisions</a> names: shops, places to eat and
+other places, with what OpenStreetMap knows of each. Reviews, photos, routes, timetables, traffic
+and addresses come after it, see <a class="spec" href="../../map/what-else-the-map-can-show/">What else the map can show</a>. Every
+rule here is Claude's of 2026-12-23, and &quot;Judgement&quot; marks one with no source. The figures come from
+a trial file of Finland made that day.</p>
+<p><strong>Why there is a file at all</strong></p>
+<p>Akira, 2026-12-23: &quot;lol what shouldnt that be data in openstreetmap&quot;, to the question whether to
+create a public repository for this file. It is: the file is OpenStreetMap's data, a weekly copy of
+Finland's part, cut down to what a card needs. Kannu adds no place of its own, and who finds a
+mistake mends it in OpenStreetMap. The apps do not read it live, for these reasons:</p>
+<ul>
+<li>OpenStreetMap's own editing API is not for projects that only read [67].</li>
+<li>The public Overpass servers, which answer questions on the data, discourage apps that only use it
+[68] [69].</li>
+<li>The map tiles of OpenFreeMap, which Android, iPhone and Mac load anyway, hold a place's name and
+kind but no opening hours and no phone [56].</li>
+</ul>
+<p>So the hours, the phone and the search need a copy, which each device downloads whole, see
+<a class="spec" href="../../map/the-map-on-the-device/">The map on the device</a>.</p>
+<p><strong>What a person sees</strong></p>
+<ul>
+<li>People are always on top. Under them come at most about 60 places, the more useful kinds first and
+no two on top of each other: from a view of 930 m on a phone supermarkets, malls, department
+stores, hospitals, pharmacies, museums, libraries, theatres and cinemas; from 460 m places to eat,
+bakeries, kiosks, fuel, post, police, hotels and sights; from 230 m every shop; from 120 m the
+rest.</li>
+<li>On Android, iPhone and Mac Kannu draws every mark from the file. On Linux and Windows the pictures
+hold places that nothing can take out: a hospital has an icon there from zoom 15; museums,
+libraries, theatres, cinemas, supermarkets and department stores from 16; pharmacies from 17; and
+most shops and cafes only a dot until 18 [47]. So Kannu draws its marks there up to zoom 17,
+apart from those kinds, and from 18 only the place that was found or tapped.</li>
+<li>A tap opens the card of the nearest place within a finger's width, found in the file by position.
+Places close together open a short list, with the floor beside each name.</li>
+<li>The card has the name, the kind, whether it is open, the week's hours, the street, the town, the
+floor, wheelchair access, the distance to oneself and to members who share, the phone, the
+website, directions on a phone, and a link to the place at openstreetmap.org. A line with nothing
+known is left out, apart from the hours, whose absence is said. A town that was guessed from its
+neighbours reads &quot;near Helsinki&quot;. Phone and website show the number or address before they open,
+and only <code>tel</code>, <code>http</code> and <code>https</code> are opened, since anyone can edit OpenStreetMap.</li>
+<li>The card says how old the hours are by their own check date. Without one it says &quot;No check date
+for the hours&quot;, and names a check of the place as that. Of 24,380 places with hours 2,024 have the
+first.</li>
+<li>A search by name, brand, kind, street, district or town, in Finnish, Swedish and English, sorts by
+distance from the middle of the map. Every word has to be found. A whole word of the place's own
+name, street or area counts as four times nearer, a hit only inside a word as ten times farther,
+Judgement.</li>
+<li>Three buttons, Open now, Food and Shops, narrow the marks. On Linux and Windows they cannot hide a
+shop that a picture shows, so there Kannu marks the ones that fit at every zoom.</li>
+</ul>
+<p><strong>Open or closed</strong></p>
+<ul>
+<li>The app never reads OpenStreetMap's text for hours. The file holds for each place a normal week
+and the days that differ in the next 56 days, as minutes of the wall clock in the file's time
+zone.</li>
+<li>Hours past midnight belong to the day they began, also when the next day has hours of its own.</li>
+<li>On Finland's 13 public holidays, Midsummer Eve, Christmas Eve and New Year's Eve a place whose
+entry says nothing of holidays gets its usual hours with &quot;hours may differ&quot;, and never &quot;open&quot;. The
+card says so the day before too. Only 448 of the 24,380 entries say anything of holidays.</li>
+<li>A text with a remark, or one that could not be read, is shown as it was written, with no open or
+closed. A file over 56 days old says open or closed of no place.</li>
+</ul>
+<p><strong>The file</strong></p>
+<p>Plain text in UTF-8, a line for each thing, tabs between columns. No SQLite, on any platform, for
+the reason under <a class="spec" href="../../map/drawing-the-map/">Drawing the map</a>. The first line is <code>kannu-places</code> and the
+number 1. Then come lines of a name and its value: <code>country</code>, <code>zone</code>, <code>made</code> in Unix time, <code>from</code>,
+<code>days</code>, <code>credit</code> and <code>licence</code>. Then the sections in this order, each opened by its name in
+brackets, a tab and its number of lines:</p>
+<table role="table">
+<thead role="rowgroup"><tr role="row"><th role="columnheader">Section</th><th role="columnheader">Columns</th>
+</tr>
+</thead><tbody role="rowgroup">
+<tr role="row"><td role="cell"><span class="column" aria-hidden="true">Section</span><code>holidays</code></td><td role="cell"><span class="column" aria-hidden="true">Columns</span>The date, <code>h</code> for a public holiday or <code>e</code> for an eve, its name</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Section</span><code>kinds</code></td><td role="cell"><span class="column" aria-hidden="true">Columns</span>OpenStreetMap's tag, how useful from 1 to 4, the name in Finnish, Swedish and English, the search words</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Section</span><code>areas</code></td><td role="cell"><span class="column" aria-hidden="true">Columns</span>The town, the districts, both as search text</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Section</span><code>hours</code></td><td role="cell"><span class="column" aria-hidden="true">Columns</span>Seven days from Monday, split by a bar, each with its intervals as minutes such as <code>420-1260</code>; the days that differ, such as <code>20261225:</code></td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Section</span><code>find</code></td><td role="cell"><span class="column" aria-hidden="true">Columns</span>The search text of each place, in the order of <code>places</code></td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Section</span><code>places</code></td><td role="cell"><span class="column" aria-hidden="true">Columns</span><code>n</code>, <code>w</code> or <code>r</code> and OpenStreetMap's number; latitude and longitude times 100,000; the line of its kind, of its area and of its hours, from 0; the hours as written, where they are shown; the month the hours were checked; the month anything was; the name, and in Finnish, Swedish and English where it differs; the brand; street and number; postcode; floor; phone; website; wheelchair access; kitchen; one letter for each of outdoor seating, takeaway, delivery, internet, vegan, vegetarian, gluten-free and a guessed town</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>Search text is in lower case without accents, by one table that every platform has.</li>
+<li>A reader skips a section whose name it does not know and columns after the ones it knows, so other
+kinds of data can be added and an older app goes on reading. The number goes up only when an older
+app would read the file wrongly, and the program then makes both files until every app is new.</li>
+<li>A reader trusts nothing in it. A known section that is missing, twice or out of order, a number
+out of range or a cut last line refuses the whole file.</li>
+<li>84,201 places take 12.5 MB, 4.1 MB with gzip. On the CachyOS desktop with a load of 42 to 51 on 12
+threads, on 2026-12-23: 11 ms of processor time to check the whole file, 3.9 MB of memory beside
+the file, and 1.3 to 5.4 ms of processor time for a search, at most 18 ms of waiting. Not
+measured: a reader in Swift or Kotlin, and a phone.</li>
+</ul>
+<p><strong>How it is made</strong></p>
+<p>Akira's CachyOS desktop is to make it each Monday, and does not yet: Akira, 2026-12-23, &quot;yeah&quot;, the
+answer to &quot;Can this desktop make the map's weekly shop file, downloading 782 MB each Monday?&quot;. A
+program in Rust, not written yet, reads Geofabrik's file of Finland [48] with <code>osmpbf</code> [49],
+works the hours out with <code>opening-hours</code> [50], both under MIT or Apache-2.0, and takes the kinds'
+names from iD's list, ISC [51]. The holidays are Kannu's own list, since that crate counts two
+eves as public holidays. A run that gives fewer than nine tenths of last week's places stops,
+Judgement, and a failed run or a file over 10 days old is reported.</p>
+<p><strong>How it is fetched and trusted</strong></p>
+<ul>
+<li>It lies on GitHub as a release, and the first download is the person's press, see
+<a class="spec" href="../../map/the-map-on-the-device/">The map on the device</a>. After that it is never fetched in the background
+or because a message arrived: only when a person opens the map, the file is over 14 days old and
+nothing was asked in the last 24 hours. The app then reads a short description of the newest
+file, and the file when it is newer.</li>
+<li>The description is text too: the line <code>kannu-places-list</code> and 1, then <code>country</code>, <code>file</code>, <code>made</code>,
+<code>bytes</code>, <code>sha256</code> of the packed file, <code>key</code> and <code>sig</code>, a name, a tab and a value on each. <code>sig</code> is
+a signature by BIP-340 [52] over the SHA-256 of every byte before its line, which every app can
+check since guest rooms or positions need the same. The app carries two public keys: one in use,
+and a spare whose secret half lies elsewhere, for the day the first is lost.</li>
+<li>An app refuses a file that neither key signed, one made earlier than the one it has or more than a
+day ahead of its clock, one over 64 MB packed or 256 MB unpacked, and one whose SHA-256 differs.
+The old one stays until the new one has been read whole.</li>
+<li>It goes at a sign-out, see <a class="spec" href="../../design/signing-out/">Signing out</a>.</li>
+</ul>
+<p><strong>Licences</strong></p>
+<p>The file is a derivative of OpenStreetMap's database and stays under the Open Database License 1.0
+[53], which its lines <code>credit</code> and <code>licence</code> say. Its section 2.3(a) keeps programs out of it. The
+Free Software Foundation calls that licence incompatible with the GNU GPL for software and sees &quot;no
+reason to avoid using data released this way&quot; [54]. So the data stays a file of its own that the
+app fetches, never compiled in. That is a reading: no lawyer was asked.</p>
+<p><strong>Turned down</strong></p>
+<p>Asking a server at each tap or letter: it would learn the place, and the free one, Nominatim,
+forbids completing words as they are typed and collecting the places of an area [55]. The places in
+the map's tiles alone: they have a name, a kind and a floor, and no hours or phone [56]. They
+are what the map has until the person downloads the file.</p>
+<p><strong>A meeting place in the chat, a later step</strong></p>
+<p>Built once every app has its map and card. Until then a member could only open it as a web address,
+and that server would learn where the group meets.</p>
+<ul>
+<li>It is an ordinary chat message, kind 9, with one line that holds only a <code>geo:</code> address [57], such
+as <code>geo:60.16920,24.94169;osm=n1985595324</code>: latitude and longitude with five decimals, and
+OpenStreetMap's number where the spot is a place in the file. <code>osm</code> is Kannu's own name. The
+button puts it into the message box under &quot;Let's meet here:&quot;, the name and the street, and the
+person adds what they like.</li>
+<li>An app draws a card in place of that line when exactly one line has that form, with a latitude
+from -90 to 90 and a longitude from -180 to 180, the number is in its own file and the file has it
+within 100 m, Judgement. The card's name comes from the file, never from the message, and the rest
+of the message stays as written. In every other case the whole message is text, with a button to
+show the spot on the map.</li>
+<li>The card asks for nothing, and a tap on it opens Kannu's map by the rule of the square.</li>
+<li>A long press on the map offers a bare spot. Before it goes into the message box a sheet says that
+it stays in the chat for everyone, also after the sender leaves.</li>
+</ul>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/map.md">map.md on GitHub</a></footer>
+</main>
+</body>
+</html>

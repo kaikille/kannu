@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>The relays for positions | Kannu's specs</title>
+<meta name="description" content="A fixed list in Configuration, as guest rooms have, never taken from a 4840: a member could otherwise point the others at a server of their own and learn their addresses. It is...">
+<meta property="og:title" content="The relays for positions | Kannu's specs">
+<meta property="og:description" content="A fixed list in Configuration, as guest rooms have, never taken from a 4840: a member could otherwise point the others at a server of their own and learn their addresses. It is...">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="The relays for positions | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li><li><a href="../../map/">The live map</a></li></ol></nav>
+<h1>The relays for positions</h1>
+<div class="text">
+<p>A fixed list in <code>Configuration</code>, as guest rooms have, never taken from a 4840: a member could
+otherwise point the others at a server of their own and learn their addresses. It is
+<code>wss://relay.primal.net</code> and <code>wss://nos.lol</code>. A device sends each event to both, and it asks both. A
+position is sent once one of them took it, and a closing event once both did, see
+<a class="spec" href="../../map/what-the-device-that-shares-does/">What the device that shares does</a>. A refusal that begins with
+<code>duplicate:</code> or <code>replaced:</code> counts as taken, since that relay has the event or a newer one of the
+same key. A send waits for the relays for at most 5 seconds in all, Judgement.</p>
+<p>The connection for positions is Kannu's own, apart from Marmot's, and never signs in. nos.lol and
+nostr.mom open one with a NIP-42 challenge, which stays unanswered: an answer signed by the account
+would tell the relay whose the share's key is.</p>
+<p>What relays do with kind 34830, tested on 2026-12-23 from the CachyOS desktop, one run each: four
+events of one key made for the test, with 284 random bytes as content.</p>
+<table role="table">
+<thead role="rowgroup"><tr role="row"><th role="columnheader">Relay</th><th role="columnheader">What happened</th>
+</tr>
+</thead><tbody role="rowgroup">
+<tr role="row"><td role="cell"><span class="column" aria-hidden="true">Relay</span><code>relay.primal.net</code>, <code>nos.lol</code>, <code>nostr.mom</code></td><td role="cell"><span class="column" aria-hidden="true">What happened</span>Took the first event and gave it to a query by author and <code>#d</code>. Took a newer one, handed it to a waiting subscription, and gave a query that one alone. Refused an older one: &quot;replaced: have newer event&quot;. Refused one already expired: &quot;invalid: event expired&quot;. Still gave the newer one 595 seconds after the test began and no longer at 620, with an expiration of 600</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Relay</span><code>relay.nostr.net</code></td><td role="cell"><span class="column" aria-hidden="true">What happened</span>No answer to three events within 15 seconds each, and a query gave nothing. Refused the expired one in the same words</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Relay</span>The Pi relay</td><td role="cell"><span class="column" aria-hidden="true">What happened</span>Refused: &quot;blocked: this relay only stores its owner's and members' events&quot;, and the expired one as the others did</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>nos.lol and nostr.mom name one key as their operator's in their own descriptions, so a third
+relay would add no other operator, and one more place that sees when a share's phone sends.
+<code>wss://relay.nostr.net</code>, Mismeet's second choice, had answered for its kind on 2026-11-09 [9].</li>
+<li>Mismeet's record says that nos.lol answered no event from 2026-11-05 on [9]. It has taken Kannu's
+own on several days from 2026-12-05 to 2026-12-23. While one of the two is away, positions go on
+through the other, and closing events wait for it. The test is repeated on several days before
+release.</li>
+<li>NIP-40 asks a client not to send expiring events to a relay that does not support it [8].
+relay.primal.net, nos.lol and nostr.mom name it in their descriptions, read on 2026-12-23. A
+relay added later is looked at the same way.</li>
+<li>The Pi relay needs a row in its write policy first: kind 34830 with exactly the two tags, an
+expiration 86400 seconds after <code>created_at</code>, 380 characters of content, and a limit for
+each key and each address.</li>
+<li>relay.primal.net is also the group's own relay, so one company sees both, see
+<a class="spec" href="../../map/who-learns-what-of-a-share/">Who learns what of a share</a>.</li>
+</ul>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/map.md">map.md on GitHub</a></footer>
+</main>
+</body>
+</html>

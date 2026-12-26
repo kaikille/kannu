@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Code shared with Linux | Kannu's specs</title>
+<meta name="description" content="kannu_core uses no Qt, and the Windows app takes it from src/linux/core: src/windows/CMakeLists.txt builds it with Visual Studio's compiler, beside the call engine as kannu_webrtc.dll and the...">
+<meta property="og:title" content="Code shared with Linux | Kannu's specs">
+<meta property="og:description" content="kannu_core uses no Qt, and the Windows app takes it from src/linux/core: src/windows/CMakeLists.txt builds it with Visual Studio's compiler, beside the call engine as kannu_webrtc.dll and the...">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="Code shared with Linux | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li><li><a href="../../windows/">The Windows app</a></li></ol></nav>
+<h1>Code shared with Linux</h1>
+<div class="text">
+<p><code>kannu_core</code> uses no Qt, and the Windows app takes it from <code>src/linux/core</code>:
+<code>src/windows/CMakeLists.txt</code> builds it with Visual Studio's compiler, beside the call engine as
+<code>kannu_webrtc.dll</code> and the tests. For that, since 2026-12-16, <code>kannu_core</code> resolves links with
+<code>std::filesystem::canonical</code> in place of <code>realpath</code>, zeroes secrets through <code>wipe</code>, which is
+<code>SecureZeroMemory</code> on Windows and <code>explicit_bzero</code> elsewhere, keeps its storage root on Windows in
+<code>kannu</code> under <code>LOCALAPPDATA</code>, where it sets no mode bits, and takes a guest room's PBKDF2, SHA-256
+and AES-GCM from Windows' own CNG in <code>guest_crypto_windows.cpp</code> and from OpenSSL elsewhere. The
+engine has no screen capture of its own on Windows, so there <code>WebRTCCallEngine</code> shares what the
+app's source gives it, since 2026-12-26. After the change the Linux tests passed, 173 of 173, and
+the 13 files a Windows build takes compiled for Windows with the clang 23.1.8 of the image
+<code>mstorsjo/llvm-mingw:20261215</code>, syntax only. The guest relays' WebSocket is Qt's, in <code>kannu_models</code>,
+so the Windows app brings its own. Windows 11 Pro 26200 lets only SYSTEM, the Administrators group
+and the user into <code>LOCALAPPDATA</code>, by <code>icacls</code> in the container on 2026-12-16. On 2026-12-16 MSVC
+19.52 of Visual Studio Community 2026 built the library, the engine and the tests there, and 117 of
+the 120 tests passed on Windows: the two relay tests skip without <code>KANNU_RELAY_TESTS</code>, and
+<code>aRootReachedThroughALinkIsRefused</code> skips on Windows, see Storage in <a class="spec" href="../../design/the-linux-build/">The Linux
+build</a>. WebRTC leaves starting Winsock to the program, which the engine
+does on Windows since then: before, every offer there carried no candidates and 11 of the engine's
+14 tests failed. <code>kannu_webrtc.dll</code> exports the functions of <code>kannu_webrtc.h</code> but the desktop
+portal's, which are on Linux alone, and nothing else: 17 of the 21 there were that day.</p>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/windows.md">windows.md on GitHub</a></footer>
+</main>
+</body>
+</html>

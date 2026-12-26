@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>What a person does with a bill | Kannu's specs</title>
+<meta name="description" content="Ask or split is a button beside the message field: who, the total, a note, and &quot;How can they pay you?&quot; with MobilePay, Lightning or neither. One name is a request. Several are a split in equal...">
+<meta property="og:title" content="What a person does with a bill | Kannu's specs">
+<meta property="og:description" content="Ask or split is a button beside the message field: who, the total, a note, and &quot;How can they pay you?&quot; with MobilePay, Lightning or neither. One name is a request. Several are a split in equal...">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="What a person does with a bill | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li><li><a href="../../money/">Money between friends</a></li></ol></nav>
+<h1>What a person does with a bill</h1>
+<div class="text">
+<p><strong>Ask or split</strong> is a button beside the message field: who, the total, a note, and &quot;How can they
+pay you?&quot; with MobilePay, Lightning or neither. One name is a request. Several are a split in equal
+parts, which can be changed, and cents that do not divide stay with the asker: 100 euros by three
+is 33.33, 33.33 and 33.34 for the asker. Under the button: &quot;Everyone in this chat sees this, and it
+cannot be deleted from their devices.&quot;</p>
+<p>How to pay travels with the bill and is no standing entry in the group. So a new member never lacks
+an address, signing out has nothing to withdraw, and a phone number goes only where money was
+asked.</p>
+<p>With MobilePay the asker is found in one of three ways, the first one chosen at the start:</p>
+<ol>
+<li>&quot;Friends find me from their own contacts.&quot; Nothing about the person is sent.</li>
+<li>&quot;Show my MobilePay code.&quot; The code in a person's MobilePay holds a web address. Kannu takes only
+the kind that begins with <code>https://qr.vipps.no/p/</code>, where the phone number is not in the clear,
+though a shop with MobilePay's keys can turn it into the number [14]. A Norwegian code has the
+number in the clear [15], so Kannu refuses it and says why. Hidden until it has been tried on a
+phone.</li>
+<li>&quot;Show my phone number in this chat.&quot; Off, and asked for each chat: &quot;Everyone here will see your
+number. It stays on their devices, also if you change it later.&quot; Whether it is there at all is
+<a class="spec" href="../../money/the-open-questions-on-money/">open</a>.</li>
+</ol>
+<p>The row in the chat reads &quot;Anna asks for 37.50 for pizza&quot;, with each name and its state, and for
+those who owe the buttons <strong>Pay</strong>, <strong>Paid another way</strong> and <strong>I do not owe this</strong>.</p>
+<p><strong>Pay</strong> opens a sheet that shows whom, how much and the asker's ways before anything is sent. The
+first time ever it says: &quot;Your own app makes this payment. Kannu cannot stop it or call it back,
+and it cannot always see whether it went. If you did not expect this request, ask Anna in person or
+in a call first: someone else may have their phone.&quot;</p>
+<ul>
+<li>MobilePay: &quot;1. Open MobilePay. 2. Choose Anna. Check that the name is Anna's. 3. Send 12.50
+euros&quot;, with a button that copies the sum and one that copies the number, if it was given. Above
+400 euros to one person in a day the sheet names MobilePay's charge of 1 percent on the part
+above [4], and for a number outside Finland the one of 4 percent [16]. When the person comes
+back: &quot;Did MobilePay say 12.50 euros went to Anna?&quot; with &quot;Yes&quot;, &quot;No, I did not send it&quot; and &quot;I
+cannot tell&quot;.</li>
+<li>Lightning: &quot;12.50 euros, 28,286 sat, to <a href="mailto:anna@wallet.example">anna@wallet.example</a>. The server wallet.example will see
+the sum and your network address.&quot; Then &quot;Open my wallet app&quot;, &quot;Copy the payment code&quot; and the QR
+code. When the person comes back: &quot;What does your wallet show?&quot; with &quot;Paid&quot;, &quot;It failed, or it
+shows no such payment&quot; and &quot;Still waiting, or I cannot tell&quot;.</li>
+</ul>
+<p>The asker has <strong>It arrived</strong> and <strong>Another sum arrived</strong> beside every name that is not settled,
+whatever its state, since a payer may hand over cash or never come back to Kannu. <strong>Not arrived</strong>
+stands beside a payment that waits or is said to be paid. <strong>Let it go</strong> ends one person's part,
+<strong>Cancel</strong> all of them.</p>
+<p><strong>Money</strong>, under the profile, lists what is open and what is settled, and has <strong>Export of your
+payments</strong>: the date, euros, sat, the price used, to whom, the way, and both payments where one
+part was perhaps paid twice. It says that a tax return also needs what the bitcoin cost when it was
+bought, which Kannu does not know.</p>
+<table role="table">
+<thead role="rowgroup"><tr role="row"><th role="columnheader">Platform</th><th role="columnheader">MobilePay</th><th role="columnheader">Lightning</th>
+</tr>
+</thead><tbody role="rowgroup">
+<tr role="row"><td role="cell"><span class="column" aria-hidden="true">Platform</span>Android</td><td role="cell"><span class="column" aria-hidden="true">MobilePay</span>Opens the app by its package name, <code>fi.danskebank.mobilepay</code> [17]. Below Android 11 a code is offered only when the app that would open it is MobilePay</td><td role="cell"><span class="column" aria-hidden="true">Lightning</span>Opens <code>lightning:</code> with Android's own list of apps to choose from [18]</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Platform</span>iPhone</td><td role="cell"><span class="column" aria-hidden="true">MobilePay</span>MobilePay's address <code>vipps://</code> is not for others to open by themselves [17], so the steps stand as text, with buttons to copy</td><td role="cell"><span class="column" aria-hidden="true">Lightning</span>Opens <code>lightning:</code>. With two wallets the system does not say which one opens [19], so &quot;Copy the payment code&quot; stands beside it, as large</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Platform</span>Mac, Linux, Windows</td><td role="cell"><span class="column" aria-hidden="true">MobilePay</span>The name and the sum to type on the phone, or the code to scan with it</td><td role="cell"><span class="column" aria-hidden="true">Lightning</span>The QR code for the phone, and Copy for a wallet in the browser</td>
+</tr>
+</tbody>
+</table>
+<p>The QR codes are to be drawn with Nayuki's QR-Code-generator 1.8.0, under the MIT licence, which
+has C++ and Java [20].</p>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/money.md">money.md on GitHub</a></footer>
+</main>
+</body>
+</html>

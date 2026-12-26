@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>What a person does in the feed | Kannu's specs</title>
+<meta name="description" content="Left out of the first build, Judgement: notifications, mentions, sending a post on to another group, polls, search, and who has seen a post. A name typed with @ stays plain text.">
+<meta property="og:title" content="What a person does in the feed | Kannu's specs">
+<meta property="og:description" content="Left out of the first build, Judgement: notifications, mentions, sending a post on to another group, polls, search, and who has seen a post. A name typed with @ stays plain text.">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="What a person does in the feed | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li><li><a href="../../feed/">The feed</a></li></ol></nav>
+<h1>What a person does in the feed</h1>
+<div class="text">
+<ol>
+<li>On a phone two tabs at the bottom switch between Chats and Feed. On a computer a row &quot;Feed&quot;
+above the list of chats opens the feed where a chat would be. Either has a dot while there is a
+post the person has not seen on this device.</li>
+<li>At the top are a filter, &quot;All groups&quot; or one group by name, and the button &quot;New post&quot;.</li>
+<li>A post shows its author's name, its group, its time as the chat list shows times, and &quot;Edited&quot;
+when it was. Then come the text, the first 300 characters and &quot;Show more&quot;, the post it quotes,
+the reactions with the number of each, and the number of comments.</li>
+<li>A press on a post opens it, in place of the list and with a way back to where the list was, with
+its comments and a field for a new one.</li>
+<li>A menu on each post and comment: Edit and Delete on one's own; Mute, Block and Report on
+another's; Quote on a post, Answer on a comment, and Copy text on both; and for an admin &quot;Hide
+for everyone&quot; on another's.</li>
+<li>A quoted post stands in a box with its author, its time, &quot;Edited&quot; when it was, and the first 300
+characters of its text as it is now, and a press opens it. A quote inside it is not shown.</li>
+<li>In the editor Enter starts a new line, and Ctrl+Enter, on a Mac Cmd+Enter, posts. The field for
+a comment works as the chat's does.</li>
+<li>A web address in the text is a link that opens in the browser when pressed: <code>https://</code> or
+<code>http://</code>, in capitals or not, and what follows up to the next space or line end, without any of
+<code>.,;:!?)]}'&quot;</code> at its end. Every other text stays text, such as <code>file:</code> or another program's
+address. Kannu fetches no preview of a page, which would tell that site who reads the post.</li>
+<li>Two groups can have the same name. Then who is in it stands after the name wherever a group is
+named or chosen, in the roster's order and without oneself: &quot;Cabin, with Anna, Bob and 3
+others&quot;.</li>
+</ol>
+<p>Left out of the first build, Judgement: notifications, mentions, sending a post on to another
+group, polls, search, and who has seen a post. A name typed with <code>@</code> stays plain text.</p>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/feed.md">feed.md on GitHub</a></footer>
+</main>
+</body>
+</html>

@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Mute and deafen | Kannu's specs</title>
+<meta name="description" content="Deafened, a person hears nobody and nobody hears them. Discord's page on keybinds calls it &quot;Toggle your output's playback on or off. Also disables your mic&quot; [60].">
+<meta property="og:title" content="Mute and deafen | Kannu's specs">
+<meta property="og:description" content="Deafened, a person hears nobody and nobody hears them. Discord's page on keybinds calls it &quot;Toggle your output's playback on or off. Also disables your mic&quot; [60].">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="Mute and deafen | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li><li><a href="../../design/the-voice-room/">The voice room</a></li><li><a href="../../design/voice-as-in-discord/">Voice as in Discord</a></li></ol></nav>
+<h1>Mute and deafen</h1>
+<div class="text">
+<p>Deafened, a person hears nobody and nobody hears them. Discord's page on keybinds calls it &quot;Toggle
+your output's playback on or off. Also disables your mic&quot; [60].</p>
+<ul>
+<li>Mute and deafen are two choices of the person on the device, like push to talk: they hold in every
+room, a guest room's too, before a join, after a leave and at the next start of the app, until the
+person changes them or signs out. Before, each join began unmuted. Discord shows both beside the
+person's name at all times, in a call or not.</li>
+<li>A person who joins muted or deafened is so from the first moment: the choice reaches the engine
+before a link is opened, and the microphone is not opened at all.</li>
+<li>Deafened, the microphone is closed as by a mute, and every link's sound is off, a link opened later
+included. The links and their packets go on, so who speaks still shows.</li>
+<li>Hearing again goes back to how mute was before. Unmuting while deafened ends both, since a person
+who wants to be heard wants to hear the answer. Discord's pages do not say what it does there.</li>
+<li>No sound says that someone came or went while the person is deafened.</li>
+<li>The others see &quot;Deafened&quot; in place of &quot;Muted&quot;. Deafened guests and members in a guest room are
+shown as muted there, which is true: nothing in that room's events says more, and the guests' page
+would have to learn it.</li>
+</ul>
+<p>What the others learn comes from the <code>here</code> event:</p>
+<ul>
+<li>A device in the room sends one a second after a switch, so that several quick ones cost one event.</li>
+<li>It sends one a second after its offer or answer to another device too, while it is deafened, so a
+device that joins later learns of it.</li>
+<li>It sends one when it has sent the room nothing for 5 minutes.</li>
+<li>One that MarmotKit refuses, or that is due while the app knows it has no relay, goes out at a try
+every 5 seconds.</li>
+<li>Each has the next <code>n</code> of the stay. A device takes <code>deafened</code> from the highest <code>n</code> it has had from
+that session and passes over a lower one, since relays keep no order.</li>
+<li>For its age and its sender the rules are those of a join. Like any other event, it shows that its
+device is in the room. To a link that has failed it does nothing.</li>
+</ul>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/design.md">design.md on GitHub</a></footer>
+</main>
+</body>
+</html>

@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>A group's members | Kannu's specs</title>
+<meta name="description" content="Part of Kannu's design, which holds the decisions and the order of work.">
+<meta property="og:title" content="A group's members | Kannu's specs">
+<meta property="og:description" content="Part of Kannu's design, which holds the decisions and the order of work.">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../icon.png">
+<link rel="apple-touch-icon" href="../touch-icon.png">
+<link rel="stylesheet" href="../specs.css">
+<script src="../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="A group's members | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../">Kannu's specs</a></li></ol></nav>
+<h1>A group's members</h1>
+<div class="text">
+<p>Part of <a class="spec" href="../">Kannu's design</a>, which holds the decisions and the order of work.</p>
+<p>Planned, not built, as of 2026-12-23. It needs none of the other planned parts first and goes in by
+steps of its own beside them, see <a class="spec" href="../members/names-order-and-tests/">Names, order and tests</a>: seeing the
+members and what a removed device shows come before anyone can be removed. Removing someone needs
+the stored events of <a class="spec" href="../guest-rooms/">guest rooms</a> read, on Android too, which has no guest rooms
+yet. What it says of the live map, the feed and the status holds once those are built.</p>
+<p>Seeing who is in a group, removing someone, saying who is an admin, and leaving one group. On
+<code>main</code> on 2026-12-23 every app can add someone to a group that exists, where Marmot says
+the account may, and Android alone lists the members, by name. No app removes anyone, changes an
+admin or leaves a single group.</p>
+<p>A rule that ends in &quot;Claude.&quot; is Claude's, 2026-12-23. The others are MDK's, read at its tag
+<code>marmotc-v0.21.0</code> and not run: &quot;the guide&quot; is <code>crates/marmot-uniffi/README.md</code> there, &quot;the engine&quot;
+is <code>crates/cgka-engine</code>, &quot;the app layer&quot; is <code>crates/marmot-app</code>, and &quot;the header&quot; is Marmot C's
+<code>marmot.h</code>.</p>
+<div class="level"><h2 class="bar"><a class="spec" href="../members/who-may-change-what/"><span>Who may change what</span></a></h2></div>
+<div class="level"><h2 class="bar"><a class="spec" href="../members/the-list/"><span>The list</span></a></h2></div>
+<div class="level"><h2 class="bar"><a class="spec" href="../members/removing-someone/"><span>Removing someone</span></a></h2></div>
+<div class="level"><h2 class="bar"><a class="spec" href="../members/what-each-side-sees/"><span>What each side sees</span></a></h2></div>
+<div class="level"><h2 class="bar"><a class="spec" href="../members/when-a-change-does-not-go-through/"><span>When a change does not go through</span></a></h2></div>
+<div class="level"><h2 class="bar"><a class="spec" href="../members/leaving/"><span>Leaving</span></a></h2></div>
+<div class="level"><h2 class="bar"><a class="spec" href="../members/what-a-removal-cannot-do/"><span>What a removal cannot do</span></a></h2></div>
+<div class="level"><h2 class="bar"><a class="spec" href="../members/the-members-open-questions/"><span>The members' open questions</span></a></h2></div>
+<div class="level"><h2 class="bar"><a class="spec" href="../members/names-order-and-tests/"><span>Names, order and tests</span></a></h2></div>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/members.md">members.md on GitHub</a></footer>
+</main>
+</body>
+</html>

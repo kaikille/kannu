@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Encoding on the graphics card | Kannu's specs</title>
+<meta name="description" content="Researched on 2026-12-23 from the makers' and WebRTC's own pages and code, each answer read again by a second agent. Nothing here is in the app yet, and the plan is Claude's.">
+<meta property="og:title" content="Encoding on the graphics card | Kannu's specs">
+<meta property="og:description" content="Researched on 2026-12-23 from the makers' and WebRTC's own pages and code, each answer read again by a second agent. Nothing here is in the app yet, and the plan is Claude's.">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="Encoding on the graphics card | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li><li><a href="../../design/screen-sharing/">Screen sharing</a></li></ol></nav>
+<h1>Encoding on the graphics card</h1>
+<div class="text">
+<p>Researched on 2026-12-23 from the makers' and WebRTC's own pages and code, each answer read again by
+a second agent. Nothing here is in the app yet, and the plan is Claude's.</p>
+<table role="table">
+<thead role="rowgroup"><tr role="row"><th role="columnheader">Card</th><th role="columnheader">H.264</th><th role="columnheader">HEVC</th><th role="columnheader">AV1</th>
+</tr>
+</thead><tbody role="rowgroup">
+<tr role="row"><td role="cell"><span class="column" aria-hidden="true">Card</span>NVIDIA RTX 3060</td><td role="cell"><span class="column" aria-hidden="true">H.264</span>yes</td><td role="cell"><span class="column" aria-hidden="true">HEVC</span>yes</td><td role="cell"><span class="column" aria-hidden="true">AV1</span>no</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Card</span>NVIDIA RTX 40 and 50 series</td><td role="cell"><span class="column" aria-hidden="true">H.264</span>yes</td><td role="cell"><span class="column" aria-hidden="true">HEVC</span>yes</td><td role="cell"><span class="column" aria-hidden="true">AV1</span>yes</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Card</span>AMD RX 6000 series, apart from the RX 6300 to 6500</td><td role="cell"><span class="column" aria-hidden="true">H.264</span>yes</td><td role="cell"><span class="column" aria-hidden="true">HEVC</span>yes</td><td role="cell"><span class="column" aria-hidden="true">AV1</span>no</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Card</span>AMD RX 7000 and 9000 series, the RX 9070 XT among them</td><td role="cell"><span class="column" aria-hidden="true">H.264</span>yes</td><td role="cell"><span class="column" aria-hidden="true">HEVC</span>yes</td><td role="cell"><span class="column" aria-hidden="true">AV1</span>yes</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>H.264</strong> is the one format every card with an encoder has. Apple's and Android's devices decode
+it in hardware and Windows through Media Foundation. The one H.264 decoder in the Linux library is
+FFmpeg's, under the LGPL, which <a href="https://github.com/kaikille/kannu/blob/main/src/CLAUDE.md#rules">Rules</a> leave out, so a Linux watcher gets VP8.
+It is patented: the makers' licences grant no patents, and Via LA's list charges $0.00 for the
+first 100,000 units a year <a href="https://www.via-la.com/licensing-programs/avc-h-264/">the list</a>. What
+that asks of a free app given to others is settled before a release that has it.</li>
+<li><strong>AV1</strong> is Akira's choice of 2026-12-23. It needs no fee by its alliance's licence, and every
+platform's library already decodes it in software. Another patent pool, Sisvel's, claims fees for
+devices that have it.</li>
+<li><strong>HEVC</strong> is encoded by the RTX 3060 as fast as H.264, 232 pictures a second against 238 at 1920 by
+1080, but few could watch it: the Linux and Windows libraries have no decoder and Firefox has none
+in WebRTC. Its pool Access Advance says that software people download needs a licence in general.</li>
+<li><strong>An RTX 3060</strong> therefore sends H.264, made by NVENC, NVIDIA's encoder in the card. Akira asked for
+NVENC there on 2026-12-23. Claude's reading, the same day: an older AMD card, which has no AV1
+either, sends H.264 too.</li>
+<li><strong>Who sees H.264</strong>: a Mac and an iPhone with the app of today, and an Android device once its app
+lists it. Windows needs a decoder built on Media Foundation first. Linux gets VP8, which the
+sharer's processor encodes beside the card's picture, so a share to Linux watchers alone gains
+nothing from the card.</li>
+<li><strong>How two devices agree</strong> on a card's format is under
+<a class="spec" href="../../design/which-format-goes-which-way/">Which format goes which way</a>, in the one video section of today. In
+it WebRTC keeps only a format that is in both of a device's lists, what it encodes and what it
+decodes. So a device that can do one of the two names the format in both, with no encoder or no
+decoder behind the other entry. Two one-way video sections, which stood here as the first step
+until 2026-12-23, are not needed.</li>
+<li><strong>On an NVIDIA card</strong> the encoder is NVENC, through the MIT headers of FFmpeg's <code>nv-codec-headers</code>
+13.0, which need driver 570 or newer, never NVIDIA's own sample classes, whose licence bars them
+from an open source app. <strong>On an AMD card</strong> it is VA-API on Linux and Media Foundation on Windows,
+which serves Intel's too.</li>
+<li><strong>When the card's encoder fails</strong> during a share, the app goes back to VP8 at the lighter quality
+and says so in one line, and leaves the card alone until the next share or until the person
+chooses it again. All of it is the app's own code: WebRTC by itself drops the first format of the
+watcher's list, which for most watchers is VP8, and takes the next. An encoder that gives no
+picture for 1 second counts as failed: with 2 seconds the watcher's picture stood still for up to
+2.8, and a device turns a screen off after 3.</li>
+<li>NVIDIA allows 12 encodings at a time in one computer. On the RTX 3060 five at once ran at about 66
+pictures a second each, a test pattern at 1920 by 1080, on a busy machine.</li>
+<li><strong>A trial on the RTX 3060</strong> on 2026-12-23, outside the app: a share of 1920 by 1080 at 30 pictures
+a second set to sharpness, over loopback, NVENC and the app's VP8 in turns, three runs each. The
+load average was 39 to 70 on 12 threads, and another program was encoding on the
+same card. When the card failed, the watcher's picture stood still for 0.3 to 0.6 seconds, and for
+1.5 to 2.0 when it hung. Not tried: a watcher that marks H.264, a driver under 570, Windows, and a
+Mac, an iPhone or an Android device as the watcher.</li>
+</ul>
+<table role="table">
+<thead role="rowgroup"><tr role="row"><th role="columnheader">Watchers</th><th role="columnheader">Pictures a second, card</th><th role="columnheader">VP8</th><th role="columnheader">Sharer's share of one core, card</th><th role="columnheader">VP8</th><th role="columnheader">Median delay, card</th><th role="columnheader">VP8</th>
+</tr>
+</thead><tbody role="rowgroup">
+<tr role="row"><td role="cell"><span class="column" aria-hidden="true">Watchers</span>1</td><td role="cell"><span class="column" aria-hidden="true">Pictures a second, card</span>29.7 to 30.0</td><td role="cell"><span class="column" aria-hidden="true">VP8</span>15.8 to 19.0</td><td role="cell"><span class="column" aria-hidden="true">Sharer's share of one core, card</span>9 to 11 %</td><td role="cell"><span class="column" aria-hidden="true">VP8</span>39 to 44 %</td><td role="cell"><span class="column" aria-hidden="true">Median delay, card</span>39 to 66 ms</td><td role="cell"><span class="column" aria-hidden="true">VP8</span>144 to 156 ms</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Watchers</span>3</td><td role="cell"><span class="column" aria-hidden="true">Pictures a second, card</span>29.2 to 29.6</td><td role="cell"><span class="column" aria-hidden="true">VP8</span>11.0 to 11.9</td><td role="cell"><span class="column" aria-hidden="true">Sharer's share of one core, card</span>22 to 24 %</td><td role="cell"><span class="column" aria-hidden="true">VP8</span>81 to 86 %</td><td role="cell"><span class="column" aria-hidden="true">Median delay, card</span>64 to 79 ms</td><td role="cell"><span class="column" aria-hidden="true">VP8</span>202 to 222 ms</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Watchers</span>5</td><td role="cell"><span class="column" aria-hidden="true">Pictures a second, card</span>29.3 to 29.9</td><td role="cell"><span class="column" aria-hidden="true">VP8</span>9.9 to 12.3</td><td role="cell"><span class="column" aria-hidden="true">Sharer's share of one core, card</span>35 to 36 %</td><td role="cell"><span class="column" aria-hidden="true">VP8</span>118 to 146 %</td><td role="cell"><span class="column" aria-hidden="true">Median delay, card</span>62 to 77 ms</td><td role="cell"><span class="column" aria-hidden="true">VP8</span>203 to 262 ms</td>
+</tr>
+</tbody>
+</table>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/design.md">design.md on GitHub</a></footer>
+</main>
+</body>
+</html>

@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Docker on Linux | Kannu's specs</title>
+<meta name="description" content="The Linux relay test runs its local relay in rootless Docker, whose daemon runs as the user. The docker group would do without it, but the Arch wiki calls its members root equivalent [1]. Set up...">
+<meta property="og:title" content="Docker on Linux | Kannu's specs">
+<meta property="og:description" content="The Linux relay test runs its local relay in rootless Docker, whose daemon runs as the user. The docker group would do without it, but the Arch wiki calls its members root equivalent [1]. Set up...">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="Docker on Linux | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li><li><a href="../../development/">Development</a></li></ol></nav>
+<h1>Docker on Linux</h1>
+<div class="text">
+<p>The Linux relay test runs its local relay in rootless Docker, whose daemon runs as the user. The
+<code>docker</code> group would do without it, but the Arch wiki calls its members root equivalent [1]. Set
+up on Akira's CachyOS desktop on 2026-12-12, at their &quot;a, rootless Docker&quot;.</p>
+<ol>
+<li>
+<p>Docker, RootlessKit and slirp4netns from Arch's repositories:</p>
+<pre tabindex="0"><code>sudo pacman -S --needed docker rootlesskit slirp4netns
+</code></pre>
+</li>
+<li>
+<p>The user units from the AUR package docker-rootless-extras [2], built from its git clone:</p>
+<pre tabindex="0"><code>git clone https://aur.archlinux.org/docker-rootless-extras.git \
+  ~/docker-rootless-extras &amp;&amp; (cd ~/docker-rootless-extras &amp;&amp; makepkg -si)
+</code></pre>
+</li>
+<li>
+<p>Check that <code>/etc/subuid</code> and <code>/etc/subgid</code> give the user a range. Each prints a line such as
+<code>akira:100000:65536</code>, which <code>useradd</code> writes on Arch:</p>
+<pre tabindex="0"><code>grep &quot;^$USER:&quot; /etc/subuid /etc/subgid
+</code></pre>
+</li>
+<li>
+<p>Start Docker as the user, and on every login after:</p>
+<pre tabindex="0"><code>systemctl --user enable --now docker.socket
+</code></pre>
+</li>
+<li>
+<p>Point the <code>docker</code> command at it:</p>
+<pre tabindex="0"><code>docker context create rootless \
+  --docker &quot;host=unix://$XDG_RUNTIME_DIR/docker.sock&quot; &amp;&amp; \
+  docker context use rootless
+</code></pre>
+</li>
+</ol>
+<p>The system's own <code>docker.service</code> stays off.</p>
+<p>Sources:</p>
+<ul>
+<li>[1] <a href="https://wiki.archlinux.org/title/Docker">https://wiki.archlinux.org/title/Docker</a></li>
+<li>[2] <a href="https://aur.archlinux.org/packages/docker-rootless-extras">https://aur.archlinux.org/packages/docker-rootless-extras</a></li>
+</ul>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/development.md">development.md on GitHub</a></footer>
+</main>
+</body>
+</html>

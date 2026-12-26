@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>The map on the device | Kannu's specs</title>
+<meta name="description" content="Planned, not built, as of 2026-12-23. Akira, 2026-12-23, to the question where the weekly copy of OpenStreetMap's places should lie: &quot;lol what then just do it like comaps does so download to...">
+<meta property="og:title" content="The map on the device | Kannu's specs">
+<meta property="og:description" content="Planned, not built, as of 2026-12-23. Akira, 2026-12-23, to the question where the weekly copy of OpenStreetMap's places should lie: &quot;lol what then just do it like comaps does so download to...">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="The map on the device | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li><li><a href="../../map/">The live map</a></li></ol></nav>
+<h1>The map on the device</h1>
+<div class="text">
+<p>Planned, not built, as of 2026-12-23. Akira, 2026-12-23, to the question where the weekly copy of
+OpenStreetMap's places should lie: &quot;lol what then just do it like comaps does so download to
+device&quot;. Claude's reading: a person downloads the map and the places once, and then they work
+without a connection.</p>
+<p>CoMaps does it with files it makes from OpenStreetMap's data, one for each area. The app asks a
+server of CoMaps' which map servers have them, and fetches them from there [64]. All of Finland is
+8 files, 853 MB in the version 261105 [65]. So the device needs no server after the download, and
+the download needs one. Kannu does the same in two parts. The rules are Claude's:</p>
+<table role="table">
+<thead role="rowgroup"><tr role="row"><th role="columnheader"></th><th role="columnheader">The places</th><th role="columnheader">The map under them</th>
+</tr>
+</thead><tbody role="rowgroup">
+<tr role="row"><td role="cell">What</td><td role="cell"><span class="column" aria-hidden="true">The places</span>All of Finland in one file, 4.1 MB packed: names, hours, phones, the search</td><td role="cell"><span class="column" aria-hidden="true">The map under them</span>The streets, buildings and water of an area the person picks</td>
+</tr><tr role="row"><td role="cell">From</td><td role="cell"><span class="column" aria-hidden="true">The places</span>Kannu's own release on GitHub, see <a class="spec" href="../../map/places-on-the-map/">Places on the map</a></td><td role="cell"><span class="column" aria-hidden="true">The map under them</span>OpenFreeMap, which lets an app do it [23]</td>
+</tr><tr role="row"><td role="cell">On</td><td role="cell"><span class="column" aria-hidden="true">The places</span>Every platform</td><td role="cell"><span class="column" aria-hidden="true">The map under them</span>Android, iPhone and Mac. Not yet Linux and Windows</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>The map's first opening offers &quot;Download Finland's shops and places, 4 MB&quot;. Without it the map
+works and has no cards and no search. After the first press newer files come by the rule under
+<a class="spec" href="../../map/places-on-the-map/">Places on the map</a>.</li>
+<li>&quot;Download this area&quot; saves what is on the screen, by MapLibre's own offline download. OpenFreeMap
+allows at most 3,000 tiles and 50 MB for one download, each started by the person, with
+MapLibre's default settings and a <code>User-Agent</code> that names the app [23]. The app counts the tiles
+before it starts and asks the person to zoom in when there are more.</li>
+<li>That is a square of about 55 km a side in the south of Finland. From samples of OpenFreeMap's
+tiles on 2026-12-23, zoom 12 to 14 of 57 km around Helsinki is about 42 MB in 2,929 tiles, and
+around Tampere about 17 MB. The saving itself was not tried in an app.</li>
+<li>MapLibre stops at 6,000 saved tiles unless the app raises that [66], so Kannu raises it: two
+towns would fill it.</li>
+<li>A list shows each saved area with its size and date, to fetch again or remove. Nothing is fetched
+again by itself. The limit of 50 MB under <a class="spec" href="../../map/drawing-the-map/">Drawing the map</a> is for areas that
+were only looked at.</li>
+<li>A sign-out removes the areas and the file, as it does the map's other data.</li>
+<li>It also tells less: OpenFreeMap sees which area was saved, once, and not what is looked at there
+afterwards.</li>
+</ul>
+<p><strong>Linux and Windows</strong></p>
+<p>They have the places on the device, with the search and the hours, and the pictures under them only
+online. OpenStreetMap's own server forbids any &quot;download for offline&quot; button [24]. A saved map there
+means drawing OpenFreeMap's data in place of ready pictures, which MapLibre does on Linux through Qt
+[37]. On Windows nothing was tried. It is a step of its own after the first version of the map.</p>
+<p><strong>Turned down</strong></p>
+<ul>
+<li>CoMaps' own files: its guide has a fork set up servers of its own [64], and its format is read
+by its own map engine.</li>
+<li>One file with the whole map of Finland, made by Kannu. It is what CoMaps has, and could lie on the
+same release, where a file may be up to 2 GiB [63]. The desktop would make hundreds of
+megabytes each week and every phone fetch them, for towns a person may never open. It can come
+later if areas prove too small.</li>
+</ul>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/map.md">map.md on GitHub</a></footer>
+</main>
+</body>
+</html>

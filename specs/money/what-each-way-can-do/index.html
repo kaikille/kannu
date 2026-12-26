@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>What each way can do | Kannu's specs</title>
+<meta name="description" content="Kannu cannot turn euros in MobilePay into bitcoin. Someone who has only MobilePay cannot pay a friend who takes only Lightning.">
+<meta property="og:title" content="What each way can do | Kannu's specs">
+<meta property="og:description" content="Kannu cannot turn euros in MobilePay into bitcoin. Someone who has only MobilePay cannot pay a friend who takes only Lightning.">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="What each way can do | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li><li><a href="../../money/">Money between friends</a></li></ol></nav>
+<h1>What each way can do</h1>
+<div class="text">
+<table role="table">
+<thead role="rowgroup"><tr role="row"><th role="columnheader">Way</th><th role="columnheader">What Kannu can do</th><th role="columnheader">What it cannot</th>
+</tr>
+</thead><tbody role="rowgroup">
+<tr role="row"><td role="cell"><span class="column" aria-hidden="true">Way</span>MobilePay</td><td role="cell"><span class="column" aria-hidden="true">What Kannu can do</span>Show whom to pay and how much, open the app on Android, and take the payer's and the receiver's word</td><td role="cell"><span class="column" aria-hidden="true">What it cannot</span>Fill in the receiver or the sum, see that a payment went, or hold euros. MobilePay's terms say that third parties' services may start payments between private people [4]. No public way to become one was found, and nobody has asked Vipps MobilePay</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Way</span>Lightning</td><td role="cell"><span class="column" aria-hidden="true">What Kannu can do</span>Fetch an invoice for the exact sum from the friend's address [5] [6], hand it to the payer's own wallet app or show it as a QR code, and pass on &quot;paid&quot; from the friend's wallet server where that answers it [7]</td><td role="cell"><span class="column" aria-hidden="true">What it cannot</span>Pay by itself, prove a payment, stop it or call it back</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Way</span>Cashu</td><td role="cell"><span class="column" aria-hidden="true">What Kannu can do</span>Reach a friend's Cashu app through its Lightning address, if it has one. Minibits has [8]</td><td role="cell"><span class="column" aria-hidden="true">What it cannot</span>Pay a Cashu app without one. Hold money without a keeper: whoever runs the mint has the bitcoin [9]</td>
+</tr>
+</tbody>
+</table>
+<p>Kannu cannot turn euros in MobilePay into bitcoin. Someone who has only MobilePay cannot pay a
+friend who takes only Lightning.</p>
+<p>A button for Cashu alone is left out until a friend needs it. Cashu has a format for asking for
+money, which few wallets take [10], and it would cost a value more in each bill and a test with
+each of those apps.</p>
+<p>MobilePay becomes Vipps on 12 January 2027, and existing codes keep working [11]. So the name
+stands in one place in each app and changes by that date.</p>
+<p>Its worth, said plainly: MobilePay's own groups already hold shared costs, who owes whom and a mark
+for what was paid outside the app [12] [13]. Kannu adds something when someone has no MobilePay,
+when the tally should be in this chat, or when Lightning is used. The sheet for asking says so:
+&quot;All on MobilePay? Its own request fills in the sum, and its groups keep the tally.&quot;</p>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/money.md">money.md on GitHub</a></footer>
+</main>
+</body>
+</html>

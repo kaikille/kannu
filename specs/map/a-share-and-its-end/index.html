@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>A share and its end | Kannu's specs</title>
+<meta name="description" content="A share and its end">
+<meta property="og:title" content="A share and its end | Kannu's specs">
+<meta property="og:description" content="A share and its end">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="A share and its end | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li><li><a href="../../map/">The live map</a></li></ol></nav>
+<h1>A share and its end</h1>
+<div class="text">
+<ul>
+<li>A share belongs to one account, one group and one device, and goes to the whole group.</li>
+<li>A person has at most one share in a group. Starting one on a second phone ends the first.</li>
+<li>A share ends at its time, by Stop on any device of the same account, when the person leaves the
+group or is removed from it, when the device that shares signs out or is taken out of the group,
+and when that device loses the permission.</li>
+<li>A share that has ended stays ended, also when the person comes back to the group with a new
+invitation.</li>
+<li>So a device ends its own shares in a group the moment Marmot tells it that it is out,
+<code>MARMOT_GROUP_EVENT_KIND_LOCAL_GROUP_COPY_TERMINATED</code> in Marmot C, and not once it has looked at
+the group: by then it can be back in it.</li>
+<li>A group that an admin disbanded, which another Marmot app can do, counts as one that this device
+is not in, although Marmot still calls the account a member: <code>lifecycle_state</code> in its roster is
+<code>Disbanded</code>. Marmot tells of it with <code>MARMOT_GROUP_EVENT_KIND_GROUP_STATE_CHANGED</code> and the change
+<code>group_disbanded</code>, and repeats that once at most, at the next start, so it can be missed. A device
+that hears it ends its share there at once, and one that did not looks at each wake, before a
+start and before a send. The share ends, the closing events go and then the keys, and it sends no
+position and no 4841, since nothing can be sent to that group. That Marmot tells it, and once more
+at the next start, was run on Linux on 2026-12-23. The rest was read in MDK's code at 0.21.0 and
+not run.</li>
+<li>This device is in a group only when three things hold: <code>self_membership</code> in the group's roster is
+<code>Member</code>, the invitation is accepted and the group is not disbanded. The account's name among the
+members is not enough, since another device of the account can be in the group without this one.
+The group's record is read after its roster, so that it is never the older of the two.</li>
+<li>A group whose invitation is not accepted yet, <code>pending_confirmation</code> in the group's record, counts
+as one that this device is not in: nothing is shared there, and a share from before is over.</li>
+<li>Before a device tells Marmot that an invitation is accepted, it ends its own shares in that group.
+Any that it still has there is from before the invitation, taken out and invited again while the
+app was closed. It writes that down, sends nothing and waits for no relay, so that accepting is
+not held up, and what is still to be told goes at the next wake or start. When it cannot write it
+down, the person's answer goes on, and the shares have ended until a restart.</li>
+<li>A share whose phone is lost or wiped can send no end. So the event that announces it counts for
+7 days at most, Judgement, and a phone that shares longer sends a new one before that.</li>
+<li>A guest of a guest room never gets the map, a share's events or its key.</li>
+<li>Whoever joins the group later sees each person from that person's next position on.</li>
+</ul>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/map.md">map.md on GitHub</a></footer>
+</main>
+</body>
+</html>

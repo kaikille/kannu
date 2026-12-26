@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>The list | Kannu's specs</title>
+<meta name="description" content="Every question names the group, has Cancel, and its button says the act again. Claude, all of them:">
+<meta property="og:title" content="The list | Kannu's specs">
+<meta property="og:description" content="Every question names the group, has Cancel, and its button says the act again. Claude, all of them:">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="The list | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li><li><a href="../../members/">A group's members</a></li></ol></nav>
+<h1>The list</h1>
+<div class="text">
+<ul>
+<li>Members is a button in the chat's title bar, as Android has it. On a phone and in a narrow window
+it opens a page of its own, in a wide window a column to the right of the chat. Claude.</li>
+<li>One's own row comes first, then the others by name. A row, one for each account, shows the name,
+the short npub, since two people can choose one name, &quot;You&quot; or &quot;Admin&quot; where it is so, and &quot;2
+devices&quot; where Marmot counts more than one. Claude.</li>
+<li>A row says &quot;Invitation not delivered yet&quot;, or &quot;Invitation not delivered&quot; once Marmot has given it
+up, after 7 days at most, from <code>marmot_invite_deliveries</code>. That lists only people this account
+invited, and does not know who joined: the guide, &quot;Invite delivery&quot;. Claude.</li>
+<li>A press on a row, or its menu button on a computer, opens its acts: Remove from group, and Make
+admin or Remove as admin. One's own row has Stop being an admin,
+<code>marmot_self_demote_admin_detailed</code>. Add people stands above the list and opens the Invite that
+exists. Leave group stands under it. Claude.</li>
+<li>The app reads the list when it opens, at <code>GROUP_STATE_UPDATED</code>, at every <code>GROUP_EVENT</code> but a
+message, and at <code>INVITE_DELIVERY_CHANGED</code> and <code>GROUP_CHANGE_SUPERSEDED</code>, which are events of their
+own. <code>kannu_core</code> does not pass on those two today, nor the kinds <code>QUEUED_INTENT_REFUSED</code> and
+<code>GROUP_CHANGE_NOT_DELIVERED</code> of a <code>GROUP_EVENT</code>. Claude.</li>
+</ul>
+<p>Every question names the group, has Cancel, and its button says the act again. Claude, all of them:</p>
+<table role="table">
+<thead role="rowgroup"><tr role="row"><th role="columnheader">Act</th><th role="columnheader">Question</th>
+</tr>
+</thead><tbody role="rowgroup">
+<tr role="row"><td role="cell"><span class="column" aria-hidden="true">Act</span>Remove</td><td role="cell"><span class="column" aria-hidden="true">Question</span>&quot;Remove Bob from Friends? Bob gets no new messages. What Bob has already received stays with Bob. To come back, Bob needs a new invitation.&quot;</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Act</span>Remove, with a guest room open</td><td role="cell"><span class="column" aria-hidden="true">Question</span>The same after this first sentence: &quot;The open guest room ends first, for everyone in it, guests too.&quot;</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Act</span>Make admin</td><td role="cell"><span class="column" aria-hidden="true">Question</span>&quot;Make Bob an admin of Friends? Bob can then add and remove people, you too, and choose who is an admin.&quot;</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Act</span>Remove as admin</td><td role="cell"><span class="column" aria-hidden="true">Question</span>&quot;Remove Bob as an admin of Friends? Bob stays in the group.&quot;</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Act</span>Stop being an admin</td><td role="cell"><span class="column" aria-hidden="true">Question</span>&quot;Stop being an admin of Friends? Only another admin can make you one again.&quot;</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Act</span>Leave</td><td role="cell"><span class="column" aria-hidden="true">Question</span>&quot;Leave Friends? You get no new messages, and the others keep yours. The old messages stay on this device until you delete them. To come back, you need a new invitation.&quot;</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Act</span>Leave, as the only host in the guest room</td><td role="cell"><span class="column" aria-hidden="true">Question</span>The same after this first sentence: &quot;The guest room ends, and its guests are put out.&quot;</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Act</span>Leave, where one's own row counts more than one device</td><td role="cell"><span class="column" aria-hidden="true">Question</span>The same, then &quot;Your other device stays in the group.&quot;, and for an admin &quot;Your other device stays in the group, but you are no longer an admin there.&quot;</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Act</span>Delete chat</td><td role="cell"><span class="column" aria-hidden="true">Question</span>&quot;Delete Friends from this device? Its messages go from here for good. The others keep theirs. To come back, you need a new invitation.&quot;</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Act</span>Delete chat, while a leave is under way</td><td role="cell"><span class="column" aria-hidden="true">Question</span>The same after these first sentences: &quot;Your leave may not have reached the others yet. If you delete now, they may go on seeing you in the group until an admin removes you.&quot;</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Act</span>Delete chat, where a stuck change holds back Leave</td><td role="cell"><span class="column" aria-hidden="true">Question</span>The same, then &quot;The others are not told. They go on seeing you in the group until an admin removes you.&quot;</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Act</span>Delete chat, with nobody else in the group</td><td role="cell"><span class="column" aria-hidden="true">Question</span>&quot;Delete Friends from this device? Nobody else is in it, so its messages may exist nowhere else.&quot;, or, with another device of the account in it, &quot;Delete Friends from this device? Your other device stays in the group.&quot;</td>
+</tr>
+</tbody>
+</table>
+<p>Where an admin goes or stops being one, the feed's design adds a sentence to the question: &quot;Posts
+Bob hid may be shown again&quot;, or &quot;Posts you hid may be shown again&quot;. For Leave it also counts the
+posts and deletes that still wait, see
+<a class="spec" href="../../feed/several-devices-leaving-and-coming-back/">Several devices, leaving and coming back</a>.</p>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/members.md">members.md on GitHub</a></footer>
+</main>
+</body>
+</html>

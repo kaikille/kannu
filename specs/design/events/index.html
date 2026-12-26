@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Events | Kannu's specs</title>
+<meta name="description" content="Each event is a custom Marmot event in the group, sent with MarmotKit's sendCustomEvent: no tags, and a JSON object as its content. The group encrypts it like a message, so every member's device...">
+<meta property="og:title" content="Events | Kannu's specs">
+<meta property="og:description" content="Each event is a custom Marmot event in the group, sent with MarmotKit's sendCustomEvent: no tags, and a JSON object as its content. The group encrypts it like a message, so every member's device...">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="Events | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li><li><a href="../../design/the-voice-room/">The voice room</a></li></ol></nav>
+<h1>Events</h1>
+<div class="text">
+<p>Each event is a custom Marmot event in the group, sent with MarmotKit's <code>sendCustomEvent</code>: no
+tags, and a JSON object as its content. The group encrypts it like a message, so every member's
+device reads it, in the room or not, and nobody else does.</p>
+<table role="table">
+<thead role="rowgroup"><tr role="row"><th role="columnheader">Kind</th><th role="columnheader">Name</th><th role="columnheader">Sent</th><th role="columnheader">Fields</th>
+</tr>
+</thead><tbody role="rowgroup">
+<tr role="row"><td role="cell"><span class="column" aria-hidden="true">Kind</span>4810</td><td role="cell"><span class="column" aria-hidden="true">Name</span>join</td><td role="cell"><span class="column" aria-hidden="true">Sent</span>when the device has entered the room, and again after a pause or for a lost link, see <a class="spec" href="../../design/rules/">Rules</a></td><td role="cell"><span class="column" aria-hidden="true">Fields</span><code>v</code>, <code>session</code></td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Kind</span>4811</td><td role="cell"><span class="column" aria-hidden="true">Name</span>leave</td><td role="cell"><span class="column" aria-hidden="true">Sent</span>when the device leaves the room</td><td role="cell"><span class="column" aria-hidden="true">Fields</span><code>v</code>, <code>session</code></td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Kind</span>4812</td><td role="cell"><span class="column" aria-hidden="true">Name</span>offer</td><td role="cell"><span class="column" aria-hidden="true">Sent</span>to open a link to one device</td><td role="cell"><span class="column" aria-hidden="true">Fields</span><code>v</code>, <code>session</code>, <code>to</code>, <code>link</code>, <code>sdp</code></td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Kind</span>4813</td><td role="cell"><span class="column" aria-hidden="true">Name</span>answer</td><td role="cell"><span class="column" aria-hidden="true">Sent</span>once, by the device an offer names</td><td role="cell"><span class="column" aria-hidden="true">Fields</span><code>v</code>, <code>session</code>, <code>to</code>, <code>link</code>, <code>sdp</code></td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Kind</span>4814</td><td role="cell"><span class="column" aria-hidden="true">Name</span>here</td><td role="cell"><span class="column" aria-hidden="true">Sent</span>since 2026-12-26, by a device in the room: at a switch of its hearing and every 5 minutes, see <a class="spec" href="../../design/voice-as-in-discord/">Voice as in Discord</a></td><td role="cell"><span class="column" aria-hidden="true">Fields</span><code>v</code>, <code>session</code>, <code>deafened</code>, <code>n</code></td>
+</tr>
+</tbody>
+</table>
+<table role="table">
+<thead role="rowgroup"><tr role="row"><th role="columnheader">Field</th><th role="columnheader">Value</th>
+</tr>
+</thead><tbody role="rowgroup">
+<tr role="row"><td role="cell"><span class="column" aria-hidden="true">Field</span><code>v</code></td><td role="cell"><span class="column" aria-hidden="true">Value</span>1. A device ignores an event with any other value</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Field</span><code>session</code></td><td role="cell"><span class="column" aria-hidden="true">Value</span>The sending device's name for this stay in the room: 16 lowercase hex digits from 8 random bytes, new at every join</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Field</span><code>to</code></td><td role="cell"><span class="column" aria-hidden="true">Value</span>The device the event is for: <code>{&quot;account&quot;: &quot;&lt;its account's public key in hex&gt;&quot;, &quot;session&quot;: &quot;&lt;its session&gt;&quot;}</code></td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Field</span><code>link</code></td><td role="cell"><span class="column" aria-hidden="true">Value</span>The link's name: 16 lowercase hex digits, picked by the offering device. The answer repeats it</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Field</span><code>sdp</code></td><td role="cell"><span class="column" aria-hidden="true">Value</span>The WebRTC session description, complete: the device first waits for its network candidates, 2 seconds at most, so no candidate travels as an event of its own. 32768 bytes at most</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Field</span><code>deafened</code></td><td role="cell"><span class="column" aria-hidden="true">Value</span><code>true</code> while the person hears nobody and nobody hears them, else <code>false</code></td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Field</span><code>n</code></td><td role="cell"><span class="column" aria-hidden="true">Value</span>The number of this <code>here</code> in the sender's stay, an integer from 1 to 9007199254740991. Of two, the higher one is the newer</td>
+</tr>
+</tbody>
+</table>
+<p>A join reads <code>{&quot;session&quot;:&quot;3f9a02c41be07d55&quot;,&quot;v&quot;:1}</code>.</p>
+<p>The kinds are numbers MarmotKit keeps for nothing of its own: <code>sendCustomEvent</code> refuses a
+kind it reserves, and the relay test sent the first four. The table of kinds in the Nostr NIPs
+repository lists none of those [14]. An app from before 2026-12-26 passes over a <code>here</code>. The events carry no tags, so nothing in them can pass for a
+mention.</p>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/design.md">design.md on GitHub</a></footer>
+</main>
+</body>
+</html>

@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>The bill's events | Kannu's specs</title>
+<meta name="description" content="Custom events without tags, whose content is a JSON object with its keys in alphabetical order. The registry of kinds [1] has none of these numbers, read on 2026-12-23. Each has at, the...">
+<meta property="og:title" content="The bill's events | Kannu's specs">
+<meta property="og:description" content="Custom events without tags, whose content is a JSON object with its keys in alphabetical order. The registry of kinds [1] has none of these numbers, read on 2026-12-23. Each has at, the...">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="The bill's events | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li><li><a href="../../money/">Money between friends</a></li></ol></nav>
+<h1>The bill's events</h1>
+<div class="text">
+<p>Custom events without tags, whose content is a JSON object with its keys in alphabetical order. The
+registry of kinds [1] has none of these numbers, read on 2026-12-23. Each has <code>at</code>, the
+milliseconds since 1970-01-01 UTC, and <code>v</code>, which is 1.</p>
+<table role="table">
+<thead role="rowgroup"><tr role="row"><th role="columnheader">Kind</th><th role="columnheader">Meaning</th><th role="columnheader">Other fields</th>
+</tr>
+</thead><tbody role="rowgroup">
+<tr role="row"><td role="cell"><span class="column" aria-hidden="true">Kind</span>4861</td><td role="cell"><span class="column" aria-hidden="true">Meaning</span>A bill</td><td role="cell"><span class="column" aria-hidden="true">Other fields</span><code>bill</code>, 32 random hex digits; <code>cents</code>, the total, from 1 to 1,000,000; <code>from</code>, a list of <code>cents</code> and <code>who</code> with each person once; <code>lightning</code> and <code>mobilepay</code>, how to pay, or empty; <code>note</code>, at most 140 characters; <code>old</code>, the bill it replaces, or empty</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Kind</span>4862</td><td role="cell"><span class="column" aria-hidden="true">Meaning</span>My payment</td><td role="cell"><span class="column" aria-hidden="true">Other fields</span><code>asker</code>; <code>bill</code>; <code>cents</code>; <code>dev</code>, 16 random hex digits, this device's own for this bill; <code>state</code>, one of <code>paying</code>, <code>paid</code>, <code>failed</code>, and <code>wrong</code> for the wrong person; <code>try</code>, from 1 up; <code>way</code>, one of <code>lightning</code>, <code>mobilepay</code> and <code>outside</code>; <code>word</code>, <code>payer</code> or <code>server</code>; for Lightning also <code>id</code>, the payment's number, <code>rate</code> and <code>sat</code></td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Kind</span>4863</td><td role="cell"><span class="column" aria-hidden="true">Meaning</span>An answer</td><td role="cell"><span class="column" aria-hidden="true">Other fields</span><code>asker</code>; <code>bill</code>; <code>what</code>, one of <code>arrived</code>, <code>not-arrived</code>, <code>declined</code> and <code>cancelled</code>; <code>who</code>. For the first two also <code>dev</code> and <code>try</code>, empty and 0 when Kannu knows of no payment. For <code>arrived</code> also <code>cents</code>, all that has come from that person for this debt so far. An empty <code>who</code> cancels for everyone</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Kind</span>4860</td><td role="cell"><span class="column" aria-hidden="true">Meaning</span>How to pay me unasked, one chat at a time. Empty withdraws it. Built last</td><td role="cell"><span class="column" aria-hidden="true">Other fields</span><code>lightning</code>, <code>mobilepay</code></td>
+</tr>
+</tbody>
+</table>
+<p>A bill and a payment, with the ids cut here:</p>
+<pre tabindex="0"><code>{&quot;at&quot;:1798020000000,&quot;bill&quot;:&quot;9f2c...&quot;,&quot;cents&quot;:3750,&quot;from&quot;:[{&quot;cents&quot;:1250,&quot;who&quot;:&quot;a1...&quot;},{&quot;cents&quot;:1250,&quot;who&quot;:&quot;b2...&quot;}],&quot;lightning&quot;:&quot;anna@wallet.example&quot;,&quot;mobilepay&quot;:&quot;contacts&quot;,&quot;note&quot;:&quot;pizza&quot;,&quot;old&quot;:&quot;&quot;,&quot;v&quot;:1}
+{&quot;asker&quot;:&quot;c3...&quot;,&quot;at&quot;:1798020060000,&quot;bill&quot;:&quot;9f2c...&quot;,&quot;cents&quot;:1250,&quot;dev&quot;:&quot;5e1d...&quot;,&quot;state&quot;:&quot;paying&quot;,&quot;try&quot;:1,&quot;v&quot;:1,&quot;way&quot;:&quot;mobilepay&quot;,&quot;word&quot;:&quot;payer&quot;}
+</code></pre>
+<ul>
+<li>A reader ignores fields it does not know. A missing or wrong field or a key twice drops the
+event, apart from the unknown values named below.</li>
+<li><strong>One debt.</strong> A bill is the asker's account and its number together, so nobody can take over
+another's. Bills of one asker tied by <code>old</code> are versions of one debt: the highest <code>at</code> counts,
+then the higher event id, and only that one can show Pay. Payments and answers for any version
+count for the whole debt, so a payment that hangs on the old version keeps Pay away from the new.
+Only a <code>declined</code> holds for its own version alone.</li>
+<li><strong>A number sent twice.</strong> Any change takes a new number. Two bills of one asker with the same
+number and other contents get no Pay on either: &quot;Two versions of this bill came. Ask Anna.&quot;
+Devices can receive the two in different orders, so &quot;the first one counts&quot; would differ between
+them.</li>
+<li><strong>One payment</strong> is <code>bill</code>, <code>dev</code> and <code>try</code>. Its newest event counts. <code>failed</code> and <code>wrong</code> end it,
+and another device of the same person may send them. <code>wrong</code> is a state of its own, so that
+nothing says &quot;failed&quot; of money that went. An <code>arrived</code> that names the payment ends it too, so the
+rest can be paid.</li>
+<li><strong>Who may say what.</strong> Only the asker cancels and says arrived. Only the one asked declines and
+pays. Anyone else's event counts for nothing. What someone sent while a member counts after they
+leave too.</li>
+<li><strong>Dates only order the events of one account.</strong> No bill, payment or answer is dropped for its
+date. A sender's <code>at</code> is above the highest it knows of its own account on that debt. Only a 4860
+more than 7 days ahead is refused, judged once when it arrives.</li>
+<li><strong>Rows Marmot invalidated</strong> count for nobody, with one exception: a person's own <code>paying</code> or
+<code>paid</code> takes Pay away on that person's devices until a <code>failed</code>. The device that sent it sends it
+again, with a higher <code>at</code>.</li>
+<li><strong>Newer apps</strong>, from the first version on: an unknown <code>way</code> or <code>state</code> counts as a payment, shown
+as &quot;Paid in a newer Kannu&quot;. Otherwise a later wallet would make older apps offer Pay twice. An
+unknown value of <code>lightning</code> or <code>mobilepay</code> hides that one way and keeps the bill. The known ones
+of <code>mobilepay</code> are empty, <code>contacts</code>, a phone number that begins with <code>+</code>, and exactly
+<code>https://qr.vipps.no/p/</code> and a code. Nothing else is ever opened, so no member can plant a web
+address.</li>
+<li>An event that comes before its bill is kept. A new device gets no old bills and says so, and no
+Pay stands on a bill that came by a copy of the history.</li>
+<li>Never in an event: a balance, a key, an invoice or a coin. An event cannot be taken back.</li>
+<li><strong>Sent</strong> means that the event's own row in <code>marmot_messages</code> has a <code>source_epoch</code> and is not
+invalidated, as in <a class="spec" href="../../feed/sending-a-post/">Sending a post</a>. &quot;Not sent&quot; never means that nobody
+has it.</li>
+</ul>
+<p>The state of one person's part is the first of these that fits:</p>
+<table role="table">
+<thead role="rowgroup"><tr role="row"><th role="columnheader">State</th><th role="columnheader">When</th><th role="columnheader">Pay</th>
+</tr>
+</thead><tbody role="rowgroup">
+<tr role="row"><td role="cell"><span class="column" aria-hidden="true">State</span>Arrived</td><td role="cell"><span class="column" aria-hidden="true">When</span>The asker's newest <code>arrived</code> reaches the part</td><td role="cell"><span class="column" aria-hidden="true">Pay</span>No</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">State</span>Cancelled</td><td role="cell"><span class="column" aria-hidden="true">When</span>The asker cancelled it, unless a <code>paid</code> still waits for an answer</td><td role="cell"><span class="column" aria-hidden="true">Pay</span>No</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">State</span>Disputed</td><td role="cell"><span class="column" aria-hidden="true">When</span>A <code>not-arrived</code> for a payment that has not ended</td><td role="cell"><span class="column" aria-hidden="true">Pay</span>No</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">State</span>Paid</td><td role="cell"><span class="column" aria-hidden="true">When</span>A <code>paid</code> that has not ended</td><td role="cell"><span class="column" aria-hidden="true">Pay</span>No</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">State</span>Waiting</td><td role="cell"><span class="column" aria-hidden="true">When</span>A <code>paying</code> that has not ended</td><td role="cell"><span class="column" aria-hidden="true">Pay</span>No</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">State</span>Declined</td><td role="cell"><span class="column" aria-hidden="true">When</span>The person said they do not owe it</td><td role="cell"><span class="column" aria-hidden="true">Pay</span>No</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">State</span>Failed</td><td role="cell"><span class="column" aria-hidden="true">When</span>The last payment ended in <code>failed</code> or <code>wrong</code></td><td role="cell"><span class="column" aria-hidden="true">Pay</span>Yes, for what is still owed</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">State</span>Open</td><td role="cell"><span class="column" aria-hidden="true">When</span>None of the above</td><td role="cell"><span class="column" aria-hidden="true">Pay</span>Yes, for what is still owed</td>
+</tr>
+</tbody>
+</table>
+<p>Nothing ends by time. A payment over Lightning can hang for hours or days [21], and the bill then
+stays Waiting without Pay. Kannu never offers by itself to pay again.</p>
+<p>These rules were run on 2026-12-23 as a small model of the states, 30 cases in every order of
+arrival, with none wrong. It is a model and not Kannu's code.</p>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/money.md">money.md on GitHub</a></footer>
+</main>
+</body>
+</html>

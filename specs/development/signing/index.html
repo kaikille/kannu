@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Signing | Kannu's specs</title>
+<meta name="description" content="The app is signed with Akira's own developer team, the one Mismeet uses (Akira, 2026-12-05: &quot;Done, yes own team&quot;, to whether Kannu is signed with their own team as Mismeet is). Put the team...">
+<meta property="og:title" content="Signing | Kannu's specs">
+<meta property="og:description" content="The app is signed with Akira's own developer team, the one Mismeet uses (Akira, 2026-12-05: &quot;Done, yes own team&quot;, to whether Kannu is signed with their own team as Mismeet is). Put the team...">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="Signing | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li><li><a href="../../development/">Development</a></li></ol></nav>
+<h1>Signing</h1>
+<div class="text">
+<p>The app is signed with Akira's own developer team, the one Mismeet uses (Akira, 2026-12-05: &quot;Done,
+yes own team&quot;, to whether Kannu is signed with their own team as Mismeet is). Put the team
+identifier and the iPhone's identifier where the build commands read them; both files are
+git-ignored:</p>
+<pre tabindex="0"><code>printf '%s\n' &quot;TEAM_ID_HERE&quot; &gt; src/apple/.team-id &amp;&amp; \
+  printf '%s\n' &quot;DEVICE_ID_HERE&quot; &gt; src/apple/.device-id
+</code></pre>
+<p><code>xcrun devicectl list devices</code> prints the iPhone's identifier.</p>
+<ul>
+<li>The Mac app signs with the Apple Development certificate in the login keychain. The signed build
+and install commands are in <a href="https://github.com/kaikille/kannu/blob/main/src/apple/CLAUDE.md">src/apple/CLAUDE.md</a>.</li>
+<li>The iPhone app signs through the team's App Store Connect key, the one Mismeet uses (Akira,
+2026-12-05: &quot;Yes, use the key&quot;): Xcode has no Apple Account signed in. <code>src/apple/.asc-key</code>,
+git-ignored, holds the key file's path and the issuer id, as Mismeet's <code>ios/.asc-key</code> does.</li>
+<li>On the Mac, MarmotKit keeps each account's key in the login keychain, where one item under the
+service <code>app.kannu</code> was on 2026-12-08. Not checked: whether a signed build reads a key back
+after a rebuild without a password dialog.</li>
+</ul>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/development.md">development.md on GitHub</a></footer>
+</main>
+</body>
+</html>

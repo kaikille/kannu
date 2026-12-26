@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Who learns what of a share | Kannu's specs</title>
+<meta name="description" content="A member's device, or one of a former member, together with events that a relay or anyone else kept, gives the positions sent under each key it was given, see Why a position is no group event.">
+<meta property="og:title" content="Who learns what of a share | Kannu's specs">
+<meta property="og:description" content="A member's device, or one of a former member, together with events that a relay or anyone else kept, gives the positions sent under each key it was given, see Why a position is no group event.">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="Who learns what of a share | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li><li><a href="../../map/">The live map</a></li></ol></nav>
+<h1>Who learns what of a share</h1>
+<div class="text">
+<table role="table">
+<thead role="rowgroup"><tr role="row"><th role="columnheader">Who</th><th role="columnheader">Learns</th><th role="columnheader">Does not learn</th>
+</tr>
+</thead><tbody role="rowgroup">
+<tr role="row"><td role="cell"><span class="column" aria-hidden="true">Who</span>A relay for positions</td><td role="cell"><span class="column" aria-hidden="true">Learns</span>That some key sends an encrypted event of one size, when and from which address; for a device that watches, which keys it asks for, so which addresses belong to one circle. It may keep every event for good</td><td role="cell"><span class="column" aria-hidden="true">Does not learn</span>The position, the account and the group</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Who</span>Anyone who asks those relays for the kind</td><td role="cell"><span class="column" aria-hidden="true">Learns</span>Each key's times, as they come, and so when it starts and stops. They can keep every event too</td><td role="cell"><span class="column" aria-hidden="true">Does not learn</span>The same, and the addresses</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Who</span>Whoever has or had one of a person's 4840s: a member, one who was removed, a lost device</td><td role="cell"><span class="column" aria-hidden="true">Learns</span>Whose key it is, and so the person's times. A new key starts within seconds of the old one's last event, so the times can be followed through every change of key. Shares in several groups send in the same second, so a member of one group can see that the person shares with another</td><td role="cell"><span class="column" aria-hidden="true">Does not learn</span>A position under a key they were not given, and which other group</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Who</span>nos.lol, which also answers the lookup of an existing key's relay lists</td><td role="cell"><span class="column" aria-hidden="true">Learns</span>The account behind a share's key, when that phone signed in with an existing key from the same address</td><td role="cell"><span class="column" aria-hidden="true">Does not learn</span>The position and the group</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Who</span>The group's own relays</td><td role="cell"><span class="column" aria-hidden="true">Learns</span>A new connection from the phone's address about 3 seconds before each position, see <a class="spec" href="../../map/proof-that-a-relay-answered/">Proof that a relay answered</a>, and so that this account's device shares and when it sends</td><td role="cell"><span class="column" aria-hidden="true">Does not learn</span>The position and the share's key</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Who</span>relay.primal.net, which is also the group's relay</td><td role="cell"><span class="column" aria-hidden="true">Learns</span>It can put the above beside the group's messages and the public profiles that come from the same address at the same time, and so work out which account and group a key belongs to</td><td role="cell"><span class="column" aria-hidden="true">Does not learn</span>The position</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Who</span>The maps app a person opens for directions</td><td role="cell"><span class="column" aria-hidden="true">Learns</span>The exact position of the member it was opened for</td><td role="cell"><span class="column" aria-hidden="true">Does not learn</span>Who that is</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Who</span>OpenFreeMap or OpenStreetMap</td><td role="cell"><span class="column" aria-hidden="true">Learns</span>The part of the map on the screen, the device's address and that Kannu asks, see <a class="spec" href="../../map/who-learns-what-of-the-map/">Who learns what of the map</a>. The map starts framed on the people, so that is a hint of where they are</td><td role="cell"><span class="column" aria-hidden="true">Does not learn</span>The members, and that these points are people</td>
+</tr>
+</tbody>
+</table>
+<p>A member's device, or one of a former member, together with events that a relay or anyone else kept,
+gives the positions sent under each key it was given, see
+<a class="spec" href="../../map/why-a-position-is-no-group-event/">Why a position is no group event</a>.</p>
+<p>What a device keeps: the two share events in Marmot's encrypted database like any message, which
+hold keys and times and no position; on the phone that shares, the share's keys, its group, its
+end, the members' device counts, the group's epoch and the time of its last event; on a device
+whose Stop for another one's share has not reached the group yet, that share's id, group and end;
+positions in memory only, others' and its own; the map's pictures; and the file of places. Never
+logged: a position, a share's keys, the address of a picture, and a place someone tapped, searched
+for or proposed.</p>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/map.md">map.md on GitHub</a></footer>
+</main>
+</body>
+</html>

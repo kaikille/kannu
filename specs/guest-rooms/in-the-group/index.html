@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>In the group | Kannu's specs</title>
+<meta name="description" content="Two custom events in the group, sent and read as the voice room's are: no tags, a JSON object as content.">
+<meta property="og:title" content="In the group | Kannu's specs">
+<meta property="og:description" content="Two custom events in the group, sent and read as the voice room's are: no tags, a JSON object as content.">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="In the group | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li><li><a href="../../guest-rooms/">Guest rooms</a></li><li><a href="../../guest-rooms/a-guest-rooms-events-and-rules/">A guest room's events and rules</a></li></ol></nav>
+<h1>In the group</h1>
+<div class="text">
+<p>Two custom events in the group, sent and read as the voice room's are: no tags, a JSON object
+as content.</p>
+<table role="table">
+<thead role="rowgroup"><tr role="row"><th role="columnheader">Kind</th><th role="columnheader">Name</th><th role="columnheader">Sent</th><th role="columnheader">Fields</th>
+</tr>
+</thead><tbody role="rowgroup">
+<tr role="row"><td role="cell"><span class="column" aria-hidden="true">Kind</span>4820</td><td role="cell"><span class="column" aria-hidden="true">Name</span>guest room open</td><td role="cell"><span class="column" aria-hidden="true">Sent</span>by the member who makes a guest room</td><td role="cell"><span class="column" aria-hidden="true">Fields</span><code>v</code>, <code>code</code>, <code>secret</code></td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Kind</span>4821</td><td role="cell"><span class="column" aria-hidden="true">Name</span>guest room closed</td><td role="cell"><span class="column" aria-hidden="true">Sent</span>by the member who ends it</td><td role="cell"><span class="column" aria-hidden="true">Fields</span><code>v</code>, <code>code</code></td>
+</tr>
+</tbody>
+</table>
+<p><code>v</code> is 1. <code>code</code> is the code's 10 characters with no hyphen, and <code>secret</code> is the room's secret
+key, 64 lowercase hex digits, so every member's app can act as a host. An app takes a 4820 only
+from a member of the group, only when the code derived from <code>secret</code> is its <code>code</code>, and shows
+that room as open until a 4821 names the code or the 4820 is 12 hours old. Like the room's list
+of who joined, that is a hint. A group shows its newest open guest room. An open reads
+<code>{&quot;code&quot;:&quot;8nkyge6kca&quot;,&quot;secret&quot;:&quot;&lt;64 hex digits&gt;&quot;,&quot;v&quot;:1}</code>.</p>
+<p>Since the first build: a 4821 is taken from any member, whenever it arrives, so a 4820 that
+arrives after its 4821 shows nothing; and a host in a room whose 4821 arrives leaves that room,
+also when the room's <code>end</code> never reached it. The review of 2026-12-23: a device does not enter a
+room that it ended or whose <code>end</code> or 4821 it has taken, also when its person asked to join before
+that.</p>
+<p>Claude's, 2026-12-23: while the device is in a guest room of a group, or on its way into one, the
+group shows that room and its link in place of its newest, also once the room's 4820 is over 12
+hours old, until a 4821 names it. A room being made has no link before its own 4820 is out. Linux
+does this, and Windows shares its code; so do the Mac and the iPhone.</p>
+<p>The second review of 2026-12-23, see the next section: a 4820 whose time is later than the device's
+clock counts from its arrival, for the 12 hours and for which room is the newest. Otherwise a member
+could keep a room on show, before every later one, for as long as they like. The Mac and the iPhone
+do this; Linux does not yet.</p>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/guest-rooms.md">guest-rooms.md on GitHub</a></footer>
+</main>
+</body>
+</html>

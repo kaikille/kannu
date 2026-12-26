@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Who learns what of the map | Kannu's specs</title>
+<meta name="description" content="What is typed, what is tapped, the distances and &quot;open now&quot; stay on the device. The ground under a place does not, since the server hands it out in squares. At Helsinki's latitude:">
+<meta property="og:title" content="Who learns what of the map | Kannu's specs">
+<meta property="og:description" content="What is typed, what is tapped, the distances and &quot;open now&quot; stay on the device. The ground under a place does not, since the server hands it out in squares. At Helsinki's latitude:">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="Who learns what of the map | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li><li><a href="../../map/">The live map</a></li><li><a href="../../map/the-maps-open-questions/">The map's open questions</a></li></ol></nav>
+<h1>Who learns what of the map</h1>
+<div class="text">
+<p>What is typed, what is tapped, the distances and &quot;open now&quot; stay on the device. The ground under a
+place does not, since the server hands it out in squares. At Helsinki's latitude:</p>
+<table role="table">
+<thead role="rowgroup"><tr role="row"><th role="columnheader"></th><th role="columnheader">Android, iPhone, Mac</th><th role="columnheader">Linux, Windows</th>
+</tr>
+</thead><tbody role="rowgroup">
+<tr role="row"><td role="cell">Server</td><td role="cell"><span class="column" aria-hidden="true">Android, iPhone, Mac</span>OpenFreeMap, through Cloudflare [58]</td><td role="cell"><span class="column" aria-hidden="true">Linux, Windows</span>OpenStreetMap</td>
+</tr><tr role="row"><td role="cell">Smallest square it is asked for</td><td role="cell"><span class="column" aria-hidden="true">Android, iPhone, Mac</span>1,217 m, at any zoom: its tiles stop at 14 [56]</td><td role="cell"><span class="column" aria-hidden="true">Linux, Windows</span>152 m at zoom 17, 76 m at 18, 38 m at 19</td>
+</tr><tr role="row"><td role="cell">Its logs</td><td role="cell"><span class="column" aria-hidden="true">Android, iPhone, Mac</span>Access logs without address or square. Error logs may hold both, for 7 days. In an attack or a fault addresses may be kept for up to 30 days [58]</td><td role="cell"><span class="column" aria-hidden="true">Linux, Windows</span>Address, square, time and app name [59] [60]. For how long was not found</td>
+</tr><tr role="row"><td role="cell">What it publishes</td><td role="cell"><span class="column" aria-hidden="true">Android, iPhone, Mac</span>Nothing found</td><td role="cell"><span class="column" aria-hidden="true">Linux, Windows</span>Each square asked for at least 10 times from at least 3 addresses in a day, without them [60]</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>Every request names Kannu: OpenStreetMap's rules ask for it [24], and MapLibre sends the app's
+name by itself [61].</li>
+<li>So when several members open one place within minutes, the server sees as many addresses that name
+Kannu ask for the same squares: a circle of friends, a place and roughly a time. Counted from the
+trial file, half of all places share their square with at most one other at zoom 18 and two at 17.
+In a square of 1,217 m the same middle figure is 34 places, and the centre of Helsinki has 1,514.</li>
+<li><strong>The rule of the square.</strong> When the app itself opens the map on a place, for a search result, a
+card opened from elsewhere or a meeting place, it shows the whole square of zoom 14 that the place
+lies in, centred on the square and not on the place, with the place marked. That is zoom 15 for
+pictures. Only the person's own hand zooms closer. Pictures that are stored are used again for at
+least 7 days. 7 of 100 places are alone in their square all the same.</li>
+<li>Cards and lists draw no map of their own and fetch nothing. The map's first opening says in a line
+that its server sees the area one looks at.</li>
+<li>The host of the file learns an address, a time and that Kannu is there, since nothing else fetches
+it. If it is GitHub, which logs those [62], anyone also sees how often it was fetched.</li>
+<li>A shop's website or phone, openstreetmap.org and the maps app for directions get what any visit,
+call or route tells them, once the person presses. Several members who ask for directions to one
+place show the maps app that same circle, with the exact place.</li>
+<li>Never logged: a place tapped, searched for or proposed, and the address of a picture.</li>
+</ul>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/map.md">map.md on GitHub</a></footer>
+</main>
+</body>
+</html>

@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>The map's open questions | Kannu's specs</title>
+<meta name="description" content="The first is answered but for one yes. The other four are Akira's to settle, and none has an answer as of 2026-12-23. The recommendations are Claude's, and the recommended answers fit together.">
+<meta property="og:title" content="The map's open questions | Kannu's specs">
+<meta property="og:description" content="The first is answered but for one yes. The other four are Akira's to settle, and none has an answer as of 2026-12-23. The recommendations are Claude's, and the recommended answers fit together.">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="The map's open questions | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li><li><a href="../../map/">The live map</a></li></ol></nav>
+<h1>The map's open questions</h1>
+<div class="text">
+<p>The first is answered but for one yes. The other four are Akira's to settle, and none has an answer
+as of 2026-12-23. The recommendations are Claude's, and the recommended answers fit together.</p>
+<ol>
+<li>Where does the weekly copy of OpenStreetMap's places lie? Asked on 2026-12-23 as &quot;Shall I create
+the public repository kaikille/kannu-places for the weekly OpenStreetMap copy?&quot;, and answered
+with &quot;lol what then just do it like comaps does so download to device&quot;. So each device downloads
+it, and as with CoMaps it lies ready on a server of the app's. Which server is Claude's pick, a.
+What is left is Akira's yes to making that public repository, asked for once the weekly job is
+built and not before. The ways that were weighed:
+<ul>
+<li>a. A repository of its own under <code>kaikille</code>, as a release. Free, without a limit
+on traffic [63], and the data stays apart from the code under its own licence. It is one more
+public repository under the association's name, and GitHub sees who fetches the file.</li>
+<li>b. The app's own repository, as a release. Nothing to set up, but the app's releases and a
+weekly data file stand in one list, and &quot;latest release&quot; would often be the data. GitHub sees
+the same.</li>
+<li>c. The Raspberry Pi of <a class="spec" href="../../design/the-pi-relay/">the Pi relay</a>. GitHub sees nothing, and
+members' devices are to connect to it for the chat anyway. Tailscale limits the traffic through
+Funnel without saying how much [2], and no new file comes while the Pi or its line is down.</li>
+<li>d. No copy at all. iPhone, Mac and Android then show the names and kinds that their map tiles
+hold, Linux and Windows what the map's pictures show, and nothing shows hours, a phone or a
+search.</li>
+</ul>
+</li>
+<li>May the map ask other servers for live data, and for a route when Directions is pressed? Steps E
+and H wait for it.
+<ul>
+<li>a. Yes, both. Recommended. A live answer covers the whole country or region, so its server
+learns that somebody looked. Two exceptions come only on a press: a road camera's picture, and
+Directions, where Transitous learns start, destination and time. More than 720 route requests
+a day for the whole app take the volunteers' consent first, in Akira's own words, since their
+rules ask people not to write to them with an AI [90].</li>
+<li>b. Live data yes, routes worked out on the device from planned times. The most work, in five
+apps.</li>
+<li>c. Live data yes, directions by the phone's maps app. None on Linux, Windows and Mac.</li>
+<li>d. No, only what lies in the weekly files.</li>
+</ul>
+</li>
+<li>Where do the reviews and photos of a shop come from? Step F waits for it.
+<ul>
+<li>a. The group: stars, a line and a photo that only members see. Recommended. On every platform,
+and empty until members write. Google's own are one tap away.</li>
+<li>b. Google's Places UI Kit inside Kannu, on Android and iPhone alone [85]. It takes an account
+with billing, a closed library that breaks the project's rule on licences, a key that may not
+lie in an open source repository [86], and terms of service for Kannu. 10,000 loads a month
+are free, then 1 US dollar for each 1,000 [84].</li>
+<li>c. Both.</li>
+<li>d. Only the line to Google Maps.</li>
+</ul>
+</li>
+<li>Where do departure times outside the Helsinki region come from? Step B waits for it.
+<ul>
+<li>a. A weekly timetable of all Finland, made on the desktop. Recommended. Works without a
+connection, and nobody learns which stop was opened. Planned times only, apart from trains.</li>
+<li>b. Transitous, asked for each stop that is opened. It learns which stop.</li>
+<li>c. Both, with a button &quot;Live times&quot;.</li>
+<li>d. None.</li>
+</ul>
+</li>
+<li>May Overture, an open list of places [83], fill in missing phones and websites? Step D waits
+for it.
+<ul>
+<li>a. Yes, marked as from Overture, and only for places already on the map. Recommended. Some
+numbers will be old, so a hundred are compared with the shops' own pages first.</li>
+<li>b. Yes, and add the shops that OpenStreetMap lacks, marked &quot;not confirmed&quot;. Closed and doubled
+shops come with them.</li>
+<li>c. No: whoever notices adds it to OpenStreetMap.</li>
+</ul>
+</li>
+</ol>
+<div class="level"><h2 class="bar"><a class="spec" href="../../map/who-learns-what-of-the-map/"><span>Who learns what of the map</span></a></h2></div>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/map.md">map.md on GitHub</a></footer>
+</main>
+</body>
+</html>

@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>The status event | Kannu's specs</title>
+<meta name="description" content="One custom event of kind 4850 without tags. Neither the registry of kinds [2] nor another part of this file has that number, both read on 2026-12-23. Its content is a JSON object with these five...">
+<meta property="og:title" content="The status event | Kannu's specs">
+<meta property="og:description" content="One custom event of kind 4850 without tags. Neither the registry of kinds [2] nor another part of this file has that number, both read on 2026-12-23. Its content is a JSON object with these five...">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="The status event | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li><li><a href="../../status/">The status</a></li></ol></nav>
+<h1>The status event</h1>
+<div class="text">
+<p>One custom event of kind 4850 without tags. Neither the registry of kinds [2] nor another part of
+this file has that number, both read on 2026-12-23. Its content is a JSON object with these five
+fields, all required, written in this order:</p>
+<table role="table">
+<thead role="rowgroup"><tr role="row"><th role="columnheader">Field</th><th role="columnheader">Value</th>
+</tr>
+</thead><tbody role="rowgroup">
+<tr role="row"><td role="cell"><span class="column" aria-hidden="true">Field</span><code>at</code></td><td role="cell"><span class="column" aria-hidden="true">Value</span>When Set or Clear was pressed, in whole milliseconds since 1970-01-01 UTC, from 0 to 9007199254740991. It can be later than the clock, see <a class="spec" href="../../status/setting-and-clearing/">Setting and clearing</a></td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Field</span><code>emoji</code></td><td role="cell"><span class="column" aria-hidden="true">Value</span>One emoji by the rule of <a class="spec" href="../../feed/comments-and-reactions/">Comments and reactions</a>, or empty</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Field</span><code>text</code></td><td role="cell"><span class="column" aria-hidden="true">Value</span>One line of at most 80 characters, counted as in <a class="spec" href="../../feed/the-feeds-events/">The feed's events</a>, or empty</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Field</span><code>until</code></td><td role="cell"><span class="column" aria-hidden="true">Value</span>The end, in whole seconds since 1970-01-01 UTC, from 0 to 604800 more than <code>at</code> / 1000 rounded down</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Field</span><code>v</code></td><td role="cell"><span class="column" aria-hidden="true">Value</span>1</td>
+</tr>
+</tbody>
+</table>
+<p>An event with an empty <code>emoji</code> and an empty <code>text</code> is a clear, and its <code>until</code> is 0. A status for
+four hours and a clear, without the spaces that follow each:</p>
+<pre tabindex="0"><code>{&quot;at&quot;:1798016000000,&quot;emoji&quot;:&quot;&quot;,&quot;text&quot;:&quot;Playing a game&quot;,&quot;until&quot;:1798030400,&quot;v&quot;:1}
+{&quot;at&quot;:1798020000000,&quot;emoji&quot;:&quot;&quot;,&quot;text&quot;:&quot;&quot;,&quot;until&quot;:0,&quot;v&quot;:1}
+</code></pre>
+<p>A sender writes:</p>
+<ul>
+<li>The text cleaned as a name is in <a class="spec" href="../../guest-rooms/events-in-the-room/">Events in the room</a>: each run
+of white space, direction marks and control characters becomes one space, none stays at either
+end, and a text with nothing visible left is empty. The field takes no character past the 80th.</li>
+<li>In a string only the quotation mark and the backslash escaped, each with one backslash.</li>
+<li>After the closing brace spaces, until the content's bytes in UTF-8 plus the number of quotation
+marks and backslashes in it are exactly 512. Marmot puts the content into another JSON text,
+where each of those takes one byte more. So a clear and every status have the same size at the
+relay, tested. The longest possible one takes 470.</li>
+</ul>
+<p>A reader:</p>
+<ul>
+<li>Ignores an event with another <code>v</code>, a field missing, of another type or out of its range, a key
+twice, or text that is not valid UTF-8, and takes fields in any order and unknown ones, as for a
+hide in <a class="spec" href="../../feed/the-feeds-events/">The feed's events</a>. It checks neither the tags nor the length.</li>
+<li>Cleans the text in the same way, and cuts one of more than 80 characters there, with three dots.
+It does not draw an <code>emoji</code> that is not one emoji. When nothing is left of either, the event is a
+clear, whatever its <code>until</code>.</li>
+<li>Takes, for each group and account, the event with the highest <code>at</code>. At the same <code>at</code> a status
+goes before a clear, and then the higher id. So an event that arrives late changes nothing, and
+one that has ended gives its place to no older one.</li>
+<li>Shows a status until the first of three times: its <code>until</code>, 7 days after the row's <code>received_at</code>,
+and the row's <code>retention_expires_at</code> when it has one.</li>
+<li>Counts only the feed's groups, see <a class="spec" href="../../feed/the-list-and-its-order/">The list and its order</a>, and
+in each only the members its roster lists now. A row marked <code>invalidated</code> counts only on the
+device that sent it, see <a class="spec" href="../../status/what-became-of-it/">What became of it</a>.</li>
+</ul>
+<p>The app keeps no status beside Marmot's rows:</p>
+<ul>
+<li>At its start it asks <code>marmot_messages</code> for every row of kind 4850, without a group and without a
+limit, as the feed does for the hides. A limit goes by the sender's clock, and the event that
+ends a status can have a <code>recorded_at</code> far from its <code>at</code>: one pressed while a clock was behind,
+or one whose <code>at</code> had to go above a highest that lies ahead.</li>
+<li>Changes come through the feed's one subscription, a friend's new status and each change of one's
+own row alike, tested. A row of kind 4850, a page, the end of the subscription and a change in
+the list of chats each have the app read and judge the rows again.</li>
+<li>It judges them again too 10 seconds after the <code>recorded_at</code> of each of its own rows that waits,
+whatever sent it, when the next status ends, also one that only a line is about, when the app
+comes to the front, and when the computer wakes up.</li>
+<li>Each time it judges the rows, it asks <code>marmot_content_reports</code> for every status it shows, with
+the group and the row's id, page after page, since a row of <code>marmot_messages</code> does not say that
+it was reported. A new report and its settling each bring a row of kind 4850 through the
+subscription, read in Marmot's code. While a report is open, the emoji and the text in the entry
+are covered, as a post is in <a class="spec" href="../../feed/reports/">Reports</a>.</li>
+</ul>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/status.md">status.md on GitHub</a></footer>
+</main>
+</body>
+</html>

@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>The Mac and iPhone build | Kannu's specs</title>
+<meta name="description" content="Not built: sharing from the iPhone, the sound of what is shared, choosing between two shares, zooming into a screen, and a choice of sharpness against smoothness. A link that is replaced while its...">
+<meta property="og:title" content="The Mac and iPhone build | Kannu's specs">
+<meta property="og:description" content="Not built: sharing from the iPhone, the sound of what is shared, choosing between two shares, zooming into a screen, and a choice of sharpness against smoothness. A link that is replaced while its...">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="The Mac and iPhone build | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li><li><a href="../../design/screen-sharing/">Screen sharing</a></li></ol></nav>
+<h1>The Mac and iPhone build</h1>
+<div class="text">
+<table role="table">
+<thead role="rowgroup"><tr role="row"><th role="columnheader">Part</th><th role="columnheader">Decision</th><th role="columnheader">Why</th>
+</tr>
+</thead><tbody role="rowgroup">
+<tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>Who shares</td><td role="cell"><span class="column" aria-hidden="true">Decision</span>The Mac. The iPhone watches only</td><td role="cell"><span class="column" aria-hidden="true">Why</span>Round one. Sharing an iPhone's screen is not built</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>What is shared</td><td role="cell"><span class="column" aria-hidden="true">Decision</span>What the person picks in the system's own picker, <code>SCContentSharingPicker</code>: a display, an app or a window</td><td role="cell"><span class="column" aria-hidden="true">Why</span>Kannu never lists other apps' windows itself, and macOS shows in the menu bar that the screen is shared. Not checked: whether macOS also asks for the Screen Recording permission</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>Capture</td><td role="cell"><span class="column" aria-hidden="true">Decision</span>ScreenCaptureKit, at most 30 pictures a second, the longer side at most 1920 pixels, the pointer shown</td><td role="cell"><span class="column" aria-hidden="true">Why</span>Claude's judgement, not measured</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>Still screen</td><td role="cell"><span class="column" aria-hidden="true">Decision</span>ScreenCaptureKit sends no picture while nothing on the screen changes, so the app sends the last one again: every 100 milliseconds for 3 seconds after the newest picture, then every second</td><td role="cell"><span class="column" aria-hidden="true">Why</span>The rule above, and the first test below</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>Sending</td><td role="cell"><span class="column" aria-hidden="true">Decision</span>At most 30 pictures a second, and every link, with a screen on it or not, starts from an assumed 1.5 Mbit/s where WebRTC's own start is 300 kbit/s</td><td role="cell"><span class="column" aria-hidden="true">Why</span>The first test below</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>Busy encoder</td><td role="cell"><span class="column" aria-hidden="true">Decision</span>Since 2026-12-23 every link asks WebRTC to keep both the picture rate and the size, <code>maintainFramerateAndResolution</code>, as Linux does for sharp text</td><td role="cell"><span class="column" aria-hidden="true">Why</span>Claude's choice. The app has no choice between text and movement, and WebRTC treats its picture as a screen's: it keeps the size and would send fewer pictures. That this helps on a Mac is not shown, see the tests</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>Poor connection</td><td role="cell"><span class="column" aria-hidden="true">Decision</span>Since 2026-12-23 <code>WebRTC-Pacer-DrainQueue</code> is off for the whole process, set before the first call engine makes its WebRTC factory</td><td role="cell"><span class="column" aria-hidden="true">Why</span>As on Linux: a page sent in a burst takes the voice's packets with it. Measured on the Mac, see the tests</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>Codec</td><td role="cell"><span class="column" aria-hidden="true">Decision</span>H.264 offered first, VP8 second, each with the entries that resend and protect its packets. VP9, AV1 and H.265 are left out</td><td role="cell"><span class="column" aria-hidden="true">Why</span>Both devices encode and decode H.264 in hardware. VP8 is for a platform whose WebRTC has no H.264. Fewer codecs keep the session description small. <a class="spec" href="../../design/which-format-goes-which-way/">Which format goes which way</a> rests on this order and leaves it as it is</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>What the picker allows</td><td role="cell"><span class="column" aria-hidden="true">Decision</span>One display, one app or one window. The whole display stays on offer: Akira, 2026-12-10, &quot;Yes, keep it&quot;, when asked &quot;Should the Mac's sharing picker keep offering the whole display?&quot;. Changing the content from the menu bar while sharing is switched off</td><td role="cell"><span class="column" aria-hidden="true">Why</span>A full-screen game or the whole desktop is shared as a display. The running capture is not moved to new content</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>Drawing</td><td role="cell"><span class="column" aria-hidden="true">Decision</span>The call engine hands the decoded pictures on as pixel buffers, and a view of the app draws them with <code>AVSampleBufferDisplayLayer</code></td><td role="cell"><span class="column" aria-hidden="true">Why</span>WebRTC stays in the one file that imports it</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>Which screen</td><td role="cell"><span class="column" aria-hidden="true">Decision</span>The first sharing device in the room's list</td><td role="cell"><span class="column" aria-hidden="true">Why</span>Choosing between two shares is not built</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>iPhone</td><td role="cell"><span class="column" aria-hidden="true">Decision</span>The app also turns to landscape, a tap on the screen fills the display with it, and the phone stays awake while it shows a screen</td><td role="cell"><span class="column" aria-hidden="true">Why</span>A Mac's screen is wide, and a watcher does not touch the phone</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>Tests</td><td role="cell"><span class="column" aria-hidden="true">Decision</span>A source of generated pictures stands in for the screen</td><td role="cell"><span class="column" aria-hidden="true">Why</span>A test never captures the screen and never brings up the picker</td>
+</tr>
+</tbody>
+</table>
+<p>Not built: sharing from the iPhone, the sound of what is shared, choosing between two shares,
+zooming into a screen, and a choice of sharpness against smoothness. A link that is replaced
+while its screen is shown may stay black until the list of sharing devices changes.</p>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/design.md">design.md on GitHub</a></footer>
+</main>
+</body>
+</html>

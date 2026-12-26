@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Accounts and storage on Android | Kannu's specs</title>
+<meta name="description" content="Accounts and storage on Android">
+<meta property="og:title" content="Accounts and storage on Android | Kannu's specs">
+<meta property="og:description" content="Accounts and storage on Android">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="Accounts and storage on Android | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li><li><a href="../../android/">The Android app</a></li></ol></nav>
+<h1>Accounts and storage on Android</h1>
+<div class="text">
+<ul>
+<li><code>KannuClient</code> in <code>core</code> is the one class that talks to MarmotKit, behind <code>ChatService</code>, with the
+names, models and errors of the Mac's. Each call runs on a background thread, since several of
+MarmotKit's calls read the database before they return.</li>
+<li>MarmotKit aborts most calls whose coroutine is cancelled, and Compose cancels a screen's
+coroutines when the screen goes away. So a call that changes something runs to its end in
+<code>KannuClient</code>'s own scope, and a view starts what a person asked for with <code>rememberCommands()</code>,
+which belongs to the process. A view's own scope carries only what draws that view.</li>
+<li>The key is kept by MarmotKit's own store for Android: an AES key inside the Android Keystore,
+which the app can use and not read, encrypts the account's key, and the result lies in the
+app's preferences. Kannu adds no store of its own, as on the Mac, where MarmotKit uses the
+keychain.</li>
+<li>The databases are in the directory Android leaves out of every backup, and backups and transfers
+to a new phone are off for the whole app: a copy without the Keystore's key could not be opened.</li>
+<li>The view models are in <code>core</code>, one per screen, as on the Mac. They hold Compose's snapshot
+state, which comes from Compose's runtime and draws nothing, as the Mac's use Observation.</li>
+<li>MarmotKit takes its storage for one process and keeps it until it is closed, and a call has to
+outlive the screen it was joined on. So the session and the voice room belong to the process,
+<code>KannuApplication</code>, and an activity only shows them. The activity handles a rotation and a change
+of theme or font size itself, so no draft is lost to one.</li>
+<li>Signing out follows <a class="spec" href="../../design/signing-out/">Signing out</a>, its later rules included. The question
+waits until every chat's admins are read, and says so when some could not be read.</li>
+<li>The mark of a sign-out is the file <code>marmot.sign-out</code> beside the storage's directory <code>marmot</code>, a
+JSON object with what could not be done. It names no account and no chat. One that cannot be read
+counts as a sign-out that was cut off. Where the first mark cannot be written, as on a full disk,
+the sign-out does not begin, and Kannu says that nothing was changed.</li>
+<li>The storage is erased in one place, where it is opened, and never by the sign-out itself: signing
+out closes the storage and opens it again, so an app that is ended in between does the same at its
+next start. A key MarmotKit could not delete has an entry in <code>.pending-credential-cleanups</code>
+inside the storage, and MarmotKit deletes it at a later start. Until then the storage stays. Both
+were seen in the emulator on 2026-12-23, with a key store that refuses to delete. A temporary file
+MarmotKit left there, whose name starts with a dot, is no entry.</li>
+<li>What counts as an account's directory, for the rule in <a class="spec" href="../../design/signing-out/">Signing out</a> on a
+start that finds no account: every one under <code>accounts</code> that MarmotKit does not list, apart from
+an empty one and one that holds the setup record of the next point alone. A plain file there is
+none. With such a directory, or an <code>accounts</code> that cannot be read, Kannu deletes nothing, says
+that the account on the device could not be read, and offers to try again. Listing the accounts,
+making one and signing in refuse in the same way, so the welcome screen never stands for an
+account that is there.</li>
+<li>MarmotKit takes a key in, or makes one, by writing <code>.account-setup.json</code>, then the key, then the
+account's record. An app ended before the last leaves a key that no account names, beside that one
+file. Kannu then writes the missing record itself, as that of an account that is signed out, and
+has MarmotKit remove the account, which deletes the key with it. Where that fails, the storage
+stays for the next start. All of it comes before MarmotKit's <code>start()</code>, which would go on by
+itself with an account that was being made. Both cases, a key made and a key taken in, were run in
+the emulator on 2026-12-23 with MarmotKit 0.21.0, and so was that a finished sign-out, a cancelled
+sign-in and a removed account leave <code>accounts</code> empty.</li>
+<li>A sign-in that was cancelled closes the storage and opens it again when no account is left, as
+signing out does: the checks leave the key's id, npub and name in the cache that is not encrypted.</li>
+<li>An OK on the notice of a sign-out counts also when the storage is not open at that moment. The
+mark then goes when the storage opens, without the notice coming back.</li>
+<li>MarmotKit counts a device's own group of one among the groups it could not leave. Kannu reads
+every chat's members before the call and leaves such a group out of the count. A chat whose
+members could not be read counts as not left.</li>
+<li>MarmotKit reports a group that stays because of the account's other device where the account is an
+admin, by the reasons in its library. Seen with two devices of one key over the test relay on
+2026-12-23, after another admin made that account one. What it reports where the account is a
+plain member was not tried.</li>
+<li>A new group and an invitation keep their screen until it is known who could not be added, since
+only that screen says so: Back waits while they run.</li>
+<li>An open chat's model, with its draft and a message that is going out, stays with the chat list
+after the chat is closed. A message that then fails is said by a dialog with the chat's name, and
+its text is back in the chat's field.</li>
+<li>Unread messages are counted from the moment a group is made or its invitation is accepted, which
+Kannu tells MarmotKit then. Without that MarmotKit counts none until the chat is first marked as
+read. A message the account itself sends marks everything before it as read, which is MarmotKit's.</li>
+<li>A chat list that breaks says so in a line above the list, and is read again after a second.</li>
+<li>A chat's messages are one stop for a keyboard, which Page Up and Page Down scroll, and Tab goes on
+from there to the field and out of it again. Each message's text can take the focus, for selecting
+it by touch or mouse, so without this Tab passes every message of the chat before the field, and
+the field, which has several lines, takes Tab as text.</li>
+<li>The dialog that shows the key is left blank by screenshots and by the list of recent apps, and
+closes when Kannu leaves the screen. A copied key is marked as sensitive, so Android's own preview
+of the clipboard hides it.</li>
+<li>A debug build started with the extra <code>KannuTestRelay</code> uses that relay alone, with a storage root
+and key names of its own, as on the Mac.</li>
+</ul>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/android.md">android.md on GitHub</a></footer>
+</main>
+</body>
+</html>

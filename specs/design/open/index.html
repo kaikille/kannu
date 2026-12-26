@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Open | Kannu's specs</title>
+<meta name="description" content="Open">
+<meta property="og:title" content="Open | Kannu's specs">
+<meta property="og:description" content="Open">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="Open | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li></ol></nav>
+<h1>Open</h1>
+<div class="text">
+<ul>
+<li>
+<p>When the Pi relay replaces <code>relay.primal.net</code> in <code>defaultRelays</code>, and whether a public relay
+stays beside it. Akira picked the Pi on 2026-12-12, see <a class="spec" href="../../design/the-pi-relay/">The Pi relay</a>, and the
+relay test passed on it alone the same day. As the default, it would refuse a new account until
+its npub is on the member list, and the relay tests would need the list opened for them. On 2026-12-08 <code>relay.primal.net</code> took
+events so slowly that the voice room could not link two devices, see
+<a class="spec" href="../../design/what-the-tests-showed/">What the tests showed</a>.</p>
+</li>
+<li>
+<p>The web version: whether an account in <code>marmot-ts</code> and one in the native apps can share a
+group, where a browser keeps a member's key, and whether it is built before or after big
+files, see <a class="spec" href="../../design/the-web-version/">The web version</a>.</p>
+</li>
+<li>
+<p>The name. <code>kannu.app</code> belongs to another program named Kannu, a Mac app that shows AI coding
+agents in the MacBook's notch, published by the GitHub organisation YANC-Kannu (the page and
+its download address, read on 2026-12-14) [37]. This Kannu's identifiers <code>app.kannu.ios</code>,
+<code>app.kannu.mac</code> and <code>app.kannu</code> read as that domain turned around. Not checked: whether either
+name is a registered trademark, and whether an app store takes a second app named Kannu. The
+guests' page cannot be served from that domain.</p>
+</li>
+<li>
+<p>Which media server pictures and small files go to, in the chat and in <a class="spec" href="../../feed/">the feed</a>.
+MarmotKit and Marmot C send them as encrypted Blossom attachments, and with no media server named
+a new group is text only [2]. Such a group stays so for good [58], so every group made before
+the choice has to be made again to get pictures. Big files go another way, see
+<a class="spec" href="../../design/big-files/">Big files</a>. Not chosen, and the group's feed starts without it. What each way costs,
+prices and pages read on 2026-12-23:</p>
+<table role="table">
+<thead role="rowgroup"><tr role="row"><th role="columnheader"></th><th role="columnheader">A server of Kannu's own on the Pi</th><th role="columnheader">A server of Kannu's own, rented</th><th role="columnheader">The two public ones White Noise uses</th>
+</tr>
+</thead><tbody role="rowgroup">
+<tr role="row"><td role="cell">Money</td><td role="cell"><span class="column" aria-hidden="true">A server of Kannu's own on the Pi</span>No new monthly fee, and the Pi's disk</td><td role="cell"><span class="column" aria-hidden="true">A server of Kannu's own, rented</span>From 5.49 euros a month before VAT [52], and 6.49 more with 1 TB of storage [53] when its disk is too small</td><td role="cell"><span class="column" aria-hidden="true">The two public ones White Noise uses</span>None</td>
+</tr><tr role="row"><td role="cell">How long files stay</td><td role="cell"><span class="column" aria-hidden="true">A server of Kannu's own on the Pi</span>As Kannu sets</td><td role="cell"><span class="column" aria-hidden="true">A server of Kannu's own, rented</span>As Kannu sets</td><td role="cell"><span class="column" aria-hidden="true">The two public ones White Noise uses</span>Neither page promises any time [54] [55]</td>
+</tr><tr role="row"><td role="cell">Largest file</td><td role="cell"><span class="column" aria-hidden="true">A server of Kannu's own on the Pi</span>As Kannu sets</td><td role="cell"><span class="column" aria-hidden="true">A server of Kannu's own, rented</span>As Kannu sets</td><td role="cell"><span class="column" aria-hidden="true">The two public ones White Noise uses</span>Not stated. Whether they take Kannu's files was not tried</td>
+</tr><tr role="row"><td role="cell">Who can upload</td><td role="cell"><span class="column" aria-hidden="true">A server of Kannu's own on the Pi</span>The keys on a list, such as the Pi relay's</td><td role="cell"><span class="column" aria-hidden="true">A server of Kannu's own, rented</span>The same</td><td role="cell"><span class="column" aria-hidden="true">The two public ones White Noise uses</span>Anyone who signs with a Nostr key [54] [55]</td>
+</tr><tr role="row"><td role="cell">Against it</td><td role="cell"><span class="column" aria-hidden="true">A server of Kannu's own on the Pi</span>The Pi is meant to become the groups' relay too, and whoever can read its logs could then match each upload with a group by its time and address. It stands on a home connection and Funnel's limits [34], and nothing copies the Pi's data elsewhere yet. A device in the Pi's own Tailscale network may be given the Pi's private address, which Marmot refuses: not tried</td><td role="cell"><span class="column" aria-hidden="true">A server of Kannu's own, rented</span>A bill, and a machine to keep updated</td><td role="cell"><span class="column" aria-hidden="true">The two public ones White Noise uses</span>Others can delete files or close it at any time. blossom.divine.video calls itself a beta, runs on Cloudflare, scans every upload and can ban a file, and its page offers a list of a key's files with no word of a sign-in [54]: not tried</td>
+</tr>
+</tbody>
+</table>
+<p>For the first two there is blossom-server, under the MIT licence, which can hold uploads to a
+list of keys and delete a file a set time after its upload [56]: read, not run. Space, an
+estimate: ten posts a day with three pictures of 0.6 MB each make 6.6 GB a year, and one video of
+50 MB a day 18 GB a year. blossom.primal.net is no fourth way: its code refuses files of an
+unknown type, as an encrypted one is [57]. A later move is a change by an admin in each group
+and a copy of the files.</p>
+</li>
+<li>
+<p>For <a class="spec" href="../../feed/">the feed</a>: whether files stay on the media server for a year, as its spec has it,
+for good or for a shorter time.</p>
+</li>
+<li>
+<p>Whether an iPhone can set and end <a class="spec" href="../../status/the-offer-from-a-focus/">a status</a> by itself when a
+Focus turns on and off. It takes a test on a real iPhone, with a test build whose Focus filter
+runs in an extension that sends one encrypted event to a relay at each call: 20 times on and off
+with Kannu in the background, 20 with Kannu swiped away, and 20 after a restart with Kannu not
+opened since. All 120 changes have to reach the relay within 60 seconds, Judgement, since friends
+would read a Focus that is over when an end is missing. Until it passes, Kannu only offers.</p>
+</li>
+<li>
+<p>For <a class="spec" href="../../money/">money between friends</a>: who sees who has paid, whether a phone
+number may be written into Kannu, and where the money itself is, see
+<a class="spec" href="../../money/the-open-questions-on-money/">The open questions on money</a>. Not checked: whether Vipps
+MobilePay would let an association's app start a request between two friends.</p>
+</li>
+<li>
+<p>Who reads what is reported to Kannu's makers, at which key or mail address, and how soon they
+answer. The stores ask for it before a release, and the public feed cannot open without it, see
+<a class="spec" href="../../feed/what-the-stores-ask-of-a-feed/">What the stores ask of a feed</a>.</p>
+</li>
+<li>
+<p>For big files: which iroh relay Kannu uses where two devices cannot reach each other
+directly, which could sit beside the Nostr relay Akira may host; Rust in each platform's
+build, for the crate Claude proposes; and the speed on Kannu's own devices, which nobody
+has measured.</p>
+</li>
+<li>
+<p>What chose the whole display on 2026-12-10, when the picker closed with it chosen though
+nobody clicked, and why pictures of the whole display then stopped arriving for 42 seconds,
+see <a class="spec" href="../../design/screen-sharing/">Screen sharing</a>. A test the same day ruled out the picker closing by
+itself, Return, Space and a moving pointer, and did not make it happen again. The picker
+keeps offering the display, so the risk of a pick nobody made stays.</p>
+</li>
+<li>
+<p>Whether an account publishes its events again to a relay that lost them, such as the Pi's after
+a restore: the Linux app's second start on 2026-12-12 published nothing to an emptied relay in
+63 seconds, see <a class="spec" href="../../design/what-the-linux-tests-showed/">What the Linux tests showed</a>.</p>
+</li>
+<li>
+<p>Two messages of one second can show in either order, and the chat list can preview the older
+one, as Marmot orders a chat by whole seconds, see
+<a class="spec" href="../../design/what-the-linux-tests-showed/">What the Linux tests showed</a>. Not checked: whether MarmotKit
+orders the same on the Mac, and which order the chat view should show.</p>
+</li>
+<li>
+<p>A group's members, removing one, admins and leaving a single group: specified on 2026-12-23 and
+not built, see <a class="spec" href="../../members/">A group's members</a>, which names the order and the tests. What
+it says of MDK was read and not run, what a leave answers with no relay reached among it. Not
+checked: whether a chat in Marmot's list <code>LEFT</code> opens like any other in the apps.</p>
+</li>
+<li>
+<p>Whether the voice room's events should stay in each member's message database, where MarmotKit
+stores a custom event like a message. Every join leaves a join there, and an offer and an answer
+of about 1.3 kB each for every device already in the room. Not checked: how to keep one out or
+remove it.</p>
+</li>
+<li>
+<p>Why nothing the iPhone sent in the voice room reached the Mac in the iPhone app's first run
+after it accepted the invitation, on 2026-12-07. It did not happen again in three tries the
+same day, see <a class="spec" href="../../design/what-the-tests-showed/">What the tests showed</a>. Ruled out: the relay, which
+carried the relay tests in the same minutes; the Mac app's receiving side, which showed a chat
+message from a simulator's account sent right after that account accepted an invitation; an
+account new to the group, since one made with the iPhone app's button joined at once and
+linked; and a group that is not the first the Mac app created in a run. Not tested again:
+an account made by a test run that quit the app the moment the account existed, as the
+iPhone's was that time. A guess no log shows: MarmotKit held the iPhone's events back.
+<code>sendCustomEvent</code> answers <code>published</code>, <code>acceptedPending</code> or <code>completionUnknown</code>, and Kannu
+takes all three for sent. The debug log now keeps that answer for every event, and each
+group's joins, epoch changes and faults as MarmotKit reports them, so the next time both
+logs are read first.</p>
+</li>
+<li>
+<p>What the room does when MarmotKit answers a join, an offer or an answer with
+<code>acceptedPending</code> or <code>completionUnknown</code>. Today it shows the device in the room as if the
+event went out. On 2026-12-08 every event answered <code>completionUnknown</code> arrived, 39 to 43
+seconds after its timestamp and once after 176. Not checked: what <code>acceptedPending</code> leads
+to. Also open: whether the 30 seconds of a link should run from the offer's arrival, or be
+longer, so that a slow relay delays a link without failing it.</p>
+</li>
+<li>
+<p>Not checked: whether the Mac asks for the local network as the iPhone does.</p>
+</li>
+<li>
+<p>How the Linux app reaches other people, such as a Flatpak, and whether such a package ships
+<code>libmarmot_c.so</code> beside the app, as the install in <a class="spec" href="../../design/the-linux-build/">The Linux build</a> does,
+or links Marmot C's static library of 687 MB instead.</p>
+</li>
+<li>
+<p>What <code>libwebrtc.a</code> brings into the Linux app's licence. Its <code>LICENSE.md</code> lists FFmpeg,
+OpenH264, libvpx, libaom, dav1d, BoringSSL and others, and the FFmpeg part opens with the text
+of the GPL version 2. Since 2026-12-23 the app links nothing of FFmpeg or OpenH264. Not
+checked: the licences of the parts it does link, and what follows for a store release.</p>
+</li>
+<li>
+<p>The Windows app in the Microsoft Store: the association's account in Partner Center, which waits
+for its entry in the register and its D-U-N-S number, the name reserved there, and the first
+submission. Until then a Windows player builds the app or takes the test version from GitHub, see
+<a class="spec" href="../../windows/how-the-app-reaches-people/">How the app reaches people</a>.</p>
+</li>
+<li>
+<p>Which relay serves network pairs that cannot connect directly, such as a phone on mobile data
+[4], and how a group names it. Not checked: whether Akira's iPhone on mobile data reaches the
+Mac directly.</p>
+</li>
+<li>
+<p>Not checked on a device: screen capture on the Mac feeding a WebRTC video track. The code is
+written, see <a class="spec" href="../../design/screen-sharing/">Screen sharing</a>.</p>
+</li>
+<li>
+<p>Four questions on what the map shows, and the yes to the repository for the file of places, see
+<a class="spec" href="../../map/the-maps-open-questions/">The map's open questions</a>.</p>
+</li>
+<li>
+<p>How Linux and Windows draw a map that is saved on the device, see
+<a class="spec" href="../../map/the-map-on-the-device/">The map on the device</a>.</p>
+</li>
+<li>
+<p>Whether MapLibre holds on the Mac, see <a class="spec" href="../../map/the-first-try-on-the-mac/">The first try on the
+Mac</a>, and where the framework built without the three flags lies.</p>
+</li>
+</ul>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/design.md">design.md on GitHub</a></footer>
+</main>
+</body>
+</html>

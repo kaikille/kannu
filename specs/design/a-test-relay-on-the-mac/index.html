@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>A test relay on the Mac | Kannu's specs</title>
+<meta name="description" content="Akira, 2026-12-09: &quot;Test relay on Mac&quot;, when asked what to do about relay.primal.net, which still timed out a publish at 21:26 on 2026-12-08, and &quot;Yes, start it&quot; to the program. It is...">
+<meta property="og:title" content="A test relay on the Mac | Kannu's specs">
+<meta property="og:description" content="Akira, 2026-12-09: &quot;Test relay on Mac&quot;, when asked what to do about relay.primal.net, which still timed out a publish at 21:26 on 2026-12-08, and &quot;Yes, start it&quot; to the program. It is...">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="A test relay on the Mac | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li><li><a href="../../design/the-mac-and-iphone-app/">The Mac and iPhone app</a></li></ol></nav>
+<h1>A test relay on the Mac</h1>
+<div class="text">
+<p>Akira, 2026-12-09: &quot;Test relay on Mac&quot;, when asked what to do about <code>relay.primal.net</code>, which
+still timed out a publish at 21:26 on 2026-12-08, and &quot;Yes, start it&quot; to the program. It is
+nostr-rs-relay 0.10.0 [23] in a Docker container named <code>kannu-test-relay</code>, reachable only from
+the Mac itself at <code>ws://127.0.0.1:7777</code>, with its data inside the container. On 2026-12-09 both
+relay tests passed on it: two accounts chatted in a group and linked in its voice room in 14
+seconds, and a key signed in a second time.</p>
+<p>The CachyOS desktop runs the same relay since 2026-12-12, in rootless Docker 29.10.1, whose daemon
+runs as Akira's own user. Akira, 2026-12-12: &quot;also we should probably install docker on this
+machine&quot;, then &quot;a, rootless Docker&quot; over the <code>docker</code> group and Podman. The Linux relay test
+starts the container with <code>--rm</code> and removes it after, so its throwaway accounts go with it.
+<code>src/docs/development.md</code> has the setup.</p>
+<p>Since 2026-12-25 the tests of the Linux and Windows apps run on strfry 1.1.3 [59] there, the
+program of every relay Kannu uses by default. After 2 of 4 starts of the shared core on
+nostr-rs-relay, a group's new messages reached it only after 24 to 27 seconds, by Marmot's audit
+log because it counts what a relay hands it as complete only when that is less than the
+<code>max_limit</code> of the relay's information document. nostr-rs-relay names none, while
+relay.primal.net, nos.lol, nostr.mom and the Pi all name 500. On strfry a message sent up to 7
+seconds after the start came back in 0.15 to 0.24 seconds, 20 of 20, and on relay.primal.net in
+0.11 to 0.42 seconds, 15 of 15. The voice room was slow to join in the same way in the tests on
+Windows, which had not run on strfry yet. A relay that a person's own account names and that has
+no <code>max_limit</code> may still cause the wait, which was not tried. The Mac's tests still run on
+nostr-rs-relay.</p>
+<p>What MarmotKit takes as a relay, from MDK's source [24]:</p>
+<ul>
+<li>Every relay needs TLS. <code>ws://</code> passes only for the device itself, 127.0.0.1 or localhost, and
+only when the runtime is opened with the relay policy <code>allowLoopback</code>, which
+<code>KannuConfiguration.allowsLoopbackRelays</code> asks for. The relay tests turn it on when every relay
+they are given is on the device itself; the apps never do.</li>
+<li>An address that is a private number, such as 192.168.0.101, is refused under <code>wss://</code> too.</li>
+<li>A name under <code>wss://</code> passes, whatever it resolves to.</li>
+</ul>
+<p>So this relay serves tests whose accounts all run on the Mac. An iPhone reaches a relay on the
+Mac only by a name with a certificate.</p>
+<p>An iPhone simulator on the Mac shares the Mac's own address and reaches the relay. Akira,
+2026-12-09: &quot;Simulator on the Mac&quot;, when asked how the screen sharing test gets a working relay.
+A debug build of either app started with the launch argument <code>-KannuTestRelay ws://127.0.0.1:7777</code> uses that relay alone, for its own, its inbox and its discovery relays, and
+keeps its accounts under a storage root and a keychain service of their own, so the accounts of
+the app's normal runs stay as they are. A release build ignores the argument. On 2026-12-09, on
+an iPhone 17 simulator booted without a window:</p>
+<ul>
+<li>Both relay tests passed against the test relay: two accounts chatted and linked in the voice
+room in 18 seconds.</li>
+<li>The iPhone app, started with the argument, made a new key, and the relay held that account's
+events.</li>
+</ul>
+<p>On 2026-12-10 the signed Mac app, started with the argument, was in a room with the simulator's
+app. Akira's yes covered Kannu's window, the microphone and clicks sent to the Mac for about 10
+minutes:</p>
+<ul>
+<li>The Mac app in its sandbox made a new key on the test relay. The simulator's app created a
+group and invited that account. The invitation showed in the Mac app within 3 seconds, and
+accepting it joined the group.</li>
+<li>Both joined the group's voice room in the same second. The hello, the offer of 3987 bytes and
+the answer of 3815 bytes passed through the relay within a second. macOS asked the Mac app
+for no microphone permission again.</li>
+<li>No link formed. macOS asked whether SimulatorTrampoline.xpc may access the microphone, its
+question for the simulator, and nobody answered it. 10 seconds after the simulator's app had
+asked for the microphone it was ended by an abort in <code>AURemoteIO::Initialize</code>, at
+<code>_ReportRPCTimeout</code>, by its crash report. The Mac app's link failed 15 seconds after it began
+connecting. That the unanswered question timed the audio unit out is read from the crash
+report and the two times and is not tested: a join with the question answered settles it.</li>
+<li>macOS also asked whether Kannu.app may accept incoming network connections, the firewall's
+question, which stayed unanswered too. Whether a link between two apps on the Mac needs it
+is not checked.</li>
+<li>The share button was not pressed, so no picture was sent.</li>
+</ul>
+<p>A second run the same day, with the same builds and the same steps, after Akira's yes to another
+10 minutes. macOS asked nothing this time: its microphone question had ended by itself 3 minutes
+after it came up, with an answer this session cannot read, and the firewall's list held
+Kannu.app as allowed.</p>
+<ul>
+<li>Neither app was ended, which fits the reading above of the first run's abort.</li>
+<li>The link was connected on the Mac half a second after its hello and on the simulator within a
+second. The offer was 3983 bytes and the answer 3671.</li>
+<li><a class="spec" href="../../design/screen-sharing/">Screen sharing</a> has what the share showed.</li>
+</ul>
+<p>After those runs the relay held events of seven kinds: 0, the profile; 3, the follow list;
+10002 and 10050, the relay lists; 30443, the KeyPackage; 1059, the wrapped invitation; and 445,
+the group message. The first five are not encrypted, and every account publishes them when it
+is made.</p>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/design.md">design.md on GitHub</a></footer>
+</main>
+</body>
+</html>

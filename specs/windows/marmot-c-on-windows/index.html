@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Marmot C on Windows | Kannu's specs</title>
+<meta name="description" content="MDK's releases 0.21.0 to 0.23.0-rc.1 hold nothing built for Windows: MarmotKit is for Swift and Kotlin, and Marmot C is one archive for Linux on x86_64, with libmarmot_c.so, libmarmot_c.a and...">
+<meta property="og:title" content="Marmot C on Windows | Kannu's specs">
+<meta property="og:description" content="MDK's releases 0.21.0 to 0.23.0-rc.1 hold nothing built for Windows: MarmotKit is for Swift and Kotlin, and Marmot C is one archive for Linux on x86_64, with libmarmot_c.so, libmarmot_c.a and...">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="Marmot C on Windows | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li><li><a href="../../windows/">The Windows app</a></li></ol></nav>
+<h1>Marmot C on Windows</h1>
+<div class="text">
+<p>MDK's releases 0.21.0 to 0.23.0-rc.1 hold nothing built for Windows: MarmotKit is for Swift and
+Kotlin, and Marmot C is one archive for Linux on x86_64, with <code>libmarmot_c.so</code>, <code>libmarmot_c.a</code> and
+<code>marmot.h</code> (read on 2026-12-08) [1]. Marmot C is a C interface over the same runtime as MarmotKit,
+by its guide [2]. It has every call Kannu makes, see <a class="spec" href="../../design/marmot-c-against-marmotkit/">Marmot C against
+MarmotKit</a>.</p>
+<p>Marmot C builds for Windows from MDK's source, as found on the CachyOS desktop on 2026-12-16:</p>
+<ul>
+<li>MDK is written for Windows too. On Windows Marmot keeps account keys in its Credential
+Manager, through <code>windows-native-keyring-store</code> [3] [4]. &quot;Windows filesystem contracts&quot;, a
+job that every full run of MDK's CI requires, runs the tests of its storage, account and
+audit crates on Windows [5]. Marmot C's own build scripts name no Windows target.</li>
+<li>Built at the tag <code>marmotc-v0.21.0</code> for the Rust target <code>x86_64-pc-windows-gnullvm</code>, in the
+image <code>mstorsjo/llvm-mingw:20261215</code>, with the Rust 1.97.1 and the Odin compiler dev-2026-10
+that MDK pins [6], by MDK's release command, <code>cargo rustc --release --locked -p marmot-c --lib --crate-type cdylib,staticlib,lib</code>. Odin builds Marmot's Markdown parser and refuses
+to target Windows without <code>-windows-sdk-root</code>, yet its object build reads nothing there, so
+an empty folder in <code>ODIN_WINDOWS_SDK_ROOT</code> does [7]. The build took 12 minutes 26 seconds
+and made <code>marmot_c.dll</code> of 102 MB and <code>libmarmot_c.a</code> of 639 MB. The DLL exports the same
+718 functions as <code>libmarmot_c.so</code> of the Linux release. It imports Windows' own libraries,
+the Universal C Runtime and llvm-mingw's <code>libunwind.dll</code>, which ships beside it.</li>
+<li>MDK's C smoke test, <code>crates/marmot-c/examples/smoke.c</code>, passed against the DLL and against
+the static library, under Wine 11.23 on the desktop with no display: 108 checks each. Its
+one relay step reached no relay at <code>relay.example.org</code>, as the test allows.</li>
+<li><code>src/windows/build-marmot-c.sh</code> makes that build in Docker, takes <code>marmot.h</code> from the
+Linux release, and writes an import library for Visual Studio's linker with llvm-mingw's
+<code>llvm-dlltool</code>, from the functions the DLL exports.</li>
+<li>On Windows itself Visual Studio's linker takes that import library, and the library's tests,
+built with Microsoft's compiler, ran Marmot C in Windows 11 Pro 26200 in the container on
+2026-12-16. Not checked: a build for the target <code>x86_64-pc-windows-msvc</code>, which needs
+Microsoft's C runtime and SDK.</li>
+</ul>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/windows.md">windows.md on GitHub</a></footer>
+</main>
+</body>
+</html>

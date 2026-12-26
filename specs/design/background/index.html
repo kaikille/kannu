@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Background | Kannu's specs</title>
+<meta name="description" content="Background">
+<meta property="og:title" content="Background | Kannu's specs">
+<meta property="og:description" content="Background">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="Background | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li></ol></nav>
+<h1>Background</h1>
+<div class="text">
+<ul>
+<li>Encrypted Discord-style communities already run on Nostr: Soapbox's Armada on the Concord
+protocol, with LiveKit voice encrypted on each device [8]. Kannu does not compete there.
+Armada also makes peer-to-peer calls over iroh, a library for direct links with public
+fallback relays [8] [7]. For Kannu it is a candidate for the fallback relay, not the call
+engine: it carries data only.</li>
+<li>MLS suits small groups: every join or leave is a change all members process. The Marmot spec
+sets no member limit, and one invite fits about 1,900 members [9].</li>
+<li>Discord's own calls work the same way as Kannu's: keys from the group, audio encrypted on each
+device, a server that forwards what it cannot read [10].</li>
+</ul>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/design.md">design.md on GitHub</a></footer>
+</main>
+</body>
+</html>

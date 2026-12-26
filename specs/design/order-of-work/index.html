@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Order of work | Kannu's specs</title>
+<meta name="description" content="Akira, 2026-12-08: &quot;linux and windows are the biggest ones, then android and ios. no need for mac app but since were building it here too why not for testing purposes&quot;.">
+<meta property="og:title" content="Order of work | Kannu's specs">
+<meta property="og:description" content="Akira, 2026-12-08: &quot;linux and windows are the biggest ones, then android and ios. no need for mac app but since were building it here too why not for testing purposes&quot;.">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="Order of work | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li></ol></nav>
+<h1>Order of work</h1>
+<div class="text">
+<p>Akira, 2026-12-08: &quot;linux and windows are the biggest ones, then android and ios. no need for mac
+app but since were building it here too why not for testing purposes&quot;.</p>
+<ol>
+<li>Linux and Windows, the platforms the group uses most. Linux is built first: Akira,
+2026-12-08, &quot;Linux first&quot;, when asked which. MDK's releases hold a library built for Linux
+and none for Windows, see
+<a class="spec" href="../../windows/marmot-c-on-windows/">Marmot C on Windows</a>.</li>
+<li>Android and iPhone. Akira has no working Android phone, so Android is tested in an emulator.</li>
+</ol>
+<p>The Mac app is for testing: every part is built and tried there first, beside the iPhone app
+that shares its code, and nobody needs it for itself. Chat and the voice room were built for Mac
+and iPhone under the order of 2026-12-05, which put them first, then Android, then Linux, and
+planned no Windows app.</p>
+<p>Which machine builds what: Akira, 2026-12-14, on the Mac, &quot;also we should only probably build
+kannu ios and mac here and fable since i have max claude at home either way&quot;. Claude's reading,
+the same day: the Mac builds the Mac and iPhone apps alone, and the Linux app, the guests' page
+of <a class="spec" href="../../guest-rooms/">Guest rooms</a> and <a class="spec" href="../../design/the-web-version/">the web version</a> are built on the CachyOS
+desktop at home. What every platform shares, such as a room's events and rules, is still
+written into this file first, from either machine. So a part is tried on the Mac first only
+where the Apple apps have it.</p>
+<p>The Windows app is built and tested on the CachyOS desktop too, in Windows 11 inside a Docker
+container: Akira, 2026-12-16, &quot;Windows in a container&quot;, the answer to &quot;Which machine should
+build and test the Windows app?&quot;, whose other options were the Windows PC on an ASUS TUF Z690
+board and Windows on a drive of its own in the desktop. The container is dockur/windows, which
+downloads Windows from Microsoft, installs it unattended and runs it on QEMU with KVM; it gives
+no Windows licence [41]. Visual Studio Community builds in it, free for open-source projects
+[42]. The container has no graphics card of its own, so sharing a game's picture is tried on a
+Windows PC with one.</p>
+<p>Within a platform: chat first, then voice, then screen sharing, then the map, then the status, then
+the group's feed, first with text alone, then the common part of
+<a class="spec" href="../../money/">money between friends</a>, and the public feed last. The places of the
+status, the two feeds and money are Claude's, 2026-12-23. The status comes before the feed because
+it is smaller and brings what the feed needs too: sending with a token, and a row's state. Its
+offer from a Focus or Do Not Disturb is a step of its own after it. Money follows the feed because
+its payments need the map's proof that a relay answered and the feed's rules on what a row says of
+a send. How far it goes waits for <a class="spec" href="../../money/the-open-questions-on-money/">three answers</a>.</p>
+<p><a class="spec" href="../../members/">A group's members</a> go in by steps of their own beside these: the list first,
+removing someone and leaving a group last. That too is Claude's, 2026-12-23.</p>
+<p>The map is built in these steps, Claude's of 2026-12-23. No test opens a window, asks a public
+server or uses a real position:</p>
+<ol>
+<li>Linux: the panel with the people of <a class="spec" href="../../map/">the live map</a> on OpenStreetMap's pictures,
+which show shops already, by name from zoom 18. It needs the transport for the two relays, the
+store of shares, <code>resume</code> and <code>stopAll</code> in their places, the fetching of pictures with its store
+and rules, an item that draws them, and the credit. It needs no file of places.</li>
+<li>Linux: a tap to a card. It needs the program that makes the file and its weekly run, the reader,
+the signature and its two keys, zlib in <code>kannu_core</code> for gzip, the marks and the card, and to
+publish the file its repository, see <a class="spec" href="../../map/the-maps-open-questions/">the first question</a>.</li>
+<li>Linux: search and the three buttons. They need the middle of the map to sort from, the districts
+and the kinds in Finnish, all in the file of step 2, and the rule of the square.</li>
+<li>Android, with the same parts in Kotlin and MapLibre, and
+<a class="spec" href="../../map/the-map-on-the-device/">an area saved on the device</a>.</li>
+<li>The iPhone, and beside it the Mac after <a class="spec" href="../../map/the-first-try-on-the-mac/">its first try</a>, both
+with saved areas too.</li>
+<li>Windows, on the core of steps 1 to 3.</li>
+<li>The meeting place in the chat, once every app has its map and card.</li>
+</ol>
+<p>None of the seven is done as of 2026-12-23. Steps 4 and 5 wait only for the file's format, since
+other machines build them. The rest of what <a class="spec" href="../../design/decisions/">Decisions</a> aims at follows in the lettered
+steps of <a class="spec" href="../../map/what-else-the-map-can-show/">What else the map can show</a>. Whether steps 2 and 3 come
+before or after <a class="spec" href="../../status/">the status</a> is not decided: the order above names the map as one
+part.</p>
+<p>Sending big files is built after the guest rooms: Akira, 2026-12-10, in another session, &quot;Yes,
+after guest rooms&quot;, when asked &quot;Should Kannu build big file sending after the guest rooms?&quot;. The
+guest rooms are built once the Linux app has its voice room, see <a class="spec" href="../../guest-rooms/">Guest rooms</a>.</p>
+<p>The web version is built after the guests' page, on the CachyOS desktop: Akira, 2026-12-14,
+&quot;sure&quot;, see <a class="spec" href="../../design/the-web-version/">The web version</a>. Whether it comes before or after big files was
+not asked.</p>
+<p>The Windows app's order: Akira, 2026-12-16, on the CachyOS desktop, while the Pi relay was being
+made to take guest room events, &quot;also we should probably prioritize making the native client for
+windows. cs2 games first then guest access second&quot;. So the Windows app is built before the web
+version and before big files, and within it what the group uses while it plays Counter-Strike 2 came
+first, chat and the voice room, and a member's side of guest rooms second: Claude's reading, which
+Akira confirmed on 2026-12-16 with &quot;Yes, that order&quot;, the answer to &quot;Should Windows come before the
+web version and big files, with guest rooms after voice?&quot;. Its toolkit is WinUI 3 in C++, see
+<a class="spec" href="../../design/decisions/">Decisions</a>. It is built and tested in a container on the CachyOS desktop, as above.
+Sharing a game's picture from Windows was put after chat and the voice room: Akira, 2026-12-16,
+&quot;Yes, after voice&quot;, the answer to &quot;Should sharing a game's picture from Windows wait until chat and
+voice work?&quot;. It was put after a member's side of guest rooms too: Akira, 2026-12-17, &quot;no that is
+secondary like i said&quot;, the answer to &quot;Shall I build screen sharing in the Windows app next?&quot;, asked
+once chat and the voice room were built and tested, then &quot;does linux and windows voice connection
+work already?&quot;. Claude's reading was a voice room between Linux and Windows shown to work first,
+then guest rooms, the second part of &quot;cs2 games first then guest access second&quot;, and screen sharing
+after both. It came on 2026-12-26 as round 2 of <a class="spec" href="../../design/voice-as-in-discord/">Voice as in Discord</a>.</p>
+<p>Linux, Windows and Android are built side by side: Akira, 2026-12-23, on the CachyOS desktop,
+&quot;we should continue working on kannu linux and windows version here. probably also android at the
+same time. go on. its ok to ask questinos about design but do keep working on whole the time
+though&quot;. Claude's reading, not put to Akira: this ends the wait of 2026-12-17, &quot;dont build
+anything yet. lets wait for the duns&quot;, for building the Windows app, where a member's side of
+guest rooms comes first and screen sharing second, as above. What still waits for the
+association's D-U-N-S number is the Microsoft Store: the account, the name reserved there and the
+first submission. Android starts then too, in the order every platform follows, chat first.</p>
+<p>Akira, 2026-12-14, on the Mac, in the same answer: &quot;as soon as this mac/ios thing is finished
+archive. like i said major development happens on desktop since we dont have duns yet&quot;. Claude's
+reading, not checked that day and not put to Akira: &quot;we&quot; is Taitoa Kaikille ry, and the D-U-N-S
+number is the company number Apple asks an organisation for before it can join the Apple
+Developer Program, so the association cannot publish the Mac and iPhone apps yet. They are
+signed with Akira's own team, see <code>src/docs/development.md</code>, and the work that reaches the group
+first is on Linux and in the browser.</p>
+<p>The Mac and iPhone apps are built on the Mac beside the other three: Akira, 2026-12-23, on the
+Mac, &quot;we should work on the kannu iphone and mac app here now that desktop claud ekeeps working
+on linux, windows and android&quot;. Claude's reading, not put to Akira: this ends the wait of
+2026-12-16, &quot;no we wont do kannu here until we have duns cuz macos is not the target group
+really, iphone is&quot;, for building the Apple apps, and the second half of those words still
+stands, so the iPhone comes before the Mac wherever the two ask for different work. What still
+waits for the association's D-U-N-S number is its own Apple Developer account and a release
+under its name.</p>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/design.md">design.md on GitHub</a></footer>
+</main>
+</body>
+</html>

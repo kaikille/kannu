@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>What became of it | Kannu's specs</title>
+<meta name="description" content="One's own row says it, as for a hide in Sending a post: with invalidated true it is marked not sent, also when it has a source_epoch; else it is sent with a source_epoch, which can be 0, and waits...">
+<meta property="og:title" content="What became of it | Kannu's specs">
+<meta property="og:description" content="One's own row says it, as for a hide in Sending a post: with invalidated true it is marked not sent, also when it has a source_epoch; else it is sent with a source_epoch, which can be 0, and waits...">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="What became of it | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li><li><a href="../../status/">The status</a></li></ol></nav>
+<h1>What became of it</h1>
+<div class="text">
+<p>One's own row says it, as for a hide in <a class="spec" href="../../feed/sending-a-post/">Sending a post</a>: with <code>invalidated</code>
+true it is marked not sent, also when it has a <code>source_epoch</code>; else it is sent with a
+<code>source_epoch</code>, which can be 0, and waits without one. <code>marmot_local_send_status</code> is never asked:
+its state was completed for a status that no relay had, and still engine-owned for one that had been
+sent after a restart, both tested.</p>
+<ul>
+<li>For the person's own entry, the rows this device sent, whose <code>direction</code> is sent, count also when
+they are marked not sent, since the others may have them. What follows is about the event that
+counts by the reader's rule with these rows in it. When several rows have its <code>at</code> and its
+content, as after Try again, it is sent when one of them is, else it waits when one waits. A
+clear with the same <code>at</code> says nothing of a status.</li>
+<li>Every state has a way out. A relay that never answers leaves a row waiting, and Marmot sends it
+again by itself: in one run it was sent 4 seconds after the relay answered again, in the other
+33. One whose app was killed before the answer was sent once the app ran again. All tested.</li>
+<li>A line for this person alone stands under the row of people in that group's chat, and under the
+group's name in the sheet. It stands while that event is not sent and the others could see a
+status that has not ended. They could see the event itself, the newest of the person's events
+there that was sent, and each one between the two:</li>
+</ul>
+<table role="table">
+<thead role="rowgroup"><tr role="row"><th role="columnheader">The event</th><th role="columnheader">Waits</th><th role="columnheader">Marked not sent</th>
+</tr>
+</thead><tbody role="rowgroup">
+<tr role="row"><td role="cell"><span class="column" aria-hidden="true">The event</span>Any, until 10 seconds after its <code>recorded_at</code></td><td role="cell"><span class="column" aria-hidden="true">Waits</span>&quot;Sending...&quot;</td><td role="cell"><span class="column" aria-hidden="true">Marked not sent</span>The line below</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">The event</span>A status that has not ended</td><td role="cell"><span class="column" aria-hidden="true">Waits</span>&quot;Not sent yet. Kannu keeps trying.&quot;</td><td role="cell"><span class="column" aria-hidden="true">Marked not sent</span>&quot;This may not have reached everyone&quot; with Try again</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">The event</span>A clear, or a status that has ended, when one of the others has not</td><td role="cell"><span class="column" aria-hidden="true">Waits</span>&quot;The others may still see your last status until this device is connected.&quot;</td><td role="cell"><span class="column" aria-hidden="true">Marked not sent</span>&quot;The others may still see your last status&quot; with Try again</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>Try again sends the same content once more, with the same <code>at</code> and a new token. So it never goes
+before a later press on another device.</li>
+<li>Kannu does not try again by itself after Marmot gave up. Each try is one more row in every
+member's storage, and a relay that refuses would be asked for days.</li>
+</ul>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/status.md">status.md on GitHub</a></footer>
+</main>
+</body>
+</html>

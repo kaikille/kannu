@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>WebRTC and libsecp256k1 on Windows | Kannu's specs</title>
+<meta name="description" content="LiveKit's WebRTC of the Linux app's release has a Windows build, webrtc-win-x64-release.zip of 114 MB [8], made with Visual Studio 2022 and is_clang=true [9]. Its webrtc.lib of 89 MB is built for...">
+<meta property="og:title" content="WebRTC and libsecp256k1 on Windows | Kannu's specs">
+<meta property="og:description" content="LiveKit's WebRTC of the Linux app's release has a Windows build, webrtc-win-x64-release.zip of 114 MB [8], made with Visual Studio 2022 and is_clang=true [9]. Its webrtc.lib of 89 MB is built for...">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="WebRTC and libsecp256k1 on Windows | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li><li><a href="../../windows/">The Windows app</a></li></ol></nav>
+<h1>WebRTC and libsecp256k1 on Windows</h1>
+<div class="text">
+<p>LiveKit's WebRTC of the Linux app's release has a Windows build, <code>webrtc-win-x64-release.zip</code> of 114
+MB [8], made with Visual Studio 2022 and <code>is_clang=true</code> [9]. Its <code>webrtc.lib</code> of 89 MB is built for
+Microsoft's ABI and C++ library with the static C runtime: it names <code>libcmt.lib</code> and <code>libcpmt.lib</code>
+and records <code>RuntimeLibrary=MT_StaticRelease</code>. So the call engine on Windows is built with
+Microsoft's compiler or clang-cl, and a MinGW compiler cannot link it. As on Linux it can stay
+sealed in a library of its own behind the C functions of <code>kannu_webrtc.h</code>, which frees the strings
+it hands out itself, so the app around it may use another C runtime. <code>webrtc.lib</code> defines what
+<code>call_engine.cc</code> calls, such as <code>CreatePeerConnectionFactory</code>, <code>CreateAudioDeviceModule</code> and
+libvpx's VP8. It has Windows' window and screen capture through Windows.Graphics.Capture and DXGI,
+as <code>WgcCapturerWin</code> and <code>ScreenCapturerWinDirectx</code>, which the app does not use, see <a class="spec" href="../../design/screen-sharing-on-windows/">Screen sharing
+on Windows</a>. The engine compiles against it with MSVC 19.52,
+and its tests link engines over loopback on Windows, on 2026-12-16. libsecp256k1 0.7.1 documents a
+build with Visual Studio 2022 [10], and builds with Visual Studio 2026 too.</p>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/windows.md">windows.md on GitHub</a></footer>
+</main>
+</body>
+</html>

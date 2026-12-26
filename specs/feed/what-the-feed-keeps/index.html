@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>What the feed keeps | Kannu's specs</title>
+<meta name="description" content="What the feed keeps">
+<meta property="og:title" content="What the feed keeps | Kannu's specs">
+<meta property="og:description" content="What the feed keeps">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="What the feed keeps | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li><li><a href="../../feed/">The feed</a></li></ol></nav>
+<h1>What the feed keeps</h1>
+<div class="text">
+<table role="table">
+<thead role="rowgroup"><tr role="row"><th role="columnheader">What</th><th role="columnheader">Where</th><th role="columnheader">For how long</th>
+</tr>
+</thead><tbody role="rowgroup">
+<tr role="row"><td role="cell"><span class="column" aria-hidden="true">What</span>Posts, comments, reactions, edits, hides and reports</td><td role="cell"><span class="column" aria-hidden="true">Where</span>Marmot's encrypted database, on every member's device</td><td role="cell"><span class="column" aria-hidden="true">For how long</span>As long as the chat: until signing out. When another Marmot app turned disappearing messages on in the group, until the group's next message after their time is up</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">What</span>The same, encrypted</td><td role="cell"><span class="column" aria-hidden="true">Where</span>The group's relays</td><td role="cell"><span class="column" aria-hidden="true">For how long</span>As long as each relay likes. relay.primal.net names no limit</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">What</span>The app's own notes: the latest post seen in each group, the people muted, a note of each send under way, with its files, and on a phone the post being written</td><td role="cell"><span class="column" aria-hidden="true">Where</span>One folder <code>feed</code> beside Marmot's, and in it a folder for each account, named by its public key in hex, with the notes and the prepared files and nothing of theirs anywhere else: <code>~/.local/share/kannu/feed</code> on Linux, <code>%LOCALAPPDATA%\kannu\feed</code> on Windows, <code>Application Support/Kannu/feed</code> on the Mac and iPhone, kept out of backups, and <code>no_backup/feed</code> on Android. Only the user can read the folder</td><td role="cell"><span class="column" aria-hidden="true">For how long</span>Until signing out, also one that was cut short. The note of a send goes once Marmot has answered, and a post being written when it is posted or thrown away</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">What</span>Pictures and videos</td><td role="cell"><span class="column" aria-hidden="true">Where</span>The media server, encrypted, and copies on each device in Marmot's store, encrypted too</td><td role="cell"><span class="column" aria-hidden="true">For how long</span>On the server one year from the upload, which the choice in <a class="spec" href="../../design/open/">Open</a> may change; then the post says &quot;This picture is no longer on the server&quot;. On a device six months, which the person can change. Judgement</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>The form of the notes is each app's own, since no other app reads them. They name the account by
+its public key and hold nothing a member wrote but what this person is writing or sending. No log
+holds a post, a name or an id of a post.</li>
+<li>A deleted post's file stays on the server, encrypted, until its time is up. Marmot has no call
+that deletes it.</li>
+</ul>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/feed.md">feed.md on GitHub</a></footer>
+</main>
+</body>
+</html>

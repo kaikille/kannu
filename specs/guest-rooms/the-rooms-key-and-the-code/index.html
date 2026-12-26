@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>The room's key and the code | Kannu's specs</title>
+<meta name="description" content="The link is the page's address, # and the code: kaikille.github.io/kannu/#k7qm2-xpd9f.">
+<meta property="og:title" content="The room's key and the code | Kannu's specs">
+<meta property="og:description" content="The link is the page's address, # and the code: kaikille.github.io/kannu/#k7qm2-xpd9f.">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="The room's key and the code | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li><li><a href="../../guest-rooms/">Guest rooms</a></li><li><a href="../../guest-rooms/a-guest-rooms-events-and-rules/">A guest room's events and rules</a></li></ol></nav>
+<h1>The room's key and the code</h1>
+<div class="text">
+<ul>
+<li>The app that makes a room makes a secp256k1 key pair for it, the room's key. Its public key
+is written as BIP-340 writes one, 32 bytes.</li>
+<li>The code is the first 50 bits of PBKDF2-HMAC-SHA256 over the public key's 32 bytes, with the
+salt <code>kannu guest room code v1</code>, 1000 rounds and 32 bytes of output, written as 10 characters
+of <code>0123456789abcdefghjkmnpqrstvwxyz</code>, 5 bits each, the first bits first, and shown as
+<code>k7qm2-xpd9f</code>. A device that reads a code lowers its case, takes <code>i</code> and <code>l</code> as <code>1</code> and <code>o</code>
+as <code>0</code>, and drops hyphens and spaces.</li>
+<li>From the code every device derives 64 bytes with PBKDF2-HMAC-SHA256 over the code's 10
+characters, with the salt <code>kannu guest room v1</code> and 600000 rounds. The first 32 bytes are the
+room's id, the last 32 its content key.</li>
+<li>So the code is both the room's secret and a fingerprint of the room's key: a device that has
+the code can check that a public key shown to it is the room's, and nobody can make a second
+key for the same code without about 2^50 tries of 1000 rounds each.</li>
+</ul>
+<p>The link is the page's address, <code>#</code> and the code: <code>kaikille.github.io/kannu/#k7qm2-xpd9f</code>.</p>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/guest-rooms.md">guest-rooms.md on GitHub</a></footer>
+</main>
+</body>
+</html>

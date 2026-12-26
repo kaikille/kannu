@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Video format and quality | Kannu's specs</title>
+<meta name="description" content="Akira's words are under Decisions. What follows is Claude's reading of them, 2026-12-23. The Linux and the Windows app send VP8 alone since that day, and the Linux app has the three qualities. The...">
+<meta property="og:title" content="Video format and quality | Kannu's specs">
+<meta property="og:description" content="Akira's words are under Decisions. What follows is Claude's reading of them, 2026-12-23. The Linux and the Windows app send VP8 alone since that day, and the Linux app has the three qualities. The...">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="Video format and quality | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li><li><a href="../../design/screen-sharing/">Screen sharing</a></li></ol></nav>
+<h1>Video format and quality</h1>
+<div class="text">
+<p>Akira's words are under <a class="spec" href="../../design/decisions/">Decisions</a>. What follows is Claude's reading of them,
+2026-12-23. The Linux and the Windows app send VP8 alone since that day, and the Linux app has the
+three qualities. The rest is not built yet:</p>
+<ul>
+<li><strong>VP8 is what every app can send and show</strong>, so any two devices agree on it. The Linux and Windows
+apps drop their H.264, which OpenH264 encoded and FFmpeg decoded, and with it the question of a
+patent licence for a release to others.</li>
+<li><strong>Between a Mac and an iPhone</strong> H.264 stays, and everyone else gets VP8 from them. Akira,
+2026-12-23: &quot;i presume they should a codec apple gpu uses the best&quot;. Every Apple chip from the A12
+and the M1 on encodes and decodes H.264 and HEVC in its media engine, and Apple's pages list no
+encoder for VP8 or AV1. Claude chose H.264 of the two: the pinned WebRTC does not offer HEVC
+between two devices by itself, its HEVC encoder starts at a thousandth of the asked bitrate, and
+no measurement of what HEVC would save in a live share at 1920 by 1080 was found.</li>
+<li><strong>The person who shares picks the quality</strong>, and can change it while sharing. Normal is what
+Kannu sends today. Lighter sends a smaller picture, for a game or a slow computer. Higher sends a
+larger or smoother picture and costs the computer more. The sizes, picture rates and bitrates of
+the three come from measurements.</li>
+<li><strong>Encoding on the graphics card</strong> is a choice of its own, offered only where the computer has an
+encoder Kannu can use. An NVIDIA or AMD card has no format of its own: it encodes H.264, HEVC or
+AV1 in hardware, never VP8. Kannu sends AV1 from a card that encodes it and H.264 from an older
+one, see <a class="spec" href="../../design/encoding-on-the-graphics-card/">Encoding on the graphics card</a>. A watcher that cannot
+show it gets VP8.</li>
+</ul>
+<p>Why the lighter choice and the graphics card matter: every watching device costs one more encoding.
+Measured on 2026-12-23 on the CachyOS desktop, while other work held it at a load of 18 to 53, for a
+generated picture of 1920 by 1080 at 30 pictures a second with sharpness first. &quot;Shared&quot; is one
+encoding for every watcher, see below:</p>
+<table role="table">
+<thead role="rowgroup"><tr role="row"><th role="columnheader">Watchers</th><th role="columnheader">An encoder each: a processor core</th><th role="columnheader">Pictures a second</th><th role="columnheader">Shared: a processor core</th><th role="columnheader">Pictures a second</th>
+</tr>
+</thead><tbody role="rowgroup">
+<tr role="row"><td role="cell"><span class="column" aria-hidden="true">Watchers</span>1</td><td role="cell"><span class="column" aria-hidden="true">An encoder each: a processor core</span>54 %</td><td role="cell"><span class="column" aria-hidden="true">Pictures a second</span>26</td><td role="cell"><span class="column" aria-hidden="true">Shared: a processor core</span>49 %</td><td role="cell"><span class="column" aria-hidden="true">Pictures a second</span>24</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Watchers</span>3</td><td role="cell"><span class="column" aria-hidden="true">An encoder each: a processor core</span>137 %</td><td role="cell"><span class="column" aria-hidden="true">Pictures a second</span>22</td><td role="cell"><span class="column" aria-hidden="true">Shared: a processor core</span>63 %</td><td role="cell"><span class="column" aria-hidden="true">Pictures a second</span>25</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Watchers</span>5</td><td role="cell"><span class="column" aria-hidden="true">An encoder each: a processor core</span>167 %</td><td role="cell"><span class="column" aria-hidden="true">Pictures a second</span>15</td><td role="cell"><span class="column" aria-hidden="true">Shared: a processor core</span>64 %</td><td role="cell"><span class="column" aria-hidden="true">Pictures a second</span>21</td>
+</tr>
+</tbody>
+</table>
+<p>On Linux and Windows the VP8 encoder is told of two processor cores at most, from which WebRTC sets
+its number of threads. With all twelve cores of that desktop named and a load of 20 to 60 from other
+work, one watcher got 2 to 24 pictures a second at 1920 by 1080, with four named 17 to 30, and with
+two 26 to 30, on 2026-12-23. Not measured on an idle computer.</p>
+<p>Two settings of WebRTC keep a share going on Linux and Windows, both Claude's, 2026-12-23. The app
+for the Mac and the iPhone has both since that day, and what they did on a Mac is under
+<a class="spec" href="../../design/what-the-tests-showed-1/">What the tests showed</a>. The figures here were measured that day on the same
+busy desktop, over loopback, with a generated picture of 1920 by 1080:</p>
+<ul>
+<li><strong>A busy computer sends no fewer pictures of sharp text.</strong> WebRTC would send a fraction of them
+once the encoder is busy. Told to keep both the rate and the size, one watcher got 27 to 30
+pictures a second in place of 14 to 16 in three runs, and three watchers 18 to 21 in place of 13
+to 14, for up to about half more of the processor. With movement first WebRTC keeps its own way, a
+smaller picture, which was smoother there: 28 pictures a second against 23.</li>
+<li><strong>A poor connection costs the picture and not the voice.</strong> WebRTC sends whatever would wait for
+more than 2 seconds faster than it measured the connection to carry, which its setting
+<code>WebRTC-Pacer-DrainQueue</code> turns off. A page that was scrolled and then rested, at 400 kbit/s, took
+13 to 35 percent of the voice's packets with it and showed nothing for 13 to 37 seconds. Without
+that burst 0.2 percent were lost at most, and the longest time with no picture was 3 to 4 seconds.
+The price is delay, up to 6 seconds for the picture in one case. Nothing tells when a new WebRTC
+drops the setting, no test either.</li>
+</ul>
+<p>At about 400 kbit/s and below, a whole page at rest still arrives as single pictures, one every 2
+to 3 seconds. Not tried: whether a watcher's app then turns the screen off now and then by the rule
+of 3 seconds, a real network, several watchers on one, and the same setting on an iPhone or an
+Android device.</p>
+<p>One encoding shared by every watcher works in WebRTC m150: the app's factory hands out stand-ins
+around a single real encoder, with a second, smaller one for a watcher on a slow connection. It was
+built and measured on 2026-12-23 and is not in the app, Claude's choice: with the two cores above,
+three watchers do without it, it ties them together, so that one on a poor connection lowers the
+others, and it spares no upload. It is taken up for rooms of five or more, or with encoding on the
+graphics card.</p>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/design.md">design.md on GitHub</a></footer>
+</main>
+</body>
+</html>

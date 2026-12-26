@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Drawing the map | Kannu's specs</title>
+<meta name="description" content="None is a web view. Google's Maps SDK needs a key, a project with billing and Google Play services; WinUI's map control needs an account at Azure Maps; Qt Location would serve Linux alone....">
+<meta property="og:title" content="Drawing the map | Kannu's specs">
+<meta property="og:description" content="None is a web view. Google's Maps SDK needs a key, a project with billing and Google Play services; WinUI's map control needs an account at Azure Maps; Qt Location would serve Linux alone....">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="Drawing the map | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li><li><a href="../../map/">The live map</a></li></ol></nav>
+<h1>Drawing the map</h1>
+<div class="text">
+<table role="table">
+<thead role="rowgroup"><tr role="row"><th role="columnheader">Platform</th><th role="columnheader">Drawn with</th><th role="columnheader">Pictures from</th>
+</tr>
+</thead><tbody role="rowgroup">
+<tr role="row"><td role="cell"><span class="column" aria-hidden="true">Platform</span>Android</td><td role="cell"><span class="column" aria-hidden="true">Drawn with</span>MapLibre Native 13.8.1, the OpenGL build, BSD with two clauses [22]</td><td role="cell"><span class="column" aria-hidden="true">Pictures from</span>OpenFreeMap's vector tiles, free and without a key [23], in styles of Kannu's own made from its Liberty and Dark</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Platform</span>iPhone</td><td role="cell"><span class="column" aria-hidden="true">Drawn with</span>MapLibre Native 7.1.0 for iOS [35]</td><td role="cell"><span class="column" aria-hidden="true">Pictures from</span>The same</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Platform</span>Mac</td><td role="cell"><span class="column" aria-hidden="true">Drawn with</span>MapLibre Native 7.0.0 for macOS [36], once <a class="spec" href="../../map/the-first-try-on-the-mac/">the first try on the Mac</a> has held</td><td role="cell"><span class="column" aria-hidden="true">Pictures from</span>The same</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Platform</span>Linux</td><td role="cell"><span class="column" aria-hidden="true">Drawn with</span>Kannu's own code: which pictures to show, their store and the maths in <code>kannu_core</code>, drawn by an item in C++ as <code>ScreenView</code> is</td><td role="cell"><span class="column" aria-hidden="true">Pictures from</span>OpenStreetMap's own server, 256 pixel pictures [24]</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Platform</span>Windows</td><td role="cell"><span class="column" aria-hidden="true">Drawn with</span>The same core, drawn on a WinUI canvas</td><td role="cell"><span class="column" aria-hidden="true">Pictures from</span>The same</td>
+</tr>
+</tbody>
+</table>
+<p>None is a web view. Google's Maps SDK needs a key, a project with billing and Google Play services;
+WinUI's map control needs an account at Azure Maps; Qt Location would serve Linux alone. MapLibre's
+Qt version needs Qt Location for its ready item [37], and for Windows it has only its bare core
+[38].</p>
+<p>Until 2026-12-23 the iPhone and the Mac were to have Apple's map [21], see
+<a class="spec" href="../../design/decisions/">Decisions</a>. What is lost with it: its satellite pictures, Look Around and its
+3D view [39]. The two archives for Apple have the same file name, so each is to be a binary target
+of its own in <code>src/apple/KannuCore/Package.swift</code>, by address and checksum, as MarmotKit's two are.
+Not tried: MapLibre on an iPhone or a Mac, and whether Swift Package Manager takes two whose
+archives hold a framework of the same name.</p>
+<table role="table">
+<thead role="rowgroup"><tr role="row"><th role="columnheader"></th><th role="columnheader">iPhone</th><th role="columnheader">Mac</th>
+</tr>
+</thead><tbody role="rowgroup">
+<tr role="row"><td role="cell">Address</td><td role="cell"><span class="column" aria-hidden="true">iPhone</span><code>https://github.com/maplibre/maplibre-native/releases/download/ios-v7.1.0/MapLibre.dynamic.xcframework.zip</code></td><td role="cell"><span class="column" aria-hidden="true">Mac</span><code>https://github.com/maplibre/maplibre-native/releases/download/macos-v7.0.0/MapLibre.dynamic.xcframework.zip</code></td>
+</tr><tr role="row"><td role="cell">SHA-256</td><td role="cell"><span class="column" aria-hidden="true">iPhone</span><code>a1b648c78f3a226fbf3c615da67a1abcafa793f7f66cf9835c51808499647e6b</code></td><td role="cell"><span class="column" aria-hidden="true">Mac</span><code>0379312ae349e362c2a70a65e69963fc61440c40387b8c98bd06040b013fcd3e</code></td>
+</tr><tr role="row"><td role="cell">Archive</td><td role="cell"><span class="column" aria-hidden="true">iPhone</span>166,524,092 bytes</td><td role="cell"><span class="column" aria-hidden="true">Mac</span>114,139,281 bytes</td>
+</tr><tr role="row"><td role="cell">In the app</td><td role="cell"><span class="column" aria-hidden="true">iPhone</span>8.0 MB</td><td role="cell"><span class="column" aria-hidden="true">Mac</span>15.9 MB, for Apple's and Intel's processors</td>
+</tr><tr role="row"><td role="cell">Runs from</td><td role="cell"><span class="column" aria-hidden="true">iPhone</span>iOS 15.5</td><td role="cell"><span class="column" aria-hidden="true">Mac</span>macOS 14.3</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>On Mac and iPhone only MapLibre's dynamic framework is used, never the static archive, and nothing
+in Kannu links <code>sqlite3</code>. MarmotKit's library holds an encrypted SQLite under the usual names, and
+its makers warn that an app with a second one can end up with the wrong one and no encryption,
+without an error [40]. The dynamic framework takes SQLite from the system inside itself. The
+static archive leaves 31 of its functions to the app's linker. Both read from the archives on
+2026-12-23, not run.</li>
+<li>The styles are carried in the app. Out of Liberty come its layers of places, and names show in the
+local language, where it prefers English. Dark needs more: OpenFreeMap calls it not yet complete
+and abandoned by its makers [41], and it prefers English names too.</li>
+<li>MapLibre asks OpenFreeMap for the letters of each text it draws. So the names of people and places
+are drawn by the app's own views and never handed to MapLibre, and Kannu's icons are in the app.</li>
+<li>The credit is always visible on the map, with the real copyright sign in place of (c). On Android,
+iPhone and Mac it reads &quot;OpenFreeMap (c) OpenMapTiles Data from OpenStreetMap&quot;, whose last two
+parts the licences ask for [23]. MapLibre's own shows it only behind an icon, so Kannu draws a
+line of its own. OpenStreetMap's guideline would allow it to fold away after five seconds [42];
+that it stays is Kannu's choice. On Linux and Windows it reads &quot;(c) OpenStreetMap contributors&quot;,
+with a &quot;Report a map issue&quot; link, and may not be hidden [24].</li>
+<li>What OpenStreetMap's server asks for [24]: a <code>User-Agent</code> that names Kannu and its page, no
+<code>Referer</code>, each picture kept as long as the server's headers say or 7 days, only pictures that are
+on the screen, and an address that can be changed without a new version, so it is a setting. An
+old picture is asked for with its <code>ETag</code> in <code>If-None-Match</code> or its <code>Last-Modified</code> in
+<code>If-Modified-Since</code>, so both are stored with it, and an answer of 304 keeps the one there is.</li>
+<li>When no picture comes, the map still shows the people on a plain ground with a scale, and says
+that the map did not load.</li>
+<li>No picture is fetched before the person opens the map, and none because a message arrived. The
+first view is framed on the people and never closer than a few streets. Opened on a place, it
+follows <a class="spec" href="../../map/who-learns-what-of-the-map/">the rule of the square</a>.</li>
+<li>The pictures on Linux and Windows are kept in a folder of Kannu's own that only the user can read,
+<code>~/.cache/kannu/map</code> and <code>%LOCALAPPDATA%\kannu\map</code>, at most 50 MB. MapLibre's own store gets the
+same limit. A sign-out empties it, on Android with <code>OfflineManager</code>, on iPhone and Mac with
+<code>MLNOfflineStorage</code>, whose <code>resetDatabaseWithCompletionHandler:</code> does it. There it is
+<code>Library/Application Support/&lt;bundle identifier&gt;/.mapbox</code>, and MapLibre's requests leave nothing
+in the system's cache of web requests, by its code at both releases.</li>
+</ul>
+<div class="level"><h2 class="bar"><a class="spec" href="../../map/the-first-try-on-the-mac/"><span>The first try on the Mac</span></a></h2></div>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/map.md">map.md on GitHub</a></footer>
+</main>
+</body>
+</html>

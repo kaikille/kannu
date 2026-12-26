@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>The status | Kannu's specs</title>
+<meta name="description" content="Part of Kannu's design, which holds the decisions and the order of work.">
+<meta property="og:title" content="The status | Kannu's specs">
+<meta property="og:description" content="Part of Kannu's design, which holds the decisions and the order of work.">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../icon.png">
+<link rel="apple-touch-icon" href="../touch-icon.png">
+<link rel="stylesheet" href="../specs.css">
+<script src="../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="The status | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../">Kannu's specs</a></li></ol></nav>
+<h1>The status</h1>
+<div class="text">
+<p>Part of <a class="spec" href="../">Kannu's design</a>, which holds the decisions and the order of work.</p>
+<p>Planned, not built, as of 2026-12-23: no app has any code for it. It comes after
+<a class="spec" href="../map/">the live map</a>, whose work changes the same files of <code>kannu_core</code>, and before
+<a class="spec" href="../feed/">the feed</a>, see <a class="spec" href="../design/order-of-work/">Order of work</a>. It needs nothing new on a server.
+It is built with what the feed needs too: sending with a token, and what a row says of a send. The
+offer from a Focus or Do Not Disturb is a step of its own after it.</p>
+<p>A member says in one line what they are doing, with an emoji if they like. The group sees it, and
+it ends by itself. Akira, 2026-12-23: &quot;also way to share status like what youre doing. iphone could
+also tell if dnd is on etc&quot;. Claude's reading: the first sentence asks for a line that a person
+types and sends, the second that a Focus, one of Apple's modes such as Do Not Disturb, can become
+one.</p>
+<p>It is a spec that every platform implements alike. Where the status and <a class="spec" href="../feed/">the feed</a> do
+the same, it links to the feed's rule, so that an app has one piece of code for both. Every rule
+and figure is Claude's of that day. &quot;Judgement&quot; marks one with no source, and &quot;tested&quot; means run
+that day, see <a class="spec" href="../status/what-the-tests-of-the-status-showed/">What the tests of the status showed</a>.</p>
+<p>Claude's choices, 2026-12-23, not put to Akira:</p>
+<table role="table">
+<thead role="rowgroup"><tr role="row"><th role="columnheader">Question</th><th role="columnheader">Choice</th><th role="columnheader">Why, and what it costs</th>
+</tr>
+</thead><tbody role="rowgroup">
+<tr role="row"><td role="cell"><span class="column" aria-hidden="true">Question</span>How a status travels</td><td role="cell"><span class="column" aria-hidden="true">Choice</span>As a group message, a custom event</td><td role="cell"><span class="column" aria-hidden="true">Why, and what it costs</span>It needs no server, key or file of its own. The cost: every member's device keeps each status as it keeps a message, and who joins later sees only the next one. The way of <a class="spec" href="../map/why-a-position-is-no-group-event/">a position</a> would keep only the newest, and needs a key handed out again at each change of members. Nostr's own status, NIP-38 [3], is no message for a group</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Question</span>How long it lasts</td><td role="cell"><span class="column" aria-hidden="true">Choice</span>Until an end the person picks, 7 days at most</td><td role="cell"><span class="column" aria-hidden="true">Why, and what it costs</span>An old status misleads, Judgement. The cost: a longer one is set again each week</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Question</span>A Focus on an iPhone or a Mac</td><td role="cell"><span class="column" aria-hidden="true">Choice</span>Kannu offers the person's own words for it when they open Kannu, and they press Set</td><td role="cell"><span class="column" aria-hidden="true">Why, and what it costs</span>An iPhone suspends an app shortly after it leaves the screen [4]. Whether Kannu can still tell both the start and the end of a Focus by itself waits for a test on a real iPhone, see <a class="spec" href="../design/open/">Open</a></td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Question</span>Do Not Disturb on Android</td><td role="cell"><span class="column" aria-hidden="true">Choice</span>The same offer, and nothing by itself</td><td role="cell"><span class="column" aria-hidden="true">Why, and what it costs</span>Android tells a closed app of a change only when that app has Do Not Disturb access, with which it could also change the setting [5]</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Question</span>The game a computer runs</td><td role="cell"><span class="column" aria-hidden="true">Choice</span>Not told</td><td role="cell"><span class="column" aria-hidden="true">Why, and what it costs</span>Kannu would have to read the list of running programs, and a Flatpak cannot see other programs [6]</td>
+</tr>
+</tbody>
+</table>
+<div class="level"><h2 class="bar"><a class="spec" href="../status/what-a-person-does-with-a-status/"><span>What a person does with a status</span></a></h2></div>
+<div class="level"><h2 class="bar"><a class="spec" href="../status/the-status-event/"><span>The status event</span></a></h2></div>
+<div class="level"><h2 class="bar"><a class="spec" href="../status/setting-and-clearing/"><span>Setting and clearing</span></a></h2></div>
+<div class="level"><h2 class="bar"><a class="spec" href="../status/what-became-of-it/"><span>What became of it</span></a></h2></div>
+<div class="level"><h2 class="bar"><a class="spec" href="../status/the-statuss-texts/"><span>The status's texts</span></a></h2></div>
+<div class="level"><h2 class="bar"><a class="spec" href="../status/several-devices-joining-leaving-and-signing-out/"><span>Several devices, joining, leaving and signing out</span></a></h2></div>
+<div class="level"><h2 class="bar"><a class="spec" href="../status/the-voice-rooms-mark/"><span>The voice room's mark</span></a></h2></div>
+<div class="level"><h2 class="bar"><a class="spec" href="../status/the-offer-from-a-focus/"><span>The offer from a Focus</span></a></h2></div>
+<div class="level"><h2 class="bar"><a class="spec" href="../status/what-others-learn-and-limits-that-stay/"><span>What others learn, and limits that stay</span></a></h2></div>
+<div class="level"><h2 class="bar"><a class="spec" href="../status/what-the-tests-of-the-status-showed/"><span>What the tests of the status showed</span></a></h2></div>
+<div class="level"><h2 class="bar"><a class="spec" href="../status/the-statuss-open-question/"><span>The status's open question</span></a></h2></div>
+<div class="level"><h2 class="bar"><a class="spec" href="../status/tests-the-status-needs/"><span>Tests the status needs</span></a></h2></div>
+<div class="level"><h2 class="bar"><a class="spec" href="../status/sources/"><span>Sources</span></a></h2></div>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/status.md">status.md on GitHub</a></footer>
+</main>
+</body>
+</html>

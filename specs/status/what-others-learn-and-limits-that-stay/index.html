@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>What others learn, and limits that stay | Kannu's specs</title>
+<meta name="description" content="What others learn, and limits that stay">
+<meta property="og:title" content="What others learn, and limits that stay | Kannu's specs">
+<meta property="og:description" content="What others learn, and limits that stay">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="What others learn, and limits that stay | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li><li><a href="../../status/">The status</a></li></ol></nav>
+<h1>What others learn, and limits that stay</h1>
+<div class="text">
+<ul>
+<li>An end hides a status and deletes nothing: each one stays in every member's encrypted database,
+and at the relay for as long as it keeps events.</li>
+<li>The relay sees of a status what it sees of any message, the group's id, the time and the size,
+see <a class="spec" href="../../design/where-peoples-information-lives/">Where people's information lives</a>. The even size
+can tell that it is a status, and not whether it was set or cleared. One press sends to several
+groups at the same moment, which can tie them together for someone who watches the relay.</li>
+<li>A device with a wrong clock sends a wrong end. When it is behind, the others see the status end
+early or never see it. When it is ahead, they see it for longer, and 7 days after it arrived at
+most. Its own device can show it for longer than the others do.</li>
+<li>Such a clock makes <code>at</code> wrong too. After a press with a clock that was ahead, and until that time
+has passed, chance decides which of two presses counts when neither device had heard of the
+other's, and a new device that never got that event sets a status the others do not see.</li>
+<li>A status that was marked not sent, or a press cut short by a crash, can stand in fewer groups
+than were ticked. The sheet shows in which.</li>
+<li>When another Marmot app turned disappearing messages on between two of a person's events, Marmot
+deletes the newer one first, and the older status shows again until its own end or the next
+event, tested with a clear.</li>
+<li>Each event is a row of the group, and counts among the latest 200 that the chat reads, as
+<a class="spec" href="../../feed/the-feeds-limits-that-stay/">the feed's</a> do. Five friends who each set and clear a status
+once or twice a day write 10 to 20 rows a day, and each start reads all there are, which was not
+measured.</li>
+</ul>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/status.md">status.md on GitHub</a></footer>
+</main>
+</body>
+</html>

@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Pictures and videos in a post | Kannu's specs</title>
+<meta name="description" content="This part waits for the media server, which is open. Until an app has it, a post with files from another app shows its text and &quot;1 file this version of Kannu cannot show&quot;, which counts no picture...">
+<meta property="og:title" content="Pictures and videos in a post | Kannu's specs">
+<meta property="og:description" content="This part waits for the media server, which is open. Until an app has it, a post with files from another app shows its text and &quot;1 file this version of Kannu cannot show&quot;, which counts no picture...">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="Pictures and videos in a post | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li><li><a href="../../feed/">The feed</a></li></ol></nav>
+<h1>Pictures and videos in a post</h1>
+<div class="text">
+<p>This part waits for the media server, which is <a class="spec" href="../../design/open/">open</a>. Until an app has it, a post
+with files from another app shows its text and &quot;1 file this version of Kannu cannot show&quot;, which
+counts no picture that stands for a video. Nothing here was run: it is read in Marmot's code and
+docs at 0.21.0.</p>
+<p>Marmot encrypts a file on the device, puts it on the media server that the group names, and the
+event points to it. A group that was made before Kannu named a server is &quot;text-only for life&quot;, as
+Marmot's code puts it, and nobody can add one later [18]. The app sees that in the group's
+<code>encrypted_media</code>, whose <code>required</code> is false. In a group that has a server, an admin can put
+another in its place with <code>marmot_replace_encrypted_media_blob_endpoints</code>.</p>
+<p>A post then has up to ten more tags <code>imeta</code>, each made with <code>marmot_build_media_imeta_tag</code> from one
+uploaded file, and these two of Kannu's own:</p>
+<table role="table">
+<thead role="rowgroup"><tr role="row"><th role="columnheader">Tag</th><th role="columnheader">Second part</th><th role="columnheader">Third part</th>
+</tr>
+</thead><tbody role="rowgroup">
+<tr role="row"><td role="cell"><span class="column" aria-hidden="true">Tag</span><code>media-alt</code></td><td role="cell"><span class="column" aria-hidden="true">Second part</span>The place of a file among the post's <code>imeta</code> tags, from 0, as a decimal number</td><td role="cell"><span class="column" aria-hidden="true">Third part</span>Its description, up to 1,000 characters</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Tag</span><code>media-poster</code></td><td role="cell"><span class="column" aria-hidden="true">Second part</span>The place of a video</td><td role="cell"><span class="column" aria-hidden="true">Third part</span>The place of the picture that stands for it until it plays. That picture is not shown by itself</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>Places count every <code>imeta</code> tag, one that Marmot rejects too. Of two tags for one place the first
+counts. A tag whose place is no such number, or names no file, is ignored, and so is a
+<code>media-poster</code> whose third part names anything but a picture.</li>
+<li>A file that Marmot rejects shows &quot;This file cannot be opened&quot;, and the rest of the post stays.
+Any <code>imeta</code> after the tenth is ignored.</li>
+<li>A file is called <code>picture-1.jpg</code>, <code>video-2.mp4</code> and so on, never by its own name, which can hold
+a date.</li>
+<li>The post has to fit in one event. So the content and the tags together, written as JSON without
+spaces, are at most 40,000 bytes of UTF-8. An <code>imeta</code> is made only once its file is uploaded, so
+the app counts twice: before the upload with 1,500 bytes in place of each, Judgement, to be
+measured on real ones when this part is built, and before the sending with the tags as they are.
+A quotation mark, a backslash, a tab and a line end count two bytes each there, any other
+character below U+0020 six, and everything else its bytes in UTF-8. That makes about 54,300 bytes
+at the relay, whose usual limit is 65,536 in strfry [5]. Text alone cannot come near it, so the
+check starts with this part.</li>
+</ul>
+<table role="table">
+<thead role="rowgroup"><tr role="row"><th role="columnheader"></th><th role="columnheader">Limit, Judgement</th><th role="columnheader">Why</th>
+</tr>
+</thead><tbody role="rowgroup">
+<tr role="row"><td role="cell">Files in a post</td><td role="cell"><span class="column" aria-hidden="true">Limit, Judgement</span>10, with the pictures that stand for videos</td><td role="cell"><span class="column" aria-hidden="true">Why</span></td>
+</tr><tr role="row"><td role="cell">Picture</td><td role="cell"><span class="column" aria-hidden="true">Limit, Judgement</span>2,048 pixels on the longer side, and 10 MB</td><td role="cell"><span class="column" aria-hidden="true">Why</span>Sharp on a phone and a laptop, and mostly well under 1 MB</td>
+</tr><tr role="row"><td role="cell">Video</td><td role="cell"><span class="column" aria-hidden="true">Limit, Judgement</span>100 MB</td><td role="cell"><span class="column" aria-hidden="true">Why</span>The reader fetches it whole before it plays</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>A picture is decoded, turned upright, made smaller and written anew from its pixels, as JPEG at
+quality 85, or as PNG where parts are see-through. So the position, the camera, the time and any
+other hidden field are never copied. The original stays as it was. A moving GIF goes as its first
+picture, and the editor says so. The tools are the system's: ImageIO on Apple's, <code>ImageDecoder</code>
+on Android, <code>BitmapDecoder</code> and <code>BitmapEncoder</code> on Windows, <code>QImageReader</code> and <code>QImageWriter</code> on
+Linux.</li>
+<li>Kannu never asks for the whole photo library, nor for <code>ACCESS_MEDIA_LOCATION</code> on Android. The
+system's picker hands over what the person picked.</li>
+<li>A blurred placeholder and the size go in the picture's <code>imeta</code>, so that the list keeps its place
+while pictures load. <code>thumbhash</code> is the ThumbHash [11] of the picture as it is sent, its bytes in
+lowercase hex, the form that Marmot's command line names. <code>dim</code> is <code>&lt;width&gt;x&lt;height&gt;</code> in pixels,
+such as <code>2048x1536</code>. Marmot hands both on unread. The source has the code in Swift, Java and Rust
+and none in C++, so Linux and Windows port it, and the first app that has it puts one picture's
+bytes and hash here for the others' tests. A value that does not decode is drawn as a grey box in
+the shape <code>dim</code> gives, and without a valid <code>dim</code> as a square.</li>
+<li>One picture stands in its own shape, up to 5 high for 4 wide. Two or three stand side by side,
+and four or more in a grid of four with the number of the rest.</li>
+<li>A picture of up to 10 MB loads by itself when it comes on the screen, and everything else on a
+press. The media server sees that, see <a class="spec" href="../../feed/who-learns-what-of-a-post/">Who learns what of a post</a>.</li>
+<li>Nothing loads by itself from a server that is not the group's own. The address of a file is its
+sender's choice, and Marmot tries that before the group's server, by its code. Otherwise a member
+could put a picture on a server of their own and learn the address of everyone who reads the
+post, and when. So before <code>marmot_download_media</code> the app compares the scheme, host and port of
+each of the file's <code>locators</code> with the group's <code>default_blob_endpoints</code>, and hands Marmot a copy
+of the reference with only those that match. With none left it fetches nothing: &quot;This picture is
+on another server: example.com&quot; stands in its place, with a button Load, and beside it that the
+server will see this device's address. Only that press hands Marmot the reference whole.</li>
+<li>Videos come after pictures: MP4 with H.264 and AAC, without the position in its metadata. None
+starts by itself. How one plays from Marmot's encrypted store without an open copy on the disk is
+not settled, and no way was tried.</li>
+</ul>
+<p>How a post with files goes out. A file's key belongs to the epoch in which it was uploaded, and
+Marmot checks that the epoch is still the same for a chat message with files and not for a custom
+event [19]. Without a check of Kannu's own, a change in the group between the upload and the
+sending gives a post whose pictures nobody can open:</p>
+<ol>
+<li>Prepare the files, and keep the text, the prepared files and a token in the app's own notes, see
+<a class="spec" href="../../feed/what-the-feed-keeps/">What the feed keeps</a>.</li>
+<li>Upload with <code>marmot_upload_media_files</code> and <code>send</code> 0. Each file comes back as a reference with
+its <code>source_epoch</code> and <code>source_epoch_identity</code>, and the notes keep the reference whole.</li>
+<li>Read the group's epoch with <code>marmot_group_roster</code>. When it is not the files' own, go back to 2.</li>
+<li>Send the post with its token.</li>
+<li>Wait until the row is sent and compare its <code>source_epoch</code> with the files'. When they differ,
+delete the post and go back to 2 with a new token, at most three times. Then it is not sent,
+with Try again and Discard.</li>
+<li>After a restart, go on at the step the notes show. Try again goes on at step 3. Once step 5 has
+passed, or on Discard, the notes and the prepared files are deleted.</li>
+</ol>
+<p>Two members can change the group in the same moment, which gives two branches with the same number.
+Step 5 cannot see that. It is rare, and only Marmot can close it.</p>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/feed.md">feed.md on GitHub</a></footer>
+</main>
+</body>
+</html>

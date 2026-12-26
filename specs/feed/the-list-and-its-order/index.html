@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>The list and its order | Kannu's specs</title>
+<meta name="description" content="An app keeps no list of posts of its own. It reads Marmot's storage at every start and whenever the feed opens:">
+<meta property="og:title" content="The list and its order | Kannu's specs">
+<meta property="og:description" content="An app keeps no list of posts of its own. It reads Marmot's storage at every start and whenever the feed opens:">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="The list and its order | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li><li><a href="../../feed/">The feed</a></li></ol></nav>
+<h1>The list and its order</h1>
+<div class="text">
+<p>An app keeps no list of posts of its own. It reads Marmot's storage at every start and whenever the
+feed opens:</p>
+<table role="table">
+<thead role="rowgroup"><tr role="row"><th role="columnheader">Read</th><th role="columnheader">With</th><th role="columnheader">For</th>
+</tr>
+</thead><tbody role="rowgroup">
+<tr role="row"><td role="cell"><span class="column" aria-hidden="true">Read</span>The feed's groups</td><td role="cell"><span class="column" aria-hidden="true">With</span>The list of chats, <code>marmot_presented_chat_list</code> with the archived ones: the rows whose <code>self_membership</code> is member and whose <code>pending_confirmation</code> is false</td><td role="cell"><span class="column" aria-hidden="true">For</span>The filter, the names, and whose rows count at all</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Read</span>The admins of each of them</td><td role="cell"><span class="column" aria-hidden="true">With</span><code>marmot_group_roster</code></td><td role="cell"><span class="column" aria-hidden="true">For</span>Whose hides count</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Read</span>Changes from now on</td><td role="cell"><span class="column" aria-hidden="true">With</span><code>marmot_subscribe_timeline_messages</code> without a group, opened before the reads below, and then <code>marmot_timeline_subscription_next_update</code>, <code>nextUpdate()</code> in MarmotKit</td><td role="cell"><span class="column" aria-hidden="true">For</span>New rows, and each change of one: an edit, a reaction, a delete, a report, a sending that went through. One subscription covers every group, tested</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Read</span>The newest 200 rows of kinds 5 and 1111</td><td role="cell"><span class="column" aria-hidden="true">With</span><code>marmot_messages</code> with <code>kinds</code> and without a group, <code>messages(accountRef:groupIdHex:limit:kinds:)</code> in MarmotKit</td><td role="cell"><span class="column" aria-hidden="true">For</span>What is a post and what a comment, by the first tags, and which are deleted</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Read</span>All rows of kind 4831</td><td role="cell"><span class="column" aria-hidden="true">With</span>The same call, without a limit</td><td role="cell"><span class="column" aria-hidden="true">For</span>The hides, see <a class="spec" href="../../feed/deleting-hiding-and-muting/">Deleting, hiding and muting</a></td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Read</span>All of the account's own rows of kinds 5, 1009, 1984 and 1985</td><td role="cell"><span class="column" aria-hidden="true">With</span>The same call, without a limit</td><td role="cell"><span class="column" aria-hidden="true">For</span>Which of them wait or were marked not sent</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Read</span>The row of each shown post and comment</td><td role="cell"><span class="column" aria-hidden="true">With</span><code>marmot_timeline_messages</code> with its group, <code>since</code> its <code>recorded_at</code>, <code>until</code> one second later and <code>limit</code> 200, then found by id. While it is not there and the page is full, the next page by <code>before</code> and <code>before_message_id</code></td><td role="cell"><span class="column" aria-hidden="true">For</span>The text as it is now, the edits, the reactions, the state of sending, <code>deleted</code> and <code>has_reports</code></td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Read</span>The reports of a post that has some</td><td role="cell"><span class="column" aria-hidden="true">With</span><code>marmot_content_reports</code>, page after page</td><td role="cell"><span class="column" aria-hidden="true">For</span>Whether a report is open</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>The two lists differ, tested. <code>marmot_messages</code> gives what was sent: the first text, also after
+an edit or a delete, and every tag. The timeline gives what holds now, and for a deleted row an
+empty text without tags. So the tags come from the first and the text from the second.</li>
+<li>A group whose invitation the person has not accepted is not one of the feed's groups. Marmot
+joins it at once, brings its rows and even lets the device post there, tested. Its posts are in
+no list, number, dot or filter, it cannot be posted to, and no file of it is fetched. Once the
+person accepts, the app reads everything again as at the start.</li>
+<li><code>marmot_messages</code> has no place to go on from, only a number of rows. The app shows 20 posts at a
+time. While the rows it has hold too few and as many came as it asked for, it asks again for
+twice as many.</li>
+<li>Those rows come by the sender's clock, and the list goes by another time, below. So while not
+every row has been read, the app shows only posts whose time is not before the oldest
+<code>recorded_at</code> it has read. Otherwise older posts would come in between later.</li>
+<li>Before it shows a post's comments, the app reads every row of kinds 5 and 1111 of that group. In
+the list, the number of comments comes from the rows read so far.</li>
+<li>A row is deleted when its row in the timeline has <code>deleted</code> true. <code>marmot_messages</code> tells the
+same before that is read: a row of kind 5 from the same account, in the same group and not
+invalidated, has an <code>e</code> tag with its id.</li>
+<li>A post is not shown when it is deleted, but for its author's line while the delete waits, hidden,
+invalidated and not one's own, or from someone the person muted, unless the person is an admin
+and it has an open report, when its group is not one of the feed's groups, and when its
+<code>retention_expires_at</code> is reached. That field is there when another Marmot app turned
+disappearing messages on in the group. Marmot clears a row whose time is up only when the group's
+next message is sent or received, tested, so the feed looks at the time itself.</li>
+<li>A hide and a delete count as long as their row is there, also past a <code>retention_expires_at</code> of
+their own.</li>
+<li>An update from the subscription is of one of two kinds. A projection names one group and the rows
+that changed: each replaces the one the app has, and a row it takes away leaves the list. A page
+comes when Marmot cannot say what changed, such as after a block and its end, both tested, or
+when the app was slow to ask. Then the app reads everything again as at the start, and so it does
+when the subscription ends. The page itself is not used, since it holds only the latest rows.
+<code>marmot_timeline_subscription_next</code> does not tell the two apart.</li>
+<li>A row of kind 4831 or 1210, or a change in the list of chats, has the app read the feed's groups
+and their admins and judge the hides again. Rows of kind 1210 are Marmot's word that a group
+changed. The app takes them only as a reason to look, and never reads who is an admin from them.</li>
+<li>Every call here can wait on Marmot, so none runs on the thread that draws.</li>
+<li>When the group the filter names is one the account is no longer in, the filter goes back to &quot;All
+groups&quot;.</li>
+<li><code>ChatService.groupEvents()</code> is not enough for the feed: it brings new events and no edit,
+reaction, delete or change of state.</li>
+</ul>
+<p>The order is newest first, by the earlier of two times of the row: <code>recorded_at</code>, which is the
+sender's clock, and <code>received_at</code>, which is this device's. Posts of the same second go by their id,
+the higher first. That time is also the one shown.</p>
+<ul>
+<li>A post from a clock that is ahead stands where it arrived, and does not stay on top until its
+date comes.</li>
+<li>A post from a clock that is behind stands further down, at the time that clock said. Two devices
+can show two such posts in a different order.</li>
+<li>Reactions, comments and edits do not move a post.</li>
+<li>New posts never move what is being read. A button at the top says &quot;1 new post&quot; or &quot;3 new posts&quot;
+and counts every post that arrived since, wherever it belongs, with a filter on only that
+group's. A press puts them in their places and goes to the topmost of them. One's own post goes
+in at once.</li>
+<li>The dot is there while a post of another member that would be shown has a <code>received_at</code> later
+than the one noted. The app notes one for each group: the latest among its posts that are in
+their places while the list is on the screen, scrolled to or not. A post still behind the button
+is not, nor one of a group the filter leaves out. Before a group's first note every such post
+counts.</li>
+</ul>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/feed.md">feed.md on GitHub</a></footer>
+</main>
+</body>
+</html>

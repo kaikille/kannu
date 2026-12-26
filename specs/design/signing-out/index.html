@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Signing out | Kannu's specs</title>
+<meta name="description" content="Signing out leaves nothing of the account on the device, on every platform. The rules below are Claude's, 2026-12-23, from that answer and from MDK's docs at 0.21.0:">
+<meta property="og:title" content="Signing out | Kannu's specs">
+<meta property="og:description" content="Signing out leaves nothing of the account on the device, on every platform. The rules below are Claude's, 2026-12-23, from that answer and from MDK's docs at 0.21.0:">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="Signing out | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li><li><a href="../../design/relays-and-direct-connections/">Relays and direct connections</a></li></ol></nav>
+<h1>Signing out</h1>
+<div class="text">
+<p>Signing out leaves nothing of the account on the device, on every platform. The rules below are
+Claude's, 2026-12-23, from that answer and from MDK's docs at 0.21.0:</p>
+<ul>
+<li>It is MarmotKit's <code>signOutAndWipe</code>, in Marmot C <code>marmot_sign_out_and_wipe</code>, never the sign-out
+that keeps the account's data. It leaves the account's groups, deletes the device's KeyPackage
+from the relays, and deletes the databases and the secret key. A joined voice room, a group's or
+a guest room, is left first, and beside that a location share is stopped, see
+<a class="spec" href="../../map/what-the-device-that-shares-does/">What the device that shares does</a>. What the app keeps
+outside that directory goes too: a share's keys and notes, in the iPhone's Keychain, on Android
+in their file under <code>no_backup</code> and on a computer beside the account's key; the map's pictures,
+on a computer as well, under <code>~/.cache/kannu/map</code>, <code>%LOCALAPPDATA%\kannu\map</code> and in
+MapLibre's store; the file of places, under <code>places</code> beside them; the notes on
+<a class="spec" href="../../money/">money</a>; the feed's notes, in the folder <code>feed</code> beside Marmot's, see
+<a class="spec" href="../../feed/what-the-feed-keeps/">What the feed keeps</a>; and a file that names an account, such as the
+debug log on the Mac and iPhone.</li>
+<li>That call leaves a cache of profiles, <code>shared.sqlite3</code> in the storage's directory, not encrypted,
+with the id, npub and name of the account and of the people it met. MDK 0.21.0 has no call that
+clears it: read in the Android emulator on 2026-12-23, and <code>libmarmot_c.so</code> of that release holds
+no statement that deletes from its table. So once the call reports the local data deleted and no
+account is left, the app closes the storage, deletes its whole directory and opens a new one. When
+the call could not delete everything, or another account is left, the directory stays.</li>
+<li>The app asks before it does this. The question says that the key and the messages go from this
+device, that coming back takes the saved key and a new invitation to each group, and that this
+may be the only copy of the key. It leads to the key.</li>
+<li>The key is shown only when asked for, and copied only by a press of its button, marked for the
+system's clipboard as a secret wherever the system has such a mark. Nothing else shows, logs or
+copies it.</li>
+<li>Once an app has <a class="spec" href="../../feed/">the feed</a>, the question also says how many posts, comments, edits,
+hides and reports have not been sent yet and will be lost, that a post whose delete still waits
+can stay visible to the others for good, and that posts this admin hid may be shown again. The
+account's folder in <code>feed</code> is deleted after the mark below is written and before the library's
+call, and a start deletes what an ended sign-out left there. The rules are in
+<a class="spec" href="../../feed/several-devices-leaving-and-coming-back/">Several devices, leaving and coming back</a>.</li>
+<li>Once an app has <a class="spec" href="../../money/">money between friends</a>, the question names each payment
+that still waits and offers the export of one's payments, since the notes on them go with the
+account.</li>
+<li>Once an app has <a class="spec" href="../../feed/the-public-feed/">the public feed</a>, the question names the public key as a
+second one to save, and signing out deletes it too. The public posts stay on the relays under
+that key, and without it nobody can ask for them to be deleted.</li>
+<li>A group's only admin cannot leave it. Where another member is an admin too, MDK takes the
+account off the admin list and then leaves. So the question names each group where the account is
+the only admin among other members, before anything is deleted, and says that the group would
+stay without an admin anyone can act as. A group where another device of the account is listed is
+named too, with that said: the other device goes on as its admin, but it may be one the person has
+lost or erased, and a device can only see that it is listed.</li>
+<li>It can take a minute: MDK waits up to about 30 seconds for the account's other devices, and
+about 30 more for the groups it had to step down in first. With a relay that takes the connection
+and does not answer it is longer, measured on 2026-12-23 at 32 seconds for two groups and 168 for
+six. The app shows that it is working, and says to keep it open.</li>
+<li>With no relay reached, the library still counts each group as left, and only the KeyPackage as not
+deleted. So when no relay took the KeyPackage's deletion, the notice also says that the groups may
+still list the account.</li>
+<li>What could not be done is shown afterwards: a group that was not left, a KeyPackage still on the
+relays, by which people could go on inviting a key this device no longer has, local data that was
+not deleted, and the account's other devices not reached in time, <code>siblingsNotReached</code>, which may
+list this device until the user removes it from one of them. The rest is deleted all the same.</li>
+</ul>
+<p>Android has these, see <a class="spec" href="../../android/accounts-and-storage-on-android/">Accounts and storage on
+Android</a>, and so do Linux and Windows. The Mac and the
+iPhone do not yet. A review of Android's code on 2026-12-23, by reading, led to the rules below.
+They are Claude's too. Android, Linux and Windows follow them:</p>
+<ul>
+<li>While signing out runs, the app shows that and nothing else of the account, with no way back to
+the chats: a group made meanwhile would be neither left nor named.</li>
+<li>Once the library's call has returned, its result is always shown, also when closing the storage
+or listing the accounts fails after it. The app then leaves the account's screens in any case,
+since the account is gone.</li>
+<li>The app may be ended in the middle. So it leaves a mark outside the storage's directory before
+the call, which names no account, and adds to it what could not be done. At the next start with
+the mark there and the account still listed, the app says that signing out did not finish and asks
+whether to finish it. With no account listed, it shows what could not be done. The mark goes once
+that is read.</li>
+<li>The mark is written before the location shares are stopped. While it is there, a start sends no
+position, one that the system makes in the background too: it stops every share this device runs
+and deletes their keys, without asking, and only then asks whether to finish. A share stopped so
+stays stopped when the answer is no. An iPhone that shares needs the mark too.</li>
+<li>A start that finds no account at all in a storage that is not new deletes the directory before
+the welcome screen or <a class="spec" href="../../design/the-first-key/">the first key</a>, unless <code>.pending-credential-cleanups</code> in it
+still lists a key to delete. No account at all means that <code>accounts</code> in the storage holds no
+account's directory either: the library's list leaves out an account whose record it cannot read
+and reports no error, so the list alone would delete every chat of an account that is still there.
+Then nothing is deleted, and the app says that the storage could not be opened. Run on 2026-12-23
+with Marmot C 0.21.0, with a record cut short and with one it may not read.</li>
+<li>An app that ends while a new account's key is being written leaves a directory with
+<code>.account-setup.json</code> alone, which the library neither lists nor removes. That one, and an empty
+one, count as no account: the start removes them with their key, and where the key cannot be
+deleted the storage stays. Anything else beside that file makes it an account. Run on 2026-12-23
+with Marmot C 0.21.0.</li>
+<li>An account the library lists as signed out or unlinked, such as one left by a cancelled sign-in,
+is removed at the start: Kannu never keeps one. If one still holds the directory in place after a
+sign-out, the notice says that not everything was deleted.</li>
+<li>The library closes an account's databases and then moves its directory away, once. Its task that
+fetches the block list can open a database there again in between, and Windows moves no directory
+with an open file in it: the sign-out of a new account did not finish there. So Linux and Windows
+ask for the removal again while the account is still listed, up to ten times with 0.3 seconds
+between, and each time the library closes the databases first. The leaves and the KeyPackage's
+deletion are not repeated. A cancelled sign-in is removed the same way. Run on 2026-12-25 with
+Marmot C 0.21.0: in Windows a sign-out 12 seconds after the account was made was refused with
+the databases open in Kannu's own process, and on Linux, with the move held back 0.4 seconds and
+refused while a file was open, the first new try went through.</li>
+<li>A group with no other member is named neither in the question nor in the notice.</li>
+<li>With the same key on a second device, the other device stays in the groups and goes on receiving
+invitations. So the texts speak of this device alone, and a group that lists the account because
+of its other device gets a sentence of its own.</li>
+</ul>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/design.md">design.md on GitHub</a></footer>
+</main>
+</body>
+</html>

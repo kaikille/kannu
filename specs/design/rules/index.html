@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Rules | Kannu's specs</title>
+<meta name="description" content="A device in a room is the pair of its account and its session. The account is the event's sender as MarmotKit reports it. The session is the device's own claim.">
+<meta property="og:title" content="Rules | Kannu's specs">
+<meta property="og:description" content="A device in a room is the pair of its account and its session. The account is the event's sender as MarmotKit reports it. The session is the device's own claim.">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="Rules | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li><li><a href="../../design/the-voice-room/">The voice room</a></li></ol></nav>
+<h1>Rules</h1>
+<div class="text">
+<p>A device in a room is the pair of its account and its session. The account is the event's sender
+as MarmotKit reports it. The session is the device's own claim.</p>
+<p>What a device ignores:</p>
+<ul>
+<li>an event it cannot parse, and an event of its own account under a session it used itself. On the
+Mac and the iPhone an event with an account of more than 64 bytes in <code>to</code> does not parse, for the
+reason in <a class="spec" href="../../guest-rooms/events-in-the-room/">Events in the room</a>;</li>
+<li>an event whose sender is not a member of the group now. The device asks MarmotKit for the
+members when it joins, again when a sender is not among them, and again at every change of the
+group, when it closes its links to accounts that are members no longer. Removed itself, it ends
+its call. Found with three devices on 2026-12-23: Marmot tells of a change that another member
+made as a group event alone, <code>EPOCH_CHANGED</code>, <code>GROUP_STATE_CHANGED</code> or
+<code>COMMIT_ROLLED_BACK</code>, never as <code>GROUP_STATE_UPDATED</code>, which is for what the device did
+itself. <code>LOCAL_GROUP_COPY_TERMINATED</code> says that the device itself is out: its call ends there
+without asking for the members. So does a <code>GROUP_STATE_CHANGED</code> whose <code>change</code> is
+<code>group_disbanded</code>: an admin of another Marmot app ended the group for all, and its list still
+names who was in it. Marmot can say that again at the app's next start, which changes nothing. A
+list that cannot be read at any other change leaves the call as it is. Every app has this. No
+group was disbanded in a test of the Mac's;</li>
+<li>a join, an offer or an answer whose sender's timestamp is more than 60 seconds from its own
+clock, earlier or later. A device that comes online hours later starts nothing from what it
+missed, and two devices whose clocks differ by more than that cannot call each other;</li>
+<li>a join, an offer or an answer of a session whose leave it has already received, since relays
+keep no order.</li>
+</ul>
+<p>What a device in the room does:</p>
+<ul>
+<li>Any other event of a device shows that the device is in the room. A device with no link to it
+opens one and sends an offer. So of two devices, the one already in the room offers to the one
+whose join it receives, and a join lost on the way is made up for by that device's next event.</li>
+<li>It answers an offer that names it in <code>to</code>, and no other.</li>
+<li>Two devices that join at the same moment both offer. Then the offer of the lower device stands:
+the higher one closes its own link and answers. Lower is the smaller account, compared as the
+bytes of its hex, and between two devices of one account the smaller session.</li>
+<li>An offer with a new <code>link</code> from a device replaces the link to it, unless the receiver's own
+offer to that device stands by the rule before: still unanswered, not failed, and the receiver
+the lower of the two.</li>
+<li>It takes an answer only from the device its offer named, carrying that offer's <code>link</code>, and only
+while the offer is unanswered.</li>
+<li>At a leave it closes the link to that device.</li>
+<li>A link that has not connected 30 seconds after it was opened has failed, and so has one WebRTC
+gives up on. Since 2026-12-23, Claude's: a device closes its end of a failed link, which stays
+failed whatever WebRTC still says of it. Every app does, and Windows shares Linux's code. A
+failed link is shown and not tried again, unless its device says its join again, see the next
+two rules. Leaving and joining anew, as a new session, makes every device offer again.</li>
+<li>Since 2026-12-23, Claude's reading, in the Mac build, on Android and on Linux, whose library
+Windows shares: a device sends its join again, under the session it has, when its app runs again
+after it did not run for more than 60 seconds, the time an event stays fresh. The others' links to
+it have failed, and of what they sent meanwhile it acts only on the last 60 seconds. It sends the
+join when it has no link or when one of its links lives no more, also when another one lives, such
+as one to a device that joined at the end of the pause. While every link lives it sends nothing. A
+link lives while it is connected or is being opened for the first time; one that was connected and
+lost its packets does not. After such a pause the device looks for 60 seconds, since WebRTC
+notices only after a while that a link is dead, and sends the join once in that time. A join that
+MarmotKit refuses with an error is tried again within the same 60 seconds. Any other answer counts
+as sent, as at the first join, also when the event has not gone out yet, see what MarmotKit
+answers under <a class="spec" href="../../design/open/">Open</a>.</li>
+<li>Since 2026-12-23, Claude's reading, in the Mac build, on Android and on Linux: a device in the
+room that takes a second join of a session it knows does nothing while its link to that device
+lives. With no link it opens one and offers, as at any event. A link that lives no more it closes,
+opens a new one and offers. The 60 seconds and the leave hold as for a first join: one that is too
+old, or whose session has left, is ignored. Outside the room a second join is recorded like a
+first one: it adds the device if it is not on the record, and changes nothing if it is.</li>
+<li>Since 2026-12-24, Claude's, on Linux, and on Windows by its shared code: a link that was connected
+and then failed comes back by itself. The device says its join again, under the session it has,
+and by the rule before the other one closes the dead link and offers anew. Android does the same
+since 2026-12-26. The Mac and the iPhone take such a join and do not send one yet.
+<ul>
+<li>The first join goes out 1 second after the failure, so links that fail together cost one. While
+the link is still not back, three more follow, 10, 30 and 90 seconds after the one before. Each
+is sent at a look every 5 seconds, so up to 5 seconds late. After the fourth the device waits 30
+seconds more, then shows the link as failed and sends nothing further for it.</li>
+<li>One join is for every link that failed, and counts as a try for each. The join after a pause
+counts too.</li>
+<li>A link that was connected for 60 seconds or longer has its four joins anew when it fails. One
+that comes back and fails sooner goes on where it was, so a link that keeps breaking ends too.</li>
+<li>A link that never connected calls for no join: two networks that cannot reach each other would
+not do so at the next try either.</li>
+<li>While the app knows that it has no relay, nothing is sent and no try is used up. The join goes
+out at the first look after a relay is back, and the four begin anew.</li>
+<li>A leave of the other device, its removal from the group and the device's own leave end it.</li>
+<li>When both ends notice the failure, both may say their join and both may offer. The rule on two
+devices that offer at the same moment settles that as at a first join.</li>
+<li>An app shows such a link as &quot;Connecting again&quot;, until it is back or the tries are over.</li>
+</ul>
+</li>
+</ul>
+<p>One account in the room on two devices is two devices like any other two: they link to each
+other and to everyone else, and each shows the other as its own account on another device.</p>
+<p>Join is off in a chat this account cannot write to, where the conversation's <code>canSend</code> is false:
+taken out of the group, on its way out of it or not in it yet. So are making a guest room there and
+sharing a location with it, since each begins with an event in the group. Found on 2026-12-23: after
+a removal Send was off and Join was not, and a press ended in an error. Claude. Built on
+2026-12-23 for Join on Android, which has no guest rooms, for Join and making a guest room on Linux
+and Windows, and for both of these and joining a guest room on the Mac and the iPhone. Joining a
+guest room sends the group nothing, so Linux and Windows leave it on. The Mac and the iPhone turn it
+off all the same, since a host is a device of a member.
+<code>canSend</code> is false too right after a chat is opened, until Marmot has loaded the group, read in its
+code. So the text field stays on then, or nobody could type at once.</p>
+<p>Who is speaking, since 2026-12-24, Claude's, on Linux and Windows, which share the rules, and since
+2026-12-26 on Android. No event says it. WebRTC writes how loud each sound packet is into the
+packet, in decibels below the loudest there is, as RFC 6464 has it, and every app and the guests'
+page send with WebRTC. So:</p>
+<ul>
+<li>A device reads that number of the newest sound of each connected link five times a second, while
+it is in a room and at no other time. For itself it takes the same measure of what its microphone
+sends, after echo cancellation, noise suppression and gain control.</li>
+<li>45 or less, so -45 dB or louder, is speech, and a person counts as speaking for 0.8 seconds after
+the last of it. A muted person, and one whose link is not connected, does not.</li>
+<li>WebRTC's library for Android does not give that number, so Android measures the sound itself, see
+<a class="spec" href="../../android/who-speaks-on-android/">Who speaks, on Android</a>.</li>
+<li>It is only shown. Nothing a device sends, plays or draws of a screen follows from it, so a changed
+app that writes another number gains a mark by its member's name.</li>
+</ul>
+<p>A sender whose packets carry no such number is never shown as speaking. The measurement behind 45
+and 0.8 seconds is under <a class="spec" href="../../design/what-the-linux-tests-showed/">What the Linux tests showed</a>.</p>
+<p>Who is muted, since 2026-12-24, Claude's, on Linux and Windows, which share the rules, and since
+2026-12-26 on Android. No event says it either. A muted device on these sends no sound packet, and
+an open microphone sends 50 a second, in a silent room and while its person does not speak too. So:</p>
+<ul>
+<li>A person is shown as muted once the looks have found no new sound packet on their connected link
+for a second, and something else of the link arrived meanwhile: a check of the connection, a
+report or a part of a screen's picture. The first sound packet ends it.</li>
+<li>That something else comes after the first look that found no sound, and one more look without
+sound follows it. When a network comes back, a check can arrive just before the sound does, and
+says nothing of a mute.</li>
+<li>With neither, the link itself may be dying, and nothing is shown until WebRTC says so.</li>
+<li>A device whose microphone is gone or was refused sends nothing either and is shown as muted. That
+nobody hears the person is true of both.</li>
+<li>A muted Mac, iPhone or guest is not shown as muted. They go on sending digital
+silence, 127 in every packet, and a made-up microphone that gave nothing but zeros sent the same,
+see <a class="spec" href="../../design/what-the-linux-tests-showed/">What the Linux tests showed</a>. A headset with a switch or a
+noise gate of its own may give zeros too, which nobody has measured. A wrong &quot;Muted&quot; is worse than
+none. To be shown, those apps can stop sending while muted, as the others do. That needs no
+event and no change here.</li>
+<li>Every app leaves Opus' discontinuous transmission off, WebRTC's default, which sends a packet only
+now and then while nobody speaks.</li>
+</ul>
+<p>Each sound packet carries the one before it too, since 2026-12-24, Claude's, on Linux, and on
+Windows by its shared code. A single lost packet then costs nothing: its sound comes with the next.</p>
+<ul>
+<li>It is RFC 2198's format, which WebRTC calls RED. WebRTC names it in every description it makes,
+and sends it only when the description it was given names it before Opus. So a device moves it
+there in the description it receives, before WebRTC reads it. Nothing in the events changes.</li>
+<li>It is each device's choice for what it sends. In its own offers and answers Opus stays first, so
+the Mac, the iPhone, Android and the guests' page read such packets and go on sending single ones.
+An end that does not name the format gets single ones too. That is read in WebRTC's source and run
+between two Linux engines alone.</li>
+<li>It costs 31 kbit/s more for each person the device sends to, on top of 55, so 430 kbit/s up in
+place of 275 with five others. What it gains is under <a class="spec" href="../../design/what-the-linux-tests-showed/">What the Linux tests
+showed</a>.</li>
+<li>Linux and Windows look for a speaker's echo up to 1952 ms back, where WebRTC looks 512 (Claude,
+2026-12-25). Past its 512 ms WebRTC takes next to no echo out, and a speaker can play later than
+that: PipeWire lets one on AirPlay play 1750 ms late, read in its <code>module-raop-sink.c</code>.
+<code>webrtc/src/sound_processing.h</code> sets it. The Mac, the iPhone, Android and the guests' page keep
+what WebRTC or the system gives them.</li>
+<li>Everything else stays as WebRTC has it: Opus in mono at 32 kbit/s with its own repair of lost
+packets, 20 ms in a packet, and echo cancellation, noise suppression and gain control on.</li>
+</ul>
+<p>A volume for each person, push to talk and a sound when people come and go, since 2026-12-25, on
+Linux and on Windows by its shared code, and since 2026-12-26 the volume and the sound on Android,
+which has no push to talk yet. Akira, 2026-12-24: &quot;yes&quot;, the answer to &quot;Shall I also add
+volume per person, push to talk and join and leave sounds to the voice room?&quot; Every rule of the
+three is Claude's. None of them sends anything of its own or needs an event. The choices are one
+person's on one device, hold in every call of the app, a guest room's too, and are kept until the
+account signs out, which deletes them.</p>
+<p>The volume of a person:</p>
+<ul>
+<li>Each person in the room has one, from 0 to 200 percent, 100 at first, for this device's ears
+alone. Nobody is told.</li>
+<li>It goes by account: it holds in every group and in later calls, and for each device of that
+account. In a guest room nobody shows an account, so there it goes by the device's key and holds
+for the stay.</li>
+<li>A guest that a host silenced stays silent at any volume.</li>
+<li>Who is speaking is told by what the sender wrote into the packet, see above, so a person at 0
+still shows as speaking.</li>
+</ul>
+<p>Push to talk:</p>
+<ul>
+<li>A choice, off at first. Off, the device sends while the person speaks, see <a class="spec" href="../../design/sending-while-the-person-speaks/">Sending while the
+person speaks</a>. On, the others hear the person only while they
+hold a key they picked, and everything the microphone records then.</li>
+<li>With the key up the device sends no sound packet, so Linux and Windows show the person as muted
+to the others, which is true.</li>
+<li>The microphone stays open while the key is up, and what it records goes nowhere. The system shows
+it as in use, so the app says it in words. Closing it as a mute does would cut the start of what a
+person says, by what the opening took on 2026-12-23, see below.</li>
+<li>What is said in a time after the key is let go still goes out, so that no last syllable is cut:
+0.2 seconds at first, and from 0 to 2 by a slider, as Discord's release delay [62].</li>
+<li>A short note plays as the key goes down and a lower one as it comes up, to the person alone, each
+with a switch, both on at first, as in Discord [63]. None while they are muted or deafened, and
+none with nobody else in the room, where no speaker is open.</li>
+<li>Mute wins over the key: a muted person is not heard, held or not, and the microphone is closed.</li>
+<li>The app shows which of three it is. Open: heard all the time. Held: heard as long as the key is
+down. Closed: not heard, muted or with the key up.</li>
+<li>An app listens for the key only while the device is in a room, for that key alone, and keeps
+nothing of what is pressed. When it can no longer tell whether the key is down, as when the screen
+locks or the system ends its watch, it takes the key as let go. So does the end of a room.</li>
+</ul>
+<p>The sound when people come and go:</p>
+<ul>
+<li>Two short sounds, rising for one who comes and falling for one who goes, that the app makes
+itself. A switch in the room's controls, on at first.</li>
+<li>They play through the speaker of the call, before the echo canceller reads what is played, so the
+others do not hear them.</li>
+<li>One comes when their link connects for the first time and their join was sent after the device's
+own. So no sound greets who is in the room already, or a link that comes back.</li>
+<li>One goes when their leave arrives or the group removed them, after a link to them had connected.
+A lost link alone makes no sound, since the person may be back in a moment.</li>
+<li>Never for the person's own coming or going.</li>
+<li>Several of a kind within a second make one sound.</li>
+</ul>
+<p>A device outside the room keeps the same record of who joined and left, for the events that
+arrive while the app runs. It is a hint: on the Mac and the iPhone a device that dropped
+out without a leave stays on it. Linux, Windows and Android take it off, see
+<a class="spec" href="../../design/who-is-in-the-room-from-outside/">Who is in the room, from outside</a>.</p>
+<p>A join costs one event, then an offer and an answer for each device already in the room. A leave
+costs one.</p>
+<p>Each link carries one audio stream each way, and since 2026-12-08 a video section for a screen, see
+<a class="spec" href="../../design/screen-sharing/">Screen sharing</a>. Mute stops the sound, not the link. On Linux, Windows and Android
+a muted device sends nothing and its microphone is closed until the person unmutes. On the other
+devices it sends silence and keeps the microphone open. On 2026-12-23, on the CachyOS desktop at a
+load of 32 to 40, the first packet went out 47 to 119 milliseconds after the unmute, 30 times over a
+private PipeWire with made-up devices. The time was not measured on Windows, which shares the code.</p>
+<p>A device takes one audio section of a link and no announced streams, so that silencing the link
+silences all it sends. Since 2026-12-23 it refuses a description with more than one audio section,
+and takes the <code>a=ssrc</code> and <code>a=ssrc-group</code> lines out of the audio section before it gives the
+description to WebRTC. With them left in, WebRTC holds a track's switch for the announced streams
+alone: in a test on Linux a program that announced one number and sent under another was heard on a
+link that was silenced. The sender of such a description is a guest's own program, or a changed app.
+Every app and the guests' page do both, and Windows shares Linux's code.</p>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/design.md">design.md on GitHub</a></footer>
+</main>
+</body>
+</html>

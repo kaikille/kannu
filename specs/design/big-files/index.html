@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Big files | Kannu's specs</title>
+<meta name="description" content="Akira, 2026-12-10, in another session, about sending a file to a contact: &quot;no i mean sending big files like gigabytes of worth like croc does&quot;. Then &quot;b, iroh&quot;, when asked whether Kannu moves big...">
+<meta property="og:title" content="Big files | Kannu's specs">
+<meta property="og:description" content="Akira, 2026-12-10, in another session, about sending a file to a contact: &quot;no i mean sending big files like gigabytes of worth like croc does&quot;. Then &quot;b, iroh&quot;, when asked whether Kannu moves big...">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="Big files | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li></ol></nav>
+<h1>Big files</h1>
+<div class="text">
+<p>Akira, 2026-12-10, in another session, about sending a file to a contact: &quot;no i mean sending big
+files like gigabytes of worth like croc does&quot;. Then &quot;b, iroh&quot;, when asked whether Kannu moves big
+files between two devices over iroh or over WebRTC as calls do. Nothing of it is built. It is
+built after the guest rooms, see <a class="spec" href="../../design/order-of-work/">Order of work</a>.</p>
+<ul>
+<li>One member sends a file of gigabytes to another member while both are online, as croc does.</li>
+<li>The offer is a custom event in the group, so the group's encryption vouches for its sender:
+the sender's iroh endpoint id, the file names, their sizes and their hash.</li>
+<li>The file then streams over an iroh connection, which is QUIC, between the two devices: direct
+where hole punching works and through an iroh relay where it does not [26]. iroh-blobs checks
+what arrives against a BLAKE3 hash and resumes an interrupted download, and the connection is
+encrypted with TLS, by the README of sendme, the tool its makers built on it [27].</li>
+<li>Small files are a separate matter. MarmotKit's <code>uploadMediaFiles</code> and Marmot C's
+<code>marmot_upload_media_files</code> encrypt a file, upload it to a Blossom media server and send the
+message that points to it. Which media server Kannu names is open, see <a class="spec" href="../../design/open/">Open</a>.</li>
+</ul>
+<p>Why not the other ways, with figures read on 2026-12-10 in the session Akira decided in and not
+checked again for these notes:</p>
+<table role="table">
+<thead role="rowgroup"><tr role="row"><th role="columnheader">Way</th><th role="columnheader">What speaks against it</th>
+</tr>
+</thead><tbody role="rowgroup">
+<tr role="row"><td role="cell"><span class="column" aria-hidden="true">Way</span>A WebRTC data channel on the link a call makes</td><td role="cell"><span class="column" aria-hidden="true">What speaks against it</span>In a thread of June 2026, Chrome's data channels did over 500 Mbit/s between two machines on one network but at best 6.8 MiB/s with a delay of 20 ms, four connections in parallel included, where QUIC in Rust did about ten times that. A reply there puts it down to SCTP's congestion control [30]. Kannu's own data channel speed is not measured</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Way</span>Nostr relays</td><td role="cell"><span class="column" aria-hidden="true">What speaks against it</span>A croc built on relays alone in that session measured about 0.9 MB/s, 20 MB in 23 seconds over five public relays, which already limited its rate. A GiB is 32,768 events of 32 KiB</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Way</span>A media server</td><td role="cell"><span class="column" aria-hidden="true">What speaks against it</span>Primal's web app caps an upload at 100 MB, and at 1 GB with Premium, and Primal's terms give a free account media files that are images and videos, and delete the older ones once new uploads pass its storage limit [32]</td>
+</tr>
+</tbody>
+</table>
+<p>For scale, croc itself settled around 54 MB/s with files of 5 to 10 GB over the internet in one
+write-up of 2023 [31].</p>
+<p>What iroh offers, read the same day:</p>
+<ul>
+<li>iroh v1.6.0 of 2026-12-02: QUIC, hole punching and fallback relays [26].</li>
+<li>iroh-blobs v0.104.1, with 0.105.0 on its main branch, so not at 1.0 [27].</li>
+<li>iroh-ffi v1.2.0 has bindings for Swift, Kotlin, Python and Node, none for C or C++, and leaves
+iroh-blobs out of its scope [28].</li>
+<li>The public relays of iroh's makers are free, limited in rate, carry no uptime guarantee and are
+meant for development and testing. For production their page offers paid shared relays,
+dedicated relays, or running the relay program oneself [29].</li>
+</ul>
+<p>Proposed by Claude, not decided: one small Rust crate with a C interface over iroh and
+iroh-blobs, which the Swift app and the Linux app in C++ both call.</p>
+<p>For whoever builds the receiving side: croc published four advisories of medium severity in August
+and September 2026, in which a sender's file names, paths or symlinks reached files on the
+receiver's machine that a transfer should not touch [50].</p>
+<p>Not checked: the licences of iroh and iroh-blobs against the rule that a dependency allows App
+Store distribution, what the crate adds to each app's size, and how a transfer behaves when the
+iPhone app goes to the background.</p>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/design.md">design.md on GitHub</a></footer>
+</main>
+</body>
+</html>

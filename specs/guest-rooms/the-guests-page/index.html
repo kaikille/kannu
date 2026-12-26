@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>The guests' page | Kannu's specs</title>
+<meta name="description" content="Built on 2026-12-16 on the CachyOS desktop: Claude, on the spec above, with the rules of that day on mutes and names. Every row is Claude's but where it names another source. The page is always a...">
+<meta property="og:title" content="The guests' page | Kannu's specs">
+<meta property="og:description" content="Built on 2026-12-16 on the CachyOS desktop: Claude, on the spec above, with the rules of that day on mutes and names. Every row is Claude's but where it names another source. The page is always a...">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="The guests' page | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li><li><a href="../../guest-rooms/">Guest rooms</a></li></ol></nav>
+<h1>The guests' page</h1>
+<div class="text">
+<p>Built on 2026-12-16 on the CachyOS desktop: Claude, on the spec above, with the rules of that
+day on mutes and names. Every row is Claude's but where it names another source. The page is
+always a guest. It is published since the same day. The rules of 2026-12-23 are built since that
+day, those from the review of that day too as far as they concern a guest: its answers carry the
+guest's name, it takes a name from an answer, it drops a decision against a device that proves to be
+a host, it shows a name as one line, it refuses the JSON and the times that the apps refuse, it
+takes at most 8 new links from one device in 30 seconds, and it plays one audio stream of a link.
+It is published with all of this since 2026-12-24, from main at 4eb7b33: Akira, &quot;Yes, update the
+page&quot;, when asked &quot;Shall I update the guests' web page at kaikille.github.io/kannu to the newer
+version?&quot;.</p>
+<table role="table">
+<thead role="rowgroup"><tr role="row"><th role="columnheader">Part</th><th role="columnheader">Decision</th><th role="columnheader">Why</th>
+</tr>
+</thead><tbody role="rowgroup">
+<tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>Where</td><td role="cell"><span class="column" aria-hidden="true">Decision</span><code>src/guest-page/</code>: <code>index.html</code>, <code>page.css</code> and one module for each part, <code>signal.js</code> with the code, the keys and the events, <code>schnorr.js</code> with BIP-340, <code>relays.js</code> with the relays, <code>room.js</code> with the rules, <code>engine.js</code> with the browser's WebRTC and <code>main.js</code> with the page itself. No framework and no build step</td><td role="cell"><span class="column" aria-hidden="true">Why</span>The decision above that guests join from a page written by hand</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>Curve</td><td role="cell"><span class="column" aria-hidden="true">Decision</span><code>schnorr.js</code>, secp256k1 and BIP-340 written with JavaScript's <code>BigInt</code>, 170 lines, checked against BIP-340's test vectors. It is not constant time</td><td role="cell"><span class="column" aria-hidden="true">Why</span>No file of someone else's to vendor and keep current. A key on the page signs a few events of one stay and is thrown away, which Claude judged too little for a timing attack to read it from</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>PBKDF2, SHA-256 and AES-GCM</td><td role="cell"><span class="column" aria-hidden="true">Decision</span>The browser's <code>crypto.subtle</code></td><td role="cell"><span class="column" aria-hidden="true">Why</span>Every browser with WebRTC has it. It needs a secure context, which <code>https</code> and <code>127.0.0.1</code> are</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>Relays</td><td role="cell"><span class="column" aria-hidden="true">Decision</span><code>relays.js</code>, one <code>WebSocket</code> for each relay of <code>DEFAULT_RELAYS</code>, the four of <a class="spec" href="../../guest-rooms/relays/">Relays</a>, with the apps' subscription, resends, new connection 2 seconds after a drop and 10 seconds for a relay's <code>OK</code>. It hands on only an event of the room's subscription whose id, signature, kind, time and tag hold, and one from the last 60 seconds once</td><td role="cell"><span class="column" aria-hidden="true">Why</span>As the apps. No ping every 30 seconds: a browser's <code>WebSocket</code> has no call that sends one</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>Where the rules are</td><td role="cell"><span class="column" aria-hidden="true">Decision</span><code>GuestRoom</code> in <code>room.js</code>, a guest's side of every rule as <code>GuestRoomCall</code> on Linux has it, over an engine and relays that the tests replace</td><td role="cell"><span class="column" aria-hidden="true">Why</span>The rules are tested against a fake engine and fake relays</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>Reading JSON</td><td role="cell"><span class="column" aria-hidden="true">Decision</span><code>readJson</code> in <code>signal.js</code>, over <code>JSON.parse</code>, refuses since 2026-12-23 a key written twice in one object, half a surrogate pair and more than 32 levels, and the text is decoded with its byte order mark kept, which <code>JSON.parse</code> then refuses</td><td role="cell"><span class="column" aria-hidden="true">Why</span><code>JSON.parse</code> alone takes the last of two keys and has no limit, so a guest's program could write an event that the page took and the apps dropped</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>The link</td><td role="cell"><span class="column" aria-hidden="true">Decision</span><code>engine.js</code>: one <code>RTCPeerConnection</code> for each link, the microphone's track added with <code>addTrack</code> so that an offer's audio section takes it over, a video section that sends nothing, and a description sent once its candidates are gathered or after 2 seconds; STUN at <code>stun.cloudflare.com:3478</code>. The microphone is asked for with the browser's echo cancellation, noise suppression and gain control</td><td role="cell"><span class="column" aria-hidden="true">Why</span>As the apps' engines</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>A pause</td><td role="cell"><span class="column" aria-hidden="true">Decision</span>Since 2026-12-23 the page looks at <code>Date.now()</code> every 5 seconds. A look that comes more than 60 seconds late shows a pause</td><td role="cell"><span class="column" aria-hidden="true">Why</span>Only browsers on Windows let <code>performance.now()</code> go on in the computer's sleep, by <a href="https://developer.mozilla.org/en-US/docs/Web/API/Performance/now">MDN's page</a>, read that day. A browser may run a hidden tab's timers once a minute, which is no pause. A clock set forward by over a minute counts as one, and costs looks at the links and at most one join, sent only when a link is dead or there is none</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>Silencing and muting</td><td role="cell"><span class="column" aria-hidden="true">Decision</span>A received track's <code>enabled</code> flag silences a device; the microphone track's mutes the page, which then sends silence. Since 2026-12-23 <code>received</code> in <code>engine.js</code> refuses a description with more than one audio section and takes the lines that announce its audio streams out, before the browser gets it</td><td role="cell"><span class="column" aria-hidden="true">Why</span>As <code>setPlaying</code> and the apps' microphone switch, and the voice room's rule of one audio stream for a link. Not known: whether Chrome or Firefox plays a stream sent under a number no line announced on a track whose <code>enabled</code> is off. It was not run in either</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>The code</td><td role="cell"><span class="column" aria-hidden="true">Decision</span>Read from the address after <code>#</code>, which the browser never sends to the server, or typed in a field when the address has none</td><td role="cell"><span class="column" aria-hidden="true">Why</span>The spec's link</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>Test relays</td><td role="cell"><span class="column" aria-hidden="true">Decision</span><code>?relay=</code> in the address names relays at <code>ws://127.0.0.1</code> or <code>ws://localhost</code> alone, and a page started so asks no STUN server</td><td role="cell"><span class="column" aria-hidden="true">Why</span>The tests run the page against the Docker relay; a link cannot send a guest's page to another relay</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>Content Security Policy</td><td role="cell"><span class="column" aria-hidden="true">Decision</span>Scripts and styles from the page's own address only, connections to <code>wss:</code> and the loopback relays, no referrer. Names from the room are set as text, never as HTML</td><td role="cell"><span class="column" aria-hidden="true">Why</span>The page shows names that strangers type</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>Texts</td><td role="cell"><span class="column" aria-hidden="true">Decision</span>English, in <code>TEXTS</code> of <code>main.js</code> and in <code>index.html</code></td><td role="cell"><span class="column" aria-hidden="true">Why</span>Finnish not built</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>Published</td><td role="cell"><span class="column" aria-hidden="true">Decision</span><code>src/guest-page/publish.sh</code> puts the page's files, as a commit already pushed to <code>main</code> has them, at the root of the branch <code>gh-pages</code> with an empty <code>.nojekyll</code>, and GitHub Pages serves that branch at <code>https://kaikille.github.io/kannu/</code>. The tests and the script stay out</td><td role="cell"><span class="column" aria-hidden="true">Why</span>The decision above that GitHub Pages serves the page from a branch of its own</td>
+</tr>
+</tbody>
+</table>
+<p>What the tests showed, on 2026-12-16 on the CachyOS desktop with Node 26.15 and Chrome
+159.0.8154.58, but where a line names another day. No test touched a public relay or the Pi.</p>
+<ul>
+<li>On 2026-12-23, 57 tests without network: rows 0, 1, 3, 5, 6 and 8 of BIP-340's test vectors, whose
+keys and signatures <code>schnorr.js</code> makes and checks as the file has them, signatures with fresh
+randomness that hold too, the code and both derivations against the values the Mac's and Linux's
+tests use, the host proof, the written form of each signal and event, the JSON that the page and
+the apps both refuse, 28 tests of the rules against a fake engine and fake relays, 8 of
+<code>relays.js</code> against a fake socket, 3 of what <code>engine.js</code> hands to a stand-in for the browser's
+WebRTC, and one that parses every module of the page.</li>
+<li>With 15 of the rules broken in <code>room.js</code> on purpose, one at a time, at least one test failed
+for each, among them the offer of the higher key standing, a tie of two mutes that lifts, a
+<code>remove</code> from a guest, nine links and no time limit on a link that does not connect. The same
+on 2026-12-23 with the rules of that day broken in 9 ways in <code>room.js</code> and <code>signal.js</code>, and with
+those from the review in 31 ways in those two, <code>relays.js</code> and <code>engine.js</code>, and with what a pause
+calls for in 17 ways in <code>room.js</code>.</li>
+<li>On 2026-12-23 the test with the Linux host below, in Node, passed with that day's rules on both
+sides, and with the page as published before them against a host that has them.</li>
+<li>The 600000 rounds took 160 to 170 milliseconds in Node's <code>crypto.subtle</code>, and 153 to 167 in
+Chrome's in four runs.</li>
+<li>On the Docker test relay, with the Linux app's <code>GuestRoomCall</code> as host, the page's own code in
+Node with an engine that has no WebRTC: the host listed the page under its name, the page
+listed the host as a member, which it took from the host's proof, the host silenced the page
+and lifted it, removed it, took it back under a new key and ended the room, which the page
+left saying it had ended. 1.7 to 1.8 seconds. The host's offer was 7448 bytes as the message
+that hands it to the relay, and the host refused the page's stand-in answer, which carries no
+WebRTC. With the page's additional data changed on purpose, the host dropped every event of
+the page as one that does not open, and the test failed.</li>
+<li>The same test with the page in headless Chrome, served from 127.0.0.1, with Chrome's fake
+microphone and its permission given, as a guest gives it to join: the link connected and each
+side received more than 20 audio packets, the host's engine had the page's track off while
+the page was silenced, and the page linked again under its new key after the removal. 3.1 to 3.4 seconds in four runs. The page's candidates carried
+the machine's own addresses and loopback, and no <code>.local</code> names.</li>
+<li>The first run in Chrome stopped at a syntax error in <code>main.js</code>, which no Node test loads; the
+test that parses every module came from it.</li>
+<li>At 1440 by 730 both screens fit with room to spare: the code in the heading, two sentences
+on what a guest joins, the name field and Join; in the room each device with its name and
+state, then Mute and Leave.</li>
+</ul>
+<p>Not shown: a real microphone, and whether a silenced device is in fact not heard; two machines
+on one network, where a browser without the microphone's permission may hide its addresses
+behind <code>.local</code> names; Firefox and Safari; a phone; a public relay; and more than two devices in
+a room.</p>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/guest-rooms.md">guest-rooms.md on GitHub</a></footer>
+</main>
+</body>
+</html>

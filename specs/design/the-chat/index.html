@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>The chat | Kannu's specs</title>
+<meta name="description" content="The rules on messages, drafts and the chat list, built in the Mac and iPhone app on 2026-12-23 after a review of its chat found them missing. Claude's, 2026-12-23. What the other apps lack of them...">
+<meta property="og:title" content="The chat | Kannu's specs">
+<meta property="og:description" content="The rules on messages, drafts and the chat list, built in the Mac and iPhone app on 2026-12-23 after a review of its chat found them missing. Claude's, 2026-12-23. What the other apps lack of them...">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="The chat | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li><li><a href="../../design/the-mac-and-iphone-app/">The Mac and iPhone app</a></li></ol></nav>
+<h1>The chat</h1>
+<div class="text">
+<p>The rules on messages, drafts and the chat list, built in the Mac and iPhone app on 2026-12-23 after
+a review of its chat found them missing. Claude's, 2026-12-23. What the other apps lack of them is
+<a class="spec" href="../../design/what-the-other-apps-lack-in-the-chat/">below</a>.</p>
+<ul>
+<li>An open chat shows more than MarmotKit's window. While the window and what was read before it hold
+fewer than 40 messages a view draws, and there are older rows, the app reads on, page by page.
+Scrolling up to the first message reads at least 40 more. Older rows come from
+<code>timelineMessages</code>, 200 at a time from the first row held, since paging the window back takes its
+newest rows away.</li>
+<li>When new messages push rows out of the window, the app reads them into the older ones, so none is
+missing between the two, also when the window held the whole chat until then and when more rows
+than a page came at once. A read that fails drops nothing: the rows held stay, the person is told
+once, and the next change of the window reads again. MarmotKit has no error of its own for a
+position whose row is gone, so the app takes it for gone only when the chat's last row, which
+takes no position, can be read. A first row that is gone goes alone, and the older rows go only
+when none of them is left.</li>
+<li>The older rows follow the store. MarmotKit stores a row and then names it in <code>projectionUpdated</code>,
+whether it is new, has changed or is gone. While older rows are held the app asks which row stands
+before the named one. When that is an older row, or the named one is and has moved, it reads them
+all again from the first one held: a message that comes late, and an own one that waited, stand
+where the group's epoch and the time in the message put them, and the event does not say where. A
+new message at the end costs that one question, a read of one row. The first one that pushes a row
+out while no older ones are held costs a page as well.</li>
+<li>The store can be ahead of its events: a row may have moved, or be gone, before the app hears of it.
+So the app remembers each row it placed others by in the meantime, and reads the older ones again
+once an event names it. Without that, rows between its old and its new place could stay out of the
+chat. A row that is gone by the time its event is read is no failure to tell the person of. Every
+app does both since 2026-12-24.</li>
+<li>A line about the group is drawn only from a row whose <code>provenance</code> is <code>authenticatedGroupState</code>,
+in the chat and in the chat list. A member can write a row that claims such a change, and
+<code>timelineMessages</code> hands it out like any other. That one shows nothing. Neither does a line in the
+chat whose row has an <code>invalidation_status</code>, since the group did not settle on that change. It
+comes back once MarmotKit sends the row without one.</li>
+<li>A new message shows at the bottom when the chat was at its end, 8 points from it at most.
+Otherwise nothing on the screen moves, neither for a new message nor for older ones, also when the
+reader is further up inside a last message taller than the screen. A chat at its end stays there
+when the message field grows or the keyboard opens. Older ones are shown once the scrolling rests,
+since SwiftUI holds no place while a finger or its momentum moves the view.</li>
+<li>A message is one of four things to its sender. <code>recipient_confirmed</code> makes it sent. Then comes
+<code>invalidation_status</code>: <code>local_publish_failed</code> on a row with no source id is a message that failed,
+which no relay is known to have taken, and any other status, or that one beside a source id, is a
+message that is lost: the group went on without it, so the others cannot read it. With no status
+a row with a source id, which it gets once a relay took it, is sent, and one without waits. So a
+source id makes a message sent only while no status stands beside it.</li>
+<li>A failed and a lost message both read &quot;Not sent&quot; and have a menu there. Send again sends the text
+as a new message, Copy copies it, and Delete, which only a failed one has, takes it away with
+<code>discardFailedSend</code>. MarmotKit takes no lost one away, so that row stays, and it can be sent again
+once for each time the chat is opened.</li>
+<li>Send again of a failed message first stores its text in front of the chat's draft, then takes the
+row away, then sends, then stores the draft without it. If it cannot be stored, or MarmotKit may
+still publish the row, nothing is sent and the row stays. If the send fails, the text is in the
+message field. So it is when taking the row away ends in any other error, since MarmotKit may have
+done it and answered too late.</li>
+<li>A text whose send fails goes back into the message field, in front of what was written since.
+Texts that fail come back in the order they were written, so one waits for the sends that began
+after it to end, and the stored draft has them in that order meanwhile.</li>
+<li>What went wrong in a chat is shown one error after the other, in the order they came: closing one
+shows the next, so the reason a send failed is not lost behind an error of the chat. The same
+error is there once until it is closed.</li>
+<li>What is written in a chat and which texts of it are on their way out is kept once for each account
+and chat for as long as the app runs, not by the view. The stored draft holds every text on its
+way in front of the rest until its send has ended, apart from a lost message's, whose row stays.
+A chat left and opened again meanwhile does not show such a text as a draft, and if the send fails
+the text and the reason are there.</li>
+<li>With no relay connected for four looks in a row, 5 seconds apart, the chat list and the open chat
+say so in one line. It goes at the first look that finds one. A device that slept starts the count
+again, but a line that shows stays until then. MarmotKit announces changes too, in
+<code>subscribeRelayLiveness</code>, for one account at a time and for the relays in its own lists. What is
+shown is how long there was none, which takes a clock either way, so the app asks <code>relayHealth</code>.</li>
+<li>What is written and not sent is stored half a second after the last key, when the chat is left and
+when the app leaves the screen, and is there when the chat opens again. Sending clears it. The
+chat list shows &quot;Draft:&quot; and the text in place of the last message.</li>
+<li>A row is marked as read once a person can have seen it, and only while they look at the end of the
+chat. All of this holds then: the end itself is on the screen, within a point, so nothing is
+marked for a reader a few points further up or at the top of a tall last message; the app is in
+front; and the window can be seen. Each of them is looked at again when it changes: a message that
+came while one did not hold is marked once all do.</li>
+<li>The rows to mark are those of other members that MarmotKit counts: a text, a poll (kind 1068), an
+answer in a thread (kind 1111 with a message it answers), and a line that says who was added,
+removed or left, or who became an admin or is one no longer. The app takes the newest text among
+them and every such row after it, or all of them when none is a text, and marks them one by one,
+oldest first, each once. So rows that count do not stay unread because a row MarmotKit takes no
+marker on, such as a new name, stands after them. The marker only moves forward, and takes what is
+before it along.</li>
+<li>Of those rows one the chat draws is marked only once it has been on the screen, at any time since
+the chat was opened, also a late text that lands above the last row. One it does not draw, such as
+a poll today, is marked with the nearest drawn one before it or with any after it, and at the end
+of the chat at once when no drawn one stands before it.</li>
+<li>Own rows are passed over: one that did not go out stands below every other, and with the marker on
+it nothing counts as unread any more. MarmotKit moves the marker itself when an own message goes
+out. It takes no marker on a line about members in a group of two with no name, so the text before
+it is marked too.</li>
+<li>In front is an active scene, and on the Mac also the focused window: a Mac window's scene can be
+active without the focus, as Apple's page on <code>ScenePhase</code> says, so the app reads <code>appearsActive</code>
+too, which is always true on the iPhone. Whether the Mac's window can be seen is <code>occlusionState</code>
+of <code>NSApplication</code>, whose <code>visible</code> means that some part of a window of the app can be. Kannu has
+one window.</li>
+<li>Unread messages are counted from the moment a group is made or its invitation is accepted, which
+the app tells MarmotKit then with <code>initializeChatReadState</code>, as the Android app does.</li>
+<li>The chat list and an open chat are opened again a second after their window ends or fails, for as
+long as they are on the screen. MarmotKit closes a window for good when it restarts an account,
+which is not said. Of several failures in a row one is said, and the row ends once a window was
+open for 10 seconds, since MarmotKit updates one it has just opened by itself. The older rows
+stay when the window ends by itself, and go when the chat is left.</li>
+<li>An <code>http</code> or <code>https</code> address written out in a message is a link, and nothing else is: no Markdown,
+no address without its scheme, none with a user name in it, and none that would open another
+address than the one shown. The text itself is never changed.</li>
+<li>So a text with a mark that embeds, overrides or isolates the direction of what follows, U+202A to
+U+202E and U+2066 to U+2069, has no link. U+200E, U+200F and U+061C may stand before an address,
+which reads the same after them. An address has no link when it holds a letter written from right
+to left or a character that shows nothing, U+2800 and U+FFFC among them, apart from U+FE0F right
+after an emoji. One with an escape that is no UTF-8 is a link only when it opens exactly as
+written, and one with a letter outside ASCII in its host is none.</li>
+<li>An address begins at its scheme, unless a Latin letter or a digit stands right before that: an
+underscore may, and so may a letter of a script written without spaces. It ends before white
+space, <code>&lt;</code>, <code>&gt;</code>, <code>&quot;</code>, U+3001, U+3002, U+300C and U+300D, and before the first closing bracket that
+was not opened in it. The punctuation at its end is left out, and of an address right after an
+underscore the underscores at its end too.</li>
+<li>The app finds where an address begins with a pattern and walks over its characters to its end,
+since <code>NSDataDetector</code> took 5.8 seconds for a text of 14000 bytes in the review. Only the first
+100 of a message are links, since SwiftUI's layout took 6 seconds for 8333.</li>
+<li>A line with the date stands above the first message of a day that is later than every day above
+it, in the reader's own calendar, time zone and language. A message that failed on an earlier day
+stands below the newer ones with no line of its own, also when it is the only one of its day. The
+group's own events begin no day, since their time is when the device saw them.</li>
+<li>Linux and Windows follow the same rules through one piece of code, <code>message_text.h</code> of
+<code>kannu_core</code>, whose tests take their texts from the Mac's (Claude, 2026-12-25). It holds the
+Unicode tables it needs, so it adds no library.</li>
+<li>A link there is underlined. On Linux its colour lies half way between the desktop's link colour
+and the text's: the link colour alone had a contrast of 3.1 to 4.3 to 1 against a message in
+Breeze's light and dark colours, and the mixed one 5.7 to 7.4.</li>
+<li>On Linux Tab goes from link to link in a chat and selects each, the chat scrolls to it, and Return
+opens it. A screen reader finds each as a link by its address.</li>
+<li>On Windows a link has the colours WinUI gives one in the theme, whose contrast against a message
+measured 6.5 to 11.5 to 1. Tab goes from a message to its links, one after the other, Return opens
+one, and a screen reader finds each as a link by its address. An address that Windows' own <code>Uri</code>
+refuses stays text.</li>
+<li>Closing the Mac's window ends the room the device is in, as before, and so does quitting: the app
+waits for the <code>leave</code>, the draft and the messages on their way for 5 seconds at most before it
+goes. A message that takes longer is still in the draft, also if it goes out later. When the close
+would end a guest room for its guests, the app asks first, in the words of the Leave dialog.
+Quitting asks nothing.</li>
+</ul>
+<p>Not built in the chat:</p>
+<ul>
+<li>A chat accepted before the app told MarmotKit where to begin counting shows no unread number until
+it has been open once.</li>
+<li>What MarmotKit names in no event stays as it was in the older rows until the chat is opened again:
+a message erased because its time is up, a sender's new name, and whatever was dropped because
+more than 1024 events waited to be read.</li>
+<li>A search, and paging in the chat list.</li>
+</ul>
+<div class="level"><h2 class="bar"><a class="spec" href="../../design/what-the-chat-tests-showed/"><span>What the chat tests showed</span></a></h2></div>
+<div class="level"><h2 class="bar"><a class="spec" href="../../design/what-the-other-apps-lack-in-the-chat/"><span>What the other apps lack in the chat</span></a></h2></div>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/design.md">design.md on GitHub</a></footer>
+</main>
+</body>
+</html>

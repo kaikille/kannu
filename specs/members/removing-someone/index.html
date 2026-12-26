@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Removing someone | Kannu's specs</title>
+<meta name="description" content="What the rest of Kannu does at a removal:">
+<meta property="og:title" content="Removing someone | Kannu's specs">
+<meta property="og:description" content="What the rest of Kannu does at a removal:">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="Removing someone | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li><li><a href="../../members/">A group's members</a></li></ol></nav>
+<h1>Removing someone</h1>
+<div class="text">
+<ol>
+<li>The app reads the group's stored 4820 and 4821 with <code>marmot_messages</code>, by its <code>kinds</code>: the guest
+rooms' model holds only what arrived while the app ran. A room is open when no 4821 names it and
+its 4820 is less than 12 hours old, also when its maker has left the group since. When they
+cannot be read, the app says that it cannot tell whether a guest room is open, and offers Try
+again and Remove anyway. Claude.</li>
+<li>With a room open, it reads what would make Marmot refuse the change, since <code>can_remove</code> does not
+tell. <code>marmot_group_pending_commit</code> gives a commit, <code>marmot_group_commit_delivery</code> has a relay
+that refused or a <code>since</code> two minutes old, or <code>marmot_account_recovery_status</code> lists the group as
+catching up, which is only a hint. Then it shows that row of the
+<a class="spec" href="../../members/when-a-change-does-not-go-through/">answers</a> and ends no room. With none open, Marmot's answer
+to the call counts. Claude.</li>
+<li>It asks Marmot again whether the account may, then asks the person. Claude.</li>
+<li>It ends every open room, not only the newest, which is the one the app shows. A removed person's
+changed program holds each one's key and could go on as its host, and no host can put a host out.
+The app does not join for this and opens no microphone: under a fresh key it sends a host's <code>end</code>
+to the room's relays, then the 4821 in the group, which guests do not see. Linux, the Mac and the
+page take such an <code>end</code>, read in their code on 2026-12-23. Claude.</li>
+<li>When no relay takes an <code>end</code>, the app says so before it removes anyone, sends no 4821 for that
+room yet, and offers Try again and Remove anyway, which says that Bob could keep the guest room
+open. Android, without guest rooms yet, cannot send an <code>end</code>. It says &quot;This app cannot end the
+guest room for the guests. The members in it leave, but Bob could keep it open for guests.&quot;, and
+offers Remove anyway and Cancel. Remove anyway always sends the 4821 of each room it knows,
+before the removal, so that the members' devices leave. Claude.</li>
+<li>It calls <code>marmot_remove_members_detailed</code> for that one account. MDK takes out all the account's
+devices, and its place as an admin, in one change: the engine's <code>src/message_processor/send.rs</code>.</li>
+<li>Then it ends a room opened in between, and later, looked for at each start too, any whose 4820
+was sent under an epoch before the removal, by the message's <code>source_epoch</code>. Its maker's device
+had not heard of the removal, so the removed person could read its key. Claude.</li>
+</ol>
+<p>What the rest of Kannu does at a removal:</p>
+<ul>
+<li>The voice room: every device closes its links to the account, by <a class="spec" href="../../design/rules/">the room's
+rules</a>.</li>
+<li>The live map: whoever shares changes the key, and the removed person's own shares end, by
+<a class="spec" href="../../map/what-the-device-that-shares-does/">What the device that shares does</a>.</li>
+<li>The feed: judges the group's admins, and so which posts are hidden, again.</li>
+<li>The status: shown only of those the group lists now, so the removed person's goes.</li>
+</ul>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/members.md">members.md on GitHub</a></footer>
+</main>
+</body>
+</html>

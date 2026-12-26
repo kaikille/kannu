@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Who learns what of a post | Kannu's specs</title>
+<meta name="description" content="Nothing makes a relay or a media server delete what it was given, whatever Kannu asks. They promise neither to keep an event nor to deliver it soon.">
+<meta property="og:title" content="Who learns what of a post | Kannu's specs">
+<meta property="og:description" content="Nothing makes a relay or a media server delete what it was given, whatever Kannu asks. They promise neither to keep an event nor to deliver it soon.">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="Who learns what of a post | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li><li><a href="../../feed/">The feed</a></li></ol></nav>
+<h1>Who learns what of a post</h1>
+<div class="text">
+<table role="table">
+<thead role="rowgroup"><tr role="row"><th role="columnheader">Who</th><th role="columnheader">Learns</th><th role="columnheader">Does not learn</th>
+</tr>
+</thead><tbody role="rowgroup">
+<tr role="row"><td role="cell"><span class="column" aria-hidden="true">Who</span>The group's relays, and anyone who asks them</td><td role="cell"><span class="column" aria-hidden="true">Learns</span>The group's id, the time and the size of each event. A post is about 1,000 bytes and four thirds of its text and tags, tested, so a long one can be told from a short one. A relay also sees the address of the device that sends, and which account changed its list of blocked people, and when</td><td role="cell"><span class="column" aria-hidden="true">Does not learn</span>The words, who wrote them, and that it is a post and no chat message</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Who</span>Every member</td><td role="cell"><span class="column" aria-hidden="true">Learns</span>Each post, comment, reaction, earlier text and deleted text, who reported what and why, and who hid a post, though the apps show only some of it. With a file on a server of their own: the address of whoever presses Load, and when</td><td role="cell"><span class="column" aria-hidden="true">Does not learn</span>Who read a post, who muted or blocked them</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Who</span>Someone who was removed, or a lost device</td><td role="cell"><span class="column" aria-hidden="true">Learns</span>All that was sent while it was in the group. A lost device goes on getting posts until it is taken out</td><td role="cell"><span class="column" aria-hidden="true">Does not learn</span>What is sent after the removal has reached the sender's device</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Who</span>Someone who joins</td><td role="cell"><span class="column" aria-hidden="true">Learns</span>What is sent after that</td><td role="cell"><span class="column" aria-hidden="true">Does not learn</span>The earlier posts</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Who</span>The media server, once there is one</td><td role="cell"><span class="column" aria-hidden="true">Learns</span>The account's public key at each upload, the size, the time, the address, and the address of everyone who fetches it and when. So it can tell who shares pictures with whom</td><td role="cell"><span class="column" aria-hidden="true">Does not learn</span>The picture, the text and the group</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Who</span>One who runs both a relay of the group and the media server, or can read both logs</td><td role="cell"><span class="column" aria-hidden="true">Learns</span>The two together: by times and addresses, which account posted a picture in which group, and who its members are</td><td role="cell"><span class="column" aria-hidden="true">Does not learn</span>The words and the pictures</td>
+</tr>
+</tbody>
+</table>
+<p>Nothing makes a relay or a media server delete what it was given, whatever Kannu asks. They promise
+neither to keep an event nor to deliver it soon.</p>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/feed.md">feed.md on GitHub</a></footer>
+</main>
+</body>
+</html>

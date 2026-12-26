@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Several devices, leaving and coming back | Kannu's specs</title>
+<meta name="description" content="Several devices, leaving and coming back">
+<meta property="og:title" content="Several devices, leaving and coming back | Kannu's specs">
+<meta property="og:description" content="Several devices, leaving and coming back">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="Several devices, leaving and coming back | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li><li><a href="../../feed/">The feed</a></li></ol></nav>
+<h1>Several devices, leaving and coming back</h1>
+<div class="text">
+<ul>
+<li>Each device of an account gets the posts from when that device joined the group. A new one starts
+with an empty feed. One's own posts from another device are one's own there too, to edit and to
+delete.</li>
+<li>What was seen and who was muted stay on each device. Blocks belong to the account.</li>
+<li>Someone who joins a group sees posts from then on, and no earlier post, comment or hide, tested.
+A comment on an earlier post is not shown to them.</li>
+<li>A member who is removed, or leaves, no longer sees that group's posts in the feed, as its chat
+leaves the list of chats. With <a class="spec" href="../../members/">A group's members</a> the chat stands among the
+groups one is no longer in, folded, and the feed still leaves its posts out. The rows stay in the
+device's database until signing out, or until Delete chat there. Once the device has heard of it,
+Marmot refuses a post there with <code>MARMOT_STATUS_GROUP_REMOVED</code>, tested. A post from before that
+shows as sent although nobody in the group can read it, seen once.</li>
+<li>When they are invited again and accept, the earlier posts are there again on the same device,
+those from the time away are missing, and new ones arrive, tested. A delete, an edit and a hide
+made meanwhile are missing too, the first two tested, so that device shows a post the others no
+longer have.</li>
+<li>The others keep the posts of someone who left, with their name.</li>
+<li>Signing out deletes everything here, by the rules and with the one mark of
+<a class="spec" href="../../design/signing-out/">Signing out</a>. In that order: the mark is written, the location shares are
+stopped, the account's folder in <code>feed</code> is deleted, then Marmot is called. Never another account's
+folder. An app that is ended before the call has lost only its notes, such as who was muted.</li>
+<li>A start deletes from <code>feed</code> each folder whose account Marmot neither lists nor has a directory
+for under <code>accounts</code>, which has the same name, seen in a test. While that cannot be read it
+deletes nothing. When no account is left, the whole of <code>feed</code> goes with the storage's directory.</li>
+<li>What still waits when signing out is lost, a delete too, and then the post stays for good:
+tested, the other member still had it 25 seconds after the relay was back. So the question at
+signing out counts, for each post and comment, the account's latest row of each kind that waits,
+as in <a class="spec" href="../../feed/sending-a-post/">Sending a post</a>: first the deletes, but not of a post that waits itself,
+then everything else together, see <a class="spec" href="../../feed/the-feeds-texts/">The feed's texts</a>. Leaving a group asks the
+same for that group.</li>
+</ul>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/feed.md">feed.md on GitHub</a></footer>
+</main>
+</body>
+</html>

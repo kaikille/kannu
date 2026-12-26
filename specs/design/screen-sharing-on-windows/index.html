@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Screen sharing on Windows | Kannu's specs</title>
+<meta name="description" content="Every row: Claude, 2026-12-26. What a link carries, the three qualities, movement or text and how a still screen is sent are the shared code's, as Screen sharing on Linux has them.">
+<meta property="og:title" content="Screen sharing on Windows | Kannu's specs">
+<meta property="og:description" content="Every row: Claude, 2026-12-26. What a link carries, the three qualities, movement or text and how a still screen is sent are the shared code's, as Screen sharing on Linux has them.">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="Screen sharing on Windows | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li><li><a href="../../design/screen-sharing/">Screen sharing</a></li></ol></nav>
+<h1>Screen sharing on Windows</h1>
+<div class="text">
+<p>Every row: Claude, 2026-12-26. What a link carries, the three qualities, movement or text and how a
+still screen is sent are the shared code's, as <a class="spec" href="../../design/screen-sharing-on-linux/">Screen sharing on Linux</a>
+has them.</p>
+<table role="table">
+<thead role="rowgroup"><tr role="row"><th role="columnheader">Part</th><th role="columnheader">Decision</th><th role="columnheader">Why</th>
+</tr>
+</thead><tbody role="rowgroup">
+<tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>What is shared</td><td role="cell"><span class="column" aria-hidden="true">Decision</span>What the person picks in Windows' own picker, <code>GraphicsCapturePicker</code>: a screen or a window. The whole screen stays on offer</td><td role="cell"><span class="column" aria-hidden="true">Why</span>Kannu never lists windows itself, as on Linux and the Mac</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>Capture</td><td role="cell"><span class="column" aria-hidden="true">Decision</span><code>CapturedScreenSource</code> in <code>src/windows/app</code>: Windows.Graphics.Capture with a <code>Direct3D11CaptureFramePool</code> on a thread of its own, behind the same <code>ScreenSource</code> as the desktop's portal on Linux. It takes the newest picture, at most as many a second as the chosen quality sends, copies it out of the graphics card and hands it to the engine. Without a graphics card Windows' own software one does it. The pointer is in the pictures</td><td role="cell"><span class="column" aria-hidden="true">Why</span>The picker gives its choice to this interface alone. WebRTC's <code>WgcCapturerWin</code> takes a window or a screen that the app has listed itself</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>Windows' own border</td><td role="cell"><span class="column" aria-hidden="true">Decision</span>Stays around what is shared</td><td role="cell"><span class="column" aria-hidden="true">Why</span>It tells the person what the others see. An app can only ask to leave it out from Windows 11 on</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>A window that changes size</td><td role="cell"><span class="column" aria-hidden="true">Decision</span>The next picture has the new size</td><td role="cell"><span class="column" aria-hidden="true">Why</span>The pictures of the first size would cut a larger window</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>End of a share</td><td role="cell"><span class="column" aria-hidden="true">Decision</span>When the shared window closes, or the graphics card goes, the share ends and the room shows it as over</td><td role="cell"><span class="column" aria-hidden="true">Why</span>The rules above</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>Picker closed</td><td role="cell"><span class="column" aria-hidden="true">Decision</span>As on Linux: &quot;Nothing is shared: no screen or window was chosen.&quot;</td><td role="cell"><span class="column" aria-hidden="true">Why</span></td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>Leaving while the picker is up</td><td role="cell"><span class="column" aria-hidden="true">Decision</span>It takes the picker down, and nothing is shared. No call of Windows' ends it, so Kannu asks the picker's own window to close</td><td role="cell"><span class="column" aria-hidden="true">Why</span>It stood on after the room was left, and Kannu ran on behind it</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>Drawing</td><td role="cell"><span class="column" aria-hidden="true">Decision</span>The engine's pictures go through <code>ScreenFeed</code> in <code>src/windows/models</code>, which keeps the newest, into a <code>WriteableBitmap</code> that a transform puts where <code>PictureZoom</code> says, on black, in a band as on Linux or over all of a second window</td><td role="cell"><span class="column" aria-hidden="true">Why</span>No new dependency, and the pictures come at most 60 a second</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>Tests</td><td role="cell"><span class="column" aria-hidden="true">Decision</span>The rules of watching and the feed run on Linux too. The picker, the capture and the views have none and were tried in a Windows VM, see below</td><td role="cell"><span class="column" aria-hidden="true">Why</span>A test never captures the screen and never brings up the picker</td>
+</tr>
+</tbody>
+</table>
+<p>Not built on Windows: the sound of what is shared, and encoding on the graphics card.</p>
+<p>Tried on 2026-12-26 in a Windows 11 VM without a graphics card, against a second device in a program
+with no window:</p>
+<ul>
+<li>Sharing: a window reached the other device in its colours, also one that never changes, and at its
+new size once it had one. So did the whole screen. The room said that nothing is shared after a
+picker closed with nothing chosen, and showed the share as over once the shared window closed.
+Leaving the room took the picker down. Kannu's window did not close while the picker was up, and
+closed within 1 second while it shared.</li>
+<li>Watching: in the room, zoomed with keys, wheel and drag, in its own window, full screen from both
+and back, two shares one at a time, a share that ended, a narrow and a low window, dark and a
+contrast theme. A screen of 1920 by 1080 held Kannu at 160 MB over 3 minutes, and took about a
+third of one processor.</li>
+</ul>
+<p>Not tried: a PC with a graphics card, a game, two screens, Windows 10, and a share between Windows
+and an app of another platform.</p>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/design.md">design.md on GitHub</a></footer>
+</main>
+</body>
+</html>

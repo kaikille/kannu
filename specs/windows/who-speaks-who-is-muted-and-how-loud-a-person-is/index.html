@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Who speaks, who is muted and how loud a person is | Kannu's specs</title>
+<meta name="description" content="Who speaks, who is muted and how loud a person is">
+<meta property="og:title" content="Who speaks, who is muted and how loud a person is | Kannu's specs">
+<meta property="og:description" content="Who speaks, who is muted and how loud a person is">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="Who speaks, who is muted and how loud a person is | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li><li><a href="../../windows/">The Windows app</a></li></ol></nav>
+<h1>Who speaks, who is muted and how loud a person is</h1>
+<div class="text">
+<ul>
+<li>Who is speaking, who is muted and a lost connection, Claude, 2026-12-24: the voice room's bar
+shows them by the rules of <a class="spec" href="../../design/rules/">Rules</a>, which Windows shares. A person who speaks has
+three upright bars right after the name, as on Linux, in WinUI's colour for success, which is the
+text's colour in a contrast theme. The same bars stand before the mute button while the others
+hear this person speak. &quot;Muted&quot; stands in place of &quot;Connected&quot; and &quot;Connecting again&quot; in place of
+&quot;Could not connect&quot;. The bars keep their place while hidden. A screen reader finds them as the
+texts &quot;Speaking&quot; and &quot;You are speaking&quot; and is told nothing as they come and go. The rows stay as
+they are while people speak: only what changed in one is set anew. Speech changes several times a
+second in a full room, so <code>VoiceRoomModel</code> tells the person's own in a signal apart from the rest.
+A guest room has none of the three, since its rules tell none of them. Run in a Windows VM on
+2026-12-25: the bars came and went with the partner's sound, &quot;Muted&quot; came as the partner muted,
+and &quot;Connecting again&quot; and &quot;Connected&quot; as the partner's program was stopped and went on. A join
+connected within a second, also right after a start. The bars for the person's own voice were not
+seen, since the VM's microphone is silent.</li>
+<li>The volume of a person, Claude, 2026-12-25: each person's row in the bars of the voice room and
+a guest room has a slider from 0 to 200 percent in steps of 5 and, beside it, a button with the
+percent that brings it back to 100. Not a double click: a click on a slider's track moves it on
+Windows, so two clicks would first set another volume. Where a row is narrower than 440 points
+the slider goes under the name. A row keeps its place under the mouse and the keyboard while
+names arrive and people come and go. A screen reader reads the slider as &quot;Volume of&quot; and the
+name. Run in a Windows VM on 2026-12-25: at 200 percent the partner's tone left the speaker
+twice as loud as at 100, at 0 nothing of it did, and a volume of 40 held after a restart.</li>
+</ul>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/windows.md">windows.md on GitHub</a></footer>
+</main>
+</body>
+</html>

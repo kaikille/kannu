@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Tests money needs | Kannu's specs</title>
+<meta name="description" content="None with real money, and none over a public network unless Akira asks for it:">
+<meta property="og:title" content="Tests money needs | Kannu's specs">
+<meta property="og:description" content="None with real money, and none over a public network unless Akira asks for it:">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="Tests money needs | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li><li><a href="../../money/">Money between friends</a></li></ol></nav>
+<h1>Tests money needs</h1>
+<div class="text">
+<p>None with real money, and none over a public network unless Akira asks for it:</p>
+<ul>
+<li>One file of cases that all three cores judge alike: splits for 1 to 50 people add up; the states
+in every order of arrival; two devices that stop each other; 60 seconds that run out and a
+<code>paying</code> that lands later; a lost device; a payment that hangs on a replaced bill; two
+replacements; an unknown way; a reader's clock 8 days behind; a number used twice; an event
+before its bill; a sum too small and too large; a member who left.</li>
+<li>A <code>mobilepay</code> with another web address, <code>qr.vipps.no.example</code>, another path and a script: the way
+is hidden, the bill stays and nothing opens.</li>
+<li>A second device that slept through a payment with the Pay sheet open, a relay that keeps the
+connection open and says nothing, and one that delivers a minute late.</li>
+<li>The app killed after each of the four steps, an invalidated <code>paying</code> read on the other device,
+and a notice of missing history.</li>
+<li>A fake address server: another sum, slow, huge, a redirect to a private address, and &quot;paid&quot; for a
+payment never made.</li>
+<li>Prices old, missing and 2 percent apart. The name on 11 and on 12 January 2027.</li>
+<li>Two throwaway accounts over the test relay: ask, split, pay, dispute, arrive, cancel and leave,
+and a third who joins late.</li>
+<li>On real phones, by a person: whether a friend's MobilePay code opens the app with the friend
+chosen, scans from a computer's screen and is the same a week later; which wallet opens when two
+are installed; and what a wallet does with an invoice it has already paid.</li>
+</ul>
+<p>Not checked beyond that: whether a wallet's server says &quot;paid&quot; today; what a payment from a Cashu
+mint over Lightning costs; the proof in Swift and Kotlin and with a group's relay added to the
+account's own list; and what a block in Marmot does to the bills of the person blocked. For
+<a class="spec" href="../../status/several-devices-joining-leaving-and-signing-out/">the status</a> it hides them, so a bill may
+go too.</p>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/money.md">money.md on GitHub</a></footer>
+</main>
+</body>
+</html>

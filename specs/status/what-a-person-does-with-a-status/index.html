@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>What a person does with a status | Kannu's specs</title>
+<meta name="description" content="There is no online mark and no last seen. A new status rings nowhere, writes no line in the chat, and changes neither its unread count nor its preview, tested.">
+<meta property="og:title" content="What a person does with a status | Kannu's specs">
+<meta property="og:description" content="There is no online mark and no last seen. A new status rings nowhere, writes no line in the chat, and changes neither its unread count nor its preview, tested.">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="What a person does with a status | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li><li><a href="../../status/">The status</a></li></ol></nav>
+<h1>What a person does with a status</h1>
+<div class="text">
+<ol>
+<li>A row of people stands above a group's chat: one's own entry first, then each current member who
+has a status or <a class="spec" href="../../status/the-voice-rooms-mark/">the voice room's mark</a>, by name and then by public key.
+An entry shows the emoji and as much of the text as fits. A press on another's shows all of it
+with the name and the end, and Report and Block, see <a class="spec" href="../../feed/reports/">Reports</a>.</li>
+<li>A person has one status at a time, the same in every group that sees it. Their own entry says
+&quot;Set a status&quot; while this device knows of none in that group. A press opens the status sheet,
+which starts with the status they have, the one with the highest <code>at</code> if groups differ, else
+empty: an emoji, a line of text, an end, the groups that see it, and the buttons Set and Clear.</li>
+<li>The emoji is none, one the person picks, or one of eight, Judgement: game controller U+1F3AE,
+laptop U+1F4BB, books U+1F4DA, fork and knife U+1F374, sleeping face U+1F634, person walking
+U+1F6B6, face with thermometer U+1F912 and palm tree U+1F334.</li>
+<li>The end is in 1 hour, in 4 hours, at the end of the day, which is the next midnight on the
+device's own clock, or in 7 days, which is 604,800 seconds, also when the clocks change in
+between. The end of the day is chosen at first, and from 20:00 to 3:59 the 4 hours, so that a
+status set at 23:40 does not end 20 minutes later. When the sheet starts with a status that has
+not ended, that status's own end stands first among the choices, such as &quot;until Friday 12:00&quot;,
+and is chosen. Once that end has passed, the choice goes, and the end chosen at first takes its
+place.</li>
+<li>Ticked at first are the groups the last status went to: among all the statuses of the account in
+the rows the app has read, clears left out, those with the highest <code>at</code>. Without any, it is the
+group the sheet was opened from. So a group joined later is never ticked by itself.</li>
+<li>Set needs a ticked group, and an emoji or a text. Clear can be pressed while any group shows a
+status of one's own.</li>
+</ol>
+<p>There is no online mark and no last seen. A new status rings nowhere, writes no line in the chat,
+and changes neither its unread count nor its preview, tested.</p>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/status.md">status.md on GitHub</a></footer>
+</main>
+</body>
+</html>

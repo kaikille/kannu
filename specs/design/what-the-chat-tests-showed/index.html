@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>What the chat tests showed | Kannu's specs</title>
+<meta name="description" content="On 2026-12-23, on the M5 Mac:">
+<meta property="og:title" content="What the chat tests showed | Kannu's specs">
+<meta property="og:description" content="On 2026-12-23, on the M5 Mac:">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="What the chat tests showed | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li><li><a href="../../design/the-mac-and-iphone-app/">The Mac and iPhone app</a></li><li><a href="../../design/the-chat/">The chat</a></li></ol></nav>
+<h1>What the chat tests showed</h1>
+<div class="text">
+<p>On 2026-12-23, on the M5 Mac:</p>
+<ul>
+<li>The unit tests all passed in 3 runs of 3, with the relay tests among them skipped. Each of 55
+checks in the new code was then taken out, one at a time in a copy: 54 times a test failed, and
+once, for the loop that has to end with its view, the test run never ended.</li>
+<li>The Mac app and the iPhone app for the simulator were built, unsigned. Neither was started.</li>
+<li>Against MarmotKit 0.21.0 and nostr-rs-relay 0.10.0 in a container on the Mac, with throwaway
+accounts: texts from before 230 group events, and later from before 460, were read back, and each
+stood once; a draft was stored, shown in the list and cleared; and a new member as the last row
+cleared the unread number. These are in <code>ChatRelayTests</code>, which send hundreds of events, so they
+run only when <code>KANNU_TEST_RELAYS</code> names relays on this device.</li>
+<li>After a second review the same day, against the same relay and MarmotKit, 4 runs of 4: a text
+deleted while it was one of the older rows showed as deleted; 230 texts stayed through 3 restarts
+of the account; a chat left while its window was closed opened with the newest 200 again; and a
+member who had made the group and done nothing else in it saw the unread number. So did one who
+had only accepted the invitation, in 2 runs of 2.</li>
+<li>Then the unit tests: 242, all passing in 3 runs of 3, with 8 relay tests among them skipped. Each
+of 49 checks in the code of that review was taken out, one at a time, 5 of them against the relay,
+and each time a test failed.
+One of the tests changes a small chat in random ways and tells the app of it late. Of 100,000 such
+runs 4 ended with rows before the first one held that could not be scrolled to; the test that
+stays does 2,000.</li>
+<li>After a third round the same day, which fixed what a review of the second one found, the unit
+tests: 263, all passing in 4 runs of 4, with 8 relay tests among them skipped. Each of 48 checks
+in the code of that round was taken out, one at a time: 47 times a test failed, and once, for the
+loop that reads until the window begins, the test run never ended.</li>
+<li>With that code, against the same relay image and MarmotKit, <code>ChatRelayTests</code> passed in 2 runs of
+2. A new member with a new name after them cleared the unread number, and so did a text with a
+poll after it, which no view draws.</li>
+<li>In those unit tests, at the end of a chat with a window and pages of 200, each of 500 new messages
+cost one read of one row at most, apart from the first, which cost 2 reads and 201 rows.</li>
+<li>With that relay stopped, <code>relayHealth</code> showed no connection at the next look. A text sent then
+waited, also after 40 seconds, and could not be discarded. The relay was connected 1 second after
+it was started again, and the text was sent after 2. So a relay that is gone makes no message
+fail.</li>
+<li>With the relay set to refuse the group messages (kind 445) a text failed at once. Sent again it
+failed again as one row, and with a relay that took it, it was sent, as one row.</li>
+<li>MarmotKit gives a text sent twice within one second the same id, so a message sent again that
+quickly keeps its id. The first version of Send again then refused a third try.</li>
+<li>The chat view, off screen on the Mac at 390 by 700 points, scrolled by code and with wheel events,
+in 207 checks on chats of equal and mixed heights, with a tall last message, of one message and
+empty, and on an invitation: it opened at the end, a new message showed at the end, the end stayed
+when the space below grew by 120 and by 300 points, a new message moved nothing for a reader 40 to
+900 points further up, and 60 older messages at the top moved the view by less than a point. All
+passed at the normal text size and with text of 53 points, the iPhone's largest. The version
+before the review failed 25 of them: it moved a reader inside the last message, and lost the end
+in some chats when that message, the width or the space below changed.</li>
+<li>The same view after the third round passed the same 207 checks at the normal text size. The
+largest was not run again. A newest message of 40, 60, 80 and 100 words at 360 points of width, an
+own one and another's, showed whole as the chat opened and as it came to a chat at its end, and
+the chat went on following: a short one, another as long and five as long.</li>
+<li>The read marker in that view: nothing was marked for a reader 9 to 200 points further up, or at
+the top of a tall last message, until they came to the end. At 3 and 5 points up the chat still
+follows, and a new message was marked. While <code>appearsActive</code> was false or the app's occlusion
+state said that nothing of it can be seen, both set by the test, nothing was marked, and what had
+come was marked once that ended with the end in view. With the state macOS gives an app whose
+window is not on the screen, nothing was marked.</li>
+<li>Two errors in a row in that view: closing the alert of the first asked for the alert of the
+second, on the Mac and with no window shown.</li>
+<li>46 kinds of text of 750000 bytes made to be slow, about the longest the default relay lets
+through, each also after an address, took the search for addresses 0.28 seconds of processor time
+at most, and 0.31 seconds on the clock with other work on the Mac. The code before took 0.24 and
+0.26 in the same run.</li>
+<li>An earlier version of the view, not run again on iOS since the review, in a test with no app on a
+simulator of iOS 27, at 390 by 844 points, with a drag played to the scroll view by code: the
+same, and the older messages moved it by 9 points at most. Before older messages waited for the
+view to rest, those that arrived during a drag left the reader at the oldest of them, some 5200
+points from the message they were at.</li>
+<li>The quit, in a small program with the app's own class and no window: a leave that took a second
+went out before the program ended, and one that hung held it for 5 seconds. Asked for from a task
+on the main thread, macOS holds that thread and the first version hung for good. The app now takes
+such a quit back, finishes the work and quits.</li>
+<li>Not shown: the Mac app itself being closed or quit, with the question before it; a tap on a link
+or on the menu of a message; scrolling on an iPhone with a finger, by a tap on the status bar or
+with VoiceOver; the iPhone's keyboard opening over a chat; the read marker with another app in
+front, or with the Mac's window minimised, on another desktop, covered whole or behind a locked
+screen, where the app rests on what Apple's header says of <code>occlusionState</code>; a second alert after
+the first on the iPhone; what VoiceOver says; and a real race that loses a message.</li>
+</ul>
+<p>On 2026-12-24, on the M5 Mac, after <code>MessageHistory</code> was changed to read the older messages again
+when the store had moved or deleted one before the app heard of it, as Android and Linux do:</p>
+<ul>
+<li>The new tests, the last one below aside, came from those two ports. Before the change, ten tests
+of single faults and both random tests failed. After it, the 350 unit tests passed, with the relay
+tests among them skipped.</li>
+<li>One random test has a store that always answers, the other one that fails now and then. Each
+passed 1,000,000 seeds in an optimised run. Of 400,000 seeds each, the code before showed a
+message twice in 3,283 and 13,724, and was still wrong at the end in 167 and 501.</li>
+<li><code>ChatRelayTests</code> and <code>RelayIntegrationTests</code>, 9 tests, passed against nostr-rs-relay in a
+container with MarmotKit 0.21.0, and the unit tests passed on a simulator of iOS 27. Both ran
+before the last test was added, on the same code.</li>
+<li>That last test deletes a message between two reads of one change. It fails where the mark on that
+message is taken away before the reads are done. The shared core for Linux and Windows did that:
+when the message went at the second read of four, the one placed by it was missing from the chat
+after the deletion was told of, until the chat was opened again. Later that day the mark stays
+there too. The test was added to the shared core, where it failed before, and to Android, where it
+passed with no change.</li>
+<li>Not shown: older messages in either app's window with this change.</li>
+</ul>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/design.md">design.md on GitHub</a></footer>
+</main>
+</body>
+</html>

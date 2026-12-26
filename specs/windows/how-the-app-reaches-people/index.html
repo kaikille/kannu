@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>How the app reaches people | Kannu's specs</title>
+<meta name="description" content="How the app reaches people">
+<meta property="og:title" content="How the app reaches people | Kannu's specs">
+<meta property="og:description" content="How the app reaches people">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="How the app reaches people | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li><li><a href="../../windows/">The Windows app</a></li></ol></nav>
+<h1>How the app reaches people</h1>
+<div class="text">
+<ul>
+<li>How the app reaches the group's Windows players: the Microsoft Store, as an MSIX package,
+under a free Company account of Taitoa Kaikille ry. Akira, 2026-12-17: &quot;Store, as
+association&quot;, the answer to &quot;Which route should the Windows installer take?&quot;, asked after
+&quot;why not just exe? installer would be good. is it signed so people dont get virus reports
+from windows and or their browser&quot;. <code>Kannu.exe</code> cannot travel alone, since it loads 41
+other files from its folder. A download nobody signed gets SmartScreen's &quot;Windows protected
+your PC&quot; until it builds a reputation, which &quot;can take several weeks and hundreds of clean
+installs&quot; [11], and Chrome and Edge may warn about an uncommon download [12][13]. The Store
+signs an MSIX package itself after certification, free, and Windows then shows no warning
+[14]. A Company account is free and covers non-profits, verified with a D-U-N-S number or
+the organisation's documents, which may take a manual review of 2 to 5 business days [15].
+The routes left aside, as read on 2026-12-17: the Store under Akira's own Individual
+account, verified with Akira's ID and a selfie [15]; an unsigned installer on a GitHub
+release; and Azure Artifact Signing, about $9.99 a month, open to organisations in the EU
+but not to individuals outside the USA and Canada, with warnings until the app builds a
+reputation [14]. Defender found no threat in the app's folder that day, with signatures
+1.467.39.0.</li>
+</ul>
+<div class="level"><h2 class="bar"><a class="spec" href="../../windows/the-test-version-and-its-installer/"><span>The test version and its installer</span></a></h2></div>
+<div class="level"><h2 class="bar"><a class="spec" href="../../windows/the-package-for-the-store/"><span>The package for the Store</span></a></h2></div>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/windows.md">windows.md on GitHub</a></footer>
+</main>
+</body>
+</html>

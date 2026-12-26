@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>The package for the Store | Kannu's specs</title>
+<meta name="description" content="The package for the Store">
+<meta property="og:title" content="The package for the Store | Kannu's specs">
+<meta property="og:description" content="The package for the Store">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="The package for the Store | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li><li><a href="../../windows/">The Windows app</a></li><li><a href="../../windows/how-the-app-reaches-people/">How the app reaches people</a></li></ol></nav>
+<h1>The package for the Store</h1>
+<div class="text">
+<ul>
+<li>Built on 2026-12-17: with <code>-p:KannuPackage=true</code> the project builds the same app as an MSIX
+package in <code>src/windows/build/package</code>, from <code>Package.appxmanifest</code>, unsigned, since the
+Store signs it. Identity's Name and Publisher, <code>Kannu</code> and <code>CN=Kannu</code>, stand in for the ones
+Partner Center gives once the association's account reserves the name. The manifest asks
+for the microphone and for <code>runFullTrust</code>, the restricted capability a desktop app runs
+with in a package. Its logos are the Mac icon's 512-pixel picture, which
+<code>tools/scale-picture.cpp</code> scales with the Windows Imaging Component during the CMake build,
+and the sizes the taskbar and the Start menu take are unplated. The package was 65 MB, and
+261 files, 172 MB, once installed. In the container it was signed
+with a certificate of its own for <code>CN=Kannu</code>, which Windows was told to trust, installed in
+the desktop's session, since <code>Add-AppxPackage</code> over SSH was refused with access denied, and
+started through its app id, as the Start menu starts it: the window showed the test
+account's chats, the logo stood on the taskbar and the Application log held no fault. The
+Windows App Certification Kit 10.0.26100.9457 passed it overall. Its two failed tests are
+optional ones, on WinUI's own files and on names it found in the libraries: General
+metadata correctness, for two of WinUI's types that share a GUID with Windows' own, and
+Blocked executables, for <code>CreateProcessW</code> in the Windows App Runtime and the strings &quot;DNX&quot;
+in <code>kannu_webrtc.dll</code> and &quot;reg&quot; in <code>libunwind.dll</code>. The packaged app used the account in
+<code>%LOCALAPPDATA%\kannu</code>, which the unpackaged app had made before the install. Not checked:
+where it keeps its data on a Windows with no such folder, where a packaged app's new files
+in AppData go to its package's own folder, and whether the Store's certification accepts
+it.</li>
+</ul>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/windows.md">windows.md on GitHub</a></footer>
+</main>
+</body>
+</html>

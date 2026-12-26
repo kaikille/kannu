@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Who is in the room, from outside | Kannu's specs</title>
+<meta name="description" content="A here costs each person in a room 12 events an hour at most. Nothing shows them in the chat.">
+<meta property="og:title" content="Who is in the room, from outside | Kannu's specs">
+<meta property="og:description" content="A here costs each person in a room 12 events an hour at most. Nothing shows them in the chat.">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="Who is in the room, from outside | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li><li><a href="../../design/the-voice-room/">The voice room</a></li><li><a href="../../design/voice-as-in-discord/">Voice as in Discord</a></li></ol></nav>
+<h1>Who is in the room, from outside</h1>
+<div class="text">
+<ul>
+<li>Under a chat with people in its voice room, the list of chats names them, one on a line. In the
+room this device is in, the person is first, as &quot;You&quot;, and each line has the marks of the room:
+who speaks, who is muted, who is deafened. In any other room there are names alone, since nothing
+tells the rest.</li>
+<li>A device goes on the record of a room at its join, offer, answer or <code>here</code>, if that was sent in
+the last 12 minutes by its sender's clock, and no more than 60 seconds in the future. It stays
+until its leave, or until 12 minutes have passed since the newest of them was sent. So a device
+that crashed is gone after 12 minutes at the latest, and one lost <code>here</code> takes nobody off.</li>
+<li>An app that starts learns of the people in a room from what Marmot brings of the last 12 minutes,
+and of the rest within 5.</li>
+<li>The Mac and the iPhone send no <code>here</code> yet. Alone in a room, or with one another, they are off the
+record 12 minutes after their last event though they are still there.</li>
+<li>A guest room's people are not named in the list: only the devices in it can read who they are.</li>
+</ul>
+<p>A <code>here</code> costs each person in a room 12 events an hour at most. Nothing shows them in the chat.</p>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/design.md">design.md on GitHub</a></footer>
+</main>
+</body>
+</html>

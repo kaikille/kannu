@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>What is authenticated | Kannu's specs</title>
+<meta name="description" content="What is not authenticated:">
+<meta property="og:title" content="What is authenticated | Kannu's specs">
+<meta property="og:description" content="What is not authenticated:">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="What is authenticated | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li><li><a href="../../design/the-voice-room/">The voice room</a></li></ol></nav>
+<h1>What is authenticated</h1>
+<div class="text">
+<ul>
+<li>The account behind every event. MarmotKit reports the sender from the MLS credential that
+OpenMLS verified for the message (<code>member_id_of_processed_message</code> in
+<code>crates/cgka-engine/src/identity.rs</code> at the 0.21.0 tag), and the device checks that account
+against the group's members.</li>
+<li>The certificate at the other end of a link. A session description carries the fingerprint of
+the certificate its device made for the link, and WebRTC completes a link only with the holder
+of that certificate's key. The description arrives in an authenticated event, so a link ends at
+a device that holds a member's key, and the room lists that member for it. Tested: with one
+digit of the fingerprint changed, in the answer or in the offer, the deceived device's link
+fails and neither device receives audio.</li>
+<li>So nobody outside the group can open, read or alter a link, a relay included, and no member
+can pose as another or listen without being listed.</li>
+</ul>
+<p>What is not authenticated:</p>
+<ul>
+<li>Which device of an account sent an event. MarmotKit names the account only: its received
+message has a <code>sender</code> and no device, and its README lists members as accounts with a count of
+devices [2]. Any device that holds the account's key in the group can join as that account,
+under any session.</li>
+<li>The timestamp. It is the sender's own clock, so a member can make an old event of theirs look
+fresh, which gains them nothing a new event would not.</li>
+<li>Who is in the room, for a device outside it: the hint above.</li>
+</ul>
+<p>What every member of the group learns, in the room or not: who joins and leaves and when, and the
+network addresses in each description, which are the device's addresses on its own network and,
+through the STUN server, the address its router shows the internet.</p>
+<p>Not checked: whether MarmotKit compares the public key written inside an event with the MLS
+sender; which DTLS version and ciphers the WebRTC build negotiates; what a relay can tell a
+call's events from a chat's by, such as their size and timing.</p>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/design.md">design.md on GitHub</a></footer>
+</main>
+</body>
+</html>

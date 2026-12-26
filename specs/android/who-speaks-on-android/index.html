@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Who speaks, on Android | Kannu's specs</title>
+<meta name="description" content="Claude, 2026-12-26. The rules are those of Linux and Windows, under Events: 45 decibels below the loudest there is, or louder, is speech, looked at five times a second and held for 0.8 seconds....">
+<meta property="og:title" content="Who speaks, on Android | Kannu's specs">
+<meta property="og:description" content="Claude, 2026-12-26. The rules are those of Linux and Windows, under Events: 45 decibels below the loudest there is, or louder, is speech, looked at five times a second and held for 0.8 seconds....">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="Who speaks, on Android | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li><li><a href="../../android/">The Android app</a></li><li><a href="../../android/the-voice-room-on-android/">The voice room on Android</a></li></ol></nav>
+<h1>Who speaks, on Android</h1>
+<div class="text">
+<p>Claude, 2026-12-26. The rules are those of Linux and Windows, under <a class="spec" href="../../design/events/">Events</a>: 45
+decibels below the loudest there is, or louder, is speech, looked at five times a second and held
+for 0.8 seconds. WebRTC's library for Android gives no loudness for them, so Kannu gets it in two
+ways:</p>
+<ul>
+<li>Of the others, from the sound itself: all samples of the newest 20 ms together, as Linux and
+Windows get it, before the volume the person set.</li>
+<li>Of the person at the device, from WebRTC's statistics, which have the loudest sample of about the
+last 0.1 seconds alone. That lies above the loudness of the sound it is in, so Kannu takes 12
+decibels off.</li>
+</ul>
+<p>The 12 were measured on 2026-12-26 on the computer, with WebRTC's rule for that number written in
+Python, on the voice of <a class="spec" href="../../design/what-the-linux-tests-showed/">What the Linux tests showed</a>. At
+full level, 15 and 25 dB lower, each alone and in noise at -60, -50 and -45, the two ways agreed in
+93 to 100 % of the looks. Noise alone at -48 or fainter lit neither. With 10 the noise at -48 lit
+the mark in 11 % of the looks, and with 14 the two agreed on the faintest voice in 85 %. No phone's
+microphone has been tried.</p>
+<p>In the emulator the same day, on made-up syllables of half a second, the person's own sound counted
+as loud for 0.2 to 0.3 seconds longer than it did for the others, since that number of WebRTC's
+falls by 12 decibels in each 0.1 seconds.</p>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/android.md">android.md on GitHub</a></footer>
+</main>
+</body>
+</html>

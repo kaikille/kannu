@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>What the feed's tests showed | Kannu's specs</title>
+<meta name="description" content="2026-12-23, on the CachyOS desktop: seven runs of a small program over the Linux library's own client and Marmot C 0.21.0, with one to three throwaway accounts and nostr-rs-relay [2] in a...">
+<meta property="og:title" content="What the feed's tests showed | Kannu's specs">
+<meta property="og:description" content="2026-12-23, on the CachyOS desktop: seven runs of a small program over the Linux library's own client and Marmot C 0.21.0, with one to three throwaway accounts and nostr-rs-relay [2] in a...">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="What the feed's tests showed | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li><li><a href="../../feed/">The feed</a></li></ol></nav>
+<h1>What the feed's tests showed</h1>
+<div class="text">
+<p>2026-12-23, on the CachyOS desktop: seven runs of a small program over the Linux library's own
+client and Marmot C 0.21.0, with one to three throwaway accounts and nostr-rs-relay [2] in a
+container on loopback. For a relay that takes an event and answers that it did not, a small proxy
+stood before it. Seven more runs, made when these rules were checked, are counted in below.</p>
+<p>Run, and seen as the rules above say:</p>
+<ul>
+<li>An event of kind 1111 with <code>K</code> and <code>k</code> 4830 and <code>v</code> arrived with its tags and changed neither the
+chat's unread count nor its preview. A reaction, an edit, a report and a delete of it worked as
+on a chat message, and an admin's delete of another's was refused.</li>
+<li>Sending: the row's fields while it waits, is sent and is not sent, for a post, a comment, a hide,
+an edit and a delete. The queue without a relay, the full queue, the same text twice in a second,
+the same token twice and after a restart. Discard for a post that waits, one that was not sent,
+one that did go out and one that is gone. A delete of a post marked not sent, before and after
+its discard, with a relay that is well, refuses or is gone. An app ended during a delete and an
+edit, and the same call after the start.</li>
+<li>Reading: the two lists after an edit and a delete, one subscription for every group, its
+projections, and its pages after a block and its end.</li>
+<li>An invitation that was not accepted: its posts came in, and the device could post there.</li>
+<li>A member who joined, was removed and came back, with a delete and an edit made meanwhile. A
+second delete of the post, which took it away there. Expiring rows, and the message after them
+that clears them, a hide among them. Signing out with a delete and with a report that waits, and
+by the only admin.</li>
+<li>Marmot C refuses to send a row of kind 1210: &quot;reserved for Marmot protocol use&quot;.</li>
+<li>Size at the relay: 5,000 emoji, 20,000 bytes, made an event of 27,672 bytes. The largest text,
+5,000 characters that JSON writes in six bytes each, makes about 41,000. So a text at the limit
+fits the 65,536 that strfry comes with [5]. What the Pi relay and relay.primal.net are set to
+was not read.</li>
+<li>Speed on the loaded desktop: 261 rows of <code>marmot_messages</code> in 2 ms, and one second of the
+timeline with about a hundred posts in it in 51 ms. Not measured: thousands of rows, and a phone.</li>
+<li>A device that started again got what it had missed, the first post after 16 seconds in one run.
+In another it had not heard of a removal for more than 10 seconds, and its post showed as sent.</li>
+</ul>
+<p>Read in Marmot's code and not run:</p>
+<ul>
+<li>A row of kind 1210 that a member with a changed app sends, and how it is received.</li>
+<li>A row invalidated because the group went on without the change it was sent after, and a delete of
+it, and the discard that answers &quot;Still sending&quot;.</li>
+<li>A subscription's page when the app is slow to ask, and the earlier texts from
+<code>marmot_message_edit_history</code>.</li>
+<li>That a file's own address is tried before the group's server, and every other row about files.</li>
+</ul>
+<p>Not run at all: the rules for hides and for the notes as code, of which only the rows, the roster
+and the single calls were seen, two devices of one account, and MarmotKit, of which only the names
+of the calls were read.</p>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/feed.md">feed.md on GitHub</a></footer>
+</main>
+</body>
+</html>

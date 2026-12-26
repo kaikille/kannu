@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>The feed's open questions | Kannu's specs</title>
+<meta name="description" content="These are Akira's to settle, and none has an answer as of 2026-12-23. The first build, with text alone, waits for none. The recommendations are Claude's.">
+<meta property="og:title" content="The feed's open questions | Kannu's specs">
+<meta property="og:description" content="These are Akira's to settle, and none has an answer as of 2026-12-23. The first build, with text alone, waits for none. The recommendations are Claude's.">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="The feed's open questions | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li><li><a href="../../feed/">The feed</a></li></ol></nav>
+<h1>The feed's open questions</h1>
+<div class="text">
+<p>These are Akira's to settle, and none has an answer as of 2026-12-23. The first build, with text
+alone, waits for none. The recommendations are Claude's.</p>
+<ol>
+<li>Where do the encrypted pictures and videos go? What each way costs is under
+<a class="spec" href="../../design/open/">Open</a>. A group made before a server is named has to be made again to get
+pictures, in the chat too.
+<ul>
+<li>a. A server of Kannu's own on the Raspberry Pi, recommended if a device in the Pi's own
+Tailscale network can use it, which has to be tried first.</li>
+<li>b. A rented server.</li>
+<li>c. The two public servers that the White Noise app uses.</li>
+</ul>
+</li>
+<li>Who reads what people report to Kannu's makers, and who answers for the public feed? Needed
+before a store release and before the public feed is built.
+<ul>
+<li>a. A mail address made for Kannu, read by Akira. Recommended: it works at once and in every
+store's form. It costs the time to read and answer.</li>
+<li>b. A key of Kannu's own that takes encrypted reports from inside the app. Someone has to build
+and look after that inbox, and the stores still ask for an address.</li>
+<li>c. Nobody. Then the public feed is not built, and a store release of the group's feed is at
+risk.</li>
+</ul>
+</li>
+<li>How long do files stay on the server? Only with a or b in the first question.
+<ul>
+<li>a. One year from the upload. Recommended, and what the spec has.</li>
+<li>b. For good.</li>
+<li>c. 90 days.</li>
+</ul>
+</li>
+<li>One feed, or one for each group?
+<ul>
+<li>a. One list over all the person's groups, with a filter. Recommended, and what the spec has.</li>
+<li>b. One inside each group: no post in the wrong group, and several places to look.</li>
+</ul>
+</li>
+</ol>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/feed.md">feed.md on GitHub</a></footer>
+</main>
+</body>
+</html>

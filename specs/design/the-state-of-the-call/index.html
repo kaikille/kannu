@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>The state of the call | Kannu's specs</title>
+<meta name="description" content="The bar at the bottom, which shows the room whichever chat is open, says how the call is. The first of these that is true of any device in the room:">
+<meta property="og:title" content="The state of the call | Kannu's specs">
+<meta property="og:description" content="The bar at the bottom, which shows the room whichever chat is open, says how the call is. The first of these that is true of any device in the room:">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="The state of the call | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li><li><a href="../../design/the-voice-room/">The voice room</a></li><li><a href="../../design/voice-as-in-discord/">Voice as in Discord</a></li></ol></nav>
+<h1>The state of the call</h1>
+<div class="text">
+<p>The bar at the bottom, which shows the room whichever chat is open, says how the call is. The first of
+these that is true of any device in the room:</p>
+<table role="table">
+<thead role="rowgroup"><tr role="row"><th role="columnheader">Shown</th><th role="columnheader">When</th>
+</tr>
+</thead><tbody role="rowgroup">
+<tr role="row"><td role="cell"><span class="column" aria-hidden="true">Shown</span>Connecting again</td><td role="cell"><span class="column" aria-hidden="true">When</span>a link that was connected is lost and may come back by itself</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Shown</span>Connecting</td><td role="cell"><span class="column" aria-hidden="true">When</span>a link is being opened for the first time</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Shown</span>Not connected to everyone</td><td role="cell"><span class="column" aria-hidden="true">When</span>a link has failed for good</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Shown</span>Connected</td><td role="cell"><span class="column" aria-hidden="true">When</span>every link is connected</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Shown</span>Nobody else is here yet</td><td role="cell"><span class="column" aria-hidden="true">When</span>there is no other device</td>
+</tr>
+</tbody>
+</table>
+<p>It says so in a guest room too.</p>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/design.md">design.md on GitHub</a></footer>
+</main>
+</body>
+</html>

@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>What a person sees and does | Kannu's specs</title>
+<meta name="description" content="On a phone:">
+<meta property="og:title" content="What a person sees and does | Kannu's specs">
+<meta property="og:description" content="On a phone:">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="What a person sees and does | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li><li><a href="../../map/">The live map</a></li></ol></nav>
+<h1>What a person sees and does</h1>
+<div class="text">
+<p>On a phone:</p>
+<ol>
+<li>A group's chat has a map button in its header. While anyone shares, it shows how many.</li>
+<li>It opens a full screen map with a sheet of the members at the bottom, as in Mismeet, and two
+buttons within reach of a thumb: fit everyone on the screen, and go to my own position.</li>
+<li>The sheet's first row is &quot;Share my location&quot; with a switch, off in every group until the person
+turns it on. Turned on, it asks for how long: 1 hour, until the end of the day, which is the
+next midnight on the phone's own clock, or until I stop. Turning it on is off with Join, by the
+rule on <code>canSend</code> in <a class="spec" href="../../design/rules/">The voice room</a>, and with no text about it, which would
+flash each time a chat is opened. Stop is never off.</li>
+<li>Before the system's own question for the permission, Kannu shows a page of its own: who will
+see the position, that it goes on while Kannu is closed, and how to stop it.</li>
+<li>Below are the members who share, each with a name, the age of the position and the distance
+when this phone's own position is known. A tap shows a circle for the accuracy and a button for
+directions, which hands that position to the system's maps app. Members who do not share are
+listed without a position. Nobody is told who opened the map.</li>
+<li>While a share runs, a bar on every screen of Kannu says with which group and until when, with a
+Stop button. On Android the notification that the system requires says the same and has the
+button too.</li>
+<li>The profile screen lists every group this device shares with, with Stop for each and Stop all.</li>
+</ol>
+<p>The texts say it as it is:</p>
+<ul>
+<li>On an iPhone that allows the location only while the app is used, or that has Background App
+Refresh off: that others see the person move only while Kannu is open.</li>
+<li>On a phone that gives only a rough position: that others see only roughly where the person is.</li>
+<li>On Android after a restart, an update or a stop by the system: that sharing is paused, with a tap
+to go on. On an iPhone, on the page before the system's question: that after a restart sharing
+may wait until Kannu is opened.</li>
+<li>On Android with notifications refused: that Android will not show the notice with the Stop button,
+so that sharing is stopped in Kannu.</li>
+<li>On that same page: that Stop in Kannu ends sharing at once, and that taking the permission away
+in the system's settings does so only when Kannu next runs.</li>
+<li>When the group's relays gave no answer at the last send: that no relay answers and the others get
+no new position until one does. It goes away by itself with the first send that gets through.</li>
+<li>When a start got no answer: &quot;Could not start sharing. No relay of this group answers. Try again.&quot;
+When it could not send the event that announces the share: &quot;Could not start sharing. Try again.&quot;</li>
+<li>When no relay has taken a position for 30 minutes, Judgement: since when the others see an old
+one, and to look at the phone's date and time when a relay's answer speaks of <code>created_at</code>.</li>
+<li>After a Stop that has not reached everyone yet: &quot;Your last position can stay readable to the group
+for up to a day&quot;.</li>
+<li>After a Stop that the phone could not write down, such as with a full disk: that sharing has
+stopped, and that it may start again if Kannu is closed before there is room.</li>
+<li>Of a share with no position for 24 hours: &quot;No position for a day&quot;. An older position is never
+shown.</li>
+</ul>
+<p>On a computer the same button opens the map in a panel beside the chat. It shows positions and
+shares none: a desktop computer stands where it stands, Linux finds its place only through a
+service that is not installed on Akira's desktop, and a wrong guess on the map is worse than none.
+Stop works there for a share that the person's phone runs.</p>
+<p>Left out of the first build, Judgement: a street address or a place's name beside a member, an
+estimate of where a moving person is now, a history, alerts for arriving and the battery level.
+Shops and other places are in <a class="spec" href="../../map/places-on-the-map/">Places on the map</a>.</p>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/map.md">map.md on GitHub</a></footer>
+</main>
+</body>
+</html>

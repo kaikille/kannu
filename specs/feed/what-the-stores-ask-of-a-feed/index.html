@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>What the stores ask of a feed | Kannu's specs</title>
+<meta name="description" content="Kannu's chat already carries other people's words, so most of this holds without a feed. It has to be there before a store release, not before the first build:">
+<meta property="og:title" content="What the stores ask of a feed | Kannu's specs">
+<meta property="og:description" content="Kannu's chat already carries other people's words, so most of this holds without a feed. It has to be there before a store release, not before the first build:">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="What the stores ask of a feed | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li><li><a href="../../feed/">The feed</a></li></ol></nav>
+<h1>What the stores ask of a feed</h1>
+<div class="text">
+<p>Kannu's chat already carries other people's words, so most of this holds without a feed. It has to
+be there before a store release, not before the first build:</p>
+<table role="table">
+<thead role="rowgroup"><tr role="row"><th role="columnheader">Store</th><th role="columnheader">Asks</th><th role="columnheader">Kannu's answer</th>
+</tr>
+</thead><tbody role="rowgroup">
+<tr role="row"><td role="cell"><span class="column" aria-hidden="true">Store</span>Apple, 1.2 [4]</td><td role="cell"><span class="column" aria-hidden="true">Asks</span>A way to keep objectionable material from being posted, a way to report with timely answers, blocking, published contact information, and that the developer removes what breaks the rules. It does not take apps for random or anonymous chat</td><td role="cell"><span class="column" aria-hidden="true">Kannu's answer</span>Reported posts are covered until pressed, and an admin hides; a list of words on the device that cover a post; report; block; an address in the app and on its page. Kannu's makers cannot take a group's post away from outside, so Apple is asked before a release, about that and about guest rooms</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Store</span>Google Play [12]</td><td role="cell"><span class="column" aria-hidden="true">Asks</span>Terms accepted before the first post, what is not allowed, reporting and blocking of posts and people in the app, and action on what is reported. An app that allows incidental sexual content also needs a filter that takes two presses to turn off, and an age screen</td><td role="cell"><span class="column" aria-hidden="true">Kannu's answer</span>The same, and one page with the rules before the first post or message. The filter and the age screen are needed only if those rules, not written yet, allow such content</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Store</span>Google, child safety [13]</td><td role="cell"><span class="column" aria-hidden="true">Asks</span>Published standards, a way to give feedback in the app and a named contact, from an app declared Social or Dating, or one &quot;whose core functionality&quot; is random or anonymous chat</td><td role="cell"><span class="column" aria-hidden="true">Kannu's answer</span>Kannu is declared under Communication. By the page's words a guest room, which a member's link opens, does not make it an anonymous chat app. Google was not asked</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Store</span>Microsoft, 11.12 [14]</td><td role="cell"><span class="column" aria-hidden="true">Asks</span>The rules in the app and on a page, reporting to the developer for review and removal, or finding such content without a report, respect for the person's safety, parental and content settings, and taking content away when Microsoft asks</td><td role="cell"><span class="column" aria-hidden="true">Kannu's answer</span>The same. Microsoft is asked before a release about removal, as Apple is, and which of Windows' settings are meant</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>Reporting to Kannu's makers: Marmot can send them an encrypted report about a person,
+<code>marmot_submit_moderation_report</code>, once Kannu names a key and someone reads what arrives. Until
+then a published mail address does. Neither exists, see <a class="spec" href="../../design/open/">Open</a>.</li>
+<li>The list of words, the page with the rules and the address to write to are not made yet.</li>
+<li>No store was asked whether covering posts on the device is enough in an encrypted app.</li>
+</ul>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/feed.md">feed.md on GitHub</a></footer>
+</main>
+</body>
+</html>

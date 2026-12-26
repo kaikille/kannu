@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>The test version and its installer | Kannu's specs</title>
+<meta name="description" content="The test version and its installer">
+<meta property="og:title" content="The test version and its installer | Kannu's specs">
+<meta property="og:description" content="The test version and its installer">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="The test version and its installer | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li><li><a href="../../windows/">The Windows app</a></li><li><a href="../../windows/how-the-app-reaches-people/">How the app reaches people</a></li></ol></nav>
+<h1>The test version and its installer</h1>
+<div class="text">
+<ul>
+<li>Before the Store, a test version. Akira, 2026-12-23: &quot;also can we make a testable version like
+simple exe on windows before we launch it to windows store withduns from taitoakaikille&quot;, and of
+2026-12-17 &quot;why not just exe? installer would be good&quot;, above. Claude's reading: one file that a
+member of the group downloads and double-clicks. It installs the app's folder for that Windows
+user alone, with no administrator's question, puts Kannu in the Start menu and under Windows'
+installed apps, where it is removed, and starts it. A removal leaves the account's data where it
+is and says so. The file holds the licence texts of everything in it and is made from a build with
+no H.264, see <a class="spec" href="../../design/video-format-and-quality/">Video format and quality</a>. Nobody signs it, so
+SmartScreen warns, as above, and the person picks &quot;Run anyway&quot;; a PC with Smart App Control on
+<a href="https://learn.microsoft.com/en-us/windows/apps/develop/smart-app-control/overview">blocks an unknown, unsigned
+program</a>. The
+Store's app is to take over the account the test version made: on 2026-12-17 the packaged app used
+the one in <code>%LOCALAPPDATA%\kannu</code>.</li>
+<li>Where it is given out: on GitHub, as a pre-release on the
+<a href="https://github.com/kaikille/kannu/releases">releases page</a>, since 2026-12-24. Akira that day, on
+whether to put it in a folder to send to friends: &quot;can you put that to github also the file name
+should probably tell if its installer or just non installer&quot;. So the file is
+<code>Kannu-windows-test-installer-&lt;date&gt;-&lt;commit&gt;.exe</code>, where it was <code>Kannu-test-setup-...</code>, and the
+release's tag stands on the commit the name gives. Akira on 2026-12-24, on whether to put the
+second one there: &quot;yes always&quot;. Claude's reading: a new one goes there without asking once its
+tests in Windows have passed, and the reply says that it went.</li>
+<li>The test version's installer, built on 2026-12-23 in <code>src/windows/installer/</code>, and Claude's
+choices in it. NSIS 3.11 makes it on Linux in a container. NSIS and the bzip2 compression used are
+under the zlib and bzip2 licences; its better LZMA module is under the Common Public License and
+is left unused. The file is 59 MB and puts 157 MB in <code>%LOCALAPPDATA%\Programs\Kannu\app</code>. An
+update is unpacked beside that folder and takes its place by two renames, so one that is cut
+short, or finds the disk full, leaves the Kannu that was there. The next setup or removal takes
+away what it left. A setup refuses an ARM processor, a Windows before 10 version 1809, a second
+setup at the same time, and a Kannu that is newer than its own. One that finds Kannu open, and a
+removal too, asks and then closes its window as the close button does, so a room is left, and
+waits 30 seconds for it; on Cancel nothing changes, and nothing ends Kannu by force. A removal
+that finds a file open in another program names the file, and keeps Kannu's entry in Windows'
+settings when the person gives up. Its page says that the account, its key and the messages stay,
+and that signing out first deletes them. The folder <code>licences</code> in it holds the texts of Kannu, MDK
+and the 360 Rust packages in <code>marmot_c.dll</code>, SQLCipher and OpenSSL among them, Rust's standard
+library, Odin, mingw-w64, LLVM's libunwind, WebRTC, libsecp256k1, C++/WinRT, the Windows
+Implementation Library, WebView2, the Windows App SDK and the Visual C++ runtime. The last two are
+not free software: Microsoft lets an app hand on the files its build puts beside it, and asks that
+whoever gets them agrees to terms that protect them as much. So the installer's first page holds
+those terms, and its button says Agree. Kannu's own licence has a permission for these two and
+WebView2 since 2026-12-23, in <code>LICENSE-WINDOWS-EXCEPTION</code>. The AGPL asks whoever passes a program
+on to offer the source of all of it but its System Libraries, and the Free Software Foundation
+<a href="https://www.gnu.org/licenses/gpl-faq.html#WindowsRuntimeAndGPL">counts Microsoft's runtime as
+one</a> only while its DLLs do not
+come with the program. That condition is the foundation's reading: version 3's own definition of
+the term does not hold it. The copyright holder <a href="https://www.gnu.org/licenses/gpl-faq.html#DeveloperViolate">is not
+bound</a> and may give the file out all
+the same; a person who passes it on is. Kannu's source, and a build without Microsoft's libraries,
+anyone could pass on before too. Taitoa Kaikille ry, which the installer and the Store name as the
+publisher, is not the copyright holder, so it needs the permission as anyone else does.</li>
+<li>What an installer is made of: <code>collect.ps1</code> lists each source of the build with the name git has
+for its content, and <code>build-installer.sh</code> makes an installer to give out only when a commit on
+the public main branch holds the same sources, since the AGPL asks for the source of that very
+program. The file's name and its first page name that commit. With <code>--trial</code> it takes any
+build, for a test on one's own machine, and the first page says that it is a trial and not to be
+given to anyone.</li>
+<li>That installer tried on 2026-12-23 on Linux, under Wine 11 on a screen nobody sees, in 19 runs,
+most of them with small files in place of the app's: a first install, an update and one to an
+older version, a second setup at the same time, Kannu open, one that takes 12 seconds to leave,
+a file locked, too little space, the disk full half way, a setup ended half way, on a first
+install and on an update, and Kannu's folder as a link to another drive. Then with the real
+files: the first page with its new text, each file as it was packed, the licence for Microsoft's
+libraries among them, and a removal that left nothing of the program.</li>
+<li>The same installer in the container that day, a trial one with the Release build in it: the
+first page showed its whole text, 269 files with 157 MB came with the program and the licence as
+they were packed, it installed over itself, and a removal left nothing of the program. The Kannu
+it installed was never started, since it talks to public relays.</li>
+<li>The installer's first design, which wrote over the program's folder, tried on 2026-12-23 in the
+container, with a build kept off the public relays: marked as downloaded, it got SmartScreen's
+&quot;Windows protected your PC&quot; with an unknown publisher, and started from More info, then Run
+anyway. No administrator's question came. Kannu started from the last page with the account that
+was there, and stood in the Start menu and under Installed apps. An update over an open Kannu
+asked, closed it and went through. A removal left the account's data and a file a person had put
+in the folder. A build for a test relay, installed the same way, sent a message and joined a
+voice room with a partner. That was with H.264 still in the engine. The installer made of the
+engine without it was then marked, installed, started, installed again over an open Kannu and
+removed the same way. Not checked, of either design: a Windows account that is no administrator,
+Smart App Control turned on, a download through a browser, Windows 10, and a screen scaled above
+100 percent.</li>
+</ul>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/windows.md">windows.md on GitHub</a></footer>
+</main>
+</body>
+</html>

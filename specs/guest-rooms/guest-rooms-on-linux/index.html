@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Guest rooms on Linux | Kannu's specs</title>
+<meta name="description" content="Built on 2026-12-16: Claude, on the spec above, as the Mac and iPhone build has it, apart from where a row says otherwise. Every row is Claude's but the first, whose source it names. A member's...">
+<meta property="og:title" content="Guest rooms on Linux | Kannu's specs">
+<meta property="og:description" content="Built on 2026-12-16: Claude, on the spec above, as the Mac and iPhone build has it, apart from where a row says otherwise. Every row is Claude's but the first, whose source it names. A member's...">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="Guest rooms on Linux | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li><li><a href="../../guest-rooms/">Guest rooms</a></li></ol></nav>
+<h1>Guest rooms on Linux</h1>
+<div class="text">
+<p>Built on 2026-12-16: Claude, on the spec above, as the Mac and iPhone build has it, apart from
+where a row says otherwise. Every row is Claude's but the first, whose source it names. A
+member's app is always a host. The guest's role exists in <code>kannu_core</code> too, where the tests use
+it. The rules of 2026-12-23 are built since that day, those from the review of that day too.</p>
+<table role="table">
+<thead role="rowgroup"><tr role="row"><th role="columnheader">Part</th><th role="columnheader">Decision</th><th role="columnheader">Why</th>
+</tr>
+</thead><tbody role="rowgroup">
+<tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>Curve</td><td role="cell"><span class="column" aria-hidden="true">Decision</span>Bitcoin Core's libsecp256k1 0.7.1, the release's source archive, which CMake downloads from its tag on GitHub into <code>src/linux/build/deps</code>, checks against the SHA-256 that Homebrew's formula of that release lists, and builds into <code>kannu_core</code> with only its <code>extrakeys</code> and <code>schnorrsig</code> modules. One file includes it, <code>core/src/guest_room.cpp</code>. Akira, 2026-12-16: &quot;a, build it in&quot;, the answer to &quot;How should the Linux app get libsecp256k1?&quot;, whose answer a was this, with no sudo and nothing installed on the system, and b pacman's <code>libsecp256k1</code> 1:0.7.1-1</td><td role="cell"><span class="column" aria-hidden="true">Why</span>As Marmot C and WebRTC are fetched. Its licence is MIT. 0.7.1 is the version pacman builds; 0.8.0, released on 2026-08-03, was not tried</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>PBKDF2, SHA-256 and AES-GCM</td><td role="cell"><span class="column" aria-hidden="true">Decision</span>The system's OpenSSL, <code>libcrypto</code>, through its EVP calls</td><td role="cell"><span class="column" aria-hidden="true">Why</span>Installed already, under the Apache-2.0 licence, so nothing is added</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>Relays</td><td role="cell"><span class="column" aria-hidden="true">Decision</span><code>RelayGuestRoomTransport</code> in <code>kannu_models</code>, over Qt WebSockets' <code>QWebSocket</code> on a thread of its own, behind <code>GuestRoomTransport</code> in <code>kannu_core</code>, with the same connections, retries, pings and 10 seconds as on the Mac. It hands on only an event of the room's subscription whose id, signature, kind, time and tag hold, and one dated within 120 seconds of now once. Since 2026-12-23 a message over 1 MB ends the connection, as on Windows, and the next one is opened 2 seconds later, as after any drop</td><td role="cell"><span class="column" aria-hidden="true">Why</span>Qt takes 2 GB, so a relay could fill the memory. <code>kannu_core</code> has no WebSocket client, since Marmot C talks to the chat's relays itself. Qt WebSockets comes under the LGPL as the rest of Qt the app uses; pacman: <code>qt6-websockets 6.12.1-1</code></td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>Where the rules are</td><td role="cell"><span class="column" aria-hidden="true">Decision</span><code>GuestRoomCall</code> in <code>kannu_core</code>, over the <code>CallEngine</code> the voice room uses, with an engine of its own that has no screen source. Its sends, signing and checking run on threads of its own; the models call it, and the 600000 rounds, from Qt's thread pool. Since 2026-12-23 a room's time limits wait on one thread, in the voice room too</td><td role="cell"><span class="column" aria-hidden="true">Why</span>As the voice room's calls, see Threads in the models under <a class="spec" href="../../design/the-linux-build/">The Linux build</a>. A thread for each limit gave every new link one for 30 seconds, and a guest can offer links without end</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>Reading JSON</td><td role="cell"><span class="column" aria-hidden="true">Decision</span><code>core/src/json.cpp</code>, which reads the relays' messages and the decrypted events, refuses since 2026-12-23 text that is not UTF-8, a key written twice in one object and more than 32 levels</td><td role="cell"><span class="column" aria-hidden="true">Why</span>The page's <code>readJson</code> refuses the same, so a guest cannot write an event that only one of them takes</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>A leave and an end</td><td role="cell"><span class="column" aria-hidden="true">Decision</span>Since 2026-12-23 the 4821 goes to the group while the room's own <code>leave</code> or <code>end</code> still waits for its relays. A host that knows no other one sends an <code>end</code> only when a relay took its join and it made the room or was in it for 30 seconds, and a <code>leave</code> in every other case</td><td role="cell"><span class="column" aria-hidden="true">Why</span>A slow guest relay took up to 10 seconds of the time the group's event needs when the app closes. A host whose link to another host was not up yet ended the room for everyone</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>Whether a leave ends the room</td><td role="cell"><span class="column" aria-hidden="true">Decision</span>Since 2026-12-23 <code>GuestRoomCall::State::leavingEndsRoom</code>, which <code>leave()</code> reads too. It is made anew when a relay takes the join, when another host is heard, leaves or loses its link, 30 seconds after the join, and every 5 seconds with the look for a pause. After a pause, and after a lost link that calls for the join again, it is false until 30 seconds after that join. <code>leave()</code> looks for a pause first, so one from less than 5 seconds ago counts too. <code>GuestRoomsModel::leavingEndsRoom</code> is true only while the device is in a group's guest room, never for one that was taken out of the group</td><td role="cell"><span class="column" aria-hidden="true">Why</span>One value, read again when the leave runs, so the question and the leave differ only when another host comes or goes, or the 30 seconds end, in between. The 30 seconds are of the computer's uptime, as a pause is, and a timer alone stands still while the computer sleeps</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>A pause</td><td role="cell"><span class="column" aria-hidden="true">Decision</span>Since 2026-12-23 <code>PauseWatch</code> in <code>core/src/pause_watch.h</code> reads the computer's uptime every 5 seconds while the device is in a room, the voice room too. More than 60 seconds between two looks is a pause. On Linux it reads <code>CLOCK_BOOTTIME</code>, on Windows <code>steady_clock</code></td><td role="cell"><span class="column" aria-hidden="true">Why</span>Both go on while the computer sleeps, and neither moves when a person sets the time. Linux's <code>steady_clock</code> stands still in a sleep. Windows' is <code>QueryPerformanceCounter</code>, which <a href="https://learn.microsoft.com/en-us/windows/win32/sysinfo/acquiring-high-resolution-time-stamps">Microsoft's page</a>, read that day, says includes standby and hibernation</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>Silencing</td><td role="cell"><span class="column" aria-hidden="true">Decision</span><code>CallEngine::setPlaying</code>, through <code>kannu_call_engine_set_playing</code> of <code>libkannu_webrtc.so</code>, which switches off the track a link receives on. The link and its packets go on</td><td role="cell"><span class="column" aria-hidden="true">Why</span>As on the Mac</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>Mutes</td><td role="cell"><span class="column" aria-hidden="true">Decision</span>The rules of 2026-12-16 and, since 2026-12-23, of that day: <code>at</code> and its limit, the newest decision standing, a host saying its decisions once to each device, at the first event it takes from it, and again when it says its join again and its link lives no more, and none held against a device that proves to be a host. One thread sends them, each device's newest decision, so a guest that floods the room holds back no answer. A <code>mute</code> without <code>at</code> does not parse, so a Linux device ignores the mutes of a Mac or iPhone app built before 2026-12-23</td><td role="cell"><span class="column" aria-hidden="true">Why</span>The spec</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>Answers to a guest that goes on</td><td role="cell"><span class="column" aria-hidden="true">Decision</span>Since 2026-12-23 <code>GuestRoomCall</code> keeps when it last answered each guest that was put out, by the computer's uptime, and answers it again no sooner than 5 seconds later. The same thread sends these answers and the mutes, and passes the guests that wait</td><td role="cell"><span class="column" aria-hidden="true">Why</span>The spec. The uptime counts a sleep, as for a pause</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>Two quick changes</td><td role="cell"><span class="column" aria-hidden="true">Decision</span>The engine is told to play a link or not by the newest decision at the moment it is told, and since 2026-12-23 to mute the microphone or not by the newest choice</td><td role="cell"><span class="column" aria-hidden="true">Why</span>Two calls at once could leave the engine with the older of two choices for the microphone</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>Names</td><td role="cell"><span class="column" aria-hidden="true">Decision</span>Since 2026-12-16 every offer, and since 2026-12-23 every answer, carries the device's own <code>name</code>, and a device takes a name from either as from a join. One without, as an app built before that day sends an answer, still links and takes no known name away</td><td role="cell"><span class="column" aria-hidden="true">Why</span>The spec</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>The group's side</td><td role="cell"><span class="column" aria-hidden="true">Decision</span><code>GuestRooms</code> in <code>kannu_core</code>, with <code>GuestRoomsModel</code> in <code>kannu_models</code> as its view model, one for the account, which <code>SessionModel</code> makes when it is given a factory for it and an engine. Since 2026-12-23 a 4820 dated more than 68 years off counts as 68 years off, and whether a room's 12 hours are over is looked at every minute and when Join is pressed</td><td role="cell"><span class="column" aria-hidden="true">Why</span>As on the Mac. A 4820 can carry any time, and the sums with one far off overflowed. One wait of 12 hours stood still while the computer slept, so a room of the evening before could still have its Join in the morning</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>One room at a time</td><td role="cell"><span class="column" aria-hidden="true">Decision</span><code>GuestRooms</code> and the account's <code>VoiceRoom</code> share one <code>OneRoom</code> since 2026-12-23. The room the person asked for last is the one the device ends up in: one that is still opening is given up, the next one opens the microphone only once the other's engine has stopped, and a room left while it opens does not come up. While either kind opens, <code>VoiceRoomModel::isOpeningRoom</code> is true and the views disable Make and both Join buttons. A make or a join still on its way when its model goes, as at the app's end, is given up on the thread pool</td><td role="cell"><span class="column" aria-hidden="true">Why</span>The spec's rule. Until then a join left the other room only if that one was up, so one of each kind asked for within a slow relay's time left the device in both, with two open microphones and controls for one</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>Views</td><td role="cell"><span class="column" aria-hidden="true">Decision</span><code>GuestRoomBar.qml</code> in a group's chat under the voice room's bar: make a guest room, its link with a copy button, join, and in the room the devices with their names, a mark on members, since 2026-12-25 a button for the volume of each, mute and remove on guests. <code>GuestRoomControls.qml</code> below the chat list while the device is in a guest room: the microphone, leave and end. A device whose name has not arrived shows as &quot;A member&quot; or &quot;A guest&quot;</td><td role="cell"><span class="column" aria-hidden="true">Why</span>As on the Mac, sound alone</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>The question</td><td role="cell"><span class="column" aria-hidden="true">Decision</span>Since 2026-12-23 <code>LeavingButton.qml</code>, a button that opens the dialog &quot;End the guest room?&quot; when <code>GuestRoomsModel::leavingEndsRoom</code> is true and does its work at once when it is not: the guest room's Leave, the Join of both kinds of room and &quot;Make a guest room&quot;. The dialog's own button says what follows, &quot;End the room&quot;, &quot;End the room and join&quot; or &quot;End the room and make one&quot;. The keyboard starts on Cancel each time the dialog opens. It closes by itself when leaving would no longer end the room, or when the room behind the button can no longer be joined or made. End asks nothing, and neither do closing the window and signing out</td><td role="cell"><span class="column" aria-hidden="true">Why</span>As on the Mac. The one dialog stands where the button does, since what follows differs by button</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Part</span>Test relay</td><td role="cell"><span class="column" aria-hidden="true">Decision</span><code>--test-relay</code> sends a guest room's events to that relay alone too</td><td role="cell"><span class="column" aria-hidden="true">Why</span>No test event reaches a public relay. Not run in the app</td>
+</tr>
+</tbody>
+</table>
+<p>What the tests showed, on 2026-12-16 on the CachyOS desktop but where a line names another day.
+Every engine used the silent device and loopback addresses.</p>
+<ul>
+<li>On 2026-12-23, 112 tests without network, all passing: rows 0, 1, 3, 5, 6 and 8 of BIP-340's
+test vectors, the code and both derivations against the values the Mac's tests use, the events
+and what does not parse, 51 tests of the rules against the fake engine and the fake transport,
+the rules on mutes and a name taken from an offer and from an answer among them, 27 of the
+group's side over the fake service, the room of the voice room and the guest rooms asked for last
+among them, 10 of <code>RelayGuestRoomTransport</code> against a WebSocket server on 127.0.0.1 inside the
+test process, 8 of the models and one of the engine, in which a link that plays nothing keeps
+receiving.</li>
+<li>On 2026-12-23, with the code from before that day's changes put back into <code>kannu_core</code> on
+purpose, one part at a time in 15 ways, at least one test failed for each. The test of two
+quick mutes of the microphone meets the old fault by chance: it failed in 39 of 40 runs. The same
+for the one room and the order of mutes in 23 ways, of which one, a check that nothing reaches,
+failed no test, and for the rules from the review in 80 ways and what a pause calls for in 28 and
+a device out of its group in 7 and the value a leave reads in 8, each of which failed one.</li>
+<li>On 2026-12-23, with that day's rules, the three guest room relay tests passed again on a Docker
+relay. The answer, which now carries a name, was 6932 bytes.</li>
+<li>With four faults put into <code>RelayGuestRoomTransport</code> on purpose, one at a time, the transport's
+tests failed for each: no check of what arrives, no resend to a relay that connects, no new
+connection after a drop, and a refusal that never settles a send. The first try of the second
+passed every test, since on loopback the connection opened before the send; the test now holds
+the relay back until the send waits.</li>
+<li>The test that derives a room took 0.63 seconds in a build without optimisation, the 600000
+rounds in the system's OpenSSL among them.</li>
+<li>On the Docker test relay, a host and a guest, each a <code>GuestRoomCall</code> over a real engine and
+<code>RelayGuestRoomTransport</code>, linked and each received more than 20 audio packets. As the message
+that hands it to the relay, the host's join was 800 bytes, the guest's 512, the offer 7432 and
+the answer 6916. The host silenced the guest and lifted it, removed the guest, linked to it
+again under a new key and ended the room, as on the Mac, in 1.3 seconds. The guest showed the
+host under its name, which since the <code>name</code> in offers it learns from the host's offer alone.</li>
+<li>On the same relay, two new accounts in a group: Bob's device learned of Alice's room by the
+next second of the test's log, which counts whole seconds, joined it as a host, the two
+linked, Alice's device showed Bob under the name of Bob's account, and after Bob's end
+Alice's device had left and neither listed the room; no message in the chat carried a code.
+2.9 seconds. Before the <code>name</code> in offers, Bob's device showed Alice's without a name; since
+then it shows the name of Alice's account.</li>
+<li>On the Pi relay alone at 14:41, once it ran the policy that takes kind 24810: the relay tests
+of a host with a guest and of a host with the guests' page passed, the page in Node with no
+WebRTC. A send counts as taken at a relay's <code>OK</code>, so the Pi took each event.</li>
+<li>On the four relays of <a class="spec" href="../../guest-rooms/relays/">Relays</a> at 14:44, with the chat on <code>relay.primal.net</code>: all
+three guest room relay tests passed, each in under 5 seconds, and every send was taken. In
+the group's test <code>wss://nostr.mom</code> and <code>wss://nos.lol</code> refused Bob's connections with HTTP
+status 429, Too Many Requests, and the room ran over the other two.</li>
+</ul>
+<p>Not shown: the app started with a guest room, whose views only the pictures of
+<code>kannu_view_shots</code> show; a microphone, and whether a silenced device is in fact not heard; a
+guest room between Linux and the Mac; and more than two devices in a room.</p>
+<p>Known and not put right yet, 2026-12-23: a host that lost its network says its join again for 60
+seconds. When no relay takes it in that time, it says none until the next pause or lost link, and
+until then a leave of its is a <code>leave</code>, also when it is the only host.</p>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/guest-rooms.md">guest-rooms.md on GitHub</a></footer>
+</main>
+</body>
+</html>

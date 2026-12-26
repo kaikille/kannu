@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>What the tests showed | Kannu's specs</title>
+<meta name="description" content="On 2026-12-05, on the Mac. The engines in every test ran without an audio device and offered loopback addresses only.">
+<meta property="og:title" content="What the tests showed | Kannu's specs">
+<meta property="og:description" content="On 2026-12-05, on the Mac. The engines in every test ran without an audio device and offered loopback addresses only.">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="What the tests showed | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li><li><a href="../../design/the-voice-room/">The voice room</a></li></ol></nav>
+<h1>What the tests showed</h1>
+<div class="text">
+<p>On 2026-12-05, on the Mac. The engines in every test ran without an audio device and offered
+loopback addresses only.</p>
+<ul>
+<li>Two engines in one process linked, and each had sent and received 21 audio packets, 0.6
+seconds after the test began. The offer was 1341 bytes with 2 candidates, the answer about
+1300. The Mac's default microphone was not running before or during, by CoreAudio's
+<code>kAudioDevicePropertyDeviceIsRunningSomewhere</code>. The same test passes on the iPhone simulator.</li>
+<li>Three devices that joined in the same moment, each with the room's model over a real engine and
+the group a table in memory, all linked to both others, six runs out of six.</li>
+<li>Over <code>relay.primal.net</code>, two new accounts in one process: Bob's device saw Alice join, both
+devices reported the link connected within a second of Bob's join, audio packets arrived at
+both, and Alice's device dropped the link when Bob left. The whole test took 9.5 seconds.
+MarmotKit did not hand a device its own join back.</li>
+</ul>
+<p>On 2026-12-07, between the signed Mac app in its sandbox and the app on the iPhone XR, each on
+its own account, in a group the Mac created and invited the iPhone to:</p>
+<ul>
+<li>With the Mac in the room, the iPhone joined. The Mac got the join and sent its offer within a
+second, the iPhone answered in the same second, and both reported the link connected two
+seconds after the join, by the debug log of both apps.</li>
+<li>Akira spoke into each device and heard it on the other: &quot;Yes, both ways&quot;.</li>
+<li>Before that, in the first run of the iPhone app after it accepted the invitation, nothing the
+iPhone sent in the room reached the Mac, while the iPhone showed the Mac in the room. Both
+apps were then reinstalled with the debug log, which restarted them, and the next join
+linked. The cause is open, see <a class="spec" href="../../design/open/">Open</a>.</li>
+<li>Three tries to make that happen again, none did. The iPhone app was installed afresh, its key
+made with its button, the Mac invited it to a new group and the iPhone joined the room right
+after accepting: the Mac got the join in the same second, and the link connected a second
+after the Mac joined. A simulator's new account sent a chat message right after accepting an
+invitation, once to the first group the Mac app created in a run and once to the second: both
+arrived at once.</li>
+<li>Over <code>relay.primal.net</code>, MarmotKit answered <code>published</code> to every voice room event of the
+relay test, each on the one relay, and the group stayed at epoch 1 from the invitation to
+the leave.</li>
+</ul>
+<p>On 2026-12-08, between the same two apps in the group &quot;Hunt&quot;, from 17:20 to 17:32, no link formed:</p>
+<ul>
+<li>MarmotKit answered every join, offer and leave of both devices with <code>completionUnknown, published 0</code>, 13 to 14 seconds after the event's timestamp. The day before it answered
+<code>published</code>.</li>
+<li>The events still arrived, 39 to 43 seconds after their timestamp, where they took under a
+second the day before. One leave arrived after 176 seconds.</li>
+<li>The iPhone's join reached the Mac 41 seconds old, inside the 60 seconds, so the Mac opened a
+link and sent its offer. The offer reached the iPhone 43 seconds old, 13 seconds after the
+Mac's link had failed at its 30 seconds. With the rules as they are, a relay that delivers
+after 40 seconds lets no link form.</li>
+<li>Between 17:32 and 17:36 the relay answered a plain read, a <code>REQ</code>, in 0.24 seconds, while the
+relay test's new account failed twice with &quot;publish failed: send event timed out&quot; after 13
+seconds. The same test published its account to <code>nos.lol</code> in those minutes. The Mac was on
+the home network with no VPN.</li>
+</ul>
+<p>Not checked: whether <code>relay.primal.net</code> took events that slowly from everyone or only from this
+address, which the relay tests of the same day had sent new accounts from, and which network
+the iPhone was on.</p>
+<p>On 2026-12-10, over <code>relay.primal.net</code>:</p>
+<ul>
+<li>Both relay tests passed on the Mac at 08:07, in 9 seconds, so the slow answers of 2026-12-08
+were gone.</li>
+<li>At 08:21 the signed Mac app, on its normal account, found the iPhone's join, 18 seconds old,
+in a group's voice room and joined it twice, 41 seconds apart. MarmotKit answered
+<code>published</code> to the first join. The iPhone sent no offer in the 39 and 40 seconds the Mac
+waited, so no link formed and nothing was shared. The iPhone's log could not be fetched, and two
+minutes later the Mac listed the phone as unavailable. Akira had been asked to keep the
+phone unlocked on the chat.</li>
+<li>The phone's log, fetched later, has no line between its own join at 08:21:05 and 08:25:32,
+when it left and joined again without having been started anew. Two seconds later it took
+the Mac's two joins, 222 and 181 seconds old, and dropped them as too old. So the app ran no
+code in between. That iOS had paused it with the phone locked is a reading of the log, not
+tested: a room joined alone on a phone that is then locked on purpose settles it.</li>
+<li>At 08:25:51 the Mac joined that room again. The phone's offer of 4380 bytes came within a
+second, the Mac answered with 3816 bytes, and both ends were connected by 08:25:53.
+<a class="spec" href="../../design/screen-sharing/">Screen sharing</a> has the share that followed.</li>
+</ul>
+<p>On 2026-12-23, on the M5 Mac, against the fake engine and the fake chat service, for the join after
+a pause and a join that is left:</p>
+<ul>
+<li>With the test's clock moved on 61 seconds a device alone in the room sent its join a second time,
+once and under the same session, and with 60 seconds it sent none. It sent none while both of two
+links were connected, and one as soon as the first of them was lost. With one link from before the
+pause and one to a device that joined at its end, it sent one when the older link failed, and the
+newer link stayed. A join the service refused with an error was sent when the service took events
+again, with no fault shown.</li>
+<li>At a second join a device with a failed link, or one that had lost its packets, closed it and
+offered anew. One with a link that was connected or being opened did nothing.</li>
+<li>A small program with <code>PauseWatch</code> in it, stopped for 65 seconds with <code>SIGSTOP</code>, asked for the
+join 0.01 seconds after it ran on. Stopped for 30 seconds it asked for nothing.</li>
+<li>A room left while its join waited for the member list, the microphone or the relay stayed left,
+with the engine off and no fault shown.</li>
+<li><a class="spec" href="../../guest-rooms/what-the-tests-showed/">Guest rooms</a> has the tests of both rooms together, the
+counts and the builds.</li>
+</ul>
+<p>Later on 2026-12-23, on the M5 Mac, for a member who is taken out of the group, mute, the closing
+window and one audio stream:</p>
+<ul>
+<li>Three new accounts on a Docker test relay, in one group and its voice room, every device linked to
+both others over real engines without an audio device. The first removed the second through
+MarmotKit's own call. Within 2 seconds, in each of 3 runs, the third device had dropped the
+removed one, and the removed device had ended its call with no link left. The link between the two
+that stayed was still connected. The third device got no 4811. With <code>Mapping</code> made to drop another
+member's change again, the third device kept the removed one and the test failed.</li>
+<li>Against the fakes: at <code>ended</code> a device in the room, or with a join under way that waited for the
+member list, the microphone or the relay, was out of it with its engine off, sent no 4811 and
+showed no fault, though the member list could no longer be read. Another group's <code>ended</code> changed
+nothing, and neither did a change after which the list could not be read. Marmot's change
+<code>group_disbanded</code> was read as <code>ended</code>; no group was disbanded.</li>
+<li>A link the engine reported failed was closed once, its screen went off show, and a later
+<code>connected</code> for it changed nothing.</li>
+<li>With the engine slow to take the first of two mutes, it ended up as the second said. A device
+whose observing task was cancelled sent its 4811.</li>
+<li>Real engines refused an offer and an answer with two audio sections. The offer left no link open,
+and the same link then took the answer as it was made.</li>
+<li>The counts and the builds are with <a class="spec" href="../../guest-rooms/what-the-tests-showed/">the guest rooms</a>.</li>
+</ul>
+<p>Not shown, since only a real phone can: whether and when iOS pauses the app in a room, what WebRTC
+reports about its links after that and how soon, a second join between two devices over a relay, and
+the page the alert's button opens. Nor did anyone see the alert or press its button on the Mac.</p>
+<p>Not tested: the STUN server, two devices on different networks, a phone on mobile data, more
+than two devices with sound, and a call while the iPhone app is in the background. Not checked:
+which network each device was on in the test of 2026-12-07, and which addresses the link used.</p>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/design.md">design.md on GitHub</a></footer>
+</main>
+</body>
+</html>

@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>What the tests showed | Kannu's specs</title>
+<meta name="description" content="On 2026-12-14, on the M5 Mac. No test of the build touched a public relay or the Pi that day, and every engine ran without an audio device and offered loopback addresses only.">
+<meta property="og:title" content="What the tests showed | Kannu's specs">
+<meta property="og:description" content="On 2026-12-14, on the M5 Mac. No test of the build touched a public relay or the Pi that day, and every engine ran without an audio device and offered loopback addresses only.">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="What the tests showed | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li><li><a href="../../guest-rooms/">Guest rooms</a></li></ol></nav>
+<h1>What the tests showed</h1>
+<div class="text">
+<p>On 2026-12-14, on the M5 Mac. No test of the build touched a public relay or the Pi that day, and
+every engine ran without an audio device and offered loopback addresses only.</p>
+<ul>
+<li>
+<p>Signatures: rows 0, 1, 3, 5, 6 and 8 of BIP-340's <code>test-vectors.csv</code>, read from
+<code>bitcoin/bips</code> that day, give the results the file names: the library signs rows 0, 1 and 3
+to the file's signatures with the file's auxiliary bytes, and refuses rows 5, 6 and 8.</p>
+</li>
+<li>
+<p>The code and both derivations equal what Python's <code>hashlib.pbkdf2_hmac</code> gives: the public key
+of row 1 has the code <code>8nkyg-e6kca</code>, the room id <code>1114d497...ce758f7d</code> and the content key
+<code>e32b4149...4e6ee4e3</code>.</p>
+</li>
+<li>
+<p>The 600000 rounds took 0.35, 0.40 and 0.45 seconds in three runs alone, with CommonCrypto.
+Python's <code>hashlib</code> took about 0.7 seconds for the same.</p>
+</li>
+<li>
+<p>In a debug build an event took 2.6 milliseconds to encrypt and sign, 1.2 to check and 1.8 to
+check its host proof, each the mean of 100. A release build was not measured.</p>
+</li>
+<li>
+<p>The rules, against the fake engine and the fake transport, 22 tests: who offers, crossing
+offers, a host's proof and a forged one, <code>remove</code>, <code>mute</code> and <code>end</code> from a host, from a guest
+and against a host, a removed device ignored, the last host's <code>end</code>, a guest leaving without
+a host, 8 links, and 60 seconds. With four of the rules broken on purpose, six of the tests
+failed.</p>
+</li>
+<li>
+<p>On the Docker test relay, a host and a guest, each the room's model over a real engine and
+<code>RelayGuestRoomTransport</code>: both reported the link connected a second after the test began and
+each received more than 20 audio packets. As the message that hands it to the relay, the
+host's join was 800 bytes, the guest's 512, the offer 5888 to 5896 and the answer 5372 to
+5380 in five runs. The host silenced the guest: the guest's model said so and the host's
+engine had the incoming track off; then lifted it, removed the guest, which left saying it
+was removed, linked to the same guest under a new key, and ended the room, which the guest
+left saying it had ended. The test took 2.0 to 5.5 seconds.</p>
+</li>
+<li>
+<p>On the same relay, two new accounts in a group: MarmotKit's <code>sendCustomEvent</code> took kinds 4820
+and 4821 in five runs of five. Bob's app showed Alice's room open 4 or 5 seconds after it was
+made, in the three runs that timed it. Bob joined as a host and the two linked, each showing
+the other as a host and Alice's device showing Bob under the name of Bob's account, and after
+Bob's end Alice's device had left and neither app showed an open room.</p>
+</li>
+<li>
+<p>With the room's tests signing on the main thread, the voice room's test
+<code>aLinkThatFailsShowsNoScreen</code>, which races a timeout of 30 milliseconds, failed in 3 runs of
+the whole suite out of 6; without the guest room's tests in 1 of 6; with signing moved off
+the main thread in none of 7.</p>
+</li>
+<li>
+<p>The three public relays and larger events, one probe each on 2026-12-14 with the script of the
+relay table above, not with the build: an event of kind 24810 with 8000 characters of content
+was accepted and delivered by <code>relay.primal.net</code>, <code>nos.lol</code> and <code>nostr.mom</code> in 52 to 63
+milliseconds, and one with 34668 characters, more than an offer at the 32768 bytes an <code>sdp</code>
+may have, in 192 to 252.</p>
+</li>
+</ul>
+<p>On 2026-12-23, on the M5 Mac, with the rules of 2026-12-16 and of that day and the Pi relay
+built in:</p>
+<ul>
+<li>The unit tests: 133, all passing in 10 runs of 10. Of them 16 are new, 14 on guest rooms, one
+on the list of relays and one on the voice room. Each of 39 breaks of a rule, one at
+a time, among them no <code>at</code> compared, a host that says nothing at a join or says its decisions at
+every one, an offer or an answer without its <code>name</code>, a decision kept on a device that proves to
+be a host and a list without the Pi relay, failed at least one test or, for three on numbers,
+crashed the run.</li>
+<li><code>at</code> is written as an integer and read back exact at 0, at 1800000000123 and at
+9007199254740991. A <code>mute</code> whose <code>at</code> is missing, negative, a fraction, a string, <code>true</code> or
+above that does not parse.</li>
+<li>Three devices, each the room's model, on one fake relay: a guest that joined after a <code>mute</code>
+showed the silenced guest as silenced and had its track off, and one that opened the link to the
+host itself showed the host under the name in its answer.</li>
+<li>An event's time is its sender's to write. An event of the room with the smallest or the largest
+64-bit integer as its <code>created_at</code>, and a voice room's event dated at the largest unsigned one,
+are dropped as too old, and a 4820 dated there shows its room. With the arithmetic from before
+this build put back, each of the three crashed the run.</li>
+<li>The voice room's <code>aLinkThatFailsShowsNoScreen</code> had failed now and then under load. A screen's
+news that came after its link had failed showed the screen all the same, a fault in the model,
+which now ignores it, and the test no longer races a timeout of 30 milliseconds. It passed in the
+10 runs and in 4 of the rooms' tests alone beside 30 busy processes.</li>
+<li>The relay tests: 4 of 4 passed, in 17.6 seconds. The two guest room tests sent the rooms'
+events to the four relays of <code>KannuConfiguration.defaultGuestRelays</code>; the chat, the sign-in
+and the group ran on <code>defaultRelays</code>, <code>relay.primal.net</code>. A third device that only listened
+heard both devices' names in their offers and answers, and each device showed the other under
+its name. The app's log has no relay refusing an event or a connection. It does not say which
+relay took an event, and the Pi relay was not run alone.</li>
+<li>In that run a relay handed a guest that joined anew the events sent before it asked, the host's
+join of 3 seconds earlier among them. The log does not say which relay did.</li>
+<li>As the message that hands it to the relay, with <code>name</code> and <code>at</code>: an offer was 5624 to 5928
+bytes, a host's answer 5684 to 5700 and a <code>mute</code> 924.</li>
+<li>Both apps built unsigned, the iPhone app for the simulator.</li>
+</ul>
+<p>Later on 2026-12-23, on the M5 Mac, for one room at a time, the join after a pause and the question
+before a leave that ends the room:</p>
+<ul>
+<li>The unit tests: 163, all passing in 3 runs of 4. In the fourth, <code>aScreenThatStandsStillStaysOn</code>
+of screen sharing failed on a time while other builds loaded the Mac, and passed when run alone.
+Of the 163, 30 are new: 8 on the voice room, 8 on a guest room and 14 on both rooms together.
+Each of 51 checks in the new code was taken out or turned round, one at a time in a copy, and
+each time at least one test failed. 27 of them were tried on the code as it is, among them every
+check that a review of that day added or changed, the other 24 only on the code before it.</li>
+<li>One microphone at a time, counted over the two fake engines, which never had both on: a voice
+room joined while the guest room's join waited for a relay, a guest room made while the voice
+room's join waited for the member list, the microphone or the relay, and each room entered while
+the other one's engine was slow to stop. Each time the app ended in the room tapped last.</li>
+<li>Leaving while a join waited, and a send that failed after the room was left, also when another
+guest room had been joined since: no engine stayed on and the newer room stayed as it was. No
+fault was shown, apart from that of a 4821 that could not be sent, since the group may have heard
+of the room by then.</li>
+<li>A join that no relay took set one fault, once the room was left, and none when the person left
+first.</li>
+<li>A host that moved to another guest room while a second host left in the same moment sent no 4821
+for the first room. A host alone whose observing task was cancelled, as when its window closes,
+sent the <code>end</code> and the 4821.</li>
+<li>Random orders of 40 steps over two groups, each step a tap on join, make, leave or end, or a turn
+of the relay, the service or the voice room's engine to slow and back, and of the relay to
+refusing. After about one step in eight everything answers again until the guest room being
+entered is open. 6 orders run in the unit tests, and 100 more passed in one run, of which 87
+entered a guest room during the steps, 176 times in all. The two microphones were never on at
+once, and at the end each was on only in the room the app showed as joined.</li>
+<li>A join said again after a pause, and a second join taken, as in the voice room, see
+<a class="spec" href="../../design/what-the-tests-showed/">its tests</a>. A host said its decisions again to a device that
+joined a second time after its link had failed, and not to one whose link lived.</li>
+<li><code>leavingEndsRoom</code> was true for a host alone, with guests only and with another host whose link had
+failed, and false with another host, for a guest and while joining.</li>
+<li>The Mac app and the iPhone app for the simulator were built, unsigned. Neither was started.</li>
+</ul>
+<p>Last on 2026-12-23, on the M5 Mac, with the rules marked &quot;the review of 2026-12-23&quot; and &quot;the second
+review of 2026-12-23&quot; built in. The tests of the times below move a clock of their own:</p>
+<ul>
+<li>The unit tests: 231, with the 5 relay tests among them skipped, the rest passing in 3 runs of 3.
+68 of them are new. With the chat's tests of the same day beside them they were 330, with 9 relay
+tests skipped and the rest passing in one run. The 9 passed that evening over a relay on the Mac.</li>
+<li>The code of the first review was broken in 126 ways, one at a time in a copy. For 124 of them at
+least one test failed. The other two change nothing a device does: a <code>v</code> of another type read as
+none, which is no version 1 either, and no limit where the device itself offers, since the join
+that leads there has met the limit already. The code of the second, and of the rules that came
+from Linux that day, was broken in 56 ways in place, and each time at least one test failed. 14 of
+them were tried on the code of that round, the other 42 before the tests moved the clock of the 30
+seconds a link has to connect. The code on a pause that every link outlives, on the loss of the
+last link and on padding was then broken in 18 ways in place, and the limit on new links in one
+more. Each time at least one test failed.</li>
+<li>A host that did not make the room was not yet the last one 29 seconds after a slow relay took its
+join, and was after 30. The maker was at once. Another host counted as there though the link to it
+never connected, until its leave, and a late event of it changed nothing.</li>
+<li>After a pause that left no link, both kinds of host were settled no more, not while relays refused
+the join said again, not while one held it, and again 30 seconds after one took it. With every
+link alive no join went out, and both were settled no more until 60 seconds after the look that
+saw the pause. A host that joined during such a pause was not put out by a leave right after it.</li>
+<li>A link to a host that had connected failed, and that host said no more: one join went out, 30
+seconds after a relay took it the device was the last host there, and no further join came. The
+host's next join made it known again and got a new link. A failed link that never connected
+brought no join, and neither did a guest's while another that had connected lived or was only
+losing its packets. When that one failed too, one join went out, and 30 seconds after a relay took
+it the device was the last host again. With the relay cut off for 300 seconds after that failure,
+a host that joined meanwhile was not put out by a leave right after them.</li>
+<li>An event whose <code>content</code> had padding to spare was neither sound nor opened. The Mac's reader
+agreed with the code of Linux and of the page on each of 21,222 texts, most of them made at
+random. Foundation's alone differed on 473.</li>
+<li>A guest that went on after its leave, or after it was put out, was put out at its next event, and
+what it sent in the 5 seconds after that was answered by one <code>remove</code> at their end. Its <code>leave</code>
+and an event dated 121 seconds off got none, one dated 120 seconds off did. A host that went on
+after its leave got none, and a guest put nobody out.</li>
+<li>A host took a join and an offer dated 61 and 120 seconds off, earlier and later, but not 121, and
+no <code>mute</code> or <code>end</code> dated 61 seconds off.</li>
+<li>A host said each decision it held once to each device, at that device's first event, also when
+that was an answer to somebody else.</li>
+<li>With eight live links, a device whose link had failed kept its row, took a new name from a join
+and an offer, heard the decisions once more and got no link, until another device left.</li>
+<li>A device opened eight links with another in 30 seconds. The ninth offer got no answer, closed
+nothing and still brought its name. 30 seconds after the first the next link opened, and a third
+device had eight of its own all the while.</li>
+<li>A text of 160 kB of combining marks in each place the rule on Swift's texts names was refused, or
+ignored as a key, in under a second of processor time.</li>
+<li>The group had the 4821 while the room's relay still held the <code>end</code> back. A 4821 and the room's own
+<code>end</code> each ended the join of that room, which then showed as open no more. A person who pressed
+Join while the room they had ended still closed its engine did not enter it.</li>
+<li>A group showed the room the device was in while a newer one was announced, and after 13 hours. The
+newer one showed once it left, and a room being made not before its 4820 was out. A room listed
+while the clock was set back by an hour went away an hour later, and one announced a day ahead 12
+hours after it arrived.</li>
+<li>At <code>ended</code> a host alone in its guest room left with a <code>leave</code>, sent no 4821 and showed the room as
+open no more. At another group's <code>ended</code> it stayed.</li>
+<li>The relay tests: 5 of 5 passed, in 48.8 seconds, all on a Docker relay of their own. Nothing went
+to a public relay or to the Pi.</li>
+<li>Both apps were built, unsigned, with all of this and the chat of the same day, the iPhone app for
+the simulator. Neither was started.</li>
+</ul>
+<p>Not shown: a guest from a browser; a room between this build and the Linux app; an iPhone, the
+simulator's test run or a signed app; a microphone, and whether a silenced device is in fact not
+heard, since the test engines play nothing; more than two devices in a guest room over a relay; a
+device that leaves its guest room because it is out of the group, or whose group is disbanded, other
+than against the fakes; the 30 seconds and the 12 hours through a device's sleep; and the pause of a
+real phone, for which see the voice room's list. Claude drew the bars of both rooms and the Mac's
+text on the microphone to a picture, with no window, and looked at it. Nobody has seen the question
+or the alert, on the Mac or the iPhone, and no test covers that the question closes by itself or
+that Join, Make and the question's button are off where the account cannot write.</p>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/guest-rooms.md">guest-rooms.md on GitHub</a></footer>
+</main>
+</body>
+</html>

@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Comments and reactions | Kannu's specs</title>
+<meta name="description" content="Comments and reactions">
+<meta property="og:title" content="Comments and reactions | Kannu's specs">
+<meta property="og:description" content="Comments and reactions">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="Comments and reactions | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li><li><a href="../../feed/">The feed</a></li></ol></nav>
+<h1>Comments and reactions</h1>
+<div class="text">
+<ul>
+<li>The comments on a post are one list, oldest first, by the same time and then by id, the lower
+first. There are no levels. An answer shows the first 100 characters of the comment it answers.</li>
+<li>A comment is not shown for the same reasons as a post. A deleted one leaves the line &quot;Comment
+deleted&quot; in its place, until its time is up. Comments on a post that is not shown are not shown
+either.</li>
+<li>The number on the post counts only comments whose text is shown, or covered by a report. It
+leaves out a deleted one, a hidden one, for an admin and its author too, and one of the person's
+own that was not sent.</li>
+<li>While the comment that an answer names is not among the rows read, the same holds as for a quoted
+post, see <a class="spec" href="../../feed/the-feeds-events/">The feed's events</a>.</li>
+<li>A comment has no files in the first version.</li>
+<li>One press on the heart gives a heart, U+2764 U+FE0F. A longer press, or the menu, opens a row
+with that, thumbs up U+1F44D, tears of joy U+1F602, open mouth U+1F62E, crying U+1F622 and party
+popper U+1F389, and the system's own emoji picker. Judgement.</li>
+<li>A post shows each emoji once with its number, and a press on the number lists who. The emoji a
+person has given is marked, and a press on it takes it back with <code>marmot_unreact_matching</code>. One
+person can give several different ones.</li>
+<li>Marmot lets any short text through as a reaction, words too, tested, and nobody could report or
+hide those. So the app draws and counts only one emoji, and the heart. Everything else is left
+out: words, <code>-</code>, which NIP-25 calls a dislike [9], and a name between colons, another app's
+picture. One emoji is one character as a reader sees it, a grapheme cluster, of at most 16 code
+points, that holds U+FE0F or begins with a code point of Unicode's general category So. Every
+system can tell both, Android from version 8 on. Of the 1,193 emoji of one code point in Unicode
+17 the rule leaves out seven, counted with Node 26: two small squares and the five skin tones by
+themselves.</li>
+<li><code>+</code>, a like in NIP-25, and U+2764 without U+FE0F count as the heart, and one person's hearts
+count once. Taking the heart back calls <code>marmot_unreact_matching</code> once for each form that the
+row's <code>user_reactions</code> has from the person.</li>
+<li>With no relay, a reaction, an edit or a delete goes to the others later, see
+<a class="spec" href="../../feed/sending-a-post/">Sending a post</a>. The call itself can take half a second to 13 seconds to
+answer, tested, so the app shows the change before that.</li>
+</ul>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/feed.md">feed.md on GitHub</a></footer>
+</main>
+</body>
+</html>

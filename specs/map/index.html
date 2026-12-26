@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>The live map | Kannu's specs</title>
+<meta name="description" content="Part of Kannu's design, which holds the decisions and the order of work.">
+<meta property="og:title" content="The live map | Kannu's specs">
+<meta property="og:description" content="Part of Kannu's design, which holds the decisions and the order of work.">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../icon.png">
+<link rel="apple-touch-icon" href="../touch-icon.png">
+<link rel="stylesheet" href="../specs.css">
+<script src="../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="The live map | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../">Kannu's specs</a></li></ol></nav>
+<h1>The live map</h1>
+<div class="text">
+<p>Part of <a class="spec" href="../">Kannu's design</a>, which holds the decisions and the order of work.</p>
+<p>A member shares where they are with a group, and the whole group sees it on a map. Akira,
+2026-12-23: &quot;also implement mismeet there&quot;. Mismeet is Akira's own location sharing app, and Kannu's
+map follows it. Every rule, row and figure in this section is Claude's of that day, drawn from those
+words, and &quot;Judgement&quot; marks one with no source. It is a spec that every platform implements alike,
+as <a class="spec" href="../design/the-voice-room/">The voice room</a> is for a group's room. Built on 2026-12-23: the rules
+in <code>kannu_core</code>, which Linux and Windows share, behind interfaces for the relays and for where the
+shares are kept. Built and tested on Linux; the Windows build has the files on its list and was not
+run with them. No app shows a map or sends a position yet.</p>
+<p>Four choices were open. Doing as Mismeet does [9] settles the first two and part of the others. The
+rest are Claude's:</p>
+<table role="table">
+<thead role="rowgroup"><tr role="row"><th role="columnheader">Question</th><th role="columnheader">Decision</th><th role="columnheader">From</th>
+</tr>
+</thead><tbody role="rowgroup">
+<tr role="row"><td role="cell"><span class="column" aria-hidden="true">Question</span>How a position travels</td><td role="cell"><span class="column" aria-hidden="true">Decision</span>Outside the group's messages, encrypted with a key the group hands out. Relays are asked to keep only the newest one and to drop it after a day</td><td role="cell"><span class="column" aria-hidden="true">From</span>Mismeet</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Question</span>For how long a share runs</td><td role="cell"><span class="column" aria-hidden="true">Decision</span>1 hour, until the end of the day or until the person stops it</td><td role="cell"><span class="column" aria-hidden="true">From</span>Mismeet</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Question</span>Where the map comes from</td><td role="cell"><span class="column" aria-hidden="true">Decision</span>OpenStreetMap everywhere: from OpenFreeMap on Android, iPhone and Mac, and as pictures from OpenStreetMap's own server on Linux and Windows</td><td role="cell"><span class="column" aria-hidden="true">From</span>Akira, 2026-12-23, for the iPhone and the Mac, where Mismeet has Apple's map: &quot;yes, switch iphone and mac to openstreetmap&quot;. Mismeet's Android app draws OpenStreetMap's pictures with osmdroid 6.1.20, whose repository is archived [32], so Android takes a library that is kept up. Linux and Windows have no map of their own that is free of an account or a key</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Question</span>Which devices share</td><td role="cell"><span class="column" aria-hidden="true">Decision</span>Phones share, computers watch</td><td role="cell"><span class="column" aria-hidden="true">From</span>Mismeet has phones only. That computers watch is Claude's, for the reasons under <a class="spec" href="../map/what-a-person-sees-and-does/">What a person sees and does</a></td>
+</tr>
+</tbody>
+</table>
+<div class="level"><h2 class="bar"><a class="spec" href="../map/why-a-position-is-no-group-event/"><span>Why a position is no group event</span></a></h2></div>
+<div class="level"><h2 class="bar"><a class="spec" href="../map/what-a-person-sees-and-does/"><span>What a person sees and does</span></a></h2></div>
+<div class="level"><h2 class="bar"><a class="spec" href="../map/a-share-and-its-end/"><span>A share and its end</span></a></h2></div>
+<div class="level"><h2 class="bar"><a class="spec" href="../map/a-shares-events-in-the-group/"><span>A share's events in the group</span></a></h2></div>
+<div class="level"><h2 class="bar"><a class="spec" href="../map/a-positions-event/"><span>A position's event</span></a></h2></div>
+<div class="level"><h2 class="bar"><a class="spec" href="../map/what-the-device-that-shares-does/"><span>What the device that shares does</span></a></h2></div>
+<div class="level"><h2 class="bar"><a class="spec" href="../map/proof-that-a-relay-answered/"><span>Proof that a relay answered</span></a></h2></div>
+<div class="level"><h2 class="bar"><a class="spec" href="../map/what-the-device-that-watches-does/"><span>What the device that watches does</span></a></h2></div>
+<div class="level"><h2 class="bar"><a class="spec" href="../map/limits-that-stay/"><span>Limits that stay</span></a></h2></div>
+<div class="level"><h2 class="bar"><a class="spec" href="../map/the-relays-for-positions/"><span>The relays for positions</span></a></h2></div>
+<div class="level"><h2 class="bar"><a class="spec" href="../map/sending-while-kannu-is-closed/"><span>Sending while Kannu is closed</span></a></h2></div>
+<div class="level"><h2 class="bar"><a class="spec" href="../map/drawing-the-map/"><span>Drawing the map</span></a></h2></div>
+<div class="level"><h2 class="bar"><a class="spec" href="../map/the-map-on-the-device/"><span>The map on the device</span></a></h2></div>
+<div class="level"><h2 class="bar"><a class="spec" href="../map/places-on-the-map/"><span>Places on the map</span></a></h2></div>
+<div class="level"><h2 class="bar"><a class="spec" href="../map/what-else-the-map-can-show/"><span>What else the map can show</span></a></h2></div>
+<div class="level"><h2 class="bar"><a class="spec" href="../map/the-maps-open-questions/"><span>The map's open questions</span></a></h2></div>
+<div class="level"><h2 class="bar"><a class="spec" href="../map/who-learns-what-of-a-share/"><span>Who learns what of a share</span></a></h2></div>
+<div class="level"><h2 class="bar"><a class="spec" href="../map/what-the-stores-ask-of-a-share/"><span>What the stores ask of a share</span></a></h2></div>
+<div class="level"><h2 class="bar"><a class="spec" href="../map/sources/"><span>Sources</span></a></h2></div>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/map.md">map.md on GitHub</a></footer>
+</main>
+</body>
+</html>

@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>The first try on the Mac | Kannu's specs</title>
+<meta name="description" content="MapLibre's release for the Mac is the first since 2021, and its guide calls the platform &quot;not actively maintained&quot; [43]. By its file it does not start as released: for Apple's processors it asks...">
+<meta property="og:title" content="The first try on the Mac | Kannu's specs">
+<meta property="og:description" content="MapLibre's release for the Mac is the first since 2021, and its guide calls the platform &quot;not actively maintained&quot; [43]. By its file it does not start as released: for Apple's processors it asks...">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="The first try on the Mac | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li><li><a href="../../map/">The live map</a></li><li><a href="../../map/drawing-the-map/">Drawing the map</a></li></ol></nav>
+<h1>The first try on the Mac</h1>
+<div class="text">
+<p>MapLibre's release for the Mac is the first since 2021, and its guide calls the platform &quot;not
+actively maintained&quot; [43]. By its file it does not start as released: for Apple's processors it
+asks for <code>libpng16.16.dylib</code>, <code>libjpeg.8.dylib</code> and <code>libwebp.7.dylib</code> under <code>/opt/homebrew/opt</code>. A
+Mac without Homebrew's three libraries refuses to load it. With them macOS is expected to refuse
+too, since the hardened runtime wants them signed by the same team. It uses none of the three: they
+come from three flags in its build file [44]. Read on 2026-12-23 on Linux, not run on a Mac.</p>
+<p>So the Mac gets one sitting of its own before its map is built. It opens a window, so Akira is asked
+first:</p>
+<ol>
+<li>A bare window outside the checkout, built with Kannu's Xcode, sandbox, hardened runtime and
+signing, with one <code>MLNMapView</code> on the centre of Helsinki and the Mac's archive as a binary
+target.</li>
+<li>If it does not start, for the trial alone: an empty library put in place of the three with
+<code>install_name_tool -change</code>, and the framework signed again.</li>
+<li>OpenFreeMap's Liberty, then Dark, and one mark that can be tapped.</li>
+<li>The memory with <code>footprint</code>: the empty window, the map at rest, and after a minute of moving it.</li>
+<li>MarmotKit linked into the same window: <code>otool -L</code> names no <code>libsqlite3</code> for the program, and the
+database of an account made there does not begin with <code>SQLite format 3</code>. <code>shared.sqlite3</code> is
+never encrypted and proves nothing.</li>
+</ol>
+<p>It has held when 1 or 2, and 3 and 5 work, and the map takes under 300 MB more than the empty
+window, Judgement. The app then takes a framework built from the source at that tag without the
+three flags, about 10 GB of disk and 1 to 2 hours by one user's account [45], or a later release
+without them.</p>
+<p>If it does not hold, the Mac draws OpenStreetMap's pictures as Linux and Windows do, by the same
+rules, through <code>MKTileOverlay</code> [46]. Not checked: whether Apple's map view then still asks Apple
+for the area. If so, a view of Kannu's own draws them. The iPhone stays on MapLibre either way.</p>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/map.md">map.md on GitHub</a></footer>
+</main>
+</body>
+</html>

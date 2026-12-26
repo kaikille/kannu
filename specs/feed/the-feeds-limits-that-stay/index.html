@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>The feed's limits that stay | Kannu's specs</title>
+<meta name="description" content="Each would take a rule that costs more than it gives. Judgement, Claude, 2026-12-23:">
+<meta property="og:title" content="The feed's limits that stay | Kannu's specs">
+<meta property="og:description" content="Each would take a rule that costs more than it gives. Judgement, Claude, 2026-12-23:">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="The feed's limits that stay | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li><li><a href="../../feed/">The feed</a></li></ol></nav>
+<h1>The feed's limits that stay</h1>
+<div class="text">
+<p>Each would take a rule that costs more than it gives. Judgement, Claude, 2026-12-23:</p>
+<ul>
+<li>A device that was out of the group for a time has no rows of what changed meanwhile. It goes on
+showing a post that was deleted or hidden, or its text from before an edit. An admin can send a
+hide once more with &quot;Keep hidden&quot;. For a deleted post only its author could help: a second delete
+took it away there, tested, but the first version has no button for it.</li>
+<li>What an admin hid is shown again when nobody who hid it is an admin any more, see
+<a class="spec" href="../../feed/deleting-hiding-and-muting/">Deleting, hiding and muting</a>. A group's only admin who signs out
+stays on the list, tested, so what they hid stays hidden and nobody can show it again.</li>
+<li>An admin with a changed app can send a hide with the highest <code>at</code> there is. No &quot;Show again&quot; beats
+it until they are off the list.</li>
+<li>A block removes all of the person's rows on the device, an admin's hides among them. So whoever
+blocks an admin sees what only that admin hid, and an admin who blocked someone sees no report
+about them.</li>
+<li>With disappearing messages on, Marmot clears a hide when its time is up, tested, and keeps a
+delete, by its code. So a post from before they were turned on, hidden after it, is shown again.</li>
+<li>What a relay took and answered for with an error, or not at all, holds for the others while the
+author's device says otherwise. After Discard or Try again they have the first post until its
+delete arrives. When a relay refuses that delete too and nobody gets it, they keep it, and its
+author no longer has it to delete.</li>
+<li>A reaction given right before the app is ended can look given on that device and never go out.
+Read, not run.</li>
+<li>One member can cover any post by reporting it. It takes a press to read it, and the report has
+their name.</li>
+<li>A post's time is the word of its author's device. One dated back, by a clock that is behind or on
+purpose, stands at that time with no sign, and can lie so deep in the list that nobody finds it.
+The button for new posts counts it all the same.</li>
+<li>A device whose clock is far ahead may not get its posts out: strfry's own settings refuse an
+event dated more than 15 minutes ahead [5]. The chat has the same limit.</li>
+<li>A comment sent by a device that has not heard of a new member yet cannot be opened by that
+member.</li>
+<li>No relay promises to keep an event until every device has fetched it, so a device that was off
+for long can miss posts, as it can miss messages.</li>
+<li>A post, a comment and a hide are rows of the group beside its messages. The chat skips them, and
+they still count among the latest 200 rows it reads, so a busy feed shortens the chat until the
+chat can page back.</li>
+</ul>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/feed.md">feed.md on GitHub</a></footer>
+</main>
+</body>
+</html>

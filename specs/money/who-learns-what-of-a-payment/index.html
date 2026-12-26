@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Who learns what of a payment | Kannu's specs</title>
+<meta name="description" content="The app keeps a file of notes of its own beside Marmot's databases: the tries with how far each came, the answer to &quot;What can you pay with?&quot;, and the bills and addresses seen. Its name and form...">
+<meta property="og:title" content="Who learns what of a payment | Kannu's specs">
+<meta property="og:description" content="The app keeps a file of notes of its own beside Marmot's databases: the tries with how far each came, the answer to &quot;What can you pay with?&quot;, and the bills and addresses seen. Its name and form...">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="Who learns what of a payment | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li><li><a href="../../money/">Money between friends</a></li></ol></nav>
+<h1>Who learns what of a payment</h1>
+<div class="text">
+<table role="table">
+<thead role="rowgroup"><tr role="row"><th role="columnheader">Who</th><th role="columnheader">What they learn</th>
+</tr>
+</thead><tbody role="rowgroup">
+<tr role="row"><td role="cell"><span class="column" aria-hidden="true">Who</span>Everyone in the chat, whether they owe or not</td><td role="cell"><span class="column" aria-hidden="true">What they learn</span>The bill, who owes, the ways to pay it holds, and each payment and answer, for good. Whether all may see who paid is <a class="spec" href="../../money/the-open-questions-on-money/">open</a></td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Who</span>The group's relay</td><td role="cell"><span class="column" aria-hidden="true">What they learn</span>The time and size of each event, encrypted</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Who</span>The server of the friend's Lightning address</td><td role="cell"><span class="column" aria-hidden="true">What they learn</span>The sum, the time and the payer's network address, and only after a press on Pay. Kannu asks it over https alone, never at a private address, with at most one redirect and 64 kB</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Who</span>Kraken and mempool.space, for the price of bitcoin [22] [23]</td><td role="cell"><span class="column" aria-hidden="true">What they learn</span>The device's address and that a money screen is open</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Who</span>MobilePay or the payer's wallet</td><td role="cell"><span class="column" aria-hidden="true">What they learn</span>What it learns of any payment made in it. Kannu sends it nothing else than the code</td>
+</tr>
+</tbody>
+</table>
+<p>The app keeps a file of notes of its own beside Marmot's databases: the tries with how far each
+came, the answer to &quot;What can you pay with?&quot;, and the bills and addresses seen. Its name and form
+are not specified yet. It holds no key and goes at a sign-out. No log holds a bill, a sum, an
+address or a phone number.</p>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/money.md">money.md on GitHub</a></footer>
+</main>
+</body>
+</html>

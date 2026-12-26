@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Where people's information lives | Kannu's specs</title>
+<meta name="description" content="Cylinders hold what Kannu stores, and boxes what is seen without Kannu storing it. The table under it says who can read each.">
+<meta property="og:title" content="Where people's information lives | Kannu's specs">
+<meta property="og:description" content="Cylinders hold what Kannu stores, and boxes what is seen without Kannu storing it. The table under it says who can read each.">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="Where people's information lives | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li><li><a href="../../design/relays-and-direct-connections/">Relays and direct connections</a></li></ol></nav>
+<h1>Where people's information lives</h1>
+<div class="text">
+<p>Cylinders hold what Kannu stores, and boxes what is seen without Kannu storing it. The table
+under it says who can read each.</p>
+<figure class="diagram" tabindex="0" aria-label="Diagram"><pre>flowchart LR
+  subgraph devices[&quot;On the devices&quot;]
+    direction TB
+    key[(&quot;Keychain&lt;br/&gt;the account's&lt;br/&gt;secret key&quot;)]
+    db[(&quot;Database,&lt;br/&gt;encrypted&lt;br/&gt;groups,&lt;br/&gt;members,&lt;br/&gt;messages, calls&quot;)]
+    browser[&quot;Guest's browser&lt;br/&gt;keeps nothing&quot;]
+    key ~~~ db ~~~ browser
+  end
+
+  subgraph relays[&quot;On the relays&quot;]
+    direction TB
+    public[(&quot;Group's relay,&lt;br/&gt;open to anyone&lt;br/&gt;names,&lt;br/&gt;profiles,&lt;br/&gt;KeyPackages,&lt;br/&gt;who is invited&quot;)]
+    sealed[(&quot;Group's relay,&lt;br/&gt;encrypted&lt;br/&gt;messages,&lt;br/&gt;invitations,&lt;br/&gt;call events&quot;)]
+    guestev[(&quot;Guest relays,&lt;br/&gt;encrypted&lt;br/&gt;a guest room's&lt;br/&gt;names, offers,&lt;br/&gt;answers&quot;)]
+    public ~~~ sealed ~~~ guestev
+  end
+
+  subgraph servers[&quot;Seen by servers&quot;]
+    direction TB
+    stun[&quot;STUN server&lt;br/&gt;each device's&lt;br/&gt;address&quot;]
+    pages[&quot;GitHub Pages&lt;br/&gt;each guest's&lt;br/&gt;address&quot;]
+    stun ~~~ pages
+  end
+
+  devices ~~~ relays ~~~ servers
+</pre></figure>
+<table role="table">
+<thead role="rowgroup"><tr role="row"><th role="columnheader">Place</th><th role="columnheader">What it holds</th><th role="columnheader">Who can read it</th>
+</tr>
+</thead><tbody role="rowgroup">
+<tr role="row"><td role="cell"><span class="column" aria-hidden="true">Place</span>A member's keychain</td><td role="cell"><span class="column" aria-hidden="true">What it holds</span>The account's secret key: in the Keychain on the Mac; on the iPhone for that device only, so neither iCloud nor a backup moves it to another [38]; in the Secret Service on Linux and in Credential Manager on Windows; on Android in the app's preferences, encrypted by a key in the Android Keystore. Kannu uses no recovery service</td><td role="cell"><span class="column" aria-hidden="true">Who can read it</span>That device alone</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Place</span>A member's database</td><td role="cell"><span class="column" aria-hidden="true">What it holds</span>Groups, members and messages, once an app has <a class="spec" href="../../feed/">the feed</a> its posts, also the first text of an edited or deleted one, once it has <a class="spec" href="../../status/">the status</a> every status a member set, also an ended one, once it has <a class="spec" href="../../money/">money between friends</a> every bill, payment and answer, and the voice room's joins, offers and answers, which hold the public address of each device that was in a call. Under <code>Application Support/Kannu/marmot</code> on the Mac and iPhone, kept out of backups; under <code>~/.local/share/kannu/marmot</code> on Linux; under <code>%LOCALAPPDATA%\kannu</code> on Windows; under <code>no_backup/marmot</code> in the app's own directory on Android, kept out of backups</td><td role="cell"><span class="column" aria-hidden="true">Who can read it</span>That device alone: each database's key is derived from the account's secret key [22]. Whether the call events should stay there is <a class="spec" href="../../design/open/">open</a></td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Place</span>A sharing phone's own store, once an app has <a class="spec" href="../../map/">the live map</a></td><td role="cell"><span class="column" aria-hidden="true">What it holds</span>The keys of the shares this phone runs, the group and end of each, the members' device counts, the group's epoch and the time of the last event, and no position. In the iPhone's Keychain for that device only; on Android in a file under <code>no_backup</code>, encrypted by a key in the Android Keystore. A computer runs no share. When its Stop for a share of the phone has not reached the group yet, it keeps that share's id, group and end and no key, beside the account's key: in the Keychain on the Mac, for that device only, in the Secret Service on Linux and in Credential Manager on Windows</td><td role="cell"><span class="column" aria-hidden="true">Who can read it</span>That device alone</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Place</span>The map's stored pictures, once an app has the map</td><td role="cell"><span class="column" aria-hidden="true">What it holds</span>The areas the person looked at, at most 50 MB: under <code>~/.cache/kannu/map</code> on Linux, <code>%LOCALAPPDATA%\kannu\map</code> on Windows and in MapLibre's store in the app's own directory on Android, iPhone and Mac</td><td role="cell"><span class="column" aria-hidden="true">Who can read it</span>Whoever can read that user's files</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Place</span>The file of places, once an app has it</td><td role="cell"><span class="column" aria-hidden="true">What it holds</span>12.5 MB of shops and other places from OpenStreetMap, the same for everyone, and nothing of the person: under <code>~/.cache/kannu/places</code> on Linux, <code>%LOCALAPPDATA%\kannu\places</code> on Windows, <code>no_backup/places</code> on Android and <code>Application Support/Kannu/places</code> on the Mac and iPhone, kept out of backups</td><td role="cell"><span class="column" aria-hidden="true">Who can read it</span>Anyone: the file is public</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Place</span>The feed's own notes, once an app has <a class="spec" href="../../feed/">the feed</a></td><td role="cell"><span class="column" aria-hidden="true">What it holds</span>The latest post seen in each group, the people muted, what is being sent, with its files, and on a phone the post being written: in a folder <code>feed</code> beside Marmot's, see <a class="spec" href="../../feed/what-the-feed-keeps/">What the feed keeps</a></td><td role="cell"><span class="column" aria-hidden="true">Who can read it</span>Whoever can read that user's files</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Place</span>The notes of changes to a group, once an app has <a class="spec" href="../../members/">A group's members</a></td><td role="cell"><span class="column" aria-hidden="true">What it holds</span>Which group, what was done to whom, when and how far it came, until the change is settled, see <a class="spec" href="../../members/when-a-change-does-not-go-through/">When a change does not go through</a>. Where they lie is not specified yet</td><td role="cell"><span class="column" aria-hidden="true">Who can read it</span>Whoever can read that user's files</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Place</span>The notes on money, once an app has <a class="spec" href="../../money/">money between friends</a></td><td role="cell"><span class="column" aria-hidden="true">What it holds</span>The payments tried and how far each came, what the person can pay with, and the bills and addresses seen, with a phone number where someone showed theirs. No key and no balance. A file beside Marmot's databases, whose name is not specified yet</td><td role="cell"><span class="column" aria-hidden="true">Who can read it</span>Whoever can read that user's files</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Place</span>A guest's browser</td><td role="cell"><span class="column" aria-hidden="true">What it holds</span>Nothing: the page uses none of the browser's storage. The room's code is in the page's address after <code>#</code>, which the browser never sends to GitHub; the page leaves it there, so the browser's history may keep it</td><td role="cell"><span class="column" aria-hidden="true">Who can read it</span>The guest</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Place</span>The group's relay, open</td><td role="cell"><span class="column" aria-hidden="true">What it holds</span>Each account's profile with its name, its follow list, relay lists and KeyPackage, which every account publishes when it is made, and the account each invitation names</td><td role="cell"><span class="column" aria-hidden="true">Who can read it</span>Anyone who asks the relay</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Place</span>The group's relay, encrypted</td><td role="cell"><span class="column" aria-hidden="true">What it holds</span>Messages, invitations and every group event: the voice room's joins, offers and answers, a guest room's open and closed, and later <a class="spec" href="../../status/">statuses</a> too</td><td role="cell"><span class="column" aria-hidden="true">Who can read it</span>Messages and events: the group's members, by MLS. An invitation: the account it names. Anyone sees the group's id and each event's time and size. The relay's information document names no limit on how long it keeps them</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Place</span>The guest relays</td><td role="cell"><span class="column" aria-hidden="true">What it holds</span>A guest room's events: each device's name, its offers and answers with its addresses, and a host's mutes and removals</td><td role="cell"><span class="column" aria-hidden="true">Who can read it</span>Whoever has the room's code, by AES-GCM. The Pi relay deletes them after 300 seconds. NIP-01 says relays are not expected to store such ephemeral events [43], and on 2026-12-17 none of the three public ones handed out a stored one when asked for kind 24810</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Place</span>The STUN server</td><td role="cell"><span class="column" aria-hidden="true">What it holds</span>The public address of each device that asks it, at each call</td><td role="cell"><span class="column" aria-hidden="true">Who can read it</span>Cloudflare. Its docs say nothing on how long it keeps them [44]</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Place</span>GitHub Pages</td><td role="cell"><span class="column" aria-hidden="true">What it holds</span>The address of each guest who loads the page</td><td role="cell"><span class="column" aria-hidden="true">Who can read it</span>GitHub, which logs and stores it for security purposes [45]</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Place</span>The relays for positions, once an app has <a class="spec" href="../../map/">the live map</a></td><td role="cell"><span class="column" aria-hidden="true">What it holds</span>Each position of a location share, under a key that names nobody. The relays are asked to keep only the newest and to drop it after 24 hours, and may keep them all [43] [51]</td><td role="cell"><span class="column" aria-hidden="true">Who can read it</span>The group's members, by AES-GCM. Anyone sees when that key sent</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Place</span>The map's server, once an app has it: OpenFreeMap on Android, iPhone and Mac, OpenStreetMap on Linux and Windows</td><td role="cell"><span class="column" aria-hidden="true">What it holds</span>The part of the map on the screen, the device's address and the app's name</td><td role="cell"><span class="column" aria-hidden="true">Who can read it</span>That server, see <a class="spec" href="../../map/who-learns-what-of-the-map/">Who learns what of the map</a></td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Place</span>GitHub, which hands out the file of places, once an app has it</td><td role="cell"><span class="column" aria-hidden="true">What it holds</span>The device's address, the time and that Kannu asked</td><td role="cell"><span class="column" aria-hidden="true">Who can read it</span>GitHub</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Place</span>The server of a friend's Lightning address, once an app has <a class="spec" href="../../money/">money between friends</a></td><td role="cell"><span class="column" aria-hidden="true">What it holds</span>The sum, the time and the address of the device that pays</td><td role="cell"><span class="column" aria-hidden="true">Who can read it</span>Whoever runs that server</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Place</span>The media server, once Kannu names one, see <a class="spec" href="../../design/open/">Open</a></td><td role="cell"><span class="column" aria-hidden="true">What it holds</span>Pictures and videos, encrypted, with the public key of who uploaded each, its size and time, and the address of everyone who fetches it</td><td role="cell"><span class="column" aria-hidden="true">Who can read it</span>The files: the group's members. The rest: whoever runs the server, who can match it with the group's relay by times and addresses when they run both</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Place</span>The public relays, once an app has <a class="spec" href="../../feed/the-public-feed/">the public feed</a></td><td role="cell"><span class="column" aria-hidden="true">What it holds</span>Public posts, likes, the people followed and the public name, under a key that is not the account's</td><td role="cell"><span class="column" aria-hidden="true">Who can read it</span>Anyone</td>
+</tr>
+</tbody>
+</table>
+<p>Every relay also sees the address a device connects from, and the Pi relay lets anyone read what
+it stores, see <a class="spec" href="../../design/the-pi-relay/">The Pi relay</a>. Sound and shared screens are kept nowhere: they go
+device to device, and Kannu records no call. With a VPN on, the addresses above are the VPN
+server's, see <a class="spec" href="../../design/vpns/">VPNs</a>.</p>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/design.md">design.md on GitHub</a></footer>
+</main>
+</body>
+</html>

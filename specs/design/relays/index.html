@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Relays | Kannu's specs</title>
+<meta name="description" content="A new account names wss://relay.primal.net as its only relay, for its relay list and for its inbox, where invitations arrive. Signing in with an existing key also looks for that key's lists on...">
+<meta property="og:title" content="Relays | Kannu's specs">
+<meta property="og:description" content="A new account names wss://relay.primal.net as its only relay, for its relay list and for its inbox, where invitations arrive. Signing in with an existing key also looks for that key's lists on...">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="Relays | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li><li><a href="../../design/the-mac-and-iphone-app/">The Mac and iPhone app</a></li></ol></nav>
+<h1>Relays</h1>
+<div class="text">
+<p>A new account names <code>wss://relay.primal.net</code> as its only relay, for its relay list and for its
+inbox, where invitations arrive. Signing in with an existing key also looks for that key's lists on
+<code>wss://relay.damus.io</code>, <code>wss://nos.lol</code> and <code>wss://purplepag.es</code> (Claude, 2026-12-05).</p>
+<p>Why one relay: of 12 public relays tried on 2026-12-05, two carried the whole flow, and the other
+of the two is White Noise's own. Each relay was tried alone with the relay test: two new accounts
+in one process on one home connection, a group, an invitation by npub, a text each way.</p>
+<table role="table">
+<thead role="rowgroup"><tr role="row"><th role="columnheader">Relay</th><th role="columnheader">What happened</th>
+</tr>
+</thead><tbody role="rowgroup">
+<tr role="row"><td role="cell"><span class="column" aria-hidden="true">Relay</span><code>relay.primal.net</code></td><td role="cell"><span class="column" aria-hidden="true">What happened</span>Passed, in 4 to 6 seconds</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Relay</span><code>relay.eu.whitenoise.chat</code></td><td role="cell"><span class="column" aria-hidden="true">What happened</span>Passed, in 9 seconds</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Relay</span><code>relay.damus.io</code></td><td role="cell"><span class="column" aria-hidden="true">What happened</span>Answered the connection with HTTP 503; the account was never published</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Relay</span><code>nos.lol</code>, tried twice</td><td role="cell"><span class="column" aria-hidden="true">What happened</span>Accounts published; the invited account was reported as not added and no invitation arrived</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Relay</span><code>nostr.mom</code></td><td role="cell"><span class="column" aria-hidden="true">What happened</span>As <code>nos.lol</code></td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Relay</span><code>offchain.pub</code></td><td role="cell"><span class="column" aria-hidden="true">What happened</span>As <code>nos.lol</code></td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Relay</span><code>relay.snort.social</code></td><td role="cell"><span class="column" aria-hidden="true">What happened</span>As <code>nos.lol</code>, though the relay held the inviter's relay lists and KeyPackage</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Relay</span><code>relay.nostr.net</code></td><td role="cell"><span class="column" aria-hidden="true">What happened</span>Held the relay lists and KeyPackage; the invitation never arrived</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Relay</span><code>nostr.bitcoiner.social</code></td><td role="cell"><span class="column" aria-hidden="true">What happened</span>The invitation was reported sent and never arrived</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Relay</span><code>relay.ditto.pub</code></td><td role="cell"><span class="column" aria-hidden="true">What happened</span>The account was not published within 60 seconds</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Relay</span><code>relay.0xchat.com</code></td><td role="cell"><span class="column" aria-hidden="true">What happened</span>As <code>relay.ditto.pub</code></td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Relay</span><code>nostr.oxtr.dev</code></td><td role="cell"><span class="column" aria-hidden="true">What happened</span>As <code>relay.ditto.pub</code></td>
+</tr>
+</tbody>
+</table>
+<p>Why the ten failed is not checked. A guess: a relay refuses or does not hand out one of the event
+kinds Marmot needs, the KeyPackage (30443), the wrapped invitation (1059) or the group message
+(445). Reading each relay's answers to a publish and to a subscription would settle it.</p>
+<p>White Noise's relays are run by the Internet Privacy Foundation, and their information document
+calls them &quot;not a general-purpose Nostr relay&quot;, so Kannu does not use them unasked.</p>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/design.md">design.md on GitHub</a></footer>
+</main>
+</body>
+</html>

@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>What else the map can show | Kannu's specs</title>
+<meta name="description" content="Planned, not built, as of 2026-12-23. Akira, 2026-12-23: &quot;by shop i meant like literally all data that gmaps would otherwise show&quot;. This is how near open sources come to it, read and counted that...">
+<meta property="og:title" content="What else the map can show | Kannu's specs">
+<meta property="og:description" content="Planned, not built, as of 2026-12-23. Akira, 2026-12-23: &quot;by shop i meant like literally all data that gmaps would otherwise show&quot;. This is how near open sources come to it, read and counted that...">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="What else the map can show | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li><li><a href="../../map/">The live map</a></li></ol></nav>
+<h1>What else the map can show</h1>
+<div class="text">
+<p>Planned, not built, as of 2026-12-23. Akira, 2026-12-23: &quot;by shop i meant like literally all data
+that gmaps would otherwise show&quot;. This is how near open sources come to it, read and counted that
+day. Nothing was compared with Google's own data, no layer was drawn and nothing here was run in an
+app. The choices are Claude's, apart from <a class="spec" href="../../map/the-maps-open-questions/">the open questions</a>. It comes
+after the card of <a class="spec" href="../../map/places-on-the-map/">Places on the map</a>.</p>
+<p>Two parts have no open source: what people think of a place, and how busy it is. Of the rest:</p>
+<table role="table">
+<thead role="rowgroup"><tr role="row"><th role="columnheader">Google Maps shows</th><th role="columnheader">Kannu's map can show</th><th role="columnheader">From</th><th role="columnheader">Who learns what</th>
+</tr>
+</thead><tbody role="rowgroup">
+<tr role="row"><td role="cell"><span class="column" aria-hidden="true">Google Maps shows</span>A place's hours, phone and website</td><td role="cell"><span class="column" aria-hidden="true">Kannu's map can show</span>Partly. In the trial file 47% of shops, 53% of restaurants and 45% of cafes have hours, and 42% of all places a website</td><td role="cell"><span class="column" aria-hidden="true">From</span>The file of places; phones and websites also from Overture, question 5</td><td role="cell"><span class="column" aria-hidden="true">Who learns what</span>Nobody</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Google Maps shows</span>Outdoor seating, kind of food, wifi, menu link, booking</td><td role="cell"><span class="column" aria-hidden="true">Kannu's map can show</span>Partly, as OpenStreetMap has them: 49% of cafes have at least one such line</td><td role="cell"><span class="column" aria-hidden="true">From</span>More columns in the file of places</td><td role="cell"><span class="column" aria-hidden="true">Who learns what</span>Nobody</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Google Maps shows</span>Reviews, stars and photos</td><td role="cell"><span class="column" aria-hidden="true">Kannu's map can show</span>Partly, question 3. Mangrove's open reviews are 117 for all of Finland [79], so they are not shown</td><td role="cell"><span class="column" aria-hidden="true">From</span>The group itself, or Google</td><td role="cell"><span class="column" aria-hidden="true">Who learns what</span>By the answer</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Google Maps shows</span>Stops and planned departures</td><td role="cell"><span class="column" aria-hidden="true">Kannu's map can show</span>Yes, for all of Finland. 83% of the places lie within 500 m of a stop with a departure on an ordinary Wednesday</td><td role="cell"><span class="column" aria-hidden="true">From</span>The national timetable, made new every night, CC BY 4.0 [87] [88]</td><td role="cell"><span class="column" aria-hidden="true">Who learns what</span>Nobody, with a weekly file of 1.4 to 1.8 MB</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Google Maps shows</span>Delays</td><td role="cell"><span class="column" aria-hidden="true">Kannu's map can show</span>The Helsinki region [72] and all trains [89]</td><td role="cell"><span class="column" aria-hidden="true">From</span>One live answer for the whole region or country</td><td role="cell"><span class="column" aria-hidden="true">Who learns what</span>HSL and Fintraffic: that somebody looked</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Google Maps shows</span>Directions by bus, tram and train</td><td role="cell"><span class="column" aria-hidden="true">Kannu's map can show</span>Yes in kind, not tried</td><td role="cell"><span class="column" aria-hidden="true">From</span>Transitous, no key, run by volunteers who may stop at any time [73]</td><td role="cell"><span class="column" aria-hidden="true">Who learns what</span>Transitous: start, destination, time and address, kept up to 2 days [74]</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Google Maps shows</span>Directions on foot, by bicycle and by car</td><td role="cell"><span class="column" aria-hidden="true">Kannu's map can show</span>The phone's own maps app, or worked out on the device later</td><td role="cell"><span class="column" aria-hidden="true">From</span>Valhalla, MIT [81]</td><td role="cell"><span class="column" aria-hidden="true">Who learns what</span>That app, or nobody</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Google Maps shows</span>Chargers for electric cars, with free ones and prices</td><td role="cell"><span class="column" aria-hidden="true">Kannu's map can show</span>Yes: 5,633 sites</td><td role="cell"><span class="column" aria-hidden="true">From</span>Fintraffic, no key [71]. Most prices come without value added tax, so the app adds the rate the list gives, and shows none where it cannot</td><td role="cell"><span class="column" aria-hidden="true">Who learns what</span>Fintraffic: that somebody looked</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Google Maps shows</span>Traffic, road works</td><td role="cell"><span class="column" aria-hidden="true">Kannu's map can show</span>Road works and accidents on main roads, and 520 measuring points. No colours for city streets</td><td role="cell"><span class="column" aria-hidden="true">From</span>Fintraffic [75]</td><td role="cell"><span class="column" aria-hidden="true">Who learns what</span>The same</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Google Maps shows</span>Search for a street address</td><td role="cell"><span class="column" aria-hidden="true">Kannu's map can show</span>For the 1,121,009 objects with a house number in OpenStreetMap [78]</td><td role="cell"><span class="column" aria-hidden="true">From</span>A file of its own, about 10 MB, an estimate</td><td role="cell"><span class="column" aria-hidden="true">Who learns what</span>Nobody</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Google Maps shows</span>Satellite pictures, hills</td><td role="cell"><span class="column" aria-hidden="true">Kannu's map can show</span>On phones, about 10 m to a dot</td><td role="cell"><span class="column" aria-hidden="true">From</span>Mapterhorn, no key [76]</td><td role="cell"><span class="column" aria-hidden="true">Who learns what</span>Mapterhorn: address and area, kept up to 30 days [77]</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Google Maps shows</span>Street View</td><td role="cell"><span class="column" aria-hidden="true">Kannu's map can show</span>No. Google forbids its pictures beside any map for a customer in the European Economic Area [82]</td><td role="cell"><span class="column" aria-hidden="true">From</span>-</td><td role="cell"><span class="column" aria-hidden="true">Who learns what</span>-</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Google Maps shows</span>Weather and air quality</td><td role="cell"><span class="column" aria-hidden="true">Kannu's map can show</span>By town</td><td role="cell"><span class="column" aria-hidden="true">From</span>The Finnish Meteorological Institute, CC BY 4.0 [80]</td><td role="cell"><span class="column" aria-hidden="true">Who learns what</span>The Institute: that somebody looked</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Google Maps shows</span>A paragraph and a photo of a sight</td><td role="cell"><span class="column" aria-hidden="true">Kannu's map can show</span>For 2,876 places with an article</td><td role="cell"><span class="column" aria-hidden="true">From</span>Wikipedia, and Wikimedia Commons after a tap</td><td role="cell"><span class="column" aria-hidden="true">Who learns what</span>Wikimedia: which photo</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Google Maps shows</span>Saved places</td><td role="cell"><span class="column" aria-hidden="true">Kannu's map can show</span>Yes</td><td role="cell"><span class="column" aria-hidden="true">From</span>The group's own messages</td><td role="cell"><span class="column" aria-hidden="true">Who learns what</span>The group</td>
+</tr>
+</tbody>
+</table>
+<p>Every live server also learns the device's address and the time. A live layer is off until the
+person turns it on, and asks only while it or its card is open.</p>
+<p>&quot;Open in Google Maps&quot; is the last line of every card. Google allows such a link without a key or a
+permission [70]. Before the tap Google learns nothing; at the tap it learns the place, the time,
+the address and, for someone signed in, who they are. Google finds the place by its name, so it can
+open another branch. No link was tried.</p>
+<p>The steps, after the seven of <a class="spec" href="../../design/order-of-work/">Order of work</a>. Each is built on Linux
+first, Judgement:</p>
+<ul>
+<li>A. The fuller card, and the line to Google Maps. Small. After step 2.</li>
+<li>B. Stops and planned departures. After step 2 and an answer to question 4.</li>
+<li>C. What stands still: car parks, toilets, bike stations, chargers' places and addresses in
+search. After step 3.</li>
+<li>D. Phones and websites from Overture. After step 2 and an answer to question 5.</li>
+<li>E. What happens now: delays, free chargers, road works, weather. After step 3 and an answer to
+question 2.</li>
+<li>F. The group's reviews and saved places. Large. After steps 4 to 6 and an answer to question 3.</li>
+<li>G. Sights: the paragraph, a photo on a tap and Helsinki's events. After step 3.</li>
+<li>H. Directions by public transport. Large. After steps 4 to 6 and an answer to question 2.</li>
+<li>I. Satellite pictures, hills and cycling routes on phones. After steps 4 and 5.</li>
+</ul>
+<p>Each further kind of data is a file of its own in the form of the file of places, signed, checked
+and deleted at a sign-out as that one is. Data from others stays in sections of its own, with its
+source named on the card. A planned time says &quot;planned&quot;, since outside the Helsinki region and the
+trains a cancelled bus still stands there, and a file over 56 days old shows no times.</p>
+<p>Not designed: places outside Finland.</p>
+<p>Not checked: the national timetable was read in parts, 18% of its stop times; whether the live
+answers match the cut timetable trip by trip; Transitous was sent nothing, since it asks for an
+app's name and contact; how many of Overture's numbers are right; and the terms of several of the
+smaller sources.</p>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/map.md">map.md on GitHub</a></footer>
+</main>
+</body>
+</html>

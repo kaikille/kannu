@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Rules in the room | Kannu's specs</title>
+<meta name="description" content="The voice room's rules hold with a device's key in place of the account and session: who offers, how two crossing offers are settled, with the lower key standing, when an answer is taken, the 60...">
+<meta property="og:title" content="Rules in the room | Kannu's specs">
+<meta property="og:description" content="The voice room's rules hold with a device's key in place of the account and session: who offers, how two crossing offers are settled, with the lower key standing, when an answer is taken, the 60...">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="Rules in the room | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li><li><a href="../../guest-rooms/">Guest rooms</a></li><li><a href="../../guest-rooms/a-guest-rooms-events-and-rules/">A guest room's events and rules</a></li></ol></nav>
+<h1>Rules in the room</h1>
+<div class="text">
+<p>The voice room's rules hold with a device's key in place of the account and session: who
+offers, how two crossing offers are settled, with the lower key standing, when an answer is
+taken, the 60 seconds of a timestamp and the 30 seconds of a link. Beside them:</p>
+<ul>
+<li>
+<p>A device ignores an event it cannot decrypt or parse, and a <code>remove</code>, a <code>mute</code> or an <code>end</code>
+whose sender is no host or that names a host.</p>
+</li>
+<li>
+<p>Since the first build: the 60 seconds hold for a <code>remove</code>, a <code>mute</code> and an <code>end</code> as for a
+join, an offer and an answer. A <code>leave</code> counts at any age, as in the voice room.</p>
+</li>
+<li>
+<p>At a <code>remove</code>, every device closes its link to the named device and ignores that device's
+events from then on. The named device leaves and tells its user that it was removed. Since the
+first build: it sends no <code>leave</code>, which every device would ignore.</p>
+</li>
+<li>
+<p>At a <code>mute</code>, every device stops playing the named device's sound, or plays it again. The link
+stays, and the named device shows its user that it is silenced.</p>
+</li>
+<li>
+<p>Since 2026-12-25, Claude's, on Linux and Windows: a volume for each device in the room, push to
+talk and a sound when one comes or goes, by the rules under <a class="spec" href="../../design/the-voice-room/">The voice
+room</a>. A volume goes by the device's key and ends with the stay. A
+device that a <code>remove</code> put out counts as gone.</p>
+</li>
+<li>
+<p>Since 2026-12-26, Claude's, on Linux and Windows: mute and deafen are one choice for every room, by
+<a class="spec" href="../../design/mute-and-deafen/">Mute and deafen</a>, and hold before a join here too. A deafened device
+plays nobody, whatever a <code>mute</code> said of them, and is shown to the others as muted. No event here
+tells of it.</p>
+</li>
+<li>
+<p>Since 2026-12-16: a device keeps, for each device, the <code>at</code> of the newest <code>mute</code> it took, and
+ignores a <code>mute</code> for that device with an older <code>at</code>. Of two with the same <code>at</code>, silenced
+stands. The 60 seconds count from an event's <code>created_at</code>, never from its <code>at</code>.</p>
+</li>
+<li>
+<p>Since 2026-12-16: a host that takes a join sends, as new events, the newest decision it holds for
+the device that joins and for each device it has a link to, its own or one it took from another
+host, silenced or lifted, each with that decision's <code>at</code>. So a device that joins after a <code>mute</code>
+learns of it, and a host that missed another host's lift cannot silence the guest again, since its
+<code>at</code> is older. Since 2026-12-23, Claude's reading in the Mac build: a host does so once for each
+device that joins, however often that device says its join while its link to the host lives. To a
+device that says its join again and whose link lives no more, as after a pause, the host says them
+again, since the device may have missed some. Each repeat needs a link that failed or lost its
+packets first. A guest with a changed page can make its own link fail at will and so call for the
+repeats. A host ends that by removing the guest, which holds for that key only. The review of
+2026-12-23: a host does so at the first event within the 60 seconds that it takes from that
+device, whatever its <code>t</code> other than a <code>leave</code>, also when it has no place for a link to it, and it
+says every decision it holds, also for devices it has no link to. A join can be lost on the way,
+and a silenced guest that hides from the hosts was heard by everyone who joined later.</p>
+</li>
+<li>
+<p>The review of 2026-12-23: a host that gets an event within the 60 seconds, other than a <code>leave</code>,
+from a guest that was put out or has left sends a <code>remove</code> for that guest: at once, then at most
+one in 5 seconds for that guest, and one more once the 5 seconds are over when such an event of
+its came meanwhile. A <code>remove</code> for each event would let a changed page make every host send as
+fast as the relays take events, until they take none of its offers and answers either. The wait
+holds back nothing said of another device, the time the device sleeps counts in it, and it ends
+with the stay. A <code>remove</code> a person chose goes out at once. On Linux it starts no wait, on the Mac
+and the iPhone it does. One that no relay took counts as said. So a device that joins may hear
+such a guest for up to 5 seconds. Linux, whose code Windows shares, the Mac and the iPhone do this
+since that day. If the guest had only left, the host counts it as put out from then on. A device
+makes a new key for each stay, so one that goes on under its old key is hiding from the hosts, who
+no longer list it. Every other device ignores such an event, as after a leave in the voice room.</p>
+</li>
+<li>
+<p>The same review: a host takes a join, an offer and an answer dated up to 120 seconds off its
+clock, earlier or later, and does with one all it does with a fresh one, the <code>remove</code> of the rule
+before among it. A device whose clock is 60 seconds off the host's takes events up to 120 seconds
+off the host's. So a guest that was put out could date its offers where a device that joined later
+took them and no host answered. Now each such event that reaches a host brings its answer. Two
+gaps stay. A host asks a relay for events from 60 seconds before each time it connects to it, when
+it joins and again after a drop or a pause, so in the minute after that, one dated earlier may not
+reach it. And it hears nothing that is sent only through a relay it is not connected to at that
+moment. The 60 seconds stand for a <code>remove</code>, a <code>mute</code> and an <code>end</code>, and for all that a guest takes
+but a <code>leave</code>.</p>
+</li>
+<li>
+<p>Since 2026-12-16, Claude's reading in the Linux build: a host's own new decision for a device
+takes as <code>at</code> the time on its clock, or one more than the <code>at</code> of the decision it holds for
+that device when that is not older. So a host whose clock runs behind another host's still
+replaces the decision it took from that host.</p>
+</li>
+<li>
+<p>Since 2026-12-23, Claude's reading in the Mac build: when a device proves to be a host after a
+<code>mute</code> for it was taken, a device that holds that decision drops it at that moment, plays the
+host's sound again and no longer shows it as silenced.</p>
+</li>
+<li>
+<p>At an <code>end</code>, every device leaves and takes no further event of the room. Since the first
+build: none of them sends a <code>leave</code>. The host that ends a room also sends the 4821 in the
+group.</p>
+</li>
+<li>
+<p>A host that leaves while it knows no other host in the room sends an <code>end</code> in place of its
+<code>leave</code>. Since the first build: it sends the 4821 with it, and it knows another host while it has
+a link, not failed, to a device it took for a host. The review of 2026-12-23: a host that has just
+joined may not have met the other host yet, and one it cannot reach directly is in the room all
+the same, and an <code>end</code> would put everyone out. So a host now knows another one from any event it
+takes from it until that host's <code>leave</code>, or until a link to it that had connected fails, and again
+from its next event. A link that never connected does not make it forget that host. It sends the
+<code>end</code> and the 4821 only when it knows no other host, a relay took its join, and either this stay
+began with its making the room or 30 seconds have passed since a relay took its join. In every
+other case, a maker that left and joined again among them, it sends its <code>leave</code> and no 4821. After
+a pause or a lost link it waits anew, see the rule on a host that was away. The cost: when the
+last member leaves within 30 seconds of joining, the guests leave on their own within 30 seconds,
+and the group's apps show the room until its 4820 is 12 hours old. The same goes for the last two
+hosts when they leave at the same moment: each still knows the other, so each sends a <code>leave</code>, and
+the room stays listed until a member ends it or its 4820 is 12 hours old. Still open: a host that
+finds the room full hears of no host there and may end it. Ending the room by hand is unchanged.</p>
+</li>
+<li>
+<p>The second review of 2026-12-23: an event of a host that arrives after that host's <code>leave</code> does
+not make it known again. Linux does so too.</p>
+</li>
+<li>
+<p>Since 2026-12-23, Claude's reading in the Mac build: when Leave, or joining a voice room or
+another guest room, would be such a leave, the app asks its user first and says that the guests
+are put out. It asks nothing when it knows another host there, nor at a quit, nor when the iPhone
+app's view goes away. Before the Mac's window closes it asks too, see <a class="spec" href="../../design/the-chat/">The
+chat</a>. The Linux app asks too, since that day, and not when its window closes.
+Claude's, that day: one value, <code>leavingEndsRoom</code>, holds what a leave would be, and the leave reads
+it again when it runs, so the two differ only when another host comes or goes, or the 30 seconds
+end, in between. It turns by itself when the 30 seconds end, for which the time the device sleeps
+counts. A pause of more than 60 seconds begins the time anew. The question goes away when the
+value turns while it is up. A host whose join no relay has taken yet sends a <code>leave</code> and never an
+<code>end</code>, since it has not heard who is there.</p>
+</li>
+<li>
+<p>Claude's, 2026-12-23: a device that is in its group no more, or whose group an admin disbanded,
+leaves the group's guest room at once, if it is in it as a host, with a <code>leave</code>, never an <code>end</code>,
+and without a 4821, since the group can no longer be told. It asks nothing first, stops its engine
+and forgets the group's open room and its code. The same holds for the only host: the guests then
+leave on their own within 30 seconds, and a member still in the group can join the room or end it.
+A guest room of another group, and one the device joined as a guest, go on. Linux, whose code
+Windows shares, the Mac and the iPhone do this since that day. Android has no guest rooms.</p>
+</li>
+<li>
+<p>Open on 2026-12-23: the program of a person taken out of the group can be a changed one that keeps
+the room's key and acts as a host until the room ends, and no host can put a host out. So when
+removing a member is built, the app that removes also ends the group's open guest room, after
+saying so in its question.</p>
+</li>
+<li>
+<p>Since 2026-12-23, Claude's reading in the Mac build: the voice room's two rules on the join after
+a pause hold here too, for a host and a guest, with the same key and name, and a join that no
+relay took is the one tried again. Nothing in this section stands against it: the guests have left
+by then if the paused device was the only host, since they wait 30 seconds for one, but the room
+is not ended and its link works.</p>
+</li>
+<li>
+<p>Claude's, 2026-12-23: a host that was away, or that lost a link, no longer knows which hosts are
+in the room, the one that made it included. Three things have it wait anew before a leave of its
+is an <code>end</code>:</p>
+<ul>
+<li>Any pause of more than 60 seconds, also when every link still reads as connected. Another host
+may have joined meanwhile.</li>
+<li>A link that had connected to another host in the room fails. The link of two hosts fails on one
+side first. That one says its join while the other still counts the link as alive and does
+nothing with it. When the other's end fails later, each would have forgotten the other, and
+either one's leave would end the room for both.</li>
+<li>The last of its links that had connected fails without a pause, as when it lost its network.</li>
+</ul>
+<p>After the second and the third it says its join again as after a pause, also when every link it
+has by then lives. The 30 seconds count from when a relay takes the join it says again, and until
+they are over a leave is a <code>leave</code> without a 4821. A host that was paused and never had to say its
+join again, since each link lived on, sends a <code>leave</code> whenever it leaves. A link that never
+connected calls for nothing, or two devices that cannot reach each other would go on trying. The
+cost is that of a host that has just joined: when the last one leaves within those 30 seconds, the
+room stays listed until its 4820 is 12 hours old. Linux does so since that day, and Windows shares
+its code.</p>
+<p>The Mac and the iPhone do it too since that day, from a review of the Mac's code that found the
+same three, and differ from Linux in one point: after a pause that every link outlived, a leave of
+theirs is an <code>end</code> again once the 60 seconds of looks after it are over, since WebRTC notices only
+after a while that a link is dead. On each of them a loss brings one join at most. When no relay
+takes it in 60 seconds, as when the network is gone for longer, the host sends a <code>leave</code> for the
+rest of its stay or until the next pause or lost link. The same holds for a host that joined
+within 60 seconds after one whose app ended without a <code>leave</code>: a relay that keeps events, as the
+Pi does for 300 seconds, hands it an event of that host, and the link to that host never connects,
+so it counts as there for good. The guests leave by themselves each time, and End still ends the
+room.</p>
+<p>One case is known on the Mac and the iPhone in which a <code>leave</code> still ends the room for a host in
+it: a host that had no connected link when its network went away. Nothing tells it of the loss, and
+it asks a relay for the last 60 seconds alone when it is back, so it may not know of a host that
+joined before that. Found by reading, not run.</p>
+</li>
+<li>
+<p>A guest with no connected link to a host for 30 seconds, counted from its join or from the
+loss of its last such link, leaves and says that the room is over. So a guest who opens the
+link of a room that has ended, or not begun, hears nobody.</p>
+</li>
+<li>
+<p>A device keeps links to 8 other devices at most and ignores the join and the offer of a
+ninth. Claude's judgement, as the call's size in <a class="spec" href="../../design/decisions/">Decisions</a> is. Since the
+first build: a failed link is not counted among the 8. The review of 2026-12-23: a device whose
+link has failed keeps its row while the room is full, so a host can still silence it or put it
+out. A join or an offer from it then opens no link and closes none, and a host says its decisions
+at such a join once for each failed link. Linux, whose library Windows shares, the page, the Mac
+and the iPhone do so.</p>
+</li>
+<li>
+<p>The review of 2026-12-23: with one device, a device opens at most 8 new links in any 30 seconds,
+its own offers and those it answers counted together. Each counts for 30 seconds from the moment
+it was opened, also when it has failed or was closed or replaced since. Over that, it sends no
+offer and ignores one, before it closes the link it has, and still takes the <code>name</code> in it. Each
+new offer otherwise makes it start WebRTC anew. A guest that takes a new key for each join is not
+held back by this.</p>
+</li>
+<li>
+<p>The review of 2026-12-23: a device is in one room at a time, the voice room or a guest room, and
+the room the person asked for last is the one they end up in. A join is on its way until a relay
+took it. One given up before that, by a leave or by the wish for another room, undoes itself: it
+stops its engine, also one that was still starting, and sends a <code>leave</code> when its join was handed
+to a relay, never an <code>end</code>. The engine of the next room starts only once that of the room before
+has stopped, so no two microphones are open. A member who makes a room sends its 4820 only once a
+relay took the join, so a room given up before that has neither a 4820 nor a 4821.</p>
+</li>
+<li>
+<p>A guest room carries sound alone. Its offers and answers keep the video section as the
+voice room's have it, and no device sends on it. Claude, 2026-12-23: a card's format and its mark,
+by <a class="spec" href="../../design/which-format-goes-which-way/">Which format goes which way</a>, stay out of its list, so
+no browser gets them and the guests' page needs no change.</p>
+</li>
+</ul>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/guest-rooms.md">guest-rooms.md on GitHub</a></footer>
+</main>
+</body>
+</html>

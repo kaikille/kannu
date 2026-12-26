@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>A wallet inside Kannu | Kannu's specs</title>
+<meta name="description" content="Not part of the common part, and built only if Akira picks it, see the open questions. Claude advises against both kinds as a real wallet:">
+<meta property="og:title" content="A wallet inside Kannu | Kannu's specs">
+<meta property="og:description" content="Not part of the common part, and built only if Akira picks it, see the open questions. Claude advises against both kinds as a real wallet:">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="A wallet inside Kannu | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li><li><a href="../../money/">Money between friends</a></li></ol></nav>
+<h1>A wallet inside Kannu</h1>
+<div class="text">
+<p>Not part of the common part, and built only if Akira picks it, see
+<a class="spec" href="../../money/the-open-questions-on-money/">the open questions</a>. Claude advises against both kinds as a real
+wallet:</p>
+<ul>
+<li><strong>Lightning inside</strong> leaves the money with the person. The first payment received costs at least
+0.49 euros on 5 euros at Phoenix, by its list of 1 percent and 1,000 sat [36] and bitcoin's
+price that day, before mining fees. A phone has to wake up to receive. One wallet on two devices
+can have its channels closed [37].</li>
+<li><strong>Cashu inside</strong> leaves the money with the keeper of the mint. The project's own FAQ calls such
+wallets custodial [9]. Of the four mints asked on 2026-12-23 two are closing: Coinos [24] and
+Voltz [25]. Coins left alone for about a year can expire, by the terms of Minibits [26]. And
+the coins' rules are being rebuilt [27].</li>
+</ul>
+<p>What would be defensible is a small purse on Cashu, as pocket money, with these limits:</p>
+<ul>
+<li>At most 20 euros, Judgement. A coin that would go over it is not taken in.</li>
+<li>One mint, which the person picks. Kannu shows who runs it, its terms and whether its name is in
+the EU's register, calls none safe and has none chosen beforehand.</li>
+<li>Every coin sent is locked to the receiver's key and comes back after 7 days, Judgement.</li>
+<li>One device, and off until it is turned on behind a screen that says: &quot;This is pocket money. The
+mint you pick holds the bitcoin, not you and not Kannu. If it closes, cheats or is hacked,
+everything in here is gone.&quot;</li>
+</ul>
+<p>It is not built before four things hold: Google Play's rules for wallets in Finland can be met
+truthfully [28]; the common part has been used for about a month; a release of the library and at
+least one mint use the new kind of coins with both locks; and Finanssivalvonta's free help desk
+[29] has been asked whether an app with no mint of its own needs a permit.</p>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/money.md">money.md on GitHub</a></footer>
+</main>
+</body>
+</html>

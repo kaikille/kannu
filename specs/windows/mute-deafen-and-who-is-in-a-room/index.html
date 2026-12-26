@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Mute, deafen and who is in a room | Kannu's specs</title>
+<meta name="description" content="Mute, deafen and who is in a room">
+<meta property="og:title" content="Mute, deafen and who is in a room | Kannu's specs">
+<meta property="og:description" content="Mute, deafen and who is in a room">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="Mute, deafen and who is in a room | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li><li><a href="../../windows/">The Windows app</a></li></ol></nav>
+<h1>Mute, deafen and who is in a room</h1>
+<div class="text">
+<ul>
+<li>Mute, deafen and who is in a room on Windows, Claude, 2026-12-26: as on Linux, by
+<a class="spec" href="../../design/voice-as-in-discord/">Voice as in Discord</a>. The keys for a game are two more of <code>TalkKeys</code>,
+under the check box &quot;Keys for mute and deafen outside Kannu&quot;, each with a button that picks it.
+<code>marmot.call-choices</code> keeps them, the check box, mute and deafen in lines of their own.
+Ctrl+Shift+M and Ctrl+Shift+D in Kannu's own window come from a keyboard hook on the window's
+thread alone, which sees no key meant for another program. WinUI's own shortcuts do nothing
+under an open dialog and repeat while the keys are held, read in its source.
+A room's buttons stand under its title where they would cut it. In a contrast theme the mark
+of who speaks is on a plate of the window's colour, as Windows puts one behind every text.</li>
+<li>In a Windows VM on 2026-12-26, with a partner in the room: joined deafened, the partner saw
+&quot;muted, deafened&quot; and no sound packet arrived in 3 seconds. Hearing again, 269 did. The
+partner's own deafening showed and went within 0.2 seconds. Ctrl+Shift+M and Ctrl+Shift+D
+switched once per press, a press of a second and a half too, in the message field, under an open
+menu and under a dialog. F8 and F9, picked for the two, switched within 0.2 seconds with another
+program's window in front, once per hold, and that window got each press as well. Muted by F8, no
+packet arrived. Mute held over a restart. The window at 640 wide, in the dark and in a contrast
+theme was looked at in pictures. Not tried: a game that reads the keyboard its own way, and a
+screen reader.</li>
+</ul>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/windows.md">windows.md on GitHub</a></footer>
+</main>
+</body>
+</html>

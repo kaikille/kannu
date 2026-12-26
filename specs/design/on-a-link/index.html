@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>On a link | Kannu's specs</title>
+<meta name="description" content="Why pictures and no event say that a share is on: a device that joins a room later, or whose link opens late, sees the share from its first picture, with nothing told again, and a share leaves...">
+<meta property="og:title" content="On a link | Kannu's specs">
+<meta property="og:description" content="Why pictures and no event say that a share is on: a device that joins a room later, or whose link opens late, sees the share from its first picture, with nothing told again, and a share leaves...">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="On a link | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li><li><a href="../../design/screen-sharing/">Screen sharing</a></li></ol></nav>
+<h1>On a link</h1>
+<div class="text">
+<ul>
+<li>Every offer has one video section beside its audio section, open in both directions, from the
+start. A device that shares nothing sends nothing on it. The answer keeps the section open
+both ways.</li>
+<li>To share, a device puts its screen's video track on that section of every link it has, and of
+every link it opens or answers while it shares. To stop, it takes the track off. Neither needs
+a new offer or answer.</li>
+<li>While it shares, a device sends at least one picture a second, also of a screen that stands
+still.</li>
+<li>A device takes a link's screen as on from the first picture that arrives on the link, and as
+off when none has arrived for 3 seconds or the link closes.</li>
+<li>A link whose offer has no video section carries no screen. No build has been released, so no
+such offer exists outside this repository's history.</li>
+<li>A device that can neither share nor show a screen yet, as the Linux app could not from
+2026-12-10 to 2026-12-13, keeps the section all the same: it offers it and answers it open both
+ways, with the list <a class="spec" href="../../design/which-format-goes-which-way/">Which format goes which way</a> gives it, sends
+nothing on it, and shows nothing that arrives on it.
+Claude, 2026-12-10: so every offer still has the section, as the first rule says, the
+Mac's link to such a device stays a link like any other, and the device shows a share as soon
+as it can draw one, with no change to what it sends. The cost: a device that shares sends its
+pictures to one that drops them.</li>
+<li>The video format is the sharer's pick among those the watcher shows, VP8 by default since
+2026-12-23, see <a class="spec" href="../../design/which-format-goes-which-way/">Which format goes which way</a>.</li>
+<li>Any number of devices in a room can share at once. Which screen a device shows is its own
+choice.</li>
+</ul>
+<p>Why pictures and no event say that a share is on: a device that joins a room later, or whose
+link opens late, sees the share from its first picture, with nothing told again, and a share
+leaves nothing in the members' message databases, where every custom event is kept, see
+<a class="spec" href="../../design/open/">Open</a>. The cost: a share's end shows up to 3 seconds late, and a device outside the room
+cannot show that someone shares.</p>
+<p>A device that shares encodes its screen once for every device it has a link to, as
+<a class="spec" href="../../design/decisions/">Decisions</a> says of the call's size.</p>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/design.md">design.md on GitHub</a></footer>
+</main>
+</body>
+</html>

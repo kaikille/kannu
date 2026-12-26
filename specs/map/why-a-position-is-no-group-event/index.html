@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Why a position is no group event | Kannu's specs</title>
+<meta name="description" content="The plan of 2026-12-05 was one group event for each position. Read in MDK's code at 0.21.0, that works badly:">
+<meta property="og:title" content="Why a position is no group event | Kannu's specs">
+<meta property="og:description" content="The plan of 2026-12-05 was one group event for each position. Read in MDK's code at 0.21.0, that works badly:">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="Why a position is no group event | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li><li><a href="../../map/">The live map</a></li></ol></nav>
+<h1>Why a position is no group event</h1>
+<div class="text">
+<p>The plan of 2026-12-05 was one group event for each position. Read in MDK's code at 0.21.0, that
+works badly:</p>
+<ul>
+<li>The event that carries a group message may have only the group's tag and an expiration, and the
+expiration comes from the group's own message retention, never from one event [6] [7]. To
+expire positions, Kannu would have to expire the chat.</li>
+<li>A custom event is a row of its own in the chat [1], and Kannu reads the last 200 rows. At one
+position every 10 minutes, Mismeet's pace on Android, one person makes 144 rows a day, so the
+chat would be pushed out of those rows in about a day and a half, and every member's device
+would keep everyone's movements for good.</li>
+</ul>
+<p>What this costs: MLS changes its keys as the group goes on, while a share's key stays until the
+share gets a new one. The relays, and anyone who asks them for this kind as the events come, can
+keep every encrypted position. Whoever has them and later gets a member's device can read the whole
+track of each share whose key is among that device's messages. A new key for every share, at every
+change of members and at least every 7 days, limits that and does not remove it.</p>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/map.md">map.md on GitHub</a></footer>
+</main>
+</body>
+</html>

@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>What goes where | Kannu's specs</title>
+<meta name="description" content="Thick lines go device to device, dotted lines are not built, and the numbers are the rows of the table under it.">
+<meta property="og:title" content="What goes where | Kannu's specs">
+<meta property="og:description" content="Thick lines go device to device, dotted lines are not built, and the numbers are the rows of the table under it.">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="What goes where | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li><li><a href="../../design/relays-and-direct-connections/">Relays and direct connections</a></li></ol></nav>
+<h1>What goes where</h1>
+<div class="text">
+<p>Thick lines go device to device, dotted lines are not built, and the numbers are the rows of the
+table under it.</p>
+<figure class="diagram" tabindex="0" aria-label="Diagram"><pre>flowchart TB
+  subgraph servers[&quot;Servers&quot;]
+    pages[&quot;GitHub Pages&lt;br/&gt;kaikille.github.io/kannu&quot;]
+    stun[&quot;STUN&lt;br/&gt;stun.cloudflare.com&quot;]
+    irohrelay[&quot;iroh relay&lt;br/&gt;not chosen&quot;]
+    blossom[&quot;Blossom media server&lt;br/&gt;not named&quot;]
+    pictures[&quot;The map's&lt;br/&gt;pictures&lt;br/&gt;OpenFreeMap,&lt;br/&gt;OpenStreetMap&quot;]
+    places[&quot;The file of&lt;br/&gt;places&lt;br/&gt;GitHub&quot;]
+    payservers[&quot;A friend's&lt;br/&gt;Lightning&lt;br/&gt;address, prices&quot;]
+  end
+
+  subgraph devices[&quot;Devices&quot;]
+    m1[&quot;Member's app&lt;br/&gt;Mac, iPhone, Linux, Windows&quot;]
+    m2[&quot;Another member's app&lt;br/&gt;through a VPN, if they run one&quot;]
+    guest[&quot;Guest's browser&lt;br/&gt;the guests' page&quot;]
+  end
+
+  subgraph nostr[&quot;Nostr relays&quot;]
+    group[&quot;relay.primal.net&lt;br/&gt;the group's relay&quot;]
+    guestrelays[&quot;relay.primal.net, nos.lol,&lt;br/&gt;nostr.mom, the Pi relay&quot;]
+    positionrelays[&quot;relay.primal.net,&lt;br/&gt;nos.lol&quot;]
+    publicrelays[&quot;Public relays&lt;br/&gt;relay.damus.io,&lt;br/&gt;nos.lol&quot;]
+  end
+
+  pages -- &quot;the page's files&quot; --&gt; guest
+  stun &lt;-- &quot;own address&quot; --&gt; m1
+  irohrelay &lt;-. &quot;5 fallback&quot; .-&gt; m1
+  blossom &lt;-. &quot;6 small files&quot; .-&gt; m1
+
+  m1 &lt;== &quot;3 voice and screen&quot; ==&gt; m2
+  m1 &lt;== &quot;4 guest room voice&quot; ==&gt; guest
+  m1 &lt;-. &quot;5 big files&quot; .-&gt; m2
+
+  m1 &lt;-- &quot;1 group events&quot; --&gt; group
+  m2 &lt;-- &quot;1 group events&quot; --&gt; group
+  m1 &lt;-- &quot;2 guest room events&quot; --&gt; guestrelays
+  guest &lt;-- &quot;2 guest room events&quot; --&gt; guestrelays
+  m1 &lt;-. &quot;7 positions&quot; .-&gt; positionrelays
+  m1 &lt;-. &quot;9 public posts&quot; .-&gt; publicrelays
+  pictures -. &quot;8 the map&quot; .-&gt; m1
+  places -. &quot;10 places&quot; .-&gt; m1
+  m1 -. &quot;11 payments&quot; .-&gt; payservers
+</pre></figure>
+<table role="table">
+<thead role="rowgroup"><tr role="row"><th role="columnheader">Line</th><th role="columnheader">What</th><th role="columnheader">How</th><th role="columnheader">Who can read it</th>
+</tr>
+</thead><tbody role="rowgroup">
+<tr role="row"><td role="cell"><span class="column" aria-hidden="true">Line</span>1</td><td role="cell"><span class="column" aria-hidden="true">What</span>Chat, the voice room's join, leave, offer and answer, a guest room's open and closed, invitations; later a location share's start and end, the posts, comments and reactions of <a class="spec" href="../../feed/">the feed</a>, <a class="spec" href="../../status/">statuses</a>, the bills and answers of <a class="spec" href="../../money/">money between friends</a>, and big file offers</td><td role="cell"><span class="column" aria-hidden="true">How</span>Marmot group events through the group's relay, see <a class="spec" href="../../design/relays/">Relays</a>. The Pi relay is to replace it, at a time still <a class="spec" href="../../design/open/">open</a></td><td role="cell"><span class="column" aria-hidden="true">Who can read it</span>The group's members, by MLS. An account's profile, relay lists and KeyPackage are public</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Line</span>2</td><td role="cell"><span class="column" aria-hidden="true">What</span>A guest room's join, leave, offer, answer, mute, remove and end</td><td role="cell"><span class="column" aria-hidden="true">How</span>Ephemeral events of kind 24810, each sent to every relay of <a class="spec" href="../../guest-rooms/relays/">the room's list</a></td><td role="cell"><span class="column" aria-hidden="true">Who can read it</span>Whoever has the room's code, by AES-GCM under a key derived from it</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Line</span>3</td><td role="cell"><span class="column" aria-hidden="true">What</span>Sound and shared screens of a group's voice room</td><td role="cell"><span class="column" aria-hidden="true">How</span>WebRTC, device to device, every device in the room to every other</td><td role="cell"><span class="column" aria-hidden="true">Who can read it</span>The two ends, by WebRTC's own encryption; the certificate fingerprints arrive in line 1</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Line</span>4</td><td role="cell"><span class="column" aria-hidden="true">What</span>Sound of a guest room, between members and guests alike</td><td role="cell"><span class="column" aria-hidden="true">How</span>WebRTC, device to device</td><td role="cell"><span class="column" aria-hidden="true">Who can read it</span>The two ends; the fingerprints arrive in line 2</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Line</span>5</td><td role="cell"><span class="column" aria-hidden="true">What</span>Files of gigabytes. Not built</td><td role="cell"><span class="column" aria-hidden="true">How</span>iroh, QUIC between the two devices, through an iroh relay where hole punching fails, see <a class="spec" href="../../design/big-files/">Big files</a></td><td role="cell"><span class="column" aria-hidden="true">Who can read it</span>The two ends, by TLS</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Line</span>6</td><td role="cell"><span class="column" aria-hidden="true">What</span>Pictures and small files. Not used yet: Kannu names no media server, so a group is text only</td><td role="cell"><span class="column" aria-hidden="true">How</span>An encrypted Blossom attachment and a group message or a post of <a class="spec" href="../../feed/pictures-and-videos-in-a-post/">the feed</a> that points to it</td><td role="cell"><span class="column" aria-hidden="true">Who can read it</span>The group's members. The server sees the account's key at an upload, sizes, times and addresses</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Line</span>7</td><td role="cell"><span class="column" aria-hidden="true">What</span>Positions of the members who share where they are. Not built in any app yet</td><td role="cell"><span class="column" aria-hidden="true">How</span>One event of kind 34830 for each share, which the next one replaces, at every relay of <a class="spec" href="../../map/the-relays-for-positions/">a fixed list</a></td><td role="cell"><span class="column" aria-hidden="true">Who can read it</span>The group's members, by AES-GCM under the share's key, which arrives in line 1</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Line</span>8</td><td role="cell"><span class="column" aria-hidden="true">What</span>The map's pictures or their data, while a person has the map open or saves an area. Not built in any app yet</td><td role="cell"><span class="column" aria-hidden="true">How</span>HTTPS from OpenFreeMap on Android, iPhone and Mac and from OpenStreetMap on Linux and Windows, see <a class="spec" href="../../map/drawing-the-map/">Drawing the map</a></td><td role="cell"><span class="column" aria-hidden="true">Who can read it</span>That server sees which area is on the screen and that Kannu asks, and no member and no position, see <a class="spec" href="../../map/who-learns-what-of-the-map/">Who learns what of the map</a></td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Line</span>9</td><td role="cell"><span class="column" aria-hidden="true">What</span>Posts of <a class="spec" href="../../feed/the-public-feed/">the public feed</a>, built after the group's. Not built</td><td role="cell"><span class="column" aria-hidden="true">How</span>Nostr events signed by a key of their own, at public relays the person can change</td><td role="cell"><span class="column" aria-hidden="true">Who can read it</span>Anyone, for good: they are not encrypted</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Line</span>10</td><td role="cell"><span class="column" aria-hidden="true">What</span>The file of places, the same for everyone, when a person opens the map and the one on the device is old. Not built in any app yet</td><td role="cell"><span class="column" aria-hidden="true">How</span>HTTPS from a release on GitHub, checked by a signature, see <a class="spec" href="../../map/places-on-the-map/">Places on the map</a></td><td role="cell"><span class="column" aria-hidden="true">Who can read it</span>Anyone: the file is public. Its host sees that the device has Kannu, and nothing of what is looked at</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Line</span>11</td><td role="cell"><span class="column" aria-hidden="true">What</span>A payment over Lightning, after a press on Pay, and bitcoin's price while a money screen is open. Not built</td><td role="cell"><span class="column" aria-hidden="true">How</span>HTTPS to the server of the friend's Lightning address, and to Kraken and mempool.space. The money itself goes from the payer's own wallet app and never through Kannu</td><td role="cell"><span class="column" aria-hidden="true">Who can read it</span>That server: the sum, the time and the payer's network address. The other two: that somebody looked, see <a class="spec" href="../../money/who-learns-what-of-a-payment/">Who learns what of a payment</a></td>
+</tr>
+</tbody>
+</table>
+<p>Signing in with an existing key also looks up that key's relay lists, which are public, on
+<code>relay.damus.io</code>, <code>nos.lol</code> and <code>purplepag.es</code>. The STUN server learns each device's public
+address when the device opens a connection, and nothing of the group. No relay carries sound or
+pictures: two devices that cannot reach each other directly, such as a phone on mobile data, get
+no connection, see <a class="spec" href="../../design/not-built/">Not built</a>.</p>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/design.md">design.md on GitHub</a></footer>
+</main>
+</body>
+</html>

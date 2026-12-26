@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>What the tests of the status showed | Kannu's specs</title>
+<meta name="description" content="2026-12-23, on the CachyOS desktop: two runs of a small program over the Linux library's own client and Marmot C 0.21.0, with two throwaway accounts, one of them on two devices, and nostr-rs-relay...">
+<meta property="og:title" content="What the tests of the status showed | Kannu's specs">
+<meta property="og:description" content="2026-12-23, on the CachyOS desktop: two runs of a small program over the Linux library's own client and Marmot C 0.21.0, with two throwaway accounts, one of them on two devices, and nostr-rs-relay...">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="What the tests of the status showed | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li><li><a href="../../status/">The status</a></li></ol></nav>
+<h1>What the tests of the status showed</h1>
+<div class="text">
+<p>2026-12-23, on the CachyOS desktop: two runs of a small program over the Linux library's own client
+and Marmot C 0.21.0, with two throwaway accounts, one of them on two devices, and nostr-rs-relay
+[1] in a container on loopback. A proxy before the relay refused an event and kept it, kept one
+without an answer, lost one, or cut every connection.</p>
+<p>Run, and seen as the rules above say:</p>
+<ul>
+<li>Kind 4850 arrives on a friend's device and on the account's other device with its content
+unchanged, spaces included.</li>
+<li>The row of a status that was sent, refused, never answered, lost, or made without a connection.
+The refused one was marked not sent at once, and the friend and the other device had it all the
+same. A status and a clear made without a connection were still waiting after a restart, and were
+sent within 7 seconds of the relay's return.</li>
+<li>An app killed 3 seconds after the call, with one status given to the relay and one waiting behind
+it: both were sent within 21 seconds of the next start, whether or not the relay had kept the
+first.</li>
+<li>The same content sent again after a refusal is a new row, and is sent. Within the same second
+Marmot refuses it with &quot;message identity collision&quot;.</li>
+<li>The size at the relay: 1,192 characters of encrypted content for a clear, a one-letter status,
+and texts of 80 emoji, 80 quotation marks, 80 backslashes and 80 slashes. Without the spaces a
+one-letter status had 628.</li>
+</ul>
+<p>Read in Marmot's code or on the makers' pages and not run: that <code>marmot_messages</code> counts its limit
+after the kinds and the blocks, newest first by the sender's clock [10], and all of
+<a class="spec" href="../../status/the-offer-from-a-focus/">The offer from a Focus</a>.</p>
+<p>Run as a model of the rules in Python, not as an app's code: two devices of one account, a friend
+and three groups, in random orders of presses, crashes, lost connections, late events, removals and
+new invitations. 20,000 orders had clocks that were right or 500 seconds off, and 20,000 began with
+a press by a clock two hours ahead. In 1 of the 40,000 two presses had the same <code>at</code> and both their
+statuses stood, against 290 with a step of 1 in place of the random one. In every order the friend
+and both devices ended with the same in each group and with nothing older than the highest <code>at</code>,
+apart from a status that reached nobody after a removal. No clear took the newest status away, and
+none was still being sent. With the clear at an acceptance sent after the word to Marmot, the
+friend still saw an older status in 8, and without that clear in 3,690.</p>
+<p>Not run at all: the rules of this section in an app, that clear on a real group after a removal,
+the voice room's mark, a row that Marmot invalidates because the group went on without it, more
+than two members, a phone, and MarmotKit.</p>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/status.md">status.md on GitHub</a></footer>
+</main>
+</body>
+</html>

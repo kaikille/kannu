@@ -1,0 +1,448 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>What the Linux tests showed | Kannu's specs</title>
+<meta name="description" content="On 2026-12-08, on the CachyOS desktop.">
+<meta property="og:title" content="What the Linux tests showed | Kannu's specs">
+<meta property="og:description" content="On 2026-12-08, on the CachyOS desktop.">
+<meta property="og:image" content="https://kaikille.github.io/kannu/specs/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="96x96" href="../../icon.png">
+<link rel="apple-touch-icon" href="../../touch-icon.png">
+<link rel="stylesheet" href="../../specs.css">
+<script src="../../specs.js"></script>
+</head>
+<body>
+<main data-site="Kannu's specs" data-title="What the Linux tests showed | Kannu's specs">
+<nav class="way" aria-label="Levels above"><ol><li><a href="../../">Kannu's specs</a></li><li><a href="../../design/the-linux-app/">The Linux app</a></li></ol></nav>
+<h1>What the Linux tests showed</h1>
+<div class="text">
+<p>On 2026-12-08, on the CachyOS desktop.</p>
+<ul>
+<li>The 23 tests of <code>kannu_core</code> pass in 0.1 seconds, and pass again inside a namespace with no
+network (<code>unshare -rn</code>). They open Marmot C's real runtime on a temporary root without starting
+it, and map hand-made Marmot C records. A second client on the same root is refused with
+<code>RuntimeBusy</code>, as on the Mac.</li>
+<li>The WebRTC probe made a PeerConnectionFactory with the dummy audio device, a PeerConnection
+with an audio and a video section, and an offer of about 4470 bytes with opus, VP8 and H.264, alone
+and inside a Qt 6 program that also linked Qt Qml and Qt Quick. It loaded neither <code>libpulse</code>,
+<code>libpipewire</code> nor <code>libasound</code> (<code>LD_DEBUG=files</code>).</li>
+<li>The relay test over <code>relay.primal.net</code>, started at 19:17:10 EET: both accounts were created,
+and Alice's was not published within the test's 60 seconds, so the test stopped there. That
+run logged nothing more; the log of Marmot's faults was added after it.</li>
+<li>The same test over <code>nos.lol</code> at 19:19:37 EET: both accounts were published within a second,
+and Bob was reported not added, <code>lookupIncomplete</code>, as <code>nos.lol</code> reported the Mac's invitee,
+see <a class="spec" href="../../design/relays/">Relays</a>. So this client publishes accounts. Alice's staying unpublished on
+<code>relay.primal.net</code> matches the Mac's failed publishes there the same afternoon, see
+<a class="spec" href="../../design/what-the-tests-showed/">What the tests showed</a>, whose open question holds here too.</li>
+<li>The relay test over <code>relay.primal.net</code> again at 20:05:00 EET, with the log of Marmot's faults:
+for both accounts Marmot reported &quot;generated account publication retry scheduled: transport&quot;
+after 13 and again after 29 seconds, then &quot;generated account publication deferred: transport&quot;
+after 41 seconds. Alice's account stayed <code>publishing</code> until the test stopped after 62
+seconds. The first fault came after 13 seconds, as the Mac's &quot;publish failed: send event timed
+out&quot; did that afternoon.</li>
+</ul>
+<p>On 2026-12-09, on the same desktop.</p>
+<ul>
+<li>ctest runs 61 tests in 0.8 seconds: 33 of <code>kannu_core</code>, of which the 2 relay tests are skipped
+unless asked for, and 28 of the view models over the fake service. All pass, and pass again
+with no network (<code>unshare -rn</code>).</li>
+<li>The relay tests, run once from 18:57:44 to 18:57:53 EET over <code>relay.primal.net</code>, both passed.
+In the chat test, 4.86 seconds, Alice's account was <code>networkReady</code> at once and Bob's after a
+second, each text reached the other side within 4 seconds, and the custom event 4242 went out.
+In the sign-in test, 3.65 seconds, an account made by the client was <code>networkReady</code> at once; a
+sign-in with its key that was cancelled left no account and an empty store; a second sign-in
+stopped once, at the device notice, which offered Continue and Try again and said other
+sign-ins were possible, and was ready after one answer. So the timeouts on <code>relay.primal.net</code>
+of 2026-12-08 did not come back.</li>
+<li><code>kannu_view_shots</code> drew nine screens under <code>org.kde.desktop</code> with this desktop's Breeze Dark
+colours, and again under Fusion and under Union. Fixed after looking at them: delivery labels
+and message text near black on the dark scheme, icon-only buttons empty under Fusion, and
+message bubbles one letter wide, as a wrapping text area reports its wrapped width. Left as
+found: under Union the selected chat has no highlight, and buttons and the message field have
+no frame. qmllint reports nothing on the views.</li>
+</ul>
+<p>On 2026-12-10, on the same desktop.</p>
+<ul>
+<li><code>libkannu_webrtc.so</code>, 17 MB, exports the 11 functions <code>kannu_call_*</code> and nothing else
+(<code>nm -D --defined-only</code>). Of the C++ runtime it imports only glibc's <code>__cxa_atexit</code> and
+<code>__cxa_finalize</code>, and it needs <code>libX11</code>, <code>libm</code>, <code>libgcc_s</code> and <code>libc</code>, no <code>libstdc++</code>
+(<code>readelf -d</code>). The app <code>kannu</code> imports <code>_Znwm</code> and <code>_ZdlPvm</code> from <code>libstdc++</code>, and with
+<code>LD_DEBUG=bindings</code> the tests' own code, <code>libQt6Core</code>, <code>libQt6Qml</code> and <code>libQt6Network</code> bind
+<code>_Znwm</code> to <code>/usr/lib/libstdc++.so.6</code>.</li>
+<li>ctest runs 92 tests in 3.3 seconds: 50 of <code>kannu_core</code>'s client, configuration, mapping,
+room and event tests, 7 of the WebRTC engine, the 2 relay tests, skipped unless asked for, and 33 of the view
+models. All pass, five runs of the 26 room, event and engine tests in a row too. In a namespace
+with no network (<code>unshare -rn</code>) they pass once its loopback interface is up; with it down, as
+<code>unshare -rn</code> leaves it, the engine tests fail, as two engines then have no address to link on.</li>
+<li>Two engines in one process linked over loopback: the offer was 4610 bytes with 2 candidates,
+the answer 4443 bytes, both carried a certificate fingerprint, and each side received 22 audio
+packets within 0.6 seconds. The process loaded neither <code>libpulse</code>, <code>libasound</code>, <code>libpipewire</code>
+nor <code>libjack</code> (<code>/proc/self/maps</code>). With one digit of the fingerprint changed, in the answer and
+again in the offer, the deceived side's link failed after 50 and 0 milliseconds, never reported
+connected, and no audio packet arrived at either side.</li>
+<li>Every offer and answer carried the video section open both ways, its codecs in the order H.264
+(six profiles), VP8 and red, each followed by its rtx, then ulpfec, within the 32768-byte limit. An offer cut to
+its audio section was answered with audio alone. Since 2026-12-23 they are VP8 and red, each
+with its rtx, then ulpfec, and an offer with H.264 put first was answered without it and
+carried a screen.</li>
+<li>Three rooms over real engines and the fake group's hub, joined at the same moment so that
+offers crossed, each ended linked to both others within 0.2 seconds, and after one left the
+other two kept their link.</li>
+<li>The relay tests, run once at 09:22 EET over <code>relay.primal.net</code>, both passed in 9.0 seconds. In
+the chat test, 5.33 seconds, the voice room part followed: Alice joined, Bob's device saw her in
+the room, Bob joined, Alice's offer (5063 bytes) and Bob's answer (4891 bytes) crossed the relay
+and both reported the link connected within the same second, audio packets arrived at both, and
+Bob's leave reached Alice and dropped the link. Marmot did not hand Alice's device its own join
+back. The sign-in test took 3.68 seconds, as on 2026-12-09.</li>
+<li><code>kannu_view_shots</code> drew 14 screens, 5 of them the voice room's: outside the room with a member
+in it, in it muted with one link connected, one connecting and one that could not connect, in
+it alone, in another chat's room, and the error of a missing microphone. Fixed after looking at
+them: the link states near black, from a palette the style does not fill, and 15 pixels of
+empty bar under the Join button, the desktop style's least height for a tool bar. qmllint
+reports nothing on the views.</li>
+</ul>
+<p>On 2026-12-12, on the same desktop.</p>
+<ul>
+<li>ctest runs 94 tests, all pass.</li>
+<li>Both relay tests passed over a second strfry 1.1.3 that the Pi's admin account ran on the
+Pi's port 7778, with the write policy of <a class="spec" href="../../design/the-pi-relay/">The Pi relay</a> and its member list
+open, reached through an SSH tunnel at <code>ws://127.0.0.1:7778</code>: the chat test with the voice
+room in 3.87 seconds, the sign-in test in 1.56. The policy refused nothing, and the relay held
+kinds 0, 3, 10002, 10050, 30443, 1059 and 445.</li>
+<li>With the member list closed, the relay refused all 29 events of the two throwaway accounts,
+of kinds 0, 3, 10002, 10050 and 30443. Marmot reported each account's publication as retried,
+then deferred, for <code>transport</code>, and the test stopped after 61 seconds with Alice's account
+still <code>publishing</code>. Not checked: whether Marmot publishes a deferred account once its key is
+on the list.</li>
+<li>With the policy in the Pi's own relay and Funnel on, both relay tests passed five times out of
+five over <code>wss://raspi5.tailfe8ffc.ts.net</code>, the chat test in 8.6 to 9.2 seconds in the three
+runs that printed its time, while the member list was open for them. Through an SSH tunnel to
+the same relay at <code>ws://127.0.0.1:7777</code> the chat test failed in 8 of the 31 runs whose end was
+logged, each failure that printed its stage while waiting for Bob's chat list to preview
+his reply. In each failure Alice's message and Bob's reply carried the same second, and Marmot
+showed the reply before Alice's message in Bob's chat and kept Alice's as the preview. So
+Marmot orders a chat by whole seconds, and two messages of one second can show in either
+order, which a fast relay makes likely. The test now sends Bob's reply in the next second;
+after that both tests passed 12 runs out of 12 through the tunnel.
+For a person this is a known limit of Marmot, on every platform, with no fix in Kannu: a message
+one sends marks everything before it as read, so a friend's message that carries the second of
+one's own and an id that sorts before it stays without an unread mark. On 2026-12-23, in the
+Android emulator over the local test relay with MarmotKit 0.21.0, that happened to the answer in
+11 of 30 rounds that answered as fast as the test could, and in 0 of 30 that answered in the next
+second. Counted on Android alone.</li>
+<li>Both relay tests passed six runs out of six on nostr-rs-relay 0.10.0 in rootless Docker on
+the desktop at <code>ws://127.0.0.1:7777</code>: the chat test with the voice room in 7.8 to 7.9 seconds,
+the sign-in test in 1.7 to 1.8.</li>
+<li>The app started for the first time, at Akira's &quot;Yes, start it&quot;, as
+<code>kannu --test-relay ws://127.0.0.1:7777</code> on that relay, driven through its accessibility
+interface (AT-SPI) with <code>QT_LINUX_ACCESSIBILITY_ALWAYS_ON=1</code>. The window showed the welcome
+screen. Create a new key opened the empty chat list within 8 seconds, with no dialog: the
+key went into KWallet's wallet <code>kdewallet</code> as one item of the service <code>app.kannu.test</code>, the
+data into <code>~/.local/share/kannu/marmot-test</code> (2.7 MB), and the relay received the account's
+kinds 0, 3, 10002, 10050 and 30443. Your key showed the generated name and the 63-character
+npub, read-only, with Copy. The app printed nothing and quit on SIGTERM.</li>
+<li>A second start the same day, at Akira's &quot;Yes, start it&quot;, read the key back from KWallet with
+no dialog and opened the same account's chat list, Brisk Elk with the same npub. The relay was
+a new container, emptied since the first start, and in 63 seconds the app connected to it five
+times and published nothing, so the account's events, its key package among them, were not on
+it. Not checked: whether Marmot publishes them again later, or after a relay comes back
+emptied; how the window looks; a group, a chat and the voice room in the app.</li>
+</ul>
+<p>On 2026-12-13, on the same desktop, with screen sharing built.</p>
+<ul>
+<li><code>libkannu_webrtc.so</code>, 17 MB, exports the 19 functions <code>kannu_call_*</code> and nothing else
+(<code>nm -D --defined-only</code>). It needs <code>libX11</code>, <code>libm</code>, <code>libgio-2.0</code>, <code>libgobject-2.0</code>,
+<code>libglib-2.0</code>, <code>libgbm</code>, <code>libdrm</code>, <code>libgcc_s</code> and <code>libc</code> (<code>readelf -d</code>); <code>libpipewire-0.3.so.0</code>
+and <code>libEGL.so.1</code> appear only as names it loads at run time (<code>strings</code>), and it imports no
+<code>pw_</code> symbol.</li>
+<li>ctest runs 110 tests in 21.5 seconds: 59 of <code>kannu_core</code>'s client, configuration, mapping, room
+and event tests, 13 of the WebRTC engine, the 2 relay tests, skipped unless asked for, and 36
+of the view models. All pass, five runs of the 47 room, event and engine tests in a row too,
+and in a namespace with no network but its loopback interface (<code>unshare -rn</code>). The engine
+tests still load no sound library, <code>libpipewire</code> among them (<code>/proc/self/maps</code>).</li>
+<li>Between two engines over loopback, with generated pictures, a still share sent again every 100
+milliseconds and a screen off after 1 second, as the Mac's tests have it: a share started and
+stopped on a linked pair with no new offer or answer. The other engine's screen came on 100
+milliseconds after the start, measured in steps of 50; the first picture arrived
+at 640 by 360, its size; of a screen that changed 20 times a second, 37 pictures arrived in 2
+seconds; and the screen went off 1001 milliseconds after the stop. A link offered and one
+answered while the device shared both carried the pictures. A screen of 2560 by 1440 arrived
+as 1920 by 1080.</li>
+<li>At the app's own timings, a share sent again every second and a screen off after 3 seconds,
+one still picture of 1920 by 1080 kept the other engine's screen on for 9 seconds: 6 pictures
+arrived, at most 2051 milliseconds apart. How many of the pictures sent were dropped is not
+counted.</li>
+<li>A source that ended by itself after 10 pictures ended the share: the engine reported it, stopped
+the source once, and the other engine's screen came on and went off. A picker closed with
+nothing chosen started no share and gave <code>screenNotPicked</code>. An offer cut to its audio section
+was answered with audio alone while the answering engine shared.</li>
+<li>The relay tests on nostr-rs-relay 0.10.0 in rootless Docker at <code>ws://127.0.0.1:7777</code> both
+passed, the chat test in 7.43 seconds and the sign-in test in 1.74. In the voice room part
+Alice's offer was 5056 bytes and Bob's answer 4893; Alice then shared a generated screen and
+Bob's device showed it within the same second, by the test's log of whole seconds, and went
+off 3 seconds after she stopped.</li>
+<li><code>kannu_view_shots</code> drew 16 screens, 2 of them new: a room in which this device shares and
+Leo's screen shows a generated picture of 1280 by 720 under the bar, with &quot;Sharing a screen&quot; in
+his row, and the message for a picker closed with nothing chosen. Fixed after looking at them:
+the share button's icon, <code>monitor</code>, is drawn in its own colours, which the desktop style does
+not tint green while sharing; <code>monitor-symbolic</code> takes the tint. qmllint reports nothing on the
+views.</li>
+</ul>
+<p>On 2026-12-13 from 14:19 to 14:24 EET, the first test of KDE's real picker, at Akira's &quot;Yes,
+try it&quot;: the app on its test account and the test relay, nostr-rs-relay in rootless Docker at
+<code>ws://127.0.0.1:7777</code>, and a throwaway peer built outside the repository, a <code>KannuClient</code> with a
+<code>MemorySecretStore</code> and a <code>WebRTCCallEngine</code> with the silent device, no STUN server and every
+address of the machine. The session drove the app and the picker through AT-SPI alone, with the
+desktop's accessibility switched on for the test and off again after it, and took no screen
+capture.</p>
+<ul>
+<li>The app made the group &quot;Picker test&quot; with the peer, which had the invitation and accepted it
+by 14:20:43. The app joined the voice room at 14:20:51.8, which turned the microphone on, and
+the peer reported the link connected 0.2 seconds later.</li>
+<li>Share screen at 14:21:02.9 brought up KDE's dialog: the screens, the full workspace, a new
+virtual output, a region, and the open windows, one of them named Kannu. Its option &quot;Allow the
+application to do this without asking next time&quot; was ticked; the test unticked it. Pressing
+Kannu's window chose it and closed the dialog at once, with no separate button to confirm, and
+the peer's screen came on 0.79 seconds after the press. The first picture was 960 by 668
+pixels, where the window is 960 by 640 in <code>Main.qml</code>.</li>
+<li>Over 39 seconds of the still window 43 pictures arrived, all 960 by 668: 11 in the first 5
+seconds, then one a second, at most 2.0 seconds apart. The peer's screen stayed on. The app's
+button read Stop sharing, and its row for the peer showed it connected and not sharing. The
+app's log shows OpenH264 encoding, so the two agreed on H.264, and its rate control reported
+skipped frames.</li>
+<li>Stop sharing at 14:22:26.7: the last picture had arrived at 14:22:26.3 and the peer's screen
+went off at 14:22:29.3, 3 seconds after it.</li>
+<li>A second Share screen at 14:22:36.9 brought the dialog up again. It offers no cancel or close
+control through AT-SPI, and Claude Code's permission check refused closing it through KWin's
+scripting, so a picker closed with nothing chosen was not tried. While the dialog was up the
+app's button still read Share screen.</li>
+<li>Leave at 14:23:21.6: the peer saw it at once, and <code>pactl</code> then listed no recording stream from
+Kannu. The app quit on SIGTERM at 14:23:29 and the dialog closed with it. The microphone was on
+from 14:20:51.8 to 14:23:21.6, 2.5 minutes.</li>
+</ul>
+<p>The choice of a microphone and a speaker, 2026-12-23, on a private PipeWire server of the test's
+own with two made-up devices of each kind, and no window or real device:</p>
+<ul>
+<li>20 readings of the devices opened no stream, and a started engine with no link had none open.</li>
+<li>Between two engines in one process, a call moved to a picked microphone and speaker and back to
+the default while it ran, with 50 packets in the second after each switch.</li>
+<li>The picked microphone was taken away: the call went on with the default one. It came back, and
+the call returned to it.</li>
+</ul>
+<p>A lost link, 2026-12-24, with two rooms in one process, each over a real engine, in a network of
+their own whose loopback went down 6 seconds into the call, over a group in memory:</p>
+<ul>
+<li>WebRTC said that the link lost its packets after 7.5 seconds, and the engine that it failed 10
+seconds after that.</li>
+<li>Down for 10 seconds, the link went on by itself 0.1 seconds after the network was back, and no
+join was sent.</li>
+<li>Down for 20 seconds, with the app told that it had no relay: no join went out meanwhile. One did
+4.0 seconds after the network was back, and the sound's link was up 0.1 seconds later.</li>
+<li>Down for 40 seconds with the relay still answering: the first join went out 1.0 second after the
+failure, and the link it opened failed after its 30 seconds. The second join brought it back, 9.7
+seconds after the network. Both devices had seen the failure each time, and one join was enough.</li>
+</ul>
+<p>Who is speaking, 2026-12-24, on a private PipeWire with made-up devices: made-up sounds played into
+the microphone of one engine, and what another engine on loopback found of it five times a second.
+Loudness is in dB, 0 the loudest:</p>
+<table role="table">
+<thead role="rowgroup"><tr role="row"><th role="columnheader">Sound into the microphone</th><th role="columnheader">Loudest look</th><th role="columnheader">Middle look</th><th role="columnheader">Looks at -45 or louder</th><th role="columnheader">Time the mark was lit</th>
+</tr>
+</thead><tbody role="rowgroup">
+<tr role="row"><td role="cell"><span class="column" aria-hidden="true">Sound into the microphone</span>Digital silence</td><td role="cell"><span class="column" aria-hidden="true">Loudest look</span>-127</td><td role="cell"><span class="column" aria-hidden="true">Middle look</span>-127</td><td role="cell"><span class="column" aria-hidden="true">Looks at -45 or louder</span>0 %</td><td role="cell"><span class="column" aria-hidden="true">Time the mark was lit</span>0 %</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Sound into the microphone</span>Noise at -60</td><td role="cell"><span class="column" aria-hidden="true">Loudest look</span>-56</td><td role="cell"><span class="column" aria-hidden="true">Middle look</span>-57</td><td role="cell"><span class="column" aria-hidden="true">Looks at -45 or louder</span>0 %</td><td role="cell"><span class="column" aria-hidden="true">Time the mark was lit</span>0 %</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Sound into the microphone</span>Noise at -50</td><td role="cell"><span class="column" aria-hidden="true">Loudest look</span>-46</td><td role="cell"><span class="column" aria-hidden="true">Middle look</span>-46</td><td role="cell"><span class="column" aria-hidden="true">Looks at -45 or louder</span>0 %</td><td role="cell"><span class="column" aria-hidden="true">Time the mark was lit</span>0 %</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Sound into the microphone</span>A voice at full level</td><td role="cell"><span class="column" aria-hidden="true">Loudest look</span>-8</td><td role="cell"><span class="column" aria-hidden="true">Middle look</span>-36</td><td role="cell"><span class="column" aria-hidden="true">Looks at -45 or louder</span>57 %</td><td role="cell"><span class="column" aria-hidden="true">Time the mark was lit</span>94 %</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Sound into the microphone</span>The same 15 dB lower</td><td role="cell"><span class="column" aria-hidden="true">Loudest look</span>-17</td><td role="cell"><span class="column" aria-hidden="true">Middle look</span>-37</td><td role="cell"><span class="column" aria-hidden="true">Looks at -45 or louder</span>54 %</td><td role="cell"><span class="column" aria-hidden="true">Time the mark was lit</span>94 %</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Sound into the microphone</span>30 dB lower</td><td role="cell"><span class="column" aria-hidden="true">Loudest look</span>-27</td><td role="cell"><span class="column" aria-hidden="true">Middle look</span>-47</td><td role="cell"><span class="column" aria-hidden="true">Looks at -45 or louder</span>47 %</td><td role="cell"><span class="column" aria-hidden="true">Time the mark was lit</span>100 %</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Sound into the microphone</span>40 dB lower</td><td role="cell"><span class="column" aria-hidden="true">Loudest look</span>-37</td><td role="cell"><span class="column" aria-hidden="true">Middle look</span>-62</td><td role="cell"><span class="column" aria-hidden="true">Looks at -45 or louder</span>28 %</td><td role="cell"><span class="column" aria-hidden="true">Time the mark was lit</span>85 %</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Sound into the microphone</span>15 dB lower, in noise at -60</td><td role="cell"><span class="column" aria-hidden="true">Loudest look</span>-14</td><td role="cell"><span class="column" aria-hidden="true">Middle look</span>-45</td><td role="cell"><span class="column" aria-hidden="true">Looks at -45 or louder</span>50 %</td><td role="cell"><span class="column" aria-hidden="true">Time the mark was lit</span>94 %</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Sound into the microphone</span>15 dB lower, in noise at -45</td><td role="cell"><span class="column" aria-hidden="true">Loudest look</span>-14</td><td role="cell"><span class="column" aria-hidden="true">Middle look</span>-35</td><td role="cell"><span class="column" aria-hidden="true">Looks at -45 or louder</span>98 %</td><td role="cell"><span class="column" aria-hidden="true">Time the mark was lit</span>100 %</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Sound into the microphone</span>Clicks of a keyboard</td><td role="cell"><span class="column" aria-hidden="true">Loudest look</span>-22</td><td role="cell"><span class="column" aria-hidden="true">Middle look</span>-76</td><td role="cell"><span class="column" aria-hidden="true">Looks at -45 or louder</span>5 %</td><td role="cell"><span class="column" aria-hidden="true">Time the mark was lit</span>22 %</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>Over the 11 seconds of each voice the mark changed 1 to 5 times. With a hold of 0.4 seconds it
+changed 15 to 23 times in five of the six, and with a limit of -50 the noise at -50 lit it.</li>
+<li>The level in WebRTC's statistics, which is that of the loudest sample, was above -45 in 95 % of
+the looks at the clicks and in 62 % of those at the noise at -60.</li>
+<li>What a device found of its own sound was what the other end found, within the time between two
+looks.</li>
+<li>Four rooms in one process, each linked to the three others: the looks took 0.33 % of one processor
+core for each room, beside 4.8 % for the call. With two rooms, 0.09 % beside 2.9 %.</li>
+</ul>
+<p>Who is muted, 2026-12-24:</p>
+<ul>
+<li>On a made-up microphone, no sound packet arrived after the mute, and sound was back within 0.2
+seconds of its end. The other packets went on: 3 to 7 between two looks while the other end sent
+sound, 0 to 2 with gaps of up to 1.3 seconds while both were muted.</li>
+<li>Two rooms on loopback with silent devices, both muted, ten times: &quot;Muted&quot; came 1.2 to 1.8 seconds
+after the mute and went 0.01 to 0.21 seconds after its end.</li>
+<li>With nobody muted, the network was taken away for 0.5, 0.9, 1.3, 1.7, 2.5, 3.5, 4.5 and 12 seconds
+and given back. &quot;Muted&quot; was never shown. The one of 12 seconds showed &quot;Connecting again&quot;.</li>
+<li>127, the number of digital silence, is no sign of a mute: a live microphone that gave zeros had it
+in every packet, and so had pauses in the recording of a voice.</li>
+</ul>
+<p>How the sound is sent, 2026-12-24, with a recorded voice from one engine to another through a relay
+on loopback that lost sound packets and delayed them by up to 10 ms, 60 seconds each. The figures
+are the share of the sound that the other end had to make up:</p>
+<table role="table">
+<thead role="rowgroup"><tr role="row"><th role="columnheader">Packets lost</th><th role="columnheader">Opus alone</th><th role="columnheader">With Opus' own repair, as before</th><th role="columnheader">With the packet before too, as now</th>
+</tr>
+</thead><tbody role="rowgroup">
+<tr role="row"><td role="cell"><span class="column" aria-hidden="true">Packets lost</span>1 %, one at a time</td><td role="cell"><span class="column" aria-hidden="true">Opus alone</span>1.2 %</td><td role="cell"><span class="column" aria-hidden="true">With Opus' own repair, as before</span>0.4 %</td><td role="cell"><span class="column" aria-hidden="true">With the packet before too, as now</span>0 %</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Packets lost</span>3 %</td><td role="cell"><span class="column" aria-hidden="true">Opus alone</span>2.7 %</td><td role="cell"><span class="column" aria-hidden="true">With Opus' own repair, as before</span>0.8 %</td><td role="cell"><span class="column" aria-hidden="true">With the packet before too, as now</span>0 %</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Packets lost</span>5 %</td><td role="cell"><span class="column" aria-hidden="true">Opus alone</span>4.7 %</td><td role="cell"><span class="column" aria-hidden="true">With Opus' own repair, as before</span>1.3 %</td><td role="cell"><span class="column" aria-hidden="true">With the packet before too, as now</span>0.06 %</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Packets lost</span>10 %</td><td role="cell"><span class="column" aria-hidden="true">Opus alone</span>9.8 %</td><td role="cell"><span class="column" aria-hidden="true">With Opus' own repair, as before</span>2.6 %</td><td role="cell"><span class="column" aria-hidden="true">With the packet before too, as now</span>0.12 %</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Packets lost</span>5 %, three in a row on average</td><td role="cell"><span class="column" aria-hidden="true">Opus alone</span>4.4 %</td><td role="cell"><span class="column" aria-hidden="true">With Opus' own repair, as before</span>3.2 %</td><td role="cell"><span class="column" aria-hidden="true">With the packet before too, as now</span>2.2 %</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Packets lost</span>10 %, three in a row on average</td><td role="cell"><span class="column" aria-hidden="true">Opus alone</span>8.8 %</td><td role="cell"><span class="column" aria-hidden="true">With Opus' own repair, as before</span>4.8 %</td><td role="cell"><span class="column" aria-hidden="true">With the packet before too, as now</span>3.0 %</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>Sent were 29 kbit/s of sound before and 58 to 60 now, in 50 packets a second either way. Two
+earlier packets in each took 88 and left 1.7 % to make up at 5 % lost in threes, so one it is.</li>
+<li>The sound waited 21 ms in the other end's buffer with no loss, either way. With loss it was 30 to
+37 ms before and 37 to 58 now. Delayed by up to 40 ms and with no loss it was 55 and 65.</li>
+<li>At 48 and 64 kbit/s the voice's spectrum came nearer to that at 256 by 1.1 dB at most in any band.
+Nobody has listened, so Opus stays at WebRTC's 32.</li>
+<li>WebRTC's processing was on with made-up devices and did its work. Noise at -60 went out 17 dB
+lower than without noise suppression. The loudest of a voice went out 10 to 12 dB louder than
+without gain control. A speaker wired straight into the microphone went out 31 dB lower than
+without echo cancellation in the first 5 seconds and 69 dB lower after 15. With three programs in
+between, which held the sound back and let 30 % of it through, it was 12 dB and 3 dB: together
+they held it back by 997 ms, and WebRTC looks for an echo at most 512 ms back. The table below has
+the longer search. A real speaker and microphone in a room were not tried.</li>
+</ul>
+<p>How much quieter a speaker's sound went out than without echo cancellation, 2026-12-25, with
+made-up devices that hold it back by an exact time. The rows with a room have 300 ms of reverb,
+noise at -65 and two clocks 50 millionths apart:</p>
+<table role="table">
+<thead role="rowgroup"><tr role="row"><th role="columnheader">Held back</th><th role="columnheader">WebRTC's 512 ms: 1 to 5 s, 5 to 15 s, after</th><th role="columnheader">1952 ms</th>
+</tr>
+</thead><tbody role="rowgroup">
+<tr role="row"><td role="cell"><span class="column" aria-hidden="true">Held back</span>20 to 450 ms</td><td role="cell"><span class="column" aria-hidden="true">WebRTC's 512 ms: 1 to 5 s, 5 to 15 s, after</span>20 to 45 dB, 36 to 54, mostly 57 to 77</td><td role="cell"><span class="column" aria-hidden="true">1952 ms</span>alike</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Held back</span>500 ms</td><td role="cell"><span class="column" aria-hidden="true">WebRTC's 512 ms: 1 to 5 s, 5 to 15 s, after</span>5 dB, 12, 8</td><td role="cell"><span class="column" aria-hidden="true">1952 ms</span>not measured</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Held back</span>550 to 1000 ms</td><td role="cell"><span class="column" aria-hidden="true">WebRTC's 512 ms: 1 to 5 s, 5 to 15 s, after</span>1 to 11 dB, the delay never found</td><td role="cell"><span class="column" aria-hidden="true">1952 ms</span>21 to 32 dB, 36 to 46, 57 to 68, at 1088 ms</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Held back</span>The three programs, 997 ms</td><td role="cell"><span class="column" aria-hidden="true">WebRTC's 512 ms: 1 to 5 s, 5 to 15 s, after</span>2 to 5 dB, 2, 0</td><td role="cell"><span class="column" aria-hidden="true">1952 ms</span>5 to 6 dB, 32 to 33, 55 to 60</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Held back</span>A room, 30 and 250 ms</td><td role="cell"><span class="column" aria-hidden="true">WebRTC's 512 ms: 1 to 5 s, 5 to 15 s, after</span>24 to 28 dB, 34 to 39, 32 to 40</td><td role="cell"><span class="column" aria-hidden="true">1952 ms</span>alike, at 1760 ms</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Held back</span>A room, 1750 ms</td><td role="cell"><span class="column" aria-hidden="true">WebRTC's 512 ms: 1 to 5 s, 5 to 15 s, after</span>7 dB, 3, 1 at 1550 ms</td><td role="cell"><span class="column" aria-hidden="true">1952 ms</span>6 dB, 21 to 32, 36 to 40</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>An exact beat in the music can fool either search for a few seconds: 3 of 9 stretches fell by 17
+to 29 dB in place of about 50 with WebRTC's, 2 of 9 with 1760 ms.</li>
+<li>The longer search takes about 0.3 % of a processor core more.</li>
+<li>Bluetooth stays within 512 ms: the figures found for it were 113 to 351 ms, on the web. Thirty
+stalls of the program of up to 100 ms each took a wired speaker from 44 ms to 120 at most.</li>
+<li>The first seconds with a speaker that late still echo, since the search needs 3 to 7 of them.</li>
+</ul>
+<p>Push to talk, the volumes and the two sounds, 2026-12-25, on made-up devices of a private PipeWire
+and over loopback:</p>
+<ul>
+<li>
+<p>From the key to the first sound packet: 6 to 21 ms, 15 in the middle, over 40 presses. From an
+unmute of the same microphone: 22 to 25 ms. A made-up microphone opens at once, a real one took 47
+to 119 ms on 2026-12-23. After the key the last packet left within 183 to 203 ms.</p>
+</li>
+<li>
+<p>A pause of half a second to two made the listener wait longer for the sound after it, with a mute
+too, and so since 2026-12-23: the packets counted the sound that was sent and not the time that
+went by, which WebRTC takes for a slow network. They count the pause since 2026-12-25. What waited
+in the listener's buffer after rounds of 3 seconds of a voice, 1.5 in the first row:</p>
+<table role="table">
+<thead role="rowgroup"><tr role="row"><th role="columnheader">Not heard for</th><th role="columnheader">Before</th><th role="columnheader">Now</th>
+</tr>
+</thead><tbody role="rowgroup">
+<tr role="row"><td role="cell"><span class="column" aria-hidden="true">Not heard for</span>0.5 seconds, the key</td><td role="cell"><span class="column" aria-hidden="true">Before</span>up to 319 ms</td><td role="cell"><span class="column" aria-hidden="true">Now</span>30 to 40 ms</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Not heard for</span>1 second, the key</td><td role="cell"><span class="column" aria-hidden="true">Before</span>414 to 434 ms</td><td role="cell"><span class="column" aria-hidden="true">Now</span>30 to 40 ms</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Not heard for</span>1.8 seconds, the key</td><td role="cell"><span class="column" aria-hidden="true">Before</span>817 to 838 ms</td><td role="cell"><span class="column" aria-hidden="true">Now</span>30 to 40 ms</td>
+</tr><tr role="row"><td role="cell"><span class="column" aria-hidden="true">Not heard for</span>1 second, a mute</td><td role="cell"><span class="column" aria-hidden="true">Before</span>517 to 536 ms</td><td role="cell"><span class="column" aria-hidden="true">Now</span>30 to 40 ms</td>
+</tr>
+</tbody>
+</table>
+</li>
+<li>
+<p>A tone at -3 dB played at 200 %: 13.5 % of it was distortion with WebRTC's own mixer, 0.01 % with
+Kannu's limit. What stays below -3 dB after the volume is not changed.</p>
+</li>
+<li>
+<p>With a speaker that the microphone heard 10 dB quieter, the two sounds came back to the others at
+-90 dB, and the same sound from another program at -14.</p>
+</li>
+<li>
+<p>The mixer took 0.03 % of a processor core more than WebRTC's with four people.</p>
+</li>
+</ul>
+<p>The push-to-talk key, 2026-12-25, on a virtual KWin 6.8.4 with xdg-desktop-portal 1.22.2, its KDE
+part 6.8.4 and a session bus of its own, all in a sandbox, with made-up key presses. First with a
+program written for the test, then with the app's own <code>PortalTalkKey</code>:</p>
+<ul>
+<li>F8 alone, with Shift or Ctrl held before it: nothing arrived, and the game got the key. KDE
+compares a key together with its modifiers.</li>
+<li>F8, Shift and F8, Ctrl and F8 asked for at once: one dialog with all three filled in, one OK, and
+each told of its press and its end. A modifier pressed or let go in between ended nothing.</li>
+<li>The program in front did not get the key while Kannu listened, and got it again afterwards. It got
+every other key and button.</li>
+<li>The portal's dialog takes no mouse button. A side button that KDE's own settings turn into a key
+worked.</li>
+<li>The next run got the keys without a dialog. KDE keeps them, after a sign-out from Kannu too.</li>
+<li>A dialog closed with Escape counts as a no for good: later runs got no key and no dialog.
+&quot;Choose a key&quot; then opened KDE's settings, and a key set there worked at once. A dialog that ends
+with Kannu counts as a no as well.</li>
+<li>No end of a press arrived when the screen locked, when another program took all shortcuts, or when
+the portal or its KDE part ended. The app took the key as let go at once in all but the second,
+where its 5 minutes hold, and had the key back 1.1 seconds after the portal's end.</li>
+<li>A program that asked for every shortcut through Wayland's inhibitor, and an X11 program that
+grabbed the keyboard, got the key in Kannu's place. An ordinary X11 window did not.</li>
+</ul>
+<p>The keys for mute and deafen, 2026-12-26, with the app's own <code>PortalTalkKey</code> in the same sandbox:</p>
+<ul>
+<li>With push to talk on as well, KDE asked for all in one dialog. Once push to talk had its key, it
+asked for the two new ones alone. It shows no key for them, and OK leaves them without one.</li>
+<li>After Escape in the second dialog push to talk kept its key. While that dialog was open, before
+Escape as before OK, the push-to-talk key did nothing.</li>
+<li>A key set in KDE's settings worked at once, after OK and after Escape. Let go of and asked for
+again, the keys came without a dialog.</li>
+<li>Held for 2 seconds, a key switched once, and pressed twice within a quarter of a second, twice. It
+switched while the push-to-talk key was held too. The program in front got none of these.</li>
+<li>With Shift held first it did nothing, and the program in front got it, as KDE compares a key
+together with its modifiers.</li>
+</ul>
+<p>Not built: translations, a package for other people, the map, the voice room's log in the app, the
+test in which an account of the Linux library chats with the Mac app, and the one in which a Linux
+device and the Mac link in a voice room. Not checked: the app's microphone and speakers, a choice
+among real ones, and its main account outside the test relay; how a call sounds to a person, and how
+the sound and a dropped connection fare on a real network; that the link to the Mac works with its
+DTLS key exchange, see the WebRTC row above; in KDE's picker, a picker closed with nothing chosen,
+the pointer in the pictures, a screen or another app's window shared, a share stopped from the
+desktop and whether a still screen sends pictures; a share between Linux and the Mac either way; the
+window on a real desktop, since the tests that open the dialogs in it and use it with the keyboard
+alone draw it offscreen; the dialogs in the pictures, which show their views alone; push to talk
+and the keys for mute and deafen with a real keyboard, on GNOME or in a game; what a clipboard's
+history on a real desktop does with a copied key, and whether the key stays there once Kannu has
+closed; that nothing is marked as read while the window is minimised, on another virtual desktop or
+on a screen that is off; screen readers.</p>
+<p>Known and not put right yet, 2026-12-23, read in the code beside what the relay tests on the Mac
+showed of Marmot that day. Only a text is marked as read, and only where it is the last row of the
+chat, so a chat keeps its count of unread messages until the next text is seen when:</p>
+<ul>
+<li>The last row is a line on the group, such as a new name, with a new text above it.</li>
+<li>The last row is a message of one's own that waits or was not sent, which stands below everything
+else, and a new text comes above it.</li>
+<li>The newest row is one that Marmot counts and Kannu does not draw, such as a poll of another
+Marmot app.</li>
+</ul>
+</div>
+<footer><a href="https://github.com/kaikille/kannu/blob/main/src/docs/design.md">design.md on GitHub</a></footer>
+</main>
+</body>
+</html>
