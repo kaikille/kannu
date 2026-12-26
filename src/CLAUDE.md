@@ -2,7 +2,7 @@
 
 Everything with your friends, in one app: encrypted chat on Marmot, a voice room, screen sharing and
 a live map. [src/docs/design.md](docs/design.md) holds every decision with its source, and a decision
-changes there first, then in the code. Seven parts have files of their own beside it. All of it
+changes there first, then in the code. Eight parts of it have files of their own beside it. All of it
 is too long to read whole: before any work here, list the headings with `grep -n '^#' src/docs/*.md`,
 then read Decisions, Order of work and the sections on the part in hand, its bullets under Open
 included. A prompt that hands work here to another session names those sections too, never the whole
@@ -71,9 +71,10 @@ root.
 - `src/CLAUDE.md`: this file. `src/installing.md`: what installing Kannu puts where and how each
   part comes out again.
 - `src/docs/`: `design.md`, the decisions, the order of work, what is still open and every part
-  without a file of its own; `android.md`, `guest-rooms.md`, `map.md`, `feed.md`, `status.md`,
-  `money.md` and `members.md`, the spec of each of those parts, with its sources; `development.md`,
-  what a person sets up once.
+  without a file of its own; `windows.md`, how the Windows app is built and what its tests showed;
+  `android.md`, `guest-rooms.md`, `map.md`, `feed.md`, `status.md`, `money.md` and `members.md`, the
+  spec of each of those parts, each file with its sources; `development.md`, what a person sets up
+  once.
 - `src/assets/`: the README's banner, the repository's social preview card and
   `make-images.swift`, which draws both.
 - `src/apple/`: the Swift and SwiftUI app for Mac and iPhone.
@@ -876,8 +877,8 @@ msbuild src/windows/app/Kannu.vcxproj -p:Configuration=Release -p:Platform=x64 `
 ```
 
 Windows installs a package only once it is signed by a certificate it trusts, so a test signs it
-with one of its own: the bullet The Windows app under [Open](docs/design.md#open) says how it
-was tried. `Add-AppxPackage` over SSH is refused with access denied, so the install runs in the
+with one of its own: [The package for the Store](docs/windows.md#the-package-for-the-store) says how
+it was tried. `Add-AppxPackage` over SSH is refused with access denied, so the install runs in the
 desktop's session.
 
 - Sources copied into Windows with `tar` are unpacked with `tar -xmf`, which gives each file the
@@ -889,8 +890,8 @@ desktop's session.
   socket opens and an offer carries no candidates.
 - Windows' clock has to be right. The relays refuse events dated ahead, Marmot reports each
   refusal as `transport`, and an account made then stayed unpublished in a test, also after a
-  restart. Windows in the container keeps UTC as its time zone for that, see the bullet The
-  Windows app under [Open](docs/design.md#open).
+  restart. Windows in the container keeps UTC as its time zone for that, see
+  [The Windows app](docs/windows.md).
 
 ## Building and testing the Android app
 
