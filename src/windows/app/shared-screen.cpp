@@ -56,6 +56,7 @@ public:
 private:
     void buildButtons();
     void followPointer();
+    void finishDoubleTap();
     void followTouch();
     void followKeys();
     void render();
@@ -89,6 +90,8 @@ private:
     bool isAwake_ = false;
     PictureZoom::Point pointer_{-1, -1};
     bool isMoved_ = false;
+    bool isPressed_ = false;
+    bool isDoubleTapped_ = false;
     Connection changed_;
     Connection pictureChanged_;
 };
@@ -198,10 +201,21 @@ void SharedScreen::followPointer() {
         if (std::exchange(self->pointer_, now) == now) return;
         self->wake();
     });
-    root_.PointerPressed(weakly(
-        *this, [](SharedScreen& self) { self.root_.Focus(xaml::FocusState::Pointer); }));
-    root_.DoubleTapped(
-        weakly(*this, [](SharedScreen& self) { self.voice_->switchFullScreen(); }));
+    root_.PointerPressed(weakly(*this, [](SharedScreen& self) {
+        self.isPressed_ = true;
+        self.isDoubleTapped_ = false;
+        self.root_.Focus(xaml::FocusState::Pointer);
+    }));
+    // Comes as the second press goes down. The pressed window comes to the front as the button goes
+    // up, over a full screen that opened meanwhile.
+    root_.DoubleTapped(weakly(*this, [](SharedScreen& self) {
+        self.isDoubleTapped_ = true;
+        self.finishDoubleTap();
+    }));
+    root_.PointerReleased(weakly(*this, [](SharedScreen& self) {
+        self.isPressed_ = false;
+        self.finishDoubleTap();
+    }));
     root_.PointerWheelChanged([weak = weak_from_this()](
                                   auto&&, xinput::PointerRoutedEventArgs const& args) {
         using winrt::Windows::System::VirtualKeyModifiers;
@@ -228,6 +242,12 @@ void SharedScreen::followPointer() {
         self->placePicture();
         args.Handled(true);
     });
+}
+
+void SharedScreen::finishDoubleTap() {
+    if (isPressed_ || !std::exchange(isDoubleTapped_, false)) return;
+    root_.DispatcherQueue().TryEnqueue(
+        weakly(*this, [](SharedScreen& self) { self.voice_->switchFullScreen(); }));
 }
 
 // Fingers on the screen, and a drag with the mouse.
