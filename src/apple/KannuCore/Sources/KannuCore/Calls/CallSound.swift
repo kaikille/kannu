@@ -18,6 +18,8 @@ struct CallHearing: Equatable {
     var isMuted = false
     /// Whether nobody is played, whatever a link's own switch says.
     var isSilenced = false
+    /// Whether steady noise is taken out of what the microphone records.
+    var suppressesNoise = true
 }
 
 /// What the person chose for the sound of their calls, as the call engines read it, and what the
