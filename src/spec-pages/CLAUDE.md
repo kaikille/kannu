@@ -35,11 +35,11 @@ While that runs, http://127.0.0.1:4817/clicks.html opens every page at a phone's
 each link to another level, and with `?width=1440` at a laptop's. Run both after a change to
 `site/`: each ends with "0 problems. Done." in about 10 seconds, in a tab that stays in front.
 
-The pages are for https://kaikille.github.io/kannu/specs/, in `specs/` on the branch `gh-pages`
+The pages are at https://kaikille.github.io/kannu/specs/, in `specs/` on the branch `gh-pages`
 beside the guests' page, and each of the two publish scripts leaves the other's files as they are.
-They are not published yet (2026-12-26). Like the guests' page, they change what others see, so a
-session asks Akira before each publish. The script takes the specs and the program at `HEAD`, or
-at the commit it is given, once that is on `main`:
+Like the guests' page, they change what others see, so a session asks Akira before each publish. The
+script takes the specs and the program at `HEAD`, or at the commit it is given, once that is on
+`main`:
 
 ```bash
 src/spec-pages/publish.sh
