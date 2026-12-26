@@ -1130,8 +1130,8 @@ Windows by its shared code, and since 2026-12-26 on the Mac and the iPhone. A si
 
 A volume for each person, push to talk and a sound when people come and go, since 2026-12-25, on
 Linux and on Windows by its shared code, and since 2026-12-26 the volume and the sound on Android,
-which has no push to talk yet, the volume on the Mac and the iPhone, and push to talk on the Mac. How
-the Mac differs is under [The Mac and iPhone build](#the-mac-and-iphone-build). Akira, 2026-12-24: "yes", the answer to "Shall I also add
+which has no push to talk yet, and on the Mac and the iPhone, and push to talk on the Mac. How the
+Mac differs is under [The Mac and iPhone build](#the-mac-and-iphone-build). Akira, 2026-12-24: "yes", the answer to "Shall I also add
 volume per person, push to talk and join and leave sounds to the voice room?" Every rule of the
 three is Claude's. None of them sends anything of its own or needs an event. The choices are one
 person's on one device, hold in every call of the app, a guest room's too, and are kept until the
@@ -1177,7 +1177,8 @@ The sound when people come and go:
 - They play through the speaker of the call, before the echo canceller reads what is played, so the
   others do not hear them.
 - One comes when their link connects for the first time and their join was sent after the device's
-  own. So no sound greets who is in the room already, or a link that comes back.
+  own, or in the same second, since events carry whole seconds. So no sound greets who is in the room
+  already, or a link that comes back.
 - One goes when their leave arrives or the group removed them, after a link to them had connected.
   A lost link alone makes no sound, since the person may be back in a moment.
 - Never for the person's own coming or going.
@@ -1261,14 +1262,14 @@ call's events from a chat's by, such as their size and timing.
 | A description from another device | Since 2026-12-23 `WebRTCCallEngine.received` checks and cleans it before WebRTC gets it, for the voice room and guest rooms alike. A second audio section makes the link fail | The rule on one audio stream |
 | Microphone | Asked for at the first join. Refused, the device does not join and says why. Since 2026-12-23 that alert has a button beside OK: on the iPhone it opens the app's page in Settings, through `UIApplication.openSettingsURLString`, and on the Mac it opens System Settings, whose way to the switch the text names: Privacy & Security, Microphone | Nobody sits in a room unheard without knowing. Claude found no address of the Mac's microphone page in Apple's documentation: the one `x-apple.systempreferences` address in the macOS 27.3 SDK, in EndpointSecurity's `ESClient.h`, opens the page for full disk access |
 | What goes out | Since 2026-12-26 `TalkGate`, which `WebRTCCallEngine` hangs behind WebRTC's processing of the microphone as `capturePostProcessingDelegate`, for the voice room and guest rooms alike. It lets each 10 ms through or puts silence in their place. With the push-to-talk key up a Mac sends silence too, so the others are not shown it as muted | The echo canceller goes on hearing the room. Handed to the initialiser of `LKRTCDefaultAudioProcessingModule` the delegate is dropped, seen in 150.7871.10, so it is set afterwards. Sending nothing would close the microphone, and opening it takes the start of what is said |
-| Sounds of the app's own | Not built: the sounds when people come and go, those of the push-to-talk key, and what a test of the microphone plays back. They are to be added in `renderPreProcessingDelegate` of the module that has `TalkGate`, set after the initialiser too. The close of the last link waits until a sound under way has ended | WebRTC calls it with each 10 ms it is about to play, plays what the delegate leaves there, and gives the same to its own echo canceller [66][67]. Once the last link is closed it asks for no more, so the sound for the last one who goes would be cut. Claude, 2026-12-26, see [What the tests showed](#what-the-tests-showed) |
+| Sounds of the app's own | Since 2026-12-26, for both kinds of room: the sounds when people come and go, and those of the push-to-talk key, which only the Mac has. `ChimePlayer` makes the notes of Linux and Windows, and `WebRTCCallEngine` adds them to what WebRTC is about to play, as `renderPreProcessingDelegate` of the module that has `TalkGate`, set after the initialiser too. The key's sound comes as the key goes down and comes up, not after the release delay, and the end of a room lets go of the key without one. A last link is closed once a sound under way or waiting has ended and the speaker had 100 ms more, 500 ms in all at most, so a second sound that waits behind one can be cut. Meanwhile nothing of the microphone or the screen goes out on it, nothing of it is played or shown, and it goes on sending silence: its sender has lost the track and stays switched on. Stopping the engine waits for nothing. Not built: what a test of the microphone plays back | WebRTC calls the delegate with each 10 ms it is about to play, plays what it leaves there, and gives the same to its own echo canceller [66][67], so the others do not hear the sounds. Once the last link is closed it asks for no more, so the sound for the last one who goes would be cut. A sender that is switched off would close the microphone, and WebRTC would change its audio engine under the sound. The wait is Claude's, 2026-12-26, not put to a developer |
 | Noise suppression as a choice | Not built. `setAudioProcessingOptions` of the microphone's track, with the noise suppression off and the rest on `automatic` | The system does its echo cancellation and its noise suppression in one, and WebRTC refuses the one without the other. See [Noise suppression](#noise-suppression). Claude, 2026-12-26 |
 | The push-to-talk key | Since 2026-12-26, on the Mac alone: Carbon's `RegisterEventHotKey`, for the picked key alone, with Shift and with Control, or for the one combination picked with Control, Option or Shift. Any key but Escape, Return and Enter, and none with Command. It is asked for while the device is in a room with push to talk on. It counts as let go when the screen locks or sleeps, when another session takes the screen, at the room's end and after 5 minutes. A key macOS refuses is said in the room's bar, and nobody hears the person meanwhile | No permission question, where watching the keyboard needs the one for input monitoring, and no other key ever reaches Kannu. The cost, as on KDE: the program in front does not get the key meanwhile, which the menu says. Lari agreed to that on 2026-12-26: "I agree with both choices", this one and [finding speech from the start](#sending-while-the-person-speaks). No mouse button can be picked |
 | The keys for mute and deafen | Since 2026-12-26, on the Mac alone, by [Keys for mute and deafen](#keys-for-mute-and-deafen) and asked for as the push-to-talk key is, with what macOS refuses said beside each. Each has a button beside it that takes it away, where Windows has one switch for both. In Kannu itself ⇧⌘M mutes and ⇧⌘D deafens, from the menu Call | Shift and Command are what Mac apps use where Windows' have Ctrl and Shift, and a menu's shortcut works under an open sheet or popover too. Lari, 2026-12-26: "yes, shortcuts are fine", the answer to "Are ⇧⌘M for mute and ⇧⌘D for deafen fine with you". The button is Claude's, not put to a developer |
 | Choosing devices | Since 2026-12-26, on the Mac alone, by the Linux rows Choosing devices and A chosen device that is gone: `SystemAudioDevices` lists what CoreAudio has and tells of each change, and the engine hands the pick to WebRTC's audio module by CoreAudio's own name for it. A device macOS would not take for its default is left out | WebRTC leaves those out too, such as the device Microsoft Teams installs. The iPhone picks by its audio session |
 | A device that is not there | Since 2026-12-26, on the Mac alone, in the bars of a room and in the sound menu: a line for a picked microphone or speaker that is gone or does not open, and one where there is none, with the sentences of Linux. Without a microphone the bars leave out the push-to-talk line | A call on the system's default, or one without a speaker, must not pass unnoticed |
 | Volume | Since 2026-12-26 a button with the percent in each person's row, in a guest room too, which opens a slider. `CallEngine.setVolume` sets the volume of the source of the link's track | WebRTC keeps it while a host silences a guest, and gives it back after. Linux's own limit above 100 percent is not here: WebRTC's mixer limits, see [What the Linux tests showed](#what-the-linux-tests-showed) |
-| Where these choices are | Since 2026-12-26 `CallChoicesModel`, one for the app, which gives both engines one `CallSound`. Kept in the app's own settings, `UserDefaults`, under `callChoices`: mute and deafen, push to talk, the three keys, the delay, the slider, the devices and each account whose volume is not 100. A start that finds no account deletes them, and signing out is to do so once these apps have it | The volumes name people, and a headset its owner. The app on a test relay keeps none, so that it leaves the normal ones alone |
+| Where these choices are | Since 2026-12-26 `CallChoicesModel`, one for the app, which gives both engines one `CallSound`. Kept in the app's own settings, `UserDefaults`, under `callChoices`: mute and deafen, push to talk, the three keys, the delay, the slider, the devices, the switches for the sounds and each account whose volume is not 100. A start that finds no account deletes them, and signing out is to do so once these apps have it | The volumes name people, and a headset its owner. The app on a test relay keeps none, so that it leaves the normal ones alone |
 | iPhone audio | Play and record, voice chat mode, the speaker unless a headset is connected, Bluetooth hands-free allowed. Background mode `audio`, so a call goes on with the screen locked | Claude's judgement: a room people drop into is used hands-free. Not run on an iPhone |
 | Mac sandbox | Entitlements for audio input and, beside outgoing connections, for incoming ones | A link receives the other device's packets on a port it opened, and the sandbox profile allows packets in only with `network.server` (`network-server` in `/System/Library/Sandbox/Profiles/appsandbox-common.sb`). Not checked on a signed build whether a link connects without it |
 | Local network | A usage text for the local network on both platforms | Two devices at home link over the local network, which the iPhone lets an app use only after asking. From Apple's documentation of `NSLocalNetworkUsageDescription` as remembered, not read today |
@@ -1513,6 +1514,23 @@ and the lines on devices that are not there:
 Not tried: any of it in the running app, VoiceOver, a picked device that is taken away and any of it on
 an iPhone.
 
+Later on 2026-12-26, on an M3 Pro Mac, for the sounds of a call:
+
+- The tones ran in unit tests as a speaker takes them, 10 ms at a time. Who comes and goes ran against
+  the fake engine, in a voice room and in a guest room, and the key's sounds against made-up keys.
+- Between two engines over loopback with no audio device, a sound asked for while linked was taken up
+  and ended. With one of 300 ms asked for right before the only link was closed, the other end got
+  silence, packets that say 127, and the close took at least 350 ms. With the key's of 80 ms it took
+  150 to 400 ms, so a link that carries nothing still plays. Stopping the engine did not wait. No
+  sound was measured as played: without a device nothing gives that out.
+- The rules were broken on purpose in 19 ways, one at a time, and the tests noticed each.
+- 419 unit tests passed. The Mac app and the iPhone app for the simulator built.
+- The sound menu with its new switches was looked at in a picture drawn off the screen.
+
+Not tried: the sounds by ear with a real speaker, whether the others hear them through a real
+microphone, the switches in the running app, a last link that closes while another is still being
+opened, and any of it on an iPhone.
+
 Not shown, since only a real phone can: whether and when iOS pauses the app in a room, what WebRTC
 reports about its links after that and how soon, a second join between two devices over a relay, and
 the page the alert's button opens. Nor did anyone see the alert or press its button on the Mac.
@@ -1532,8 +1550,7 @@ which network each device was on in the test of 2026-12-07, and which addresses 
 - Of [Voice as in Discord](#voice-as-in-discord) on the Mac and the iPhone: round 2, noise
   suppression as a choice and the test of the microphone. On Android rounds 2 and 3.
 - That a guest is muted by their own hand: nothing shows it.
-- A sound when people come and go, on the Mac and the iPhone, the sounds of the push-to-talk key on
-  the Mac, and push to talk on the iPhone and on Android.
+- Push to talk on the iPhone and on Android.
 - The relay for pairs of networks that cannot connect directly.
 
 ### Voice as in Discord
@@ -1568,7 +1585,8 @@ link comes back by itself, and the app says before a join that it leaves another
 The rules below are those of rounds 1, 2 and 3. Each is Claude's, 2026-12-26, for Linux and Windows,
 which share them. Android has those of round 1 since the same day, apart from the keys. The Mac and
 the iPhone have since that day those of round 1, [the keys](#keys-for-mute-and-deafen) on the Mac
-alone, and [Sending while the person speaks](#sending-while-the-person-speaks).
+alone, [Sending while the person speaks](#sending-while-the-person-speaks) and the sounds when people
+come and go, and the Mac the sounds of the push-to-talk key.
 
 #### Mute and deafen
 

@@ -25,6 +25,8 @@ struct CallHearing: Equatable {
 /// room at a time. `CallChoicesModel` sets it.
 public final class CallSound: Sendable {
     public let gate = TalkGate()
+    /// The sounds of the app's own, which the engine that runs adds to what it plays.
+    let chimes = ChimePlayer()
 
     private struct State {
         var hearing = CallHearing()

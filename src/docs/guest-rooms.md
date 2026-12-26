@@ -285,7 +285,7 @@ taken, the 60 seconds of a timestamp and the 30 seconds of a link. Beside them:
   talk and a sound when one comes or goes, by the rules under [The voice
   room](design.md#the-voice-room). A volume goes by the device's key and ends with the stay. A
   device that a `remove` put out counts as gone. Since 2026-12-26 the Mac and the iPhone have the
-  volume and the Mac push to talk.
+  volume and the sound of who comes and goes, and the Mac push to talk with the sounds of its key.
 - Since 2026-12-26, Claude's, on Linux, Windows, the Mac and the iPhone: mute and deafen are one
   choice for every room, by [Mute and deafen](design.md#mute-and-deafen), and hold before a join
   here too. A deafened device plays nobody, whatever a `mute` said of them, and is shown to the

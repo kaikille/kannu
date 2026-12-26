@@ -37,6 +37,11 @@ private struct CallSoundView: View {
             if choices.hasKeys { PushToTalkSection(choices: choices) }
             if !choices.isPushToTalk { SpeechSection(choices: choices) }
             if choices.hasKeys { MuteKeysSection(choices: choices) }
+            Section {
+                Toggle(
+                    "Sounds when people come and go",
+                    isOn: Binding(get: { choices.hasChimes }, set: { choices.setChimes($0) }))
+            }
         }
         .formStyle(.grouped)
         #if os(macOS)
@@ -110,6 +115,12 @@ private struct PushToTalkSection: View {
                         .monospacedDigit()
                     }
                 }
+                Toggle(
+                    "Sound when the key goes down",
+                    isOn: Binding(get: { choices.hasKeyDownSound }, set: { choices.setKeyDownSound($0) }))
+                Toggle(
+                    "Sound when the key comes up",
+                    isOn: Binding(get: { choices.hasKeyUpSound }, set: { choices.setKeyUpSound($0) }))
             }
         } footer: {
             if choices.isPushToTalk {

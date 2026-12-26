@@ -78,6 +78,11 @@ public final class CallChoicesModel {
         var releaseDelay = 200
         var findsSpeech = true
         var quietest = 50
+        /// Whether a sound says that someone came or went, and that the push-to-talk key went down
+        /// and came up.
+        var hasChimes = true
+        var hasKeyDownSound = true
+        var hasKeyUpSound = true
         /// By account, without those at the normal volume.
         var volumes: [String: Int] = [:]
         var microphone: AudioDevice?
@@ -112,6 +117,8 @@ public final class CallChoicesModel {
     @ObservationIgnored private var hold: Task<Void, Never>?
     /// Called when the person deafened themselves or hears again.
     @ObservationIgnored var onDeafen: (@MainActor () -> Void)?
+    /// Called with each sound that is played.
+    @ObservationIgnored var onChime: (@MainActor (CallChime) -> Void)?
     private static let place = "callChoices"
 
     /// Without a store the choices last until the app quits. Without `keys` there is no push to
@@ -174,6 +181,9 @@ public final class CallChoicesModel {
     public var releaseDelay: Int { kept.releaseDelay }
     public var findsSpeech: Bool { kept.findsSpeech }
     public var quietest: Int { kept.quietest }
+    public var hasChimes: Bool { kept.hasChimes }
+    public var hasKeyDownSound: Bool { kept.hasKeyDownSound }
+    public var hasKeyUpSound: Bool { kept.hasKeyUpSound }
 
     public var talking: Talking {
         if isMicrophoneClosed || (isPushToTalk && !isKeyHeld) { return .closed }
@@ -225,6 +235,35 @@ public final class CallChoicesModel {
 
     public func setQuietest(_ quietest: Int) {
         change { $0.quietest = Self.quietestRange.nearest(to: quietest) }
+    }
+
+    // MARK: Sounds
+
+    public func setChimes(_ areOn: Bool) {
+        change { $0.hasChimes = areOn }
+    }
+
+    public func setKeyDownSound(_ isOn: Bool) {
+        change { $0.hasKeyDownSound = isOn }
+    }
+
+    public func setKeyUpSound(_ isOn: Bool) {
+        change { $0.hasKeyUpSound = isOn }
+    }
+
+    /// Plays one of the call's sounds, unless the choices say not to: none to a deafened person, and
+    /// none of the key while the microphone is closed.
+    func play(_ chime: CallChime?) {
+        guard let chime, !isDeafened else { return }
+        let isWanted =
+            switch chime {
+            case .came, .went: hasChimes
+            case .keyDown: isPushToTalk && !isMuted && hasKeyDownSound
+            case .keyUp: isPushToTalk && !isMuted && hasKeyUpSound
+            }
+        guard isWanted else { return }
+        sound.chimes.play(chime)
+        onChime?(chime)
     }
 
     /// For the rooms, as this device enters one and is out of it. The keys are listened for
@@ -332,6 +371,8 @@ public final class CallChoicesModel {
 
     private func holdKey(_ isHeld: Bool) {
         sound.gate.setHeld(isHeld)
+        // The end of the last room lets go of the key too, and makes no sound.
+        if !rooms.isEmpty { play(isHeld ? .keyDown : .keyUp) }
         hold?.cancel()
         hold = isHeld ? Task { [weak self, wait] in
             guard (try? await wait(Self.longestHold)) != nil, !Task.isCancelled else { return }
@@ -355,6 +396,9 @@ extension CallChoicesModel.Kept {
         try read(&releaseDelay, .releaseDelay)
         try read(&findsSpeech, .findsSpeech)
         try read(&quietest, .quietest)
+        try read(&hasChimes, .hasChimes)
+        try read(&hasKeyDownSound, .hasKeyDownSound)
+        try read(&hasKeyUpSound, .hasKeyUpSound)
         try read(&volumes, .volumes)
         try read(&microphone, .microphone)
         try read(&speaker, .speaker)

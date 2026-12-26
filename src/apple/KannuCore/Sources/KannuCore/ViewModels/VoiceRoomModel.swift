@@ -38,6 +38,8 @@ public final class VoiceRoomModel {
         /// How often a device in the room checks whether the app was paused, whether a link that
         /// failed calls for a join, and whether to say that it is there.
         public var pauseCheck: Duration
+        /// Several who come, or go, within this time make one sound.
+        var chimesApart = Duration.seconds(1)
         /// A device says its join again this long after a link that was connected failed, and then
         /// this long after each such join while the link is still failed.
         var joinAgainAfter: [Duration] = [.seconds(1), .seconds(10), .seconds(30), .seconds(90)]
@@ -158,6 +160,7 @@ public final class VoiceRoomModel {
     @ObservationIgnored private var ownSessions: Set<String> = []
     @ObservationIgnored private var links: [CallPeer: Link] = [:]
     @ObservationIgnored private var reached: [CallPeer: Reached] = [:]
+    @ObservationIgnored private var comings: Comings<CallPeer>
     @ObservationIgnored private var isJoiningAgain = false
     @ObservationIgnored private var soundLooks: Task<Void, Never>?
     /// What each device in the room said last of its hearing, with the number of that `here`.
@@ -201,6 +204,7 @@ public final class VoiceRoomModel {
         self.wait = wait
         self.makeID = makeID
         ownSpeech = timing.speech
+        comings = Comings(apart: timing.chimesApart)
     }
 
     /// Follows the groups' events and the engine until the view goes away, then leaves the room.
@@ -247,6 +251,7 @@ public final class VoiceRoomModel {
         ownSessions.insert(sessionID)
         session = sessionID
         joinedGroupID = groupID
+        comings.start(enteredAt: now(), present: Set(hints[groupID, default: [:]].keys))
         hints[groupID] = nil
         publish()
         saidAt = uptime()
@@ -510,6 +515,7 @@ public final class VoiceRoomModel {
             return
         }
         let me = CallPeer(accountID: account.id, sessionID: session)
+        if signal == .join { comings.joined(peer, sentAt: sentAt) }
         switch signal {
         case .offer(let to, let link, let sdp) where to == me:
             receiveOffer(sdp, link: link, from: peer, me: me)
@@ -613,6 +619,7 @@ public final class VoiceRoomModel {
         if update.state == .connected, link.connectedAt == nil {
             links[peer]?.connectedAt = uptime()
             reached[peer] = reached[peer] ?? Reached()
+            choices.play(comings.connected(peer, at: uptime()))
         }
         publish()
     }
@@ -665,6 +672,8 @@ public final class VoiceRoomModel {
 
     /// Closes the link to a device that is in the room no more.
     private func part(_ peer: CallPeer) {
+        // Before the close, which gives a sound its time when this is the last link.
+        choices.play(comings.left(peer, at: uptime()))
         closeLink(to: peer)
         reached[peer] = nil
         heard[peer] = nil
