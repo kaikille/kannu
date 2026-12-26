@@ -6,6 +6,33 @@ public enum CallLinkState: Sendable, Equatable {
     case failed
 }
 
+/// How a call is, over all the other devices in its room.
+public enum RoomConnection: Sendable, Equatable {
+    /// There is no other device.
+    case alone
+    /// A link is being opened for the first time.
+    case connecting
+    /// Every link is connected.
+    case connected
+    /// A link that was connected is lost and may come back by itself.
+    case connectingAgain
+    /// A link has failed for good.
+    case incomplete
+
+    /// By the first of the spec's rows that is true of any of the other devices.
+    init(links: [CallLinkState], isConnectingAgain: Bool = false) {
+        if isConnectingAgain {
+            self = .connectingAgain
+        } else if links.contains(.connecting) {
+            self = .connecting
+        } else if links.contains(.failed) {
+            self = .incomplete
+        } else {
+            self = links.isEmpty ? .alone : .connected
+        }
+    }
+}
+
 public struct CallLinkUpdate: Sendable, Equatable {
     public let link: String
     public let state: CallLinkState

@@ -51,7 +51,7 @@ struct ChatsView: View {
                 }
                 Section {
                     ForEach(list.chats) { chat in
-                        ChatRow(chat: chat).tag(chat.id)
+                        ChatRow(chat: chat, voice: voice).tag(chat.id)
                     }
                 }
             }
@@ -65,51 +65,7 @@ struct ChatsView: View {
                 }
             }
             .safeAreaInset(edge: .bottom) {
-                if let groupID = voice.joinedGroupID {
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack {
-                            Button {
-                                selection = groupID
-                            } label: {
-                                Label {
-                                    list.chats.first { $0.id == groupID }?.title.text ?? Text("Voice room")
-                                } icon: {
-                                    Image(systemName: "waveform")
-                                }
-                                .lineLimit(1)
-                            }
-                            .buttonStyle(.plain)
-                            Spacer()
-                            VoiceRoomControls(voice: voice)
-                        }
-                        TalkingLine(choices: session.choices)
-                    }
-                    .padding(.horizontal)
-                    .padding(.vertical, 8)
-                    .background(.bar)
-                } else if let groupID = guests.joinedGroupID {
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack {
-                            Button {
-                                selection = groupID
-                            } label: {
-                                Label {
-                                    list.chats.first { $0.id == groupID }?.title.text ?? Text("Guest room")
-                                } icon: {
-                                    Image(systemName: "person.2.wave.2")
-                                }
-                                .lineLimit(1)
-                            }
-                            .buttonStyle(.plain)
-                            Spacer()
-                            GuestRoomControls(guests: guests)
-                        }
-                        TalkingLine(choices: session.choices)
-                    }
-                    .padding(.horizontal)
-                    .padding(.vertical, 8)
-                    .background(.bar)
-                }
+                RoomBar(voice: voice, guests: guests, chats: list.chats, selection: $selection)
             }
             .navigationTitle("Chats")
             .navigationSplitViewColumnWidth(min: 280, ideal: 320)
@@ -169,39 +125,102 @@ struct ConnectionLine: View {
     }
 }
 
-private struct ChatRow: View {
-    let chat: Chat
+/// The room this device is in, at the foot of the chat list whichever chat is open: its chat's title,
+/// which opens the chat, how the call is, and the room's controls.
+private struct RoomBar: View {
+    let voice: VoiceRoomModel
+    let guests: GuestRoomsModel
+    let chats: [Chat]
+    @Binding var selection: Chat.ID?
 
     var body: some View {
-        HStack(alignment: .top) {
-            VStack(alignment: .leading, spacing: 2) {
-                chat.title.text
-                    .font(.headline)
-                    .lineLimit(1)
-                if let line {
-                    line
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(2)
+        if let groupID = voice.joinedGroupID {
+            bar(
+                groupID, kind: "Voice room", symbol: "waveform", connection: voice.connection,
+                isSpeaking: voice.isSpeaking
+            ) {
+                VoiceRoomControls(voice: voice)
+            }
+        } else if let groupID = guests.joinedGroupID {
+            bar(groupID, kind: "Guest room", symbol: "person.2.wave.2", connection: guests.room.connection) {
+                GuestRoomControls(guests: guests)
+            }
+        }
+    }
+
+    private func bar(
+        _ groupID: Chat.ID, kind: LocalizedStringKey, symbol: String, connection: RoomConnection,
+        isSpeaking: Bool? = nil, @ViewBuilder controls: () -> some View
+    ) -> some View {
+        // The controls stand under the title: beside it, they leave it no room in a narrow sidebar.
+        VStack(alignment: .leading, spacing: 6) {
+            Button {
+                selection = groupID
+            } label: {
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack {
+                        Label {
+                            chats.first { $0.id == groupID }?.title.text ?? Text(kind)
+                        } icon: {
+                            Image(systemName: symbol)
+                        }
+                        if let isSpeaking { SpeakingMark("You are speaking", isOn: isSpeaking) }
+                    }
+                    Text("\(Text(kind)): \(Text(connection.text))")
+                        .font(.footnote)
+                        .foregroundStyle(connection == .incomplete ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
+                }
+                .lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            controls()
+            TalkingLine(choices: voice.choices)
+        }
+        .padding(.horizontal)
+        .padding(.vertical, 8)
+        .background(.bar)
+    }
+}
+
+private struct ChatRow: View {
+    let chat: Chat
+    let voice: VoiceRoomModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 2) {
+                    chat.title.text
+                        .font(.headline)
+                        .lineLimit(1)
+                    if let line {
+                        line
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(2)
+                    }
+                }
+                Spacer()
+                VStack(alignment: .trailing, spacing: 4) {
+                    if let preview = chat.preview {
+                        Text(preview.sentAt, format: .relative(presentation: .named))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    if chat.unreadCount > 0 {
+                        Text(chat.unreadCount, format: .number)
+                            .font(.caption.bold())
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(.tint, in: .capsule)
+                            .foregroundStyle(.white)
+                            .accessibilityLabel("\(chat.unreadCount) unread messages")
+                    }
                 }
             }
-            Spacer()
-            VStack(alignment: .trailing, spacing: 4) {
-                if let preview = chat.preview {
-                    Text(preview.sentAt, format: .relative(presentation: .named))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                if chat.unreadCount > 0 {
-                    Text(chat.unreadCount, format: .number)
-                        .font(.caption.bold())
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .background(.tint, in: .capsule)
-                        .foregroundStyle(.white)
-                        .accessibilityLabel("\(chat.unreadCount) unread messages")
-                }
-            }
+            RoomPeople(voice: voice, groupID: chat.id)
         }
     }
 
@@ -215,6 +234,52 @@ private struct ChatRow: View {
         if preview.isOwn { return Text("You: \(preview.content.text)") }
         if let name = preview.senderName { return Text("\(name): \(preview.content.text)") }
         return preview.content.text
+    }
+}
+
+/// Who is in a chat's voice room, a line each, under the chat in the list. In the room this device is
+/// in, with what each does there. A view of its own, so that a change of who speaks redraws it alone.
+private struct RoomPeople: View {
+    let voice: VoiceRoomModel
+    let groupID: Chat.ID
+
+    var body: some View {
+        let isHere = voice.joinedGroupID == groupID
+        let people = isHere ? voice.participants : voice.seen[groupID] ?? []
+        if isHere || !people.isEmpty {
+            let you = String(localized: "You")
+            VStack(alignment: .leading, spacing: 1) {
+                if isHere {
+                    line(
+                        you, isSpeaking: voice.isSpeaking, isMuted: voice.choices.isMicrophoneClosed,
+                        isDeafened: voice.choices.isDeafened)
+                }
+                ForEach(people) { person in
+                    let isConnected = person.link == .connected
+                    line(
+                        person.displayName, isSpeaking: person.isSpeaking, isMuted: isConnected && person.isMuted,
+                        isDeafened: isConnected && person.isDeafened)
+                }
+            }
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+            .padding(.leading, 12)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text.inTheRoom((isHere ? [you] : []) + people.map(\.displayName)))
+        }
+    }
+
+    private func line(_ name: String, isSpeaking: Bool, isMuted: Bool, isDeafened: Bool) -> some View {
+        HStack {
+            Text(verbatim: name).lineLimit(1)
+            SpeakingMark("Speaking", isOn: isSpeaking)
+            Spacer(minLength: 0)
+            if isDeafened {
+                Text("Deafened").fixedSize()
+            } else if isMuted {
+                Text("Muted").fixedSize()
+            }
+        }
     }
 }
 

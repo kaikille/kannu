@@ -87,6 +87,8 @@ public final class GuestRoomModel {
     public private(set) var isSilenced = false
     /// The other devices in the room.
     public private(set) var participants: [Participant] = []
+    /// How the call in the room is.
+    public var connection: RoomConnection { RoomConnection(links: participants.map(\.link)) }
     /// Set when the room was left for another reason than `leave` or `end` here, until the
     /// next join.
     public private(set) var ending: Ending?

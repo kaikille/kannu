@@ -118,6 +118,49 @@ extension CallLinkState {
     }
 }
 
+extension RoomConnection {
+    var text: LocalizedStringKey {
+        switch self {
+        case .alone: "nobody else is here yet"
+        case .connecting: "connecting"
+        case .connected: "connected"
+        case .connectingAgain: "connecting again"
+        case .incomplete: "not connected to everyone"
+        }
+    }
+}
+
+extension Text {
+    /// Who is in a voice room, in one sentence.
+    static func inTheRoom(_ names: [String]) -> Text {
+        Text("In the room: \(names.formatted(.list(type: .and)))")
+    }
+}
+
+extension CallChoicesModel.Side {
+    /// What is wrong with this side of a call, the microphone or the speaker: none is connected, or
+    /// the pick is gone or does not open. Nil while all is well.
+    func problem(isMicrophone: Bool) -> LocalizedStringKey? {
+        if hasNone {
+            return isMicrophone
+                ? "No microphone is connected, so nobody in a call hears you."
+                : "No speaker is connected, so you hear nobody in a call."
+        }
+        guard let name = chosen?.name else { return nil }
+        if isMissing {
+            return isMicrophone
+                ? "\(name) is not connected. The system's default microphone is used until it is back."
+                : "\(name) is not connected. The system's default speaker is used until it is back."
+        }
+        if isRefused {
+            return isMicrophone
+                ? "\(name) does not open. The system's default microphone is used instead."
+                : "\(name) does not open. The system's default speaker is used instead."
+        }
+        return nil
+    }
+}
+
 extension AccountSetupState {
     var text: LocalizedStringKey {
         switch self {

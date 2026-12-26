@@ -46,7 +46,7 @@ struct VoiceRoomBar: View {
                 }
             } else {
                 if let seen = voice.seen[groupID] {
-                    Text("In the room: \(seen.map(\.displayName).formatted(.list(type: .and)))")
+                    Text.inTheRoom(seen.map(\.displayName))
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }

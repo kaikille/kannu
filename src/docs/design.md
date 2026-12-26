@@ -1266,6 +1266,7 @@ call's events from a chat's by, such as their size and timing.
 | The push-to-talk key | Since 2026-12-26, on the Mac alone: Carbon's `RegisterEventHotKey`, for the picked key alone, with Shift and with Control, or for the one combination picked with Control, Option or Shift. Any key but Escape, Return and Enter, and none with Command. It is asked for while the device is in a room with push to talk on. It counts as let go when the screen locks or sleeps, when another session takes the screen, at the room's end and after 5 minutes. A key macOS refuses is said in the room's bar, and nobody hears the person meanwhile | No permission question, where watching the keyboard needs the one for input monitoring, and no other key ever reaches Kannu. The cost, as on KDE: the program in front does not get the key meanwhile, which the menu says. Lari agreed to that on 2026-12-26: "I agree with both choices", this one and [finding speech from the start](#sending-while-the-person-speaks). No mouse button can be picked |
 | The keys for mute and deafen | Since 2026-12-26, on the Mac alone, by [Keys for mute and deafen](#keys-for-mute-and-deafen) and asked for as the push-to-talk key is, with what macOS refuses said beside each. Each has a button beside it that takes it away, where Windows has one switch for both. In Kannu itself ⇧⌘M mutes and ⇧⌘D deafens, from the menu Call | Shift and Command are what Mac apps use where Windows' have Ctrl and Shift, and a menu's shortcut works under an open sheet or popover too. Lari, 2026-12-26: "yes, shortcuts are fine", the answer to "Are ⇧⌘M for mute and ⇧⌘D for deafen fine with you". The button is Claude's, not put to a developer |
 | Choosing devices | Since 2026-12-26, on the Mac alone, by the Linux rows Choosing devices and A chosen device that is gone: `SystemAudioDevices` lists what CoreAudio has and tells of each change, and the engine hands the pick to WebRTC's audio module by CoreAudio's own name for it. A device macOS would not take for its default is left out | WebRTC leaves those out too, such as the device Microsoft Teams installs. The iPhone picks by its audio session |
+| A device that is not there | Since 2026-12-26, on the Mac alone, in the bars of a room and in the sound menu: a line for a picked microphone or speaker that is gone or does not open, and one where there is none, with the sentences of Linux. Without a microphone the bars leave out the push-to-talk line | A call on the system's default, or one without a speaker, must not pass unnoticed |
 | Volume | Since 2026-12-26 a button with the percent in each person's row, in a guest room too, which opens a slider. `CallEngine.setVolume` sets the volume of the source of the link's track | WebRTC keeps it while a host silences a guest, and gives it back after. Linux's own limit above 100 percent is not here: WebRTC's mixer limits, see [What the Linux tests showed](#what-the-linux-tests-showed) |
 | Where these choices are | Since 2026-12-26 `CallChoicesModel`, one for the app, which gives both engines one `CallSound`. Kept in the app's own settings, `UserDefaults`, under `callChoices`: mute and deafen, push to talk, the three keys, the delay, the slider, the devices and each account whose volume is not 100. A start that finds no account deletes them, and signing out is to do so once these apps have it | The volumes name people, and a headset its owner. The app on a test relay keeps none, so that it leaves the normal ones alone |
 | iPhone audio | Play and record, voice chat mode, the speaker unless a headset is connected, Bluetooth hands-free allowed. Background mode `audio`, so a call goes on with the screen locked | Claude's judgement: a room people drop into is used hands-free. Not run on an iPhone |
@@ -1497,6 +1498,21 @@ small programs of their own, not kept, linked two ends in one process over loopb
 Not tried: a real microphone or speaker, the system's own processing at work, and two audio engines in
 one app, which a test of the microphone during a call would need.
 
+Later on 2026-12-26, on an M3 Pro Mac, for the state of the call, the people under a chat in the list
+and the lines on devices that are not there:
+
+- What the call says ran against the fake engine, in a voice room and in a guest room. The rule was
+  broken on purpose in four ways, one at a time: a failed link looked at before one being opened, one
+  being opened before one connecting again, the voice room never saying that it connects again, and
+  the guest room saying it of a failed link. The tests noticed each.
+- The bar at the bottom, the people under a chat and the sound menu were looked at in pictures drawn off
+  the screen. With the buttons beside the title a list 280 points wide, the narrowest, showed nothing of
+  the title, and one of 320 its first two letters. So the buttons stand under it.
+- 407 unit tests passed. The Mac app and the iPhone app for the simulator built.
+
+Not tried: any of it in the running app, VoiceOver, a picked device that is taken away and any of it on
+an iPhone.
+
 Not shown, since only a real phone can: whether and when iOS pauses the app in a room, what WebRTC
 reports about its links after that and how soon, a second join between two devices over a relay, and
 the page the alert's button opens. Nor did anyone see the alert or press its button on the Mac.
@@ -1513,9 +1529,8 @@ which network each device was on in the test of 2026-12-07, and which addresses 
 - Removing a member. The apps act on a removal, and no Kannu app can make one yet.
 - Ringing, notifications and CallKit.
 - A choice of microphone and speaker on the iPhone.
-- Of [Voice as in Discord](#voice-as-in-discord) on the Mac and the iPhone: who is in a room in the
-  list of chats, the state of the call in one line, round 2, noise suppression as a choice and the
-  test of the microphone. On Android rounds 2 and 3.
+- Of [Voice as in Discord](#voice-as-in-discord) on the Mac and the iPhone: round 2, noise
+  suppression as a choice and the test of the microphone. On Android rounds 2 and 3.
 - That a guest is muted by their own hand: nothing shows it.
 - A sound when people come and go, on the Mac and the iPhone, the sounds of the push-to-talk key on
   the Mac, and push to talk on the iPhone and on Android.
@@ -1552,8 +1567,8 @@ link comes back by itself, and the app says before a join that it leaves another
 
 The rules below are those of rounds 1, 2 and 3. Each is Claude's, 2026-12-26, for Linux and Windows,
 which share them. Android has those of round 1 since the same day, apart from the keys. The Mac and
-the iPhone have since that day [Mute and deafen](#mute-and-deafen), [Sending while the person
-speaks](#sending-while-the-person-speaks) and, on the Mac, [the keys](#keys-for-mute-and-deafen).
+the iPhone have since that day those of round 1, [the keys](#keys-for-mute-and-deafen) on the Mac
+alone, and [Sending while the person speaks](#sending-while-the-person-speaks).
 
 #### Mute and deafen
 
@@ -1600,8 +1615,8 @@ What the others learn comes from the `here` event:
   that crashed is gone after 12 minutes at the latest, and one lost `here` takes nobody off.
 - An app that starts learns of the people in a room from what Marmot brings of the last 12 minutes,
   and of the rest within 5.
-- The Mac and the iPhone keep the record by these rules since 2026-12-26, and show it above a group's
-  messages alone, not yet in the list of chats.
+- The Mac and the iPhone keep the record and name the people by these rules since 2026-12-26, in the
+  list of chats and above a group's messages.
 - A guest room's people are not named in the list: only the devices in it can read who they are.
 
 A `here` costs each person in a room 12 events an hour at most. Nothing shows them in the chat.

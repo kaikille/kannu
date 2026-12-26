@@ -14,10 +14,16 @@
         }
       }
     },
-    "%@ could not be opened. The system default is used instead." : {
+    "%@ does not open. The system's default microphone is used instead." : {
 
     },
-    "%@ is not connected. The system default is used until it is back." : {
+    "%@ does not open. The system's default speaker is used instead." : {
+
+    },
+    "%@ is not connected. The system's default microphone is used until it is back." : {
+
+    },
+    "%@ is not connected. The system's default speaker is used until it is back." : {
 
     },
     "%@ joined." : {
@@ -131,10 +137,19 @@
     "Close full screen" : {
 
     },
+    "connected" : {
+
+    },
     "Connected" : {
 
     },
+    "connecting" : {
+
+    },
     "Connecting" : {
+
+    },
+    "connecting again" : {
 
     },
     "Connecting again" : {
@@ -365,10 +380,19 @@
     "No relay took the guest room's events. Check the connection and try again." : {
 
     },
+    "No speaker is connected, so you hear nobody in a call." : {
+
+    },
+    "nobody else is here yet" : {
+
+    },
     "Nobody else is here yet." : {
 
     },
     "Not added" : {
+
+    },
+    "not connected to everyone" : {
 
     },
     "Not every relay answered, so a newer list of yours may exist somewhere. Approving replaces it at your own risk." : {
@@ -576,6 +600,9 @@
 
     },
     "Whoever has the link can join until the room is ended." : {
+
+    },
+    "You" : {
 
     },
     "You are muted." : {
