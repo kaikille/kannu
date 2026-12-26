@@ -89,12 +89,14 @@ public actor WebRTCCallEngine: CallEngine {
     private let options: Options
     private var factory: LKRTCPeerConnectionFactory?
     private var audioTrack: LKRTCAudioTrack?
-    /// WebRTC holds neither of them itself: let go, the gate would no longer be asked.
-    private var processing: (module: LKRTCDefaultAudioProcessingModule, gate: GateKeeper)?
+    /// WebRTC holds neither hook itself: let go, the gate and the sounds would no longer be asked.
+    private var processing: (module: LKRTCDefaultAudioProcessingModule, capture: AudioHook, render: AudioHook)?
     private var madeMicrophone: MadeMicrophone?
     private var hearing = CallHearing()
     private var hearingWatch: Task<Void, Never>?
     private var links: [String: Link] = [:]
+    /// Links that close once a sound has been heard. Nothing goes over them any more.
+    private var lingering: [Link] = []
     private var share: Share?
     private var isPicking = false
     private var feed: AsyncStream<CallLinkUpdate>.Continuation?
@@ -128,11 +130,28 @@ public actor WebRTCCallEngine: CallEngine {
                 for await report in reports { await self?.forward(report) }
             }
         }
-        let gate = GateKeeper(options.sound.gate)
+        let sound = options.sound
+        // Once echo and noise are out of what the microphone recorded. WebRTC sends one channel of a
+        // voice, and its microphones here record one.
+        let capture = AudioHook { audio, rate in
+            sound.gate.process(
+                UnsafeMutableBufferPointer(start: audio.rawBuffer(forChannel: 0), count: audio.frames), rate: rate)
+            for channel in 1..<max(audio.channels, 1) {
+                audio.rawBuffer(forChannel: channel).update(from: audio.rawBuffer(forChannel: 0), count: audio.frames)
+            }
+        }
+        // The echo canceller reads what is played with the sounds in it, so the others do not hear them.
+        let render = AudioHook { audio, rate in
+            let channels = (0..<audio.channels).lazy.map {
+                UnsafeMutableBufferPointer(start: audio.rawBuffer(forChannel: $0), count: audio.frames)
+            }
+            sound.chimes.add(to: channels, rate: rate)
+        }
         let module = LKRTCDefaultAudioProcessingModule(
             config: nil, capturePostProcessingDelegate: nil, renderPreProcessingDelegate: nil)
-        // Handed to the initialiser it is dropped: seen in 150.7871.10.
-        module.capturePostProcessingDelegate = gate
+        // Set afterwards: handed to the initialiser the capture delegate is dropped, seen in 150.7871.10.
+        module.capturePostProcessingDelegate = capture
+        module.renderPreProcessingDelegate = render
         let factory = LKRTCPeerConnectionFactory(
             audioDeviceModuleType: .audioEngine, bypassVoiceProcessing: false,
             encoderFactory: LKRTCDefaultVideoEncoderFactory(), decoderFactory: LKRTCDefaultVideoDecoderFactory(),
@@ -159,7 +178,7 @@ public actor WebRTCCallEngine: CallEngine {
             networks.ignoreVPNNetworkAdapter = true
             factory.setOptions(networks)
         }
-        processing = (module, gate)
+        processing = (module, capture, render)
         self.factory = factory
         // Before any link, whose sending opens the microphone: the first sound is the picked one's,
         // and a muted person's microphone is not opened.
@@ -221,6 +240,9 @@ public actor WebRTCCallEngine: CallEngine {
     public func stop() async {
         let wasSharing = endShare()
         for id in Array(links.keys) { drop(id) }
+        // No link waits for a sound any more.
+        lingering.forEach { $0.connection.close() }
+        lingering = []
         audioTrack = nil
         hearingWatch?.cancel()
         hearingWatch = nil
@@ -229,6 +251,7 @@ public actor WebRTCCallEngine: CallEngine {
             processing = nil
             madeMicrophone = nil
             options.sound.gate.close()
+            options.sound.chimes.stop()
             if options.audio.isMicrophone { try? Self.setAudioSession(active: false) }
         }
         if wasSharing { await options.screen?.stop() }
@@ -329,8 +352,21 @@ public actor WebRTCCallEngine: CallEngine {
             .joined(separator: " ") + end
     }
 
+    /// WebRTC asks for no more sound once the last link is closed. So that one is closed once a sound
+    /// under way or waiting has been played, and carries nothing meanwhile.
     public func close(link id: String) async {
-        drop(id)
+        guard links.count == 1, let link = links[id], options.sound.chimes.isSounding() else { return drop(id) }
+        links[id] = nil
+        hush(link, named: id)
+        lingering.append(link)
+        let deadline = ContinuousClock.now + .milliseconds(500)
+        while options.sound.chimes.isSounding(), ContinuousClock.now < deadline,
+            (try? await Task.sleep(for: .milliseconds(20))) != nil {}
+        // What the speaker still holds.
+        try? await Task.sleep(until: min(.now + .milliseconds(100), deadline))
+        // `stop` may have closed it meanwhile, and closing it again does nothing.
+        lingering.removeAll { $0.connection === link.connection }
+        link.connection.close()
     }
 
     public func updates() async -> AsyncStream<CallLinkUpdate> {
@@ -479,11 +515,25 @@ public actor WebRTCCallEngine: CallEngine {
     /// Closes a link, if there is one by that name, and the screen it showed.
     private func drop(_ id: String) {
         guard let link = links.removeValue(forKey: id) else { return }
-        if let screen = link.screen {
-            screen.track?.remove(screen.renderer)
-            if screen.renderer.close() { screenFeed?.yield(.screen(link: id, isOn: false)) }
-        }
+        if let screen = link.screen { hide(screen, of: id) }
         link.connection.close()
+    }
+
+    /// Ends the pictures of the screen a link showed, for those who draw them.
+    private func hide(_ screen: Screen, of id: String) {
+        screen.track?.remove(screen.renderer)
+        if screen.renderer.close() { screenFeed?.yield(.screen(link: id, isOn: false)) }
+    }
+
+    /// Nothing of this device goes out on the link any more, and nothing of it is played or shown. It
+    /// goes on sending silence: a sender that is switched off would close the microphone, and WebRTC
+    /// would change its audio engine under the sound.
+    private func hush(_ link: Link, named id: String) {
+        link.sender?.track = nil
+        link.connection.incomingAudio?.isEnabled = false
+        guard let screen = link.screen else { return }
+        screen.sender.track = nil
+        hide(screen, of: id)
     }
 
     @discardableResult
@@ -836,13 +886,14 @@ private final class ScreenFeed: @unchecked Sendable {
     }
 }
 
-/// Asks the gate about each 10 ms the microphone recorded, once echo and noise are out of them.
-private final class GateKeeper: NSObject, LKRTCAudioCustomProcessingDelegate, Sendable {
-    private let gate: TalkGate
+/// Hands each 10 ms that passes through WebRTC's processing, with its rate, to `process`, on WebRTC's
+/// thread, which may change it in place.
+private final class AudioHook: NSObject, LKRTCAudioCustomProcessingDelegate, Sendable {
+    private let process: @Sendable (LKRTCAudioBuffer, Int) -> Void
     private let rate = Mutex(48000)
 
-    init(_ gate: TalkGate) {
-        self.gate = gate
+    init(_ process: @escaping @Sendable (LKRTCAudioBuffer, Int) -> Void) {
+        self.process = process
     }
 
     func audioProcessingInitialize(sampleRate: Int, channels: Int) {
@@ -850,14 +901,7 @@ private final class GateKeeper: NSObject, LKRTCAudioCustomProcessingDelegate, Se
     }
 
     func audioProcessingProcess(audioBuffer: LKRTCAudioBuffer) {
-        // WebRTC sends one channel of a voice, and its microphones here record one.
-        gate.process(
-            UnsafeMutableBufferPointer(start: audioBuffer.rawBuffer(forChannel: 0), count: audioBuffer.frames),
-            rate: rate.withLock { $0 })
-        for channel in 1..<max(audioBuffer.channels, 1) {
-            audioBuffer.rawBuffer(forChannel: channel).update(
-                from: audioBuffer.rawBuffer(forChannel: 0), count: audioBuffer.frames)
-        }
+        process(audioBuffer, rate.withLock { $0 })
     }
 
     func audioProcessingRelease() {}

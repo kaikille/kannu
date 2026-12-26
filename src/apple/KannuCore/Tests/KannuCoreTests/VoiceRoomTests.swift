@@ -976,6 +976,111 @@ import Testing
         #expect(ends.allSatisfy { $0.again == [false] })
     }
 
+    // MARK: The sounds of who comes and goes
+
+    @Test func aChimeSaysWhoComesAndWhoGoes() async throws {
+        let room = try await Room(joined: false)
+        // Events carry whole seconds: one who joins in the same second as this device comes too.
+        room.clock.advance(by: 0.5)
+        await room.model.join(groupID: Self.group)
+        await room.receive(.join, from: Self.bob, sentAt: room.now - 0.5)
+        let toBob = try #require(await room.engineLink(to: Self.bob))
+        await room.settle()
+        // Not before they can be heard.
+        #expect(room.chimes == [])
+        await room.engine.emit(.connected, on: toBob)
+        #expect(await eventually { room.chimes == [.came] })
+        await room.receive(.leave, from: Self.bob)
+        #expect(await eventually { room.chimes == [.came, .went] })
+        // One who never was heard goes without.
+        room.clock.advance(by: 1)
+        await room.receive(.join, from: Self.carol)
+        _ = try #require(await room.engineLink(to: Self.carol))
+        await room.receive(.leave, from: Self.carol)
+        #expect(await eventually { room.model.participants.isEmpty })
+        #expect(room.chimes == [.came, .went])
+    }
+
+    @Test func whoIsThereAlreadyComesWithoutAChime() async throws {
+        let room = try await Room(joined: false)
+        await room.receive(.join, from: Self.bob)
+        #expect(await eventually { room.model.seen[Self.group]?.map(\.id) == [Self.bob] })
+        await room.model.join(groupID: Self.group)
+        // Carol's join was sent before this device's own, and reached it late.
+        await room.receive(.join, from: Self.carol, sentAt: room.now - 5)
+        // Bob says his again, and one that offers was in the room first.
+        await room.receive(.join, from: Self.bob)
+        let third = CallPeer(accountID: "carol", sessionID: "00000000000000c1")
+        await room.receive(.offer(to: room.me, link: "00000000000000f1", sdp: "an offer"), from: third)
+        for peer in [Self.bob, Self.carol] {
+            await room.engine.emit(.connected, on: try #require(await room.engineLink(to: peer)))
+        }
+        #expect(await eventually { await room.engine.answered.count == 1 })
+        await room.engine.emit(.connected, on: try #require(await room.engine.answered.first?.link))
+        #expect(await eventually { room.model.participants.map(\.link) == [.connected, .connected, .connected] })
+        #expect(room.chimes == [])
+        await room.receive(.leave, from: Self.bob)
+        #expect(await eventually { room.chimes == [.went] })
+    }
+
+    @Test func aConnectionThatComesBackMakesNoChime() async throws {
+        let room = try await Room(joined: true)
+        let toBob = try await room.connect(Self.bob)
+        #expect(room.chimes == [.came])
+        room.clock.advance(by: 5)
+        await room.engine.emit(.failed, on: toBob)
+        await room.receive(.join, from: Self.bob)
+        #expect(await eventually { await room.engine.offered.count == 2 })
+        await room.engine.emit(.connected, on: try #require(await room.engine.offered.last))
+        #expect(await eventually { room.model.participants.map(\.link) == [.connected] })
+        #expect(room.chimes == [.came])
+    }
+
+    @Test func severalAtOnceMakeOneChime() async throws {
+        let room = try await Room(joined: true)
+        _ = try await room.connect(Self.bob)
+        _ = try await room.connect(Self.carol)
+        #expect(room.chimes == [.came])
+        // Those who are out of the group go as well.
+        await room.service.set(members: ["alice"], ofGroup: Self.group)
+        await room.push(.stateChanged)
+        #expect(await eventually { room.model.participants.isEmpty })
+        #expect(room.chimes == [.came, .went])
+        await room.service.set(members: ["alice", "bob", "carol"], ofGroup: Self.group)
+        await room.push(.stateChanged)
+        room.clock.advance(by: 1)
+        _ = try await room.connect(CallPeer(accountID: "bob", sessionID: "00000000000000b1"))
+        #expect(room.chimes == [.came, .went, .came])
+    }
+
+    @Test func ownComingAndGoingAndSwitchedOffChimesMakeNone() async throws {
+        let room = try await Room(joined: true)
+        let choices = room.model.choices
+        choices.setChimes(false)
+        _ = try await room.connect(Self.bob)
+        await room.receive(.leave, from: Self.bob)
+        #expect(await eventually { room.model.participants.isEmpty })
+        // None while deafened.
+        choices.setChimes(true)
+        choices.switchDeafen()
+        room.clock.advance(by: 1)
+        _ = try await room.connect(Self.carol)
+        await room.receive(.leave, from: Self.carol)
+        #expect(await eventually { room.model.participants.isEmpty })
+        #expect(room.chimes == [])
+
+        // A muted person hears who comes. The device's own going and coming make none.
+        choices.switchDeafen()
+        choices.switchMute()
+        room.clock.advance(by: 1)
+        _ = try await room.connect(CallPeer(accountID: "bob", sessionID: "00000000000000b1"))
+        #expect(room.chimes == [.came])
+        await room.model.leave()
+        await room.model.join(groupID: Self.group)
+        await room.settle()
+        #expect(room.chimes == [.came])
+    }
+
     // MARK: Who speaks and who is muted
 
     @Test func aLoudSoundShowsWhoIsSpeaking() async throws {
@@ -1446,6 +1551,9 @@ private struct Room {
     let me: CallPeer
     let clock = TestClock(Date(timeIntervalSince1970: 1_800_000_000))
     var now: Date { clock.now }
+    private let chimed: Chimed
+    /// The sounds played so far.
+    var chimes: [CallChime] { chimed.all }
     private let observing: Task<Void, Never>
 
     init(
@@ -1466,6 +1574,7 @@ private struct Room {
         model = VoiceRoomModel(
             account: .test(account), service: service, engine: engine,
             timing: timing, now: { clock.now }, uptime: { clock.uptime }, wait: { try await clock.wait($0) }, makeID: { ids.next() })
+        chimed = Chimed(model.choices)
         let model = self.model
         observing = Task { await model.observe() }
         let service = self.service

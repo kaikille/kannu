@@ -61,6 +61,61 @@ import CoreAudio
         await bob.stop()
     }
 
+    /// WebRTC asks for sound only while a link is open, so the sound for the last who goes would be
+    /// cut. The engines have no audio device, so the test reads the state of the sound, and what the
+    /// other end gets.
+    @Test(.timeLimit(.minutes(1)))
+    func theLastLinkClosesOnceASoundHasEnded() async throws {
+        var options = Self.options
+        options.audio = .made { for index in $0.indices { $0[index] = .random(in: -3000...3000) } }
+        options.sound.gate.send(.everything)
+        let chimes = options.sound.chimes
+        let alice = WebRTCCallEngine(options: options)
+        let bob = WebRTCCallEngine(options: Self.options)
+        try await alice.start()
+        try await bob.start()
+        try await Self.link(alice, "to-bob", bob, "to-alice")
+        #expect(await until { await (bob.sound(link: "to-alice")?.loudness ?? 127) < 127 })
+
+        // One that nobody took up would wait for 500 ms.
+        var start = ContinuousClock.now
+        chimes.play(.keyDown)
+        #expect(await until { !chimes.isSounding() })
+        #expect(ContinuousClock.now - start < .milliseconds(400))
+
+        // The microphone is off the last link at once, which goes on with silence while the sound plays.
+        start = .now
+        chimes.play(.went)
+        let closing = Task {
+            await alice.close(link: "to-bob")
+            return ContinuousClock.now
+        }
+        #expect(await until { await bob.sound(link: "to-alice")?.loudness == 127 })
+        // The 300 ms of the sound, and what the speaker holds.
+        #expect(await closing.value - start >= .milliseconds(350))
+        #expect(!chimes.isSounding())
+
+        // Such a link still plays: a short sound is through long before the 500 ms a close waits at most.
+        try await Self.link(alice, "again", bob, "again")
+        start = .now
+        chimes.play(.keyDown)
+        await alice.close(link: "again")
+        let taken = ContinuousClock.now - start
+        #expect(taken >= .milliseconds(150) && taken < .milliseconds(400))
+
+        // `stop` waits for nothing, also while a link waits for a sound.
+        try await Self.link(alice, "last", bob, "last")
+        chimes.play(.came)
+        let last = Task { await alice.close(link: "last") }
+        #expect(await until { await alice.openLinks.isEmpty })
+        start = .now
+        await alice.stop()
+        #expect(ContinuousClock.now - start < .milliseconds(250))
+        #expect(!chimes.isSounding())
+        await last.value
+        await bob.stop()
+    }
+
     /// What a host's silencing of a guest rests on: a link's sound stops being played, and the
     /// link stays. The engines have no audio device, so the test reads the switch and the
     /// packets, and hears nothing.

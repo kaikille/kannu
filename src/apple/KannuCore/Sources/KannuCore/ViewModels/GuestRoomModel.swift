@@ -54,6 +54,8 @@ public final class GuestRoomModel {
         public var removeInterval: Duration
         /// How often a device in the room checks whether the app was paused.
         public var pauseCheck: Duration
+        /// Several who come, or go, within this time make one sound.
+        var chimesApart = Duration.seconds(1)
 
         public init(
             maxEventAge: TimeInterval = 60, connectTimeout: Duration = .seconds(30),
@@ -136,6 +138,8 @@ public final class GuestRoomModel {
     @ObservationIgnored private let timing: Timing
     @ObservationIgnored private let wait: @Sendable (Duration) async throws -> Void
     @ObservationIgnored private let now: @Sendable () -> Date
+    /// Not moved when a person sets the clock.
+    @ObservationIgnored private let uptime: @Sendable () -> ContinuousClock.Instant
     @ObservationIgnored private let makeID: @Sendable () -> String
     @ObservationIgnored private let makeKey: @Sendable () -> GuestKey
     @ObservationIgnored private var transport: (any GuestRoomTransport)?
@@ -144,6 +148,7 @@ public final class GuestRoomModel {
     @ObservationIgnored private var ownKeys: Set<String> = []
     @ObservationIgnored private var ownName = ""
     @ObservationIgnored private var links: [String: Link] = [:]
+    @ObservationIgnored private var comings: Comings<String>
     /// By device, for this stay: a guest room shows no account, and a key lasts no longer.
     @ObservationIgnored private var volumes: [String: Int] = [:]
     @ObservationIgnored private var names: [String: String] = [:]
@@ -177,6 +182,7 @@ public final class GuestRoomModel {
         makeTransport: (@Sendable () -> any GuestRoomTransport)? = nil,
         timing: Timing = Timing(),
         now: @escaping @Sendable () -> Date = { Date() },
+        uptime: @escaping @Sendable () -> ContinuousClock.Instant = { .now },
         wait: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
         makeID: @escaping @Sendable () -> String = CallSignal.randomID,
         makeKey: @escaping @Sendable () -> GuestKey = { GuestKey() }
@@ -189,9 +195,11 @@ public final class GuestRoomModel {
         self.makeTransport = makeTransport ?? { RelayGuestRoomTransport(relays: relays) }
         self.timing = timing
         self.now = now
+        self.uptime = uptime
         self.wait = wait
         self.makeID = makeID
         self.makeKey = makeKey
+        comings = Comings(apart: timing.chimesApart)
     }
 
     /// The key this device has in the room it is in.
@@ -232,6 +240,7 @@ public final class GuestRoomModel {
         self.role = role
         self.transport = transport
         self.proof = proof
+        comings.start(enteredAt: now(), present: [])
         publish()
         pauseWatch.start(paused: { [weak self] in self?.listenAfterPause() }) { [weak self] in
             await self?.rejoin() ?? true
@@ -361,6 +370,7 @@ public final class GuestRoomModel {
             gone.insert(sender)
             otherHosts.remove(sender)
             names[sender] = nil
+            choices.play(comings.left(sender, at: uptime()))
             closeLink(to: sender)
             publish()
             return
@@ -418,6 +428,7 @@ public final class GuestRoomModel {
             }
         case .join(let name):
             learn(name, of: sender)
+            comings.joined(sender, sentAt: Date(timeIntervalSince1970: Double(event.createdAt)))
         case .offer(let to, let link, let sdp, let name):
             learn(name, of: sender)
             if to == key.publicKey { receiveOffer(sdp, link: link, from: sender, me: key.publicKey) }
@@ -466,6 +477,7 @@ public final class GuestRoomModel {
         removed.insert(device)
         names[device] = nil
         decisions[device] = nil
+        choices.play(comings.left(device, at: uptime()))
         closeLink(to: device)
         publish()
     }
@@ -610,7 +622,10 @@ public final class GuestRoomModel {
         CallLog.note("guest room: link to \(peer.prefix(8)) is \(update.state)")
         guard update.state != .failed else { return fail(link) }
         links[peer]?.state = update.state
-        if update.state == .connected { links[peer]?.hasConnected = true }
+        if update.state == .connected {
+            links[peer]?.hasConnected = true
+            choices.play(comings.connected(peer, at: uptime()))
+        }
         publish()
     }
 

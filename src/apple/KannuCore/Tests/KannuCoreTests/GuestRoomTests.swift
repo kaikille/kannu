@@ -220,6 +220,35 @@ import Testing
         #expect(device.model.ending == nil)
     }
 
+    @Test func aChimeSaysWhoComesAndWhoGoesInAGuestRoom() async throws {
+        let device = try await Device()
+        let chimed = Chimed(device.model.choices)
+        let early = Other(1, at: device.relay)
+        let guest = Other(3, at: device.relay)
+        let another = Other(4, at: device.relay)
+        func connect(_ peer: Other) async throws {
+            await device.engine.emit(.connected, on: try #require(await device.engineLink(to: peer.id)))
+        }
+        // One that was there before this device, whose join reached it late.
+        await early.say(.join(name: "Early"), at: Self.now - 5)
+        try await connect(early)
+        #expect(await eventually { device.model.participants.map(\.link) == [.connected] })
+        #expect(chimed.all == [])
+        await guest.say(.join(name: "Guest"))
+        await another.say(.join(name: "Another"))
+        try await connect(guest)
+        try await connect(another)
+        #expect(await eventually { device.model.participants.map(\.link) == [.connected, .connected, .connected] })
+        #expect(chimed.all == [.came])
+
+        // One that leaves and one that is put out.
+        await guest.say(.leave)
+        #expect(await eventually { chimed.all == [.came, .went] })
+        device.clock.advance(by: 1)
+        await device.model.remove(another.id)
+        #expect(chimed.all == [.came, .went, .went])
+    }
+
     /// A guest room shows no account, so a volume goes by device, for this stay alone.
     @Test func aVolumeHoldsForTheStayAndIsKeptNowhere() async throws {
         let device = try await Device()
@@ -1827,7 +1856,8 @@ private struct Device {
             engine: engine, makeTransport: { FakeGuestRoomTransport(relay: relay) },
             timing: GuestRoomModel.Timing(
                 maxEventAge: 60, connectTimeout: connectTimeout, pauseCheck: pauseCheck),
-            now: { clock.now }, wait: { try await clock.wait($0) }, makeID: { ids.next() }, makeKey: { keys.next() })
+            now: { clock.now }, uptime: { clock.uptime }, wait: { try await clock.wait($0) }, makeID: { ids.next() },
+            makeKey: { keys.next() })
         let model = self.model
         observing = Task { await model.observe() }
         let engine = self.engine

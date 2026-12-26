@@ -16,7 +16,8 @@ The Swift and SwiftUI app for Mac and iPhone. The rules and specs that every app
   `Calls/` the voice room's events, `WebRTCCallEngine`, the one file that imports WebRTC,
   behind the `CallEngine` protocol, and `SystemScreenSource`, the Mac's screen capture, behind
   `ScreenSource`, `TalkGate` and `SpeechFinder`, which decide what of the microphone goes out,
-  `CallSound`, what both rooms' engines read of the person's choices, `SystemAudioDevices` behind
+  `CallSound`, what both rooms' engines read of the person's choices, `Chimes`, the sounds of a call
+  and when each comes, `SystemAudioDevices` behind
   `AudioDeviceSource` and `SystemTalkKeySource` behind `TalkKeySource`; `GuestRooms/` a guest room's code, keys and events, `GuestRoomCrypto`, the
   one file that imports secp256k1, and `RelayGuestRoomTransport`, which talks to the room's
   relays, behind `GuestRoomTransport`; `Models/` what the views show; `ViewModels/` one model

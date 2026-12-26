@@ -80,6 +80,55 @@ import Testing
         #expect(await eventually { !model.isKeyHeld })
     }
 
+    @Test func theKeyIsHeardByWhoPressesIt() {
+        let keys = FakeKeys()
+        let model = CallChoicesModel(keys: keys)
+        let chimed = Chimed(model)
+        var seen = 0
+        /// The sounds since the last look.
+        func heard() -> [CallChime] {
+            defer { seen = chimed.all.count }
+            return Array(chimed.all.dropFirst(seen))
+        }
+        func tap() -> [CallChime] {
+            keys.press(true)
+            keys.press(false)
+            return heard()
+        }
+        model.setPushToTalk(true)
+        model.pick(Self.f8)
+        model.set(.voice, isJoined: true)
+        keys.press(true)
+        keys.press(true)
+        #expect(heard() == [.keyDown])
+        keys.press(false)
+        keys.press(false)
+        #expect(heard() == [.keyUp])
+        model.setKeyDownSound(false)
+        #expect(tap() == [.keyUp])
+        model.setKeyUpSound(false)
+        model.setKeyDownSound(true)
+        #expect(tap() == [.keyDown])
+        model.setKeyUpSound(true)
+        model.switchMute()
+        #expect(tap() == [])
+        model.switchMute()
+        model.switchDeafen()
+        #expect(tap() == [])
+        model.switchDeafen()
+
+        // Neither switching push to talk off with the key down nor the end of the room makes one.
+        keys.press(true)
+        #expect(heard() == [.keyDown])
+        model.setPushToTalk(false)
+        #expect(heard() == [])
+        model.setPushToTalk(true)
+        keys.press(true)
+        #expect(heard() == [.keyDown])
+        model.set(.voice, isJoined: false)
+        #expect(heard() == [] && !model.isKeyHeld)
+    }
+
     @Test func theChoicesAreKeptAndForgotten() {
         let store = Self.store()
         let model = CallChoicesModel(store: store, keys: FakeKeys(), devices: FakeDevices())
@@ -92,18 +141,23 @@ import Testing
         model.setVolume(40, of: "carol")
         model.setVolume(100, of: "carol")
         model.use(microphone: Self.headset)
+        model.setChimes(false)
+        model.setKeyDownSound(false)
+        model.setKeyUpSound(false)
 
         let next = CallChoicesModel(store: store, keys: FakeKeys(), devices: FakeDevices())
         #expect(next.isPushToTalk && next.key(for: .talk) == Self.f8 && !next.isKeyHeld)
         #expect(next.releaseDelay == 2000 && !next.findsSpeech && next.quietest == 20)
         #expect(next.volume(of: "bob") == 200 && next.volume(of: "carol") == 100)
         #expect(next.microphone.chosen == Self.headset && next.speaker.chosen == nil)
+        #expect(!next.hasChimes && !next.hasKeyDownSound && !next.hasKeyUpSound)
         #expect(next.sound.hearing().now == CallHearing(devices: CallDevices(microphone: "usb-headset")))
         // Without a source of keys nobody would ever be heard.
         #expect(!CallChoicesModel(store: store).isPushToTalk)
 
         next.forget()
         #expect(next.volume(of: "bob") == 100 && !next.isPushToTalk && next.microphone.chosen == nil)
+        #expect(next.hasChimes && next.hasKeyDownSound && next.hasKeyUpSound)
         #expect(CallChoicesModel(store: store, keys: FakeKeys()).key(for: .talk) == nil)
     }
 
@@ -113,6 +167,7 @@ import Testing
         let model = CallChoicesModel(store: store, keys: FakeKeys())
         #expect(model.quietest == 30 && model.volume(of: "bob") == 40)
         #expect(!model.isMuted && !model.isDeafened && model.releaseDelay == 200 && model.findsSpeech)
+        #expect(model.hasChimes && model.hasKeyDownSound && model.hasKeyUpSound)
     }
 
     @Test func aKeyInUseCanBePickedForAnotherInARoom() {
@@ -271,6 +326,16 @@ import Testing
         #expect(held?.name == "⌃⌥" && held?.combinations == [[.option, .control]])
         #expect(TalkKey(code: 53) == nil && TalkKey(code: 36) == nil && TalkKey(code: 76) == nil)
         #expect(TalkKey(code: 200, characters: "\u{F70B}")?.name == "#200")
+    }
+}
+
+/// The sounds a model plays from now on.
+@MainActor
+final class Chimed {
+    private(set) var all: [CallChime] = []
+
+    init(_ choices: CallChoicesModel) {
+        choices.onChime = { self.all.append($0) }
     }
 }
 
