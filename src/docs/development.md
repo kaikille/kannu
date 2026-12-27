@@ -173,7 +173,9 @@ Then, in the voice room of one group:
   person in it.
 - A debug build keeps a log of the call, which names accounts by the first digits of their keys: on
   Linux in `~/.cache/kannu/voice.log`, on the Mac in the system's log under `app.kannu`. A release
-  build keeps none.
+  build keeps none. On Windows the test version keeps one too, in
+  `%LOCALAPPDATA%\kannu\marmot.voice.log`, see
+  [The log of calls](windows.md#the-log-of-calls).
 
 ## Permissions
 

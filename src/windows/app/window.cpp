@@ -11,6 +11,7 @@
 #include <shellapi.h>
 #endif
 
+#include "kannu/call_log.h"
 #include "kannu/configuration.h"
 #include "kannu/guest_room_call.h"
 #include "kannu/guest_rooms.h"
@@ -70,6 +71,15 @@ std::filesystem::path fileBesideStorage(const char* ending) {
     }
 }
 
+// What the voice room and Marmot did. The package for the Store keeps none.
+std::shared_ptr<kannu::CallLog> makeCallLog() {
+#ifdef KANNU_PACKAGE
+    return {};
+#else
+    return std::make_shared<kannu::CallLog>(fileBesideStorage(".voice.log"));
+#endif
+}
+
 // Without a screen, nothing of this computer can be shared in the engine's calls.
 std::shared_ptr<kannu::WebRTCCallEngine> makeEngine(
     std::shared_ptr<kannu::AudioDevices> devices,
@@ -101,11 +111,12 @@ std::shared_ptr<kannu::win::SessionModel> makeSession(
         dispatcher, std::make_shared<kannu::WebRTCAudioDeviceSource>(),
         fileBesideStorage(".audio-devices"));
     const auto devices = model->devices();
+    const auto log = makeCallLog();
     return std::make_shared<kannu::win::SessionModel>(
         dispatcher,
-        [] {
+        [log] {
             return std::make_shared<kannu::KannuClient>(
-                kannu::Configuration::standard(testRelay()));
+                kannu::Configuration::standard(testRelay()), nullptr, kannu::CallLog::lines(log));
         },
         kannu::win::SessionTiming{},
         [devices, window = std::move(window),
@@ -127,7 +138,8 @@ std::shared_ptr<kannu::win::SessionModel> makeSession(
                 options.loopbackOnly = true;
                 options.audioDevices = devices;
                 return std::make_unique<kannu::WebRTCCallEngine>(options);
-            }));
+            }),
+        log);
 }
 
 }  // namespace

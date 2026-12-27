@@ -304,7 +304,7 @@ Claude's, 2026-12-23, from that answer and from MDK's docs at 0.21.0:
   MapLibre's store; the file of places, under `places` beside them; the notes on
   [money](money.md); the feed's notes, in the folder `feed` beside Marmot's, see
   [What the feed keeps](feed.md#what-the-feed-keeps); and a file that names an account, such as the
-  debug log on the Mac and iPhone.
+  debug log on the Mac and iPhone and [the log of calls on Windows](windows.md#the-log-of-calls).
 - That call leaves a cache of profiles, `shared.sqlite3` in the storage's directory, not encrypted,
   with the id, npub and name of the account and of the people it met. MDK 0.21.0 has no call that
   clears it: read in the Android emulator on 2026-12-23, and `libmarmot_c.so` of that release holds

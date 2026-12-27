@@ -513,6 +513,29 @@ How the app itself is built, Claude's choice of 2026-12-16, not put to Akira:
   theme was looked at in pictures. Not tried: a game that reads the keyboard its own way, and a
   screen reader.
 
+## The log of calls
+
+- The Windows app writes down what the voice room sent, received and dropped, how each link went, and
+  what Marmot answered, so that a call that fails tells why. Lari, 2026-12-27: "yes, add the rule and
+  fix both on a new branch", the answer to "Do you want me to add that rule and fix points 1 and 2 on
+  a new branch?", where point 2 was "The Windows app writes no call log". It is `kannu_core`'s
+  `CallLog`, which a debug build on Linux has too. The rest is Claude's, 2026-12-27, not put to a
+  developer:
+  - Every build keeps it but the package for the Store. There is no debug build of the Windows app,
+    and those who have its test version are the ones who can say what went wrong.
+  - It is `marmot.voice.log` beside the storage's directory in `%LOCALAPPDATA%\kannu`, or
+    `marmot-test.voice.log` for a test relay, in lines of text. Kannu sends it nowhere.
+  - A line names an account by the first 8 digits of its public key, a group by the first 8 of its
+    id, and the moment. Kannu writes no message, no name and no network address into it. A fault of
+    Marmot's or WebRTC's stands there in their own words, so whoever passes the file on reads it
+    first. A guest room is not in it.
+  - A file over 2 MB is cut to its last half at a start.
+  - Signing out empties it, and so does a start that finds no account. It is not deleted, since
+    Windows deletes no file that is open.
+- `CallLog` and the view models' part have tests, which ran on Linux on 2026-12-27, the view models
+  compiled there for that alone. Not built on Windows, where `window.cpp` makes the log, and not run
+  there.
+
 ## Sources
 
 1. https://github.com/marmot-protocol/mdk/releases

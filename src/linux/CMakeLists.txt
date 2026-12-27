@@ -118,6 +118,7 @@ find_package(OpenSSL 3 REQUIRED COMPONENTS Crypto)
 
 # Everything that is not a view, as KannuCore is on the Mac.
 add_library(kannu_core STATIC
+  core/src/call_log.cpp
   core/src/call_signal.cpp
   core/src/chat_writing.cpp
   core/src/configuration.cpp

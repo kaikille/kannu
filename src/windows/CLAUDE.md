@@ -25,14 +25,15 @@ rules and specs that every app shares are in [src/CLAUDE.md](../CLAUDE.md).
   `test_dispatcher.h`, the tests' `Dispatcher`, and `memory_relay.h`, a relay in memory.
 - `app/`: `Kannu.vcxproj`, the MSBuild project of `Kannu.exe`, with its packages pinned in
   `packages.config`, `Package.appxmanifest`, the MSIX package's manifest, and the views, built in
-  C++ with no XAML page: `window.cpp` the window, which wires in the real `KannuClient` and
-  `WebRTCCallEngine`, one `*-view.cpp` per screen, `voice-room-bar.cpp` the voice room's bar and
-  controls, `microphone-choices.cpp` the part of its menu on when the others hear the person,
-  `guest-room-bar.cpp` a guest room's, `room-people.cpp` the people of a room under its
-  chat in the list, `shared-screen.cpp` a watched screen, `screen-window.cpp` its own window,
-  `screen-capture.cpp` what this device shares, `sign-out-views.cpp` what signing out shows,
-  `dialogs.cpp` the dialogs, `texts.cpp` the words for every typed value, `ui.cpp` what the views
-  share, and `dispatcher.cpp` the `Dispatcher` on WinUI's `DispatcherQueue`. `App.xaml` loads
+  C++ with no XAML page: `window.cpp` the window, which wires in the real `KannuClient`,
+  `WebRTCCallEngine` and the [log of calls](../docs/windows.md#the-log-of-calls), one `*-view.cpp`
+  per screen, `voice-room-bar.cpp` the voice room's bar and controls, `microphone-choices.cpp` the
+  part of its menu on when the others hear the person, `guest-room-bar.cpp` a guest room's,
+  `room-people.cpp` the people of a room under its chat in the list, `shared-screen.cpp` a watched
+  screen, `screen-window.cpp` its own window, `screen-capture.cpp` what this device shares,
+  `sign-out-views.cpp` what signing out shows, `dialogs.cpp` the dialogs, `texts.cpp` the words for
+  every typed value, `ui.cpp` what the views share, and `dispatcher.cpp` the `Dispatcher` on WinUI's
+  `DispatcherQueue`. `App.xaml` loads
   WinUI's styles and holds Kannu's own, every colour of a view among them, since a colour set in
   C++ does not follow a change of Windows' theme.
 - `tools/`: `make-icon.cpp`, which packs the Mac app's icon pictures into `kannu.ico`, and

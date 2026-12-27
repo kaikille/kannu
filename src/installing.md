@@ -177,6 +177,9 @@ What the app keeps:
 - `%LOCALAPPDATA%\kannu\marmot.call-choices`: push to talk and its key, whether a sound tells that
   people come and go, and the volume of each person whose volume was changed, by their public key.
   Signing out deletes it.
+- `%LOCALAPPDATA%\kannu\marmot.voice.log`: what the voice room and Marmot sent and received, at
+  most 2 MB at a start. It names accounts by the first digits of their keys. Signing out empties it.
+  The package for the Store keeps none.
 - Once the app has the map: `map` and `places` beside `marmot`, the map's pictures of the areas
   looked at, at most 50 MB, and the file of shops and other places, 12.5 MB.
 - Each account's key in Windows' Credential Manager, under the service `app.kannu`, or

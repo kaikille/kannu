@@ -7,6 +7,7 @@
 #include <string>
 #include <variant>
 
+#include "kannu/call_log.h"
 #include "kannu/chat_service.h"
 #include "kannu/guest_rooms.h"
 #include "kannu/win/audio_devices_model.h"
@@ -54,7 +55,8 @@ public:
                  SessionTiming timing = {}, EngineFactory makeEngine = {},
                  GuestRoomsFactory makeGuestRooms = {},
                  std::shared_ptr<AudioDevicesModel> audioDevices = {},
-                 std::shared_ptr<CallChoicesModel> callChoices = {});
+                 std::shared_ptr<CallChoicesModel> callChoices = {},
+                 std::shared_ptr<CallLog> callLog = {});
     ~SessionModel() override;
 
     Phase phase() const { return phase_; }
@@ -175,7 +177,8 @@ private:
     void showSignIn(const SignInProgress& progress);
     void enter(const Account& account);
     void followCall();
-    void forgetCallSettings();
+    // The picked devices, the choices and the log, each of which names people.
+    void forgetCalls();
     void watchSetup();
     void setPhase(Phase phase);
     void setWorking(bool working);
@@ -188,6 +191,7 @@ private:
     GuestRoomsFactory makeGuestRooms_;
     const std::shared_ptr<AudioDevicesModel> audioDevices_;
     const std::shared_ptr<CallChoicesModel> callChoices_;
+    const std::shared_ptr<CallLog> callLog_;
     std::shared_ptr<ChatService> service_;
     bool isLoading_ = false;
     bool isStarting_ = true;

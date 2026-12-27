@@ -2,7 +2,9 @@
 
 #include <algorithm>
 #include <atomic>
+#include <fstream>
 #include <future>
+#include <iterator>
 #include <set>
 
 #include "fake_call_engine.h"
@@ -11,6 +13,7 @@
 #include "kannu/call_signal.h"
 #include "kannu/guest_signal.h"
 #include "kannu/win/session_model.h"
+#include "temporary_folder.h"
 #include "test_dispatcher.h"
 
 namespace kannu::win {
@@ -409,6 +412,37 @@ TEST(SessionModel, anAccountGetsAVoiceRoomOnlyWithAnEngine) {
     EXPECT_EQ(with.voiceRoom(), nullptr);
     ASSERT_TRUE(loaded(dispatcher, with));
     EXPECT_NE(with.voiceRoom(), nullptr);
+}
+
+TEST(SessionModel, theLogOfTheCallsGoesWithTheAccount) {
+    const kannu::test::TemporaryFolder folder;
+    const auto file = folder.path() / "marmot.voice.log";
+    const auto kept = [&] {
+        std::ifstream stream(file);
+        return std::string(std::istreambuf_iterator<char>(stream), {});
+    };
+    TestDispatcher dispatcher;
+    auto service = std::make_shared<FakeChatService>();
+    service->setAccounts({kannu::test::testAccount("alice")});
+    service->setMembers({"alice"}, "group");
+    SessionModel model(
+        dispatcher, [service] { return service; }, quick(),
+        [] { return std::make_shared<kannu::test::FakeCallEngine>(); }, {}, {}, {},
+        std::make_shared<CallLog>(file));
+    ASSERT_TRUE(loaded(dispatcher, model));
+    model.voiceRoom()->join("group");
+    ASSERT_TRUE(dispatcher.eventually([&] { return model.voiceRoom()->joinedGroupId() == "group"; }));
+    EXPECT_NE(kept().find("sent 4810"), std::string::npos) << kept();
+
+    model.signOut();
+    ASSERT_TRUE(dispatcher.eventually(
+        [&] { return model.phase() == Phase::ready && model.account()->id != "alice"; }));
+    EXPECT_EQ(kept(), "");
+    // The next account's calls are kept again.
+    service->setMembers({"created"}, "group");
+    model.voiceRoom()->join("group");
+    ASSERT_TRUE(dispatcher.eventually([&] { return model.voiceRoom()->joinedGroupId() == "group"; }));
+    EXPECT_NE(kept().find("sent 4810"), std::string::npos) << kept();
 }
 
 // A signed-in member of the group "group" with both kinds of room, over fakes.

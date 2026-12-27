@@ -20,7 +20,8 @@ SessionModel::SessionModel(Dispatcher& dispatcher, ServiceFactory makeService,
                            SessionTiming timing, EngineFactory makeEngine,
                            GuestRoomsFactory makeGuestRooms,
                            std::shared_ptr<AudioDevicesModel> audioDevices,
-                           std::shared_ptr<CallChoicesModel> callChoices)
+                           std::shared_ptr<CallChoicesModel> callChoices,
+                           std::shared_ptr<CallLog> callLog)
     : ViewModel(dispatcher),
       makeService_(std::move(makeService)),
       timing_(timing),
@@ -28,6 +29,7 @@ SessionModel::SessionModel(Dispatcher& dispatcher, ServiceFactory makeService,
       makeGuestRooms_(std::move(makeGuestRooms)),
       audioDevices_(std::move(audioDevices)),
       callChoices_(std::move(callChoices)),
+      callLog_(std::move(callLog)),
       copiedChanged_(copiedSecret_->changed.connect([this] {
           signInUnasked();
           changed();
@@ -208,7 +210,7 @@ void SessionModel::leaveAccount(SignedOut signedOut) {
     connection_.reset();
     account_.reset();
     service_.reset();
-    forgetCallSettings();
+    forgetCalls();
     if (auto* loaded = std::get_if<Loaded>(&signedOut.opened)) return install(std::move(*loaded));
     isLoading_ = true;
     openingFailed(std::get<Error>(signedOut.opened),
@@ -351,7 +353,7 @@ void SessionModel::endSignIn() {
 
 void SessionModel::show(const FirstAccount& first) {
     // A sign-out that ended with the app may have left them.
-    if (!first.account) forgetCallSettings();
+    if (!first.account) forgetCalls();
     if (first.pending)
         showSignIn(*first.pending);
     else if (first.account)
@@ -378,6 +380,7 @@ void SessionModel::enter(const Account& account) {
             std::make_shared<VoiceRoomModel>(dispatcher(), account, service_, makeEngine_(),
                                              roomCalls_);
         if (callChoices_) voiceRoom_->room()->setChoices(callChoices_->choices());
+        voiceRoom_->room()->setLog(CallLog::lines(callLog_));
         voiceRoom_->changed.connect(follow);
     }
     if (voiceRoom_ && makeGuestRooms_ && !guestRooms_) {
@@ -403,9 +406,10 @@ void SessionModel::followCall() {
     if (callChoices_) callChoices_->setRoom(std::move(microphone));
 }
 
-void SessionModel::forgetCallSettings() {
+void SessionModel::forgetCalls() {
     if (audioDevices_) audioDevices_->forget();
     if (callChoices_) callChoices_->forget();
+    if (callLog_) callLog_->forget();
 }
 
 void SessionModel::watchSetup() {

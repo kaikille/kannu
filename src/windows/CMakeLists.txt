@@ -112,6 +112,7 @@ add_subdirectory("${KANNU_SECP256K1_DIR}" "${CMAKE_BINARY_DIR}/secp256k1" EXCLUD
 # Everything that is not a view, as on Linux, with no screen capture of its own yet.
 set(_core "${_linux}/core")
 add_library(kannu_core STATIC
+  ${_core}/src/call_log.cpp
   ${_core}/src/call_signal.cpp
   ${_core}/src/chat_writing.cpp
   ${_core}/src/configuration.cpp

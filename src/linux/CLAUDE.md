@@ -28,7 +28,7 @@ app shares are in [src/CLAUDE.md](../CLAUDE.md).
   `ScreenSource`, `AudioDevices` with the picked microphone and speaker and the rules for one that
   is gone, `CallChoices` with mute, deafen, the volumes, push to talk, when speech goes out, noise
   suppression and the sounds, `MicrophoneTest`, which runs an engine linked to itself,
-  `call_log.h`, the file a debug build keeps its log in,
+  `CallLog`, the file that a debug build, and Windows' test version, keep their log in,
   `message_text.h` with the links in a message's text and the rows that begin a day, `CallSignal`
   and `VoiceRoom` with the room's rules, `room_link.h` with the rules on a link that a guest room
   has too, `room_connection.h` with how a call is in one word,
