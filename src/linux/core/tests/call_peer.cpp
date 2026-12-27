@@ -261,8 +261,6 @@ struct RoundResult {
     std::size_t offered = 0;
     double connectedAfter = 0;
     std::vector<LinkResult> links;
-    // How long the links were lost, with --outage.
-    std::optional<double> backAfter;
 };
 
 class Peer {
@@ -461,7 +459,7 @@ private:
         stage_ = "sound";
         result.links = listen();
         if (round == 1 && arguments_.hasOutage) {
-            result.backAfter = loseAndRegain();
+            loseAndRegain();
             result.links = listen();
         }
         rounds_.push_back(result);
@@ -481,14 +479,12 @@ private:
                            [](const auto& it) { return it.link == CallLinkState::connected; });
     }
 
-    double loseAndRegain() {
+    void loseAndRegain() {
         stage_ = "connection";
         std::cout << "in call" << std::endl;
         wait("a lost link", [&] { return !allConnected(); });
-        const auto lost = Clock::now();
         wait("every link back", [&] { return allConnected(); }, seconds(150));
         stage_ = "sound";
-        return secondsSince(lost);
     }
 
     void connect(const std::string& number, Clock::time_point joined) {
@@ -609,9 +605,7 @@ private:
         for (std::size_t i = 0; i < rounds_.size(); ++i) {
             const auto& round = rounds_[i];
             json << (i ? "," : "") << "{\"offered\":" << round.offered
-                 << ",\"connectedAfter\":" << round.connectedAfter;
-            if (round.backAfter) json << ",\"backAfter\":" << *round.backAfter;
-            json << ",\"links\":[";
+                 << ",\"connectedAfter\":" << round.connectedAfter << ",\"links\":[";
             for (std::size_t j = 0; j < round.links.size(); ++j)
                 json << (j ? "," : "") << "{\"packetsPerSecond\":" << round.links[j].packetsPerSecond
                      << ",\"energy\":" << round.links[j].energy << ",\"route\":\""

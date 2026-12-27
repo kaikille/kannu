@@ -20,7 +20,7 @@ On the morning of 2026-12-27 these stood between the apps and a first call betwe
 
 | Risk | What the plan does about it |
 | --- | --- |
-| Two networks that cannot reach each other get no call, since there is no TURN server | The engine of the Mac and the iPhone and the one of Linux and Windows can use one, and no app sets one. The network lab shows when it is needed. Which server people get is [open](#open-questions-on-call-tests) |
+| Two networks that cannot reach each other get no call, since there is no TURN server | The engine of the Mac and the iPhone and the one of Linux and Windows can use one, and no app sets one. The network lab shows when it is needed. Which server people get is [open](design.md#open) |
 | No account of the Linux library has been in a group with the Mac app | The platform pairs invite and send texts both ways before each call. Done, and it works |
 | The Mac's WebRTC offers a key exchange that Linux's does not | The pairs run with each side making the offer. Done, and it works |
 | The Linux app keeps no log of a call | A debug build writes `VoiceRoom::setLog` and `KannuClient::setLog` to a file, `~/.cache/kannu/voice.log`, as `CallLog` does on the Mac. Both say whether a link is direct or goes through TURN, and never an address. Done |
@@ -63,8 +63,10 @@ phone on mobile data, may reach each other where their IPv4 routers would not le
 
 The network lab runs only by hand (Lari, 2026-12-27: "it should be ran only by hand", on hearing that
 the plan had GitHub run it for each push that touches calls). Whoever changes the code of calls runs it
-before the commit, and a change to the lab itself needs ten runs in a row of each case it touches.
-That is Claude's, and not put to a developer.
+before the commit, which is Claude's and not put to a developer. A small change to the lab itself needs
+one or two runs of each case it touches (Lari, 2026-12-27: "for small edits and changes 1 or 2 runs
+should suffice", on hearing that the plan asked for ten each time). A new case, or a large change,
+needs ten in a row, by Claude's reading of that.
 
 ## The network lab's cases
 
@@ -84,7 +86,7 @@ reason.
 | The same network | `same-network` | Direct |
 | Two ordinary home routers | `ordinary` | Direct, through STUN |
 | A strict router with an ordinary or a strict one, no TURN | `strict-ordinary`, `strict` | Fails cleanly within 30 seconds, with the reason `connection` |
-| The same with TURN | `strict-ordinary-turn`, `strict-turn` | Through TURN |
+| A strict router with an ordinary one, with TURN | `strict-ordinary-turn` | Through TURN |
 | UDP blocked on one side, with TURN | `udp-blocked` | Through TURN, which that side reaches over TCP |
 | A STUN server that does not answer, on the same network | `silent-stun` | Direct, about 2 seconds later |
 | Two strict routers with TURN, 300 ms from one device to the other and 2 percent lost | `slow` | Through TURN, whose address is found within the 2 seconds a description waits |
@@ -135,6 +137,9 @@ On 2026-12-27, on Lari's Mac with Apple silicon, the Linux peer in a container o
 - With a changed certificate fingerprint both ends named `connection`, with one side silent the other
   named `sound`, and with the relay stopped the first to start named `relay`, with either platform as
   the broken one. `invite` and `signalling` were not provoked.
+- Later that day 20 calls of 20 passed through TURN alone and 20 of 20 directly, 10 of each with each
+  side making the group. With the TURN server off both ends named `connection`. One call of each kind
+  had stopped before it began in an earlier try, by two faults of `pair.sh` since mended.
 - Docker gives a container no way to the Mac's 127.0.0.1 but under another address, so the Linux peer
   puts that address in place of 127.0.0.1 in the descriptions it receives. The Mac's peer offers
   loopback addresses alone, so the call touches no network. It says nothing of how the two reach
@@ -152,20 +157,21 @@ On 2026-12-27, on the same Mac, with two Linux peers for each case:
 
 - All 11 cases came out as expected 10 times in a row, eight calls at once. `silent-stun` did so at the
   second try: once in the first it connected after 4.52 seconds, over a limit of 4.5 that counted the
-  start of the engine on a busy machine too. Its limit is now on the second round, which took 2.4 to
-  2.7 seconds.
+  start of the engine on a busy machine too. Its limit is now on the second round, which took 2.5 to
+  2.8 seconds.
+- The eleventh, `strict-turn`, two strict routers with TURN, was taken out later that day, since `slow`
+  is the same with delay and loss. After that and a change to the probe, the ten left came out as
+  expected, each once or twice, and so did a call between the Mac and Linux each way.
 - Without TURN a strict router got no call, with an ordinary one or another strict one. WebRTC gave up
   on the link after about 16 seconds, before the 30 seconds of the room, which
   [the rules](design.md#rules) allow. A link for which a device finds no address at all, as through a
   TURN server that is off, fails at the 30 seconds.
 - With TURN over UDP a call connected as fast as a direct one, about 1.5 seconds after the join. With
   UDP blocked, or a STUN server that did not answer, it took about 3 seconds: WebRTC goes on asking,
-  so the description leaves only at the end of its 2 seconds.
+  so the description leaves only at the end of its 2 seconds. In `slow`, with 300 ms and 2 percent
+  lost, it took 4.5 to 7.8 seconds.
 - After 20 seconds without a network the room said its join again and the link came back, a few seconds
   after the network.
-- Between the Mac and Linux, 20 calls of 20 passed through TURN alone and 20 of 20 directly, 10 of each
-  with each side making the group. With the TURN server off both ends named `connection`. One call of
-  each kind had stopped before it began in an earlier try, by two faults of `pair.sh` since mended.
 - Two faults of the lab itself showed first as failed calls. Without a route for private addresses
   coturn closed every allocation at its first packet to one, where a real server's network loses the
   packet. Where Docker runs, a bridge's own packets pass the router's rules, so two devices of one home
@@ -174,17 +180,13 @@ On 2026-12-27, on the same Mac, with two Linux peers for each case:
 
 ## How the tests are tested
 
-- Setup A, direct and through TURN alone, and every case of B give the expected result 10 times in a
-  row. A single miss is looked into, not run again until it passes.
+- When new or much changed, setup A, direct and through TURN alone, and every case of B give the
+  expected result 10 times in a row. A single miss is looked into, not run again until it passes.
 - One thing is broken on purpose at a time, and the reason named has to fit: a changed certificate
   fingerprint, TURN switched off, one side silent, the relay stopped.
 
 ## Open questions on call tests
 
-- Which TURN server people get, for Akira and Lari to decide after C's call from a phone's hotspot.
-  It changes "no call server", though it sees only encrypted sound. Cloudflare's needs an
-  account and a server of Kannu's own that hands out passwords, and its first 1,000 GB a month are
-  free, by its pricing page, read on 2026-12-27. Claude's proposal is a small coturn server whose
-  address and password travel inside the encrypted group.
+- Which TURN server people get, which is under [Open](design.md#open) in the design.
 - Whether macOS asks a program started in a terminal for the local network, once it is not kept to
   loopback addresses. The person who runs C on the Mac is told of it before the run.

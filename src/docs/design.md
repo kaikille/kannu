@@ -1277,7 +1277,7 @@ their size and timing.
 | --- | --- | --- |
 | WebRTC build | `livekit/webrtc-xcframework` 150.7871.10 [5], a binary target of `KannuCore` pinned by the checksum of its archive | See below |
 | Where WebRTC is used | One file, `Calls/WebRTCCallEngine.swift`, behind the protocol `CallEngine`. The room's rules are in `VoiceRoomModel` | The rules are tested against a fake engine, and another WebRTC build replaces one file |
-| Candidates | Only UDP. A description goes out when candidate gathering is done, or after 2 seconds with those found | One offer and one answer per pair. Where the STUN server does not answer, a description probably waits the whole 2 seconds: not measured |
+| Candidates | Only UDP. A description goes out when candidate gathering is done, or after 2 seconds with those found | One offer and one answer per pair. Where the STUN server does not answer, a description waits the whole 2 seconds, measured between two Linux peers, see [What the network lab showed](call-tests.md#what-the-network-lab-showed). Not measured on the Mac |
 | STUN server | `stun:stun.cloudflare.com:3478`, in `KannuConfiguration.defaultStunServers` | Two devices behind different routers can try to reach each other. Akira picked Cloudflare's on 2026-12-17, over Google's, none, or one of Kannu's own, see below |
 | Session | A new random one at every join, never stored. A join sent again after a pause keeps it | MarmotKit names no device, and an event for an earlier stay in the room finds nobody |
 | Where the room lives | One `VoiceRoomModel` for the account, beside the chat list | A call goes on while another chat is open, and on the iPhone while the chat list is |
@@ -3285,6 +3285,11 @@ cannot connect directly, store releases, and what [The voice room](#the-voice-ro
   Mac directly. Such a relay could also hide a person's address from the others, as a choice to
   connect through it alone, which today only a [VPN](#vpns) does. The relay would then see the
   addresses and when a call runs, and could not read it. Claude, 2026-12-27, not put to a developer.
+  Akira and Lari are to decide after a test call from a phone's hotspot, setup C of [the call
+  tests](call-tests.md#the-four-setups). It changes "no call server". Cloudflare's TURN server needs
+  an account and a server of Kannu's own that hands out passwords, and its first 1,000 GB a month are
+  free, by its pricing page, read on 2026-12-27. Claude's proposal is a small coturn server whose
+  address and password travel inside the encrypted group.
 - Four questions on what the map shows, and the yes to the repository for the file of places, see
   [The map's open questions](map.md#the-maps-open-questions).
 - How Linux and Windows draw a map that is saved on the device, see

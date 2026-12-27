@@ -46,6 +46,10 @@ class Case:
     # The reason named, where no call comes about.
     failure: str = ""
 
+    @property
+    def stun_server(self):
+        return SILENT_SERVER if self.has_silent_stun else SERVER
+
 
 CASES = {
     "same-network": Case("the same network", in_one_home=True),
@@ -56,8 +60,6 @@ CASES = {
     "strict-ordinary-turn": Case(
         "a strict router with an ordinary one, and TURN", ("strict", "ordinary"), has_turn=True,
         routes=("turn", "turn")),
-    "strict-turn": Case(
-        "two strict routers, and TURN", ("strict", "strict"), has_turn=True, routes=("turn", "turn")),
     "udp-blocked": Case(
         "no UDP out of one home, and TURN", ("blocked", "ordinary"), has_turn=True,
         routes=("turn over tcp", "turn")),
@@ -231,7 +233,7 @@ def takes_tcp(address):
         return False
 
 
-def probe():
+def probe(stun_server):
     """What the network here is like, by one socket that asks two servers."""
     asking = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     asking.settimeout(0.05)
@@ -265,15 +267,14 @@ def probe():
     return {
         "kind": kind,
         "firstAnswer": first_answer,
-        "stun": answers_stun(SERVER),
-        "silentStun": answers_stun(SILENT_SERVER),
+        "stun": answers_stun(stun_server),
         "tcp": takes_tcp(SERVER),
     }
 
 
-def probe_in(home):
+def probe_in(home, stun_server=SERVER):
     command = ["ip", "netns", "exec", home] if home else []
-    command += [sys.executable, __file__, "probe"]
+    command += [sys.executable, __file__, "probe", stun_server]
     return json.loads(subprocess.run(command, check=True, capture_output=True, text=True).stdout)
 
 
@@ -289,11 +290,11 @@ def check_networks(case, homes):
     expect(probe_in(None)["kind"] == "open", "the probe finds a router where there is none")
     expect(reaches(homes[0], ADDRESSES[1]) == case.in_one_home, "the homes are not as the case says")
     for home, kind in zip(homes, case.routers):
-        found = probe_in(home)
+        found = probe_in(home, case.stun_server)
         print(f"  {home}: {json.dumps(found)}")
         expect(found["kind"] == kind, f"the router of {home} is {found['kind']} and not {kind}")
-        expect(found["stun"] == (kind != "blocked"), f"STUN from {home}: {found['stun']}")
-        expect(not found["silentStun"], "the silent STUN server answers")
+        answers = kind != "blocked" and not case.has_silent_stun
+        expect(found["stun"] == answers, f"STUN from {home}: {found['stun']}")
         expect(found["tcp"], f"{home} has no way to the TURN server over TCP")
         if case.is_slow:
             expect(0.3 <= found["firstAnswer"] < 1.5, f"an answer came after {found['firstAnswer']} s")
@@ -373,9 +374,8 @@ class Peer:
         self.name = name
         folder = Path("/tmp") / name
         folder.mkdir()
-        stun = SILENT_SERVER if case.has_silent_stun else SERVER
         command = f"ip netns exec {home} /build/kannu-peer --folder {folder} --name {name}"
-        command += f" --relay ws://127.0.0.1:{RELAY_PORT} --stun stun:{stun}:{TURN_PORT}"
+        command += f" --relay ws://127.0.0.1:{RELAY_PORT} --stun stun:{case.stun_server}:{TURN_PORT}"
         command += f" --peers 2 --order {order} --gate {GATE}"
         if invited:
             command += f" --invite {invited}"
@@ -522,8 +522,8 @@ if __name__ == "__main__":
         case ["case", name]:
             print(f"{name}: {CASES[name].what}", flush=True)
             sys.exit(try_case(name))
-        case ["probe"]:
-            print(json.dumps(probe()))
+        case ["probe", stun_server]:
+            print(json.dumps(probe(stun_server)))
         case ["serve-probes"]:
             serve_probes()
         case ["door"]:

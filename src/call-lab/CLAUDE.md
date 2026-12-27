@@ -63,7 +63,7 @@ src/call-lab/networks.sh
 ```
 
 ```bash
-src/call-lab/networks.sh strict-turn
+src/call-lab/networks.sh strict-ordinary-turn
 ```
 
 Remove the image and what it built:

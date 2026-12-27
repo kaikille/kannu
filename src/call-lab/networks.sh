@@ -4,7 +4,8 @@
 #
 #   src/call-lab/networks.sh [--times N] [--at-once N] [--no-build] [CASE...]
 #
-# Without a CASE it runs them all, four at once unless --at-once says otherwise. --names lists them.
+# Without a CASE it runs them all, four at once unless --at-once says otherwise. --names lists them,
+# which takes the image too, since network_lab.py in there holds them.
 # The results and logs are in src/call-lab/results.
 #
 # The containers are privileged, which making networks takes. It opens no window, microphone, keyring
@@ -18,40 +19,51 @@ volume=kannu-call-lab-build
 times=1
 at_once=4
 build=yes
+names_only=
 cases=()
 
 fail() { echo "networks.sh: $*" >&2; exit 2; }
 
-names="$(sed -n '/^CASES = {/,/^}/s/^    "\([a-z-]*\)": Case(.*/\1/p' "$lab/network_lab.py")"
 while [ $# -gt 0 ]; do
   case "$1" in
     --times) times="${2:?--times needs a number}"; shift ;;
     --at-once) at_once="${2:?--at-once needs a number}"; shift ;;
     --no-build) build= ;;
-    --names) echo "$names"; exit ;;
-    *) grep -qx -- "$1" <<<"$names" || fail "unknown: $1"; cases+=("$1") ;;
+    --names) names_only=yes ;;
+    *) cases+=("$1") ;;
   esac
   shift
+done
+
+trap 'wait; exit 130' INT TERM
+
+# built WHAT COMMAND...: runs it with its output in the log, and shows the end of that if it fails.
+built() {
+  local what="$1"; shift
+  echo "building $what" >&2
+  "$@" >"$lab/results/build-linux.log" 2>&1 || {
+    tail -30 "$lab/results/build-linux.log" >&2
+    fail "$what does not build"
+  }
+}
+
+mkdir -p "$lab/results"
+[ -z "$build" ] || built "the image" docker build -q --platform linux/amd64 -t "$image" "$lab"
+names="$(docker run --rm --platform linux/amd64 --network none -v "$lab:/lab:ro" "$image" \
+  python3 -B /lab/network_lab.py names)"
+if [ -n "$names_only" ]; then echo "$names"; exit; fi
+for name in ${cases[@]+"${cases[@]}"}; do
+  grep -qx -- "$name" <<<"$names" || fail "unknown: $name"
 done
 # shellcheck disable=SC2206
 [ ${#cases[@]} -gt 0 ] || cases=($names)
 
-trap 'wait; exit 130' INT TERM
-
 if [ -n "$build" ]; then
-  mkdir -p "$lab/results"
-  echo "building the linux peer"
-  {
-    docker build -q --platform linux/amd64 -t "$image" "$lab" &&
-      docker run --rm --init --platform linux/amd64 -v "$volume:/build" -v "$root:/kannu:ro" \
-        "$image" bash -c '
-          { [ -f /build/build.ninja ] || cmake -S /kannu/src/linux -B /build -G Ninja \
-              -DKANNU_BUILD_APP=OFF -DKANNU_DEPS_DIR=/build/deps; } &&
-            cmake --build /build --target kannu-peer'
-  } >"$lab/results/build-linux.log" 2>&1 || {
-    tail -30 "$lab/results/build-linux.log" >&2
-    fail "the linux peer does not build"
-  }
+  built "the linux peer" docker run --rm --init --platform linux/amd64 \
+    -v "$volume:/build" -v "$root:/kannu:ro" "$image" bash -c '
+      { [ -f /build/build.ninja ] || cmake -S /kannu/src/linux -B /build -G Ninja \
+          -DKANNU_BUILD_APP=OFF -DKANNU_DEPS_DIR=/build/deps; } &&
+        cmake --build /build --target kannu-peer'
 fi
 
 # try CASE: one call, in a subshell with its own container and out.
