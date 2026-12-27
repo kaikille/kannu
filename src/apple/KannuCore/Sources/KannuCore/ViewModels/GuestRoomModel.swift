@@ -105,6 +105,7 @@ public final class GuestRoomModel {
         let isOwn: Bool
         var state = CallLinkState.connecting
         var hasConnected = false
+        var answeredAt: Date?
         /// Whether this host said its decisions again to a device whose link failed and for which
         /// there was no place.
         var hasToldAgain = false
@@ -364,7 +365,8 @@ public final class GuestRoomModel {
             publish()
         }
         let isHost = hosts.contains(sender)
-        let age = now().timeIntervalSince1970 - Double(event.createdAt)
+        let sentAt = Date(timeIntervalSince1970: Double(event.createdAt))
+        let age = now().timeIntervalSince(sentAt)
         CallLog.note("guest room: got \(signal.name) from \(sender.prefix(8)), \(age.rounded()) s old, host: \(isHost)")
 
         if signal == .leave {
@@ -429,13 +431,13 @@ public final class GuestRoomModel {
             }
         case .join(let name):
             learn(name, of: sender)
-            comings.joined(sender, sentAt: Date(timeIntervalSince1970: Double(event.createdAt)))
+            comings.joined(sender, sentAt: sentAt)
         case .offer(let to, let link, let sdp, let name):
             learn(name, of: sender)
-            if to == key.publicKey { receiveOffer(sdp, link: link, from: sender, me: key.publicKey) }
+            if to == key.publicKey { receiveOffer(sdp, link: link, sentAt: sentAt, from: sender, me: key.publicKey) }
         case .answer(let to, let link, let sdp, let name):
             learn(name, of: sender)
-            if to == key.publicKey { receiveAnswer(sdp, link: link, from: sender) }
+            if to == key.publicKey { receiveAnswer(sdp, link: link, sentAt: sentAt, from: sender) }
         case .leave:
             return
         }
@@ -552,9 +554,9 @@ public final class GuestRoomModel {
         }
     }
 
-    private func receiveOffer(_ sdp: String, link id: String, from peer: String, me: String) {
+    private func receiveOffer(_ sdp: String, link id: String, sentAt: Date, from peer: String, me: String) {
         let isOwnLower = me.utf8.lexicographicallyPrecedes(peer.utf8)
-        if let existing = links[peer], existing.stands(against: id, isOwnLower: isOwnLower) { return }
+        if let existing = links[peer], existing.stands(against: id, sentAt: sentAt, isOwnLower: isOwnLower) { return }
         guard hasPlace(for: peer), mayOpenLink(with: peer) else { return }
         closeLink(to: peer)
         let link = Link(id: id, phase: .answering)
@@ -566,9 +568,10 @@ public final class GuestRoomModel {
         }
     }
 
-    private func receiveAnswer(_ sdp: String, link id: String, from peer: String) {
+    private func receiveAnswer(_ sdp: String, link id: String, sentAt: Date, from peer: String) {
         guard let link = links[peer], link.awaits(answer: id) else { return }
         links[peer]?.phase = .established
+        links[peer]?.answeredAt = sentAt
         Task {
             do {
                 try await engine.accept(answer: sdp, link: link.engineID)

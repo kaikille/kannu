@@ -209,12 +209,12 @@ export class GuestRoom {
       case 'offer':
         if (this.gone.has(sender)) return;
         this.learn(signal.name, sender);
-        if (signal.to === me) this.receiveOffer(signal.sdp, signal.link, sender, me);
+        if (signal.to === me) this.receiveOffer(signal.sdp, signal.link, createdAt, sender, me);
         break;
       case 'answer':
         if (this.gone.has(sender)) return;
         this.learn(signal.name, sender);
-        if (signal.to === me) this.receiveAnswer(signal.sdp, signal.link, sender);
+        if (signal.to === me) this.receiveAnswer(signal.sdp, signal.link, createdAt, sender);
         break;
     }
     // Any fresh event shows its sender is in the room, also when its join never arrived.
@@ -276,13 +276,14 @@ export class GuestRoom {
     this.negotiate(link, peer, async () => signals.offer(peer, link.id, await link.adapter.offer(), name));
   }
 
-  receiveOffer(sdp, linkId, peer, me) {
+  receiveOffer(sdp, linkId, sentAt, peer, me) {
     const existing = this.links.get(peer);
     if (existing) {
       if (existing.id === linkId) return;
-      // Both devices offered. The link of the lower key's offer stands while it lives, also once it
-      // is answered: a relay may hand over the offer that the other gave up after its answer.
-      if (existing.isOwn && isAlive(existing) && me < peer) return;
+      // Both devices offered. The link of the lower key's offer stands while it lives: a relay may
+      // hand over the offer that the other gave up after its answer. One sent after the answer is for
+      // a new link: the other lost its end, and this one may read as connected for a while.
+      if (existing.isOwn && isAlive(existing) && me < peer && sentAt <= existing.answeredAt) return;
     }
     if (!this.mayOpen(peer) || !this.hasRoom(peer)) return;
     this.closeLink(peer);
@@ -291,10 +292,11 @@ export class GuestRoom {
     this.negotiate(link, peer, async () => signals.answer(peer, linkId, await link.adapter.answer(sdp), name));
   }
 
-  receiveAnswer(sdp, linkId, peer) {
+  receiveAnswer(sdp, linkId, sentAt, peer) {
     const link = this.links.get(peer);
     if (!link || link.id !== linkId || link.phase !== 'offering') return;
     link.phase = 'established';
+    link.answeredAt = sentAt;
     link.adapter.accept(sdp).catch((error) => {
       this.log(`the answer was refused: ${error.message}`);
       this.fail(peer, link);
@@ -304,7 +306,9 @@ export class GuestRoom {
   openLink(peer, id, phase) {
     const adapter = this.engine.makeLink();
     const isOwn = phase === 'offering';
-    const link = { id, adapter, phase, isOwn, state: 'connecting', hasConnected: false };
+    // When the other device sent the answer that the link took, by that device's clock.
+    const answeredAt = Infinity;
+    const link = { id, adapter, phase, isOwn, state: 'connecting', hasConnected: false, answeredAt };
     adapter.onState = (state) => this.apply(peer, link, state);
     this.links.set(peer, link);
     const { opened } = this;

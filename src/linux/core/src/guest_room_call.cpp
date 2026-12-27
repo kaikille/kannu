@@ -471,12 +471,12 @@ std::optional<GuestRoomCall::Departure> GuestRoomCall::take(const GuestSignal& s
     case GuestSignal::Type::offer:
         if (gone_.contains(sender)) return std::nullopt;
         learn(signal.name, sender);
-        if (signal.to == me) receiveOffer(signal.sdp, signal.link, sender, me);
+        if (signal.to == me) receiveOffer(signal, createdAt, sender, me);
         break;
     case GuestSignal::Type::answer:
         if (gone_.contains(sender)) return std::nullopt;
         learn(signal.name, sender);
-        if (signal.to == me) receiveAnswer(signal.sdp, signal.link, sender);
+        if (signal.to == me) receiveAnswer(signal, createdAt, sender);
         break;
     case GuestSignal::Type::leave:
         return std::nullopt;
@@ -645,38 +645,34 @@ bool GuestRoomCall::mayOpen(const std::string& peer) {
 
 void GuestRoomCall::startOffer(const std::string& peer) {
     if (!hasRoom(peer) || !mayOpen(peer)) return;
-    Link link{makeId_(), "link-" + std::to_string(++nextEngineLink_), Link::Phase::offering};
+    Link link{{makeId_(), "link-" + std::to_string(++nextEngineLink_), Link::Phase::offering}};
     open(link, peer);
     negotiate(link, peer, [engine = engine_, link, peer, name = name_] {
         return GuestSignal::offer(peer, link.id, engine->offer(link.engineId), name);
     });
 }
 
-void GuestRoomCall::receiveOffer(const std::string& sdp, const std::string& linkId,
+void GuestRoomCall::receiveOffer(const GuestSignal& offer, std::int64_t sentAt,
                                  const std::string& peer, const std::string& me) {
-    if (auto existing = links_.find(peer); existing != links_.end()) {
-        if (existing->second.id == linkId) return;
-        // Both devices offered. The link of the lower key's offer stands while it lives, also once it
-        // is answered: a relay may hand over the offer that the other gave up after its answer.
-        if (existing->second.isOwn && existing->second.isAlive() && me < peer) return;
-    }
+    if (auto existing = links_.find(peer);
+        existing != links_.end() && existing->second.stands(offer.link, sentAt, me < peer))
+        return;
     if (!mayOpen(peer) || !hasRoom(peer)) return;
     closeLink(peer);
-    Link link{linkId, "link-" + std::to_string(++nextEngineLink_), Link::Phase::answering};
+    Link link{{offer.link, "link-" + std::to_string(++nextEngineLink_), Link::Phase::answering}};
     open(link, peer);
-    negotiate(link, peer, [engine = engine_, link, peer, sdp, name = name_] {
+    negotiate(link, peer, [engine = engine_, link, peer, sdp = offer.sdp, name = name_] {
         return GuestSignal::answer(peer, link.id, engine->answer(link.engineId, sdp), name);
     });
 }
 
-void GuestRoomCall::receiveAnswer(const std::string& sdp, const std::string& linkId,
+void GuestRoomCall::receiveAnswer(const GuestSignal& answer, std::int64_t sentAt,
                                   const std::string& peer) {
     auto found = links_.find(peer);
-    if (found == links_.end() || found->second.id != linkId ||
-        found->second.phase != Link::Phase::offering)
-        return;
+    if (found == links_.end() || !found->second.awaits(answer.link)) return;
     found->second.phase = Link::Phase::established;
-    tasks_->spawn([this, engineId = found->second.engineId, sdp] {
+    found->second.answeredAt = sentAt;
+    tasks_->spawn([this, engineId = found->second.engineId, sdp = answer.sdp] {
         try {
             engine_->accept(sdp, engineId);
         } catch (const std::exception& error) {

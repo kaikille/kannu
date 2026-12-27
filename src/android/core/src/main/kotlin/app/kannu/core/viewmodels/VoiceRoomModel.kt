@@ -191,6 +191,9 @@ class VoiceRoomModel(
         val isOwn = phase == LinkPhase.Offering
         var state = CallLinkState.Connecting
         var hasConnected = false
+
+        /** When the other device sent the answer that the link took, by that device's clock. */
+        var answeredAt: Instant? = null
         var screen: ScreenSize? = null
 
         /** Null while it is not connected. */
@@ -432,8 +435,8 @@ class VoiceRoomModel(
         }
         val me = CallPeer(account.id, session)
         when (signal) {
-            is CallSignal.Offer -> if (signal.to == me) receiveOffer(signal, peer, me)
-            is CallSignal.Answer -> if (signal.to == me) receiveAnswer(signal, peer)
+            is CallSignal.Offer -> if (signal.to == me) receiveOffer(signal, sentAt, peer, me)
+            is CallSignal.Answer -> if (signal.to == me) receiveAnswer(signal, sentAt, peer)
             is CallSignal.Here -> {
                 if (signal.number > (heard[peer]?.number ?: 0)) heard[peer] = signal
                 publish()
@@ -455,12 +458,14 @@ class VoiceRoomModel(
         negotiate(link, peer) { CallSignal.Offer(peer, link.id, engine.offer(link.engineId)) }
     }
 
-    private fun receiveOffer(offer: CallSignal.Offer, peer: CallPeer, me: CallPeer) {
+    private fun receiveOffer(offer: CallSignal.Offer, sentAt: Instant, peer: CallPeer, me: CallPeer) {
         links[peer]?.let { existing ->
             if (existing.id == offer.link) return
-            // Both devices offered. The link of the lower one's offer stands while it lives, also once it
-            // is answered: a relay may hand over the offer that the other gave up after its answer.
-            if (existing.isOwn && existing.isAlive && me < peer) return
+            // Both devices offered. The link of the lower one's offer stands while it lives: a relay may
+            // hand over the offer that the other gave up after its answer. One sent after the answer is
+            // for a new link: the other lost its end, and this one may read as connected for a while.
+            val stands = existing.isOwn && existing.isAlive && me < peer
+            if (stands && sentAt <= (existing.answeredAt ?: Instant.MAX)) return
             closeLink(peer)
         }
         val link = Link(offer.link, LinkPhase.Answering)
@@ -468,10 +473,11 @@ class VoiceRoomModel(
         negotiate(link, peer) { CallSignal.Answer(peer, link.id, engine.answer(link.engineId, offer.sdp)) }
     }
 
-    private fun receiveAnswer(answer: CallSignal.Answer, peer: CallPeer) {
+    private fun receiveAnswer(answer: CallSignal.Answer, sentAt: Instant, peer: CallPeer) {
         val link = links[peer] ?: return
         if (link.id != answer.link || link.phase != LinkPhase.Offering) return
         link.phase = LinkPhase.Established
+        link.answeredAt = sentAt
         scope.launch {
             try {
                 engine.accept(answer.sdp, link.engineId)

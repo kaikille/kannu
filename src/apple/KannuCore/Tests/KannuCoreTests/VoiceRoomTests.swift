@@ -99,6 +99,23 @@ import Testing
         #expect(await eventually { await alice.engine.closed == [link] })
     }
 
+    @Test func anOfferSentAfterTheAnswerReplacesALinkThatStillReadsAsConnected() async throws {
+        // Alice's computer slept, and Bob lost his end of the link meanwhile.
+        let alice = try await Room(joined: true)
+        await alice.receive(.join, from: Self.bob)
+        guard case .offer(_, let id, _) = try #require(await alice.sent(CallSignal.offerKind)).signal
+        else { throw Unexpected() }
+        let link = try #require(await alice.engineLink(to: Self.bob))
+        await alice.receive(.answer(to: alice.me, link: id, sdp: "bob's answer"), from: Self.bob)
+        await alice.engine.emit(.connected, on: link)
+        #expect(await eventually { alice.model.participants.map(\.link) == [.connected] })
+        await alice.settle()
+        alice.clock.advance(by: 70)
+        await alice.receive(.offer(to: alice.me, link: "00000000000000f1", sdp: "anew"), from: Self.bob)
+        #expect(await eventually { await alice.engine.answered.map(\.offer) == ["anew"] })
+        #expect(await eventually { await alice.engine.closed == [link] })
+    }
+
     @Test func whenBothOfferTheLowerDevicesOfferStands() async throws {
         // Alice ranks below Bob: her offer stands and his is dropped.
         let alice = try await Room(joined: true)

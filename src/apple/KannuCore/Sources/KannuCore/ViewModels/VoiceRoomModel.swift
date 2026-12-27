@@ -141,6 +141,7 @@ public final class VoiceRoomModel {
         var state = CallLinkState.connecting
         /// When it first was.
         var connectedAt: ContinuousClock.Instant?
+        var answeredAt: Date?
         var hasConnected: Bool { connectedAt != nil }
         var screenIsOn = false
         /// Nil while it is not connected.
@@ -589,9 +590,9 @@ public final class VoiceRoomModel {
         if signal == .join { comings.joined(peer, sentAt: sentAt) }
         switch signal {
         case .offer(let to, let link, let sdp) where to == me:
-            receiveOffer(sdp, link: link, from: peer, me: me)
+            receiveOffer(sdp, link: link, sentAt: sentAt, from: peer, me: me)
         case .answer(let to, let link, let sdp) where to == me:
-            receiveAnswer(sdp, link: link, from: peer)
+            receiveAnswer(sdp, link: link, sentAt: sentAt, from: peer)
         case .here(let isDeafened, let number):
             if number > heard[peer]?.number ?? 0 { heard[peer] = (isDeafened, number) }
             publish()
@@ -628,9 +629,9 @@ public final class VoiceRoomModel {
         }
     }
 
-    private func receiveOffer(_ sdp: String, link id: String, from peer: CallPeer, me: CallPeer) {
+    private func receiveOffer(_ sdp: String, link id: String, sentAt: Date, from peer: CallPeer, me: CallPeer) {
         if let existing = links[peer] {
-            if existing.stands(against: id, isOwnLower: me < peer) { return }
+            if existing.stands(against: id, sentAt: sentAt, isOwnLower: me < peer) { return }
             closeLink(to: peer)
         } else if !hasPlace(for: peer) {
             return
@@ -643,9 +644,10 @@ public final class VoiceRoomModel {
         }
     }
 
-    private func receiveAnswer(_ sdp: String, link id: String, from peer: CallPeer) {
+    private func receiveAnswer(_ sdp: String, link id: String, sentAt: Date, from peer: CallPeer) {
         guard let link = links[peer], link.awaits(answer: id) else { return }
         links[peer]?.phase = .established
+        links[peer]?.answeredAt = sentAt
         Task {
             do {
                 try await engine.accept(answer: sdp, link: link.engineID)

@@ -328,6 +328,24 @@ TEST(VoiceRoom, anOlderOfferThatComesAfterTheAnswerReplacesNoLinkThatLives) {
     EXPECT_TRUE(eventually([&] { return alice.engine->closed() == std::vector{*link}; }));
 }
 
+TEST(VoiceRoom, anOfferSentAfterTheAnswerReplacesALinkThatStillReadsAsConnected) {
+    // Alice's computer slept, and Bob lost his end of the link meanwhile.
+    Room alice;
+    alice.receive(CallSignal::join(), bob);
+    const auto offer = alice.sent(CallSignal::offerKind);
+    const auto link = alice.engineLink(bob);
+    ASSERT_TRUE(offer);
+    ASSERT_TRUE(link);
+    alice.receive(CallSignal::answer(alice.me, offer->signal.link, "bob's answer"), bob);
+    alice.engine->report(CallLinkState::connected, *link);
+    ASSERT_EQ(alice.links(), States{CallLinkState::connected});
+    *alice.clock += 70;
+    alice.receive(CallSignal::offer(alice.me, "00000000000000f1", "anew"), bob, alice.now + 70);
+    ASSERT_TRUE(eventually([&] { return alice.engine->answered().size() == 1; }));
+    EXPECT_EQ(alice.engine->answered().front().second, "anew");
+    EXPECT_TRUE(eventually([&] { return alice.engine->closed() == std::vector{*link}; }));
+}
+
 TEST(VoiceRoom, staleEventsStartNothing) {
     Room room;
     room.receive(CallSignal::join(), bob, room.now - 2 * 3600);

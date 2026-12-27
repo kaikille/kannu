@@ -18,6 +18,7 @@
 #include "kannu/guest_room_transport.h"
 #include "kannu/guest_signal.h"
 #include "kannu/room_connection.h"
+#include "kannu/room_link.h"
 
 namespace kannu {
 
@@ -199,25 +200,9 @@ public:
     [[nodiscard]] std::function<void()> silencing(bool isSilenced, const std::string& device);
 
 private:
-    struct Link {
-        enum class Phase { offering, answering, established };
-
-        std::string id;
-        // What the engine calls it. Never taken from an event.
-        std::string engineId;
-        Phase phase = Phase::offering;
-        // Whether this device offered it. Set as the link is made, and the phase then moves on.
-        bool isOwn = phase == Phase::offering;
-        CallLinkState state = CallLinkState::connecting;
-        bool hasConnected = false;
+    struct Link : RoomLink {
         // Whether a join over this dead link had this host say its decisions again.
         bool wasToldAgain = false;
-
-        // Whether it carries sound or is being opened. One that lost its packets does not count.
-        bool isAlive() const {
-            return state == CallLinkState::connected ||
-                   (state == CallLinkState::connecting && !hasConnected);
-        }
     };
 
     // The newest mute this device took or made for a device.
@@ -285,9 +270,9 @@ private:
     void watchForPauses();
     bool mayOpen(const std::string& peer);
     void startOffer(const std::string& peer);
-    void receiveOffer(const std::string& sdp, const std::string& linkId, const std::string& peer,
+    void receiveOffer(const GuestSignal& offer, std::int64_t sentAt, const std::string& peer,
                       const std::string& me);
-    void receiveAnswer(const std::string& sdp, const std::string& linkId, const std::string& peer);
+    void receiveAnswer(const GuestSignal& answer, std::int64_t sentAt, const std::string& peer);
     void open(const Link& link, const std::string& peer);
     void negotiate(const Link& link, const std::string& peer,
                    std::function<GuestSignal()> describe);

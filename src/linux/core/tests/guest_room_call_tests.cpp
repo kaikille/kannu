@@ -416,6 +416,26 @@ TEST(GuestRoomCall, anOlderOfferThatComesAfterTheAnswerReplacesNoLinkThatLives) 
     EXPECT_TRUE(eventually([&] { return device.engine->closed() == std::vector{link}; }));
 }
 
+TEST(GuestRoomCall, anOfferSentAfterTheAnswerReplacesALinkThatStillReadsAsConnected) {
+    // The device slept, and the other lost its end of the link meanwhile. The clock stands still in
+    // these tests, so the answer is as old as the sleep was long.
+    Device device(2, Role::guest);
+    Other higher(3, device.relay);
+    higher.say(GuestSignal::join("Higher"));
+    const auto offers = device.sent(Type::offer);
+    ASSERT_EQ(offers.size(), 1u);
+    ASSERT_EQ(device.engine->offered().size(), 1u);
+    const std::string link = device.engine->offered().front();
+    higher.say(GuestSignal::answer(device.id, offers[0].link, "the answer"), guestNow - 50);
+    ASSERT_TRUE(eventually([&] { return device.engine->accepted().size() == 1; }));
+    device.engine->report(CallLinkState::connected, link);
+    ASSERT_TRUE(eventually([&] { return device.links() == States{CallLinkState::connected}; }));
+    higher.say(GuestSignal::offer(device.id, "00000000000000f1", "anew"));
+    ASSERT_TRUE(eventually([&] { return device.engine->answered().size() == 1; }));
+    EXPECT_EQ(device.engine->answered().front().second, "anew");
+    EXPECT_TRUE(eventually([&] { return device.engine->closed() == std::vector{link}; }));
+}
+
 TEST(GuestRoomCall, aHostIsTheDeviceThatProvesIt) {
     Device device(2, Role::guest);
     Other host(1, device.relay, true);

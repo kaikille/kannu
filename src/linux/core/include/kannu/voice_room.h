@@ -2,6 +2,7 @@
 
 #include <array>
 #include <chrono>
+#include <cstdint>
 #include <functional>
 #include <map>
 #include <memory>
@@ -16,6 +17,7 @@
 #include "kannu/call_signal.h"
 #include "kannu/chat_service.h"
 #include "kannu/room_connection.h"
+#include "kannu/room_link.h"
 
 namespace kannu {
 
@@ -203,30 +205,12 @@ public:
                                                std::function<void(const ScreenFrame&)> onFrame);
 
 private:
-    struct Link {
-        enum class Phase { offering, answering, established };
-
-        // What the two devices call the link in their events. The offering device picked it.
-        std::string id;
-        // What the engine calls it. Never taken from an event, so no member can aim at another
-        // member's link.
-        std::string engineId;
-        Phase phase = Phase::offering;
-        // Whether this device offered it. Set as the link is made, and the phase then moves on.
-        bool isOwn = phase == Phase::offering;
-        CallLinkState state = CallLinkState::connecting;
-        bool hasConnected = false;
+    struct Link : RoomLink {
         bool screenIsOn = false;
         // Null while it is not connected.
         std::shared_ptr<SoundWatch> sound = nullptr;
         // The volume the engine was last asked for.
         int volume = CallChoices::normalVolume;
-
-        // Whether it carries sound or is being opened. One that lost its packets does not count.
-        bool isAlive() const {
-            return state == CallLinkState::connected ||
-                   (state == CallLinkState::connecting && !hasConnected);
-        }
     };
 
     // A device whose link was connected in this stay. Times are the uptime's.
@@ -279,9 +263,9 @@ private:
     void receive(const CallSignal& signal, const CallPeer& peer, const std::string& groupId,
                  Timestamp sentAt);
     void startOffer(const CallPeer& peer);
-    void receiveOffer(const std::string& sdp, const std::string& linkId, const CallPeer& peer,
+    void receiveOffer(const CallSignal& offer, std::int64_t sentAt, const CallPeer& peer,
                       const CallPeer& me);
-    void receiveAnswer(const std::string& sdp, const std::string& linkId, const CallPeer& peer);
+    void receiveAnswer(const CallSignal& answer, std::int64_t sentAt, const CallPeer& peer);
     void open(const Link& link, const CallPeer& peer);
     void negotiate(const Link& link, const CallPeer& peer, std::function<CallSignal()> describe);
     void fail(const std::string& engineId);

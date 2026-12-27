@@ -30,7 +30,8 @@ app shares are in [src/CLAUDE.md](../CLAUDE.md).
   suppression and the sounds, `MicrophoneTest`, which runs an engine linked to itself,
   `call_log.h`, the file a debug build keeps its log in,
   `message_text.h` with the links in a message's text and the rows that begin a day, `CallSignal`
-  and `VoiceRoom` with the room's rules, `room_connection.h` with how a call is in one word,
+  and `VoiceRoom` with the room's rules, `room_link.h` with the rules on a link that a guest room
+  has too, `room_connection.h` with how a call is in one word,
   `screen_place.h` and `PictureZoom` with where a watched screen is shown and which part of it; a
   guest room's code, keys and events in `GuestRoom` and `GuestSignal`, its rules in
   `GuestRoomCall` over `GuestRoomTransport`, and what a group knows of its guest room in

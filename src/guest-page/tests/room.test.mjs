@@ -109,6 +109,23 @@ test('an older offer that comes after the answer replaces no link that lives', a
   assert.equal(guest.link(0).isClosed, true);
 });
 
+test('an offer sent after the answer replaces a link that still reads as connected', async () => {
+  // The guest's computer slept, and the other lost its end of the link meanwhile.
+  const guest = await makeGuest();
+  const higher = new Other(3, guest.relay, { host: true });
+  await higher.say(signals.join('Higher'));
+  assert.ok(await eventually(async () => (await guest.sentOf('offer')).length === 1));
+  const [offer] = await guest.sentOf('offer');
+  await higher.say(signals.answer(guest.id, offer.link, 'v=answer'));
+  assert.ok(await eventually(() => guest.link(0).accepted.length === 1));
+  guest.link(0).onState('connected');
+  guest.clock.sleep(70000);
+  await higher.say(signals.offer(guest.id, 'ff00000000000003', 'v=anew', 'Higher'), guestNow + 70);
+  assert.ok(await eventually(async () => (await guest.sentOf('answer')).length === 1));
+  assert.equal(guest.link(1).offered, 'v=anew');
+  assert.equal(guest.link(0).isClosed, true);
+});
+
 test('an answer is taken only for its own unanswered offer', async () => {
   const guest = await makeGuest();
   const host = new Other(3, guest.relay, { host: true });

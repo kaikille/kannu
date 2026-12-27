@@ -493,12 +493,13 @@ void VoiceRoom::receive(const CallSignal& signal, const CallPeer& peer,
         return;
     }
     const CallPeer me{account_.id, *session_};
+    const auto sent = static_cast<std::int64_t>(sentAt);
     if (signal.type == CallSignal::Type::offer && signal.to == me)
-        receiveOffer(signal.sdp, signal.link, peer, me);
+        receiveOffer(signal, sent, peer, me);
     else if (signal.type == CallSignal::Type::answer && signal.to == me)
-        receiveAnswer(signal.sdp, signal.link, peer);
+        receiveAnswer(signal, sent, peer);
     if (signal.type == CallSignal::Type::join) {
-        chimes_->joined(peer, static_cast<std::int64_t>(sentAt));
+        chimes_->joined(peer, sent);
         // A device says its join again when it lost a link.
         if (auto held = links_.find(peer); held != links_.end() && !held->second.isAlive())
             closeLink(peer);
@@ -513,37 +514,33 @@ void VoiceRoom::receive(const CallSignal& signal, const CallPeer& peer,
 }
 
 void VoiceRoom::startOffer(const CallPeer& peer) {
-    Link link{makeId_(), "link-" + std::to_string(++nextEngineLink_), Link::Phase::offering};
+    Link link{{makeId_(), "link-" + std::to_string(++nextEngineLink_), Link::Phase::offering}};
     open(link, peer);
     negotiate(link, peer, [engine = engine_, link, peer] {
         return CallSignal::offer(peer, link.id, engine->offer(link.engineId));
     });
 }
 
-void VoiceRoom::receiveOffer(const std::string& sdp, const std::string& linkId,
-                             const CallPeer& peer, const CallPeer& me) {
+void VoiceRoom::receiveOffer(const CallSignal& offer, std::int64_t sentAt, const CallPeer& peer,
+                             const CallPeer& me) {
     if (auto existing = links_.find(peer); existing != links_.end()) {
-        if (existing->second.id == linkId) return;
-        // Both devices offered. The link of the lower one's offer stands while it lives, also once it
-        // is answered: a relay may hand over the offer that the other gave up after its answer.
-        if (existing->second.isOwn && existing->second.isAlive() && me < peer) return;
+        if (existing->second.stands(offer.link, sentAt, me < peer)) return;
         closeLink(peer);
     }
-    Link link{linkId, "link-" + std::to_string(++nextEngineLink_), Link::Phase::answering};
+    Link link{{offer.link, "link-" + std::to_string(++nextEngineLink_), Link::Phase::answering}};
     open(link, peer);
-    negotiate(link, peer, [engine = engine_, link, peer, sdp] {
+    negotiate(link, peer, [engine = engine_, link, peer, sdp = offer.sdp] {
         return CallSignal::answer(peer, link.id, engine->answer(link.engineId, sdp));
     });
 }
 
-void VoiceRoom::receiveAnswer(const std::string& sdp, const std::string& linkId,
+void VoiceRoom::receiveAnswer(const CallSignal& answer, std::int64_t sentAt,
                               const CallPeer& peer) {
     auto found = links_.find(peer);
-    if (found == links_.end() || found->second.id != linkId ||
-        found->second.phase != Link::Phase::offering)
-        return;
+    if (found == links_.end() || !found->second.awaits(answer.link)) return;
     found->second.phase = Link::Phase::established;
-    tasks_->spawn([this, engineId = found->second.engineId, sdp] {
+    found->second.answeredAt = sentAt;
+    tasks_->spawn([this, engineId = found->second.engineId, sdp = answer.sdp] {
         try {
             engine_->accept(sdp, engineId);
         } catch (const std::exception& error) {

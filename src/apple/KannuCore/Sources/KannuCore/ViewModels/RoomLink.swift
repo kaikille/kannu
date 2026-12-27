@@ -14,6 +14,8 @@ protocol RoomLink {
     var state: CallLinkState { get }
     /// Whether it was connected at some time.
     var hasConnected: Bool { get }
+    /// When the other device sent the answer that the link took, by that device's clock.
+    var answeredAt: Date? { get }
 }
 
 enum RoomLinkPhase { case offering, answering, established }
@@ -23,10 +25,11 @@ extension RoomLink {
     var isAlive: Bool { state == .connected || (state == .connecting && !hasConnected) }
 
     /// Whether the link stays when the other device's offer under `offer` arrives: it is that offer
-    /// once more, or both devices offered, and the link of the lower one's offer stands while it lives,
-    /// also once it is answered: a relay may hand over the offer that the other gave up after its answer.
-    func stands(against offer: String, isOwnLower: Bool) -> Bool {
-        id == offer || (isOwn && isAlive && isOwnLower)
+    /// once more, or both devices offered, and the link of the lower one's offer stands while it lives.
+    /// A relay may hand over the offer that the other gave up after its answer. One sent after the
+    /// answer is for a new link: the other lost its end, and this one may read as connected for a while.
+    func stands(against offer: String, sentAt: Date, isOwnLower: Bool) -> Bool {
+        id == offer || (isOwn && isAlive && isOwnLower && sentAt <= answeredAt ?? .distantFuture)
     }
 
     /// Whether an answer under `answer` is the one the link waits for.

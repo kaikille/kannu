@@ -122,6 +122,20 @@ class VoiceRoomTests {
         assertEquals(listOf(link), alice.engine.closed)
     }
 
+    @Test fun anOfferSentAfterTheAnswerReplacesALinkThatStillReadsAsConnected() = runTest {
+        // Alice's phone slept, and Bob lost his end of the link meanwhile.
+        val alice = Room(this).joined()
+        alice.receive(CallSignal.Join, bob)
+        val offer = alice.sent<CallSignal.Offer>().single().second
+        val link = alice.engine.offered.single()
+        alice.receive(CallSignal.Answer(alice.me, offer.link, "bob's answer"), bob)
+        alice.emit(CallLinkState.Connected, link)
+        alice.pass(70.seconds)
+        alice.receive(CallSignal.Offer(alice.me, "00000000000000f1", "anew"), bob)
+        assertEquals(listOf("anew"), alice.engine.answered.map { it.offer })
+        assertEquals(listOf(link), alice.engine.closed)
+    }
+
     @Test fun staleEventsStartNothing() = runTest {
         val room = Room(this).joined()
         room.receive(CallSignal.Join, bob, age = 2.hours)

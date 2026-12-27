@@ -141,6 +141,23 @@ import Testing
         #expect(await eventually { await device.engine.closed == [link] })
     }
 
+    @Test func anOfferSentAfterTheAnswerReplacesALinkThatStillReadsAsConnected() async throws {
+        // The device slept, and the other lost its end of the link meanwhile.
+        let device = try await Device(role: .guest)
+        let higher = Other(3, at: device.relay, host: true)
+        await higher.say(.join(name: "Higher"))
+        guard case .offer(_, let id, _, _) = try #require(await device.sent("offer").first) else { throw Unexpected() }
+        let link = try #require(await device.engine.offered.first)
+        await higher.say(.answer(to: device.id, link: id, sdp: "the answer"))
+        #expect(await eventually { await device.engine.accepted.count == 1 })
+        await device.engine.emit(.connected, on: link)
+        #expect(await eventually { device.model.participants.map(\.link) == [.connected] })
+        device.clock.advance(by: 70)
+        await higher.say(.offer(to: device.id, link: "00000000000000f1", sdp: "anew"), at: device.clock.now)
+        #expect(await eventually { await device.engine.answered.map(\.offer) == ["anew"] })
+        #expect(await eventually { await device.engine.closed == [link] })
+    }
+
     @Test func aHostIsTheDeviceThatProvesIt() async throws {
         let device = try await Device(role: .guest)
         let host = Other(1, at: device.relay, host: true)

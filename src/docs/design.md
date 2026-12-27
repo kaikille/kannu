@@ -1008,16 +1008,26 @@ What a device in the room does:
   open any number. For one more it lets a failed link of that account go, and with none failed it
   opens none. The Mac and the iPhone alone so far, since 2026-12-26: Claude, not put to a developer,
   the number that of a guest room's links.
-- An offer with a new `link` from a device replaces the link to it, unless the receiver is the lower
-  of the two, offered that link itself and the link lives. It lives while it is being opened for the
-  first time, answered or not, and while it is connected. So an offer that the higher device gave up,
-  and that a relay hands over after its answer, changes nothing. Until 2026-12-27 it counted only
-  until the answer, and such an offer replaced the good link with one that nobody waited for. That
-  ended one of 55 test calls of three that day, in a link that failed 15 seconds later. Lari,
-  2026-12-27: "Yes, I do accept it, and it is sufficient", the answer to whether a device should ignore
-  a late offer while the link from its own answered offer still works. Not put to Akira. The code of
-  every app and of the guests' page has it since that day, each with a test. What is left:
-  - Android: neither the change nor its test was compiled or run.
+- An offer with a new `link` from a device replaces the link to it, unless all of these hold: the
+  receiver is the lower of the two, it offered that link itself, the link lives, and the offer was not
+  sent later than the answer that the link took, if it took one.
+  - A link lives while it is being opened for the first time and while it is connected.
+  - The two times are those of the events, whole seconds of the one sender's clock. An offer of the
+    same second as the answer counts as the older.
+  - So an offer that the higher device gave up, and that a relay hands over after its answer, changes
+    nothing. It ended one of 55 test calls of three on 2026-12-27, in a link that failed 15 seconds
+    later. Lari, 2026-12-27: "Yes, I do accept it, and it is sufficient", the answer to whether a
+    device should ignore a late offer while the link from its own answered offer still works.
+  - An offer sent after the answer is for a new link, also while this end still reads as connected, as
+    a dead one does for a while after a sleep. Without the times a device that woke ignored it. In
+    tests with a fake engine two devices of a guest room then had no link five minutes later, and two
+    of a voice room had one again after 32 seconds. Lari, 2026-12-27: "yes, make the fix on this
+    branch", the answer to whether to fix that in all the apps and the guests' page. The times are
+    Claude's.
+
+  Not put to Akira. The code of every app and of the guests' page has it since 2026-12-27, each with
+  tests. What is left:
+  - Android: neither the change nor its tests were compiled or run.
   - Windows: not built with it. It is in the code shared with Linux, whose tests pass.
   - The guests' page: its tests pass, and the published page does not have it yet.
 - It takes an answer only from the device its offer named, carrying that offer's `link`, and only
