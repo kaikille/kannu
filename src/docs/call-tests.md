@@ -5,13 +5,14 @@ Part of [Kannu's design](design.md), which holds the decisions and the order of 
 How calls between different networks and different platforms are tested without people calling each
 other each time. Setup A is built between the Mac and Linux, see
 [What the pair tests showed](#what-the-pair-tests-showed), and setup B, see
-[What the network lab showed](#what-the-network-lab-showed). The rest is planned, as of 2026-12-27.
+[What the network lab showed](#what-the-network-lab-showed). The rest is planned, as of 2026-12-27,
+see [what is left](#what-each-setup-is-made-of-and-what-is-left).
 
 Lari, 2026-12-27: "create a detailed plan which would enabel convenient way to test following: calls
 from different networks, calls from different networks and different platforms (eg. macos and linux
 or any other combination with windows)", and "The goal is to conduct as few as possible real calls
-and to test the app in deterministic way." Lari approved this plan the same day. How it works is
-Claude's. Not put to Akira.
+and to test the app in deterministic way." Lari approved this plan the same day, and its simpler form
+later that day. How it works is Claude's. Not put to Akira.
 
 ## Why calls need these tests
 
@@ -29,21 +30,20 @@ On the morning of 2026-12-27 these stood between the apps and a first call betwe
 One small program without a window, `kannu-peer`, is one person in a call. It uses the app's own
 `KannuClient`, room rules and call engine, with made-up sound in place of the microphone.
 
-| | Setup | What it answers | Same result each time | Where |
-| --- | --- | --- | --- | --- |
-| A | Platform pairs on one machine, over a relay there | Whether two platforms understand each other | Yes, and a failure blocks a merge | The Mac with Linux in a container on the Mac. Linux with Windows in its virtual machine on the CachyOS desktop |
-| B | The network lab, made-up routers in one Linux container | Which networks connect directly, which need TURN, and whether a failure looks right | Yes, and a failure blocks a merge | Any machine with Docker, by hand |
-| C | The internet run, a Mac, a Linux and a Windows machine of GitHub's in one room | Whether it works over the real internet on all three | Mostly. It is a report and blocks nothing | GitHub, by hand and once a week |
-| D | One real call | The microphone, the speaker, echo and the permission questions | No | People, once for each release |
+| | Setup | What it answers | Same result each time | Where, always started by hand | State |
+| --- | --- | --- | --- | --- | --- |
+| A | Platform pairs on one machine, over a relay there | Whether two platforms understand each other | Yes, and a failure blocks a merge | The Mac with Linux in a container on the Mac | Built for two peers. Three in one room is next |
+| B | The network lab, made-up routers in one Linux container | Which networks connect directly, which need TURN, and whether a failure looks right | Yes, and a failure blocks a merge | Any machine with Docker | Built |
+| C | Two computers, a peer on each, over the default relay | Whether Windows understands Linux and the Mac, and whether a real network does what the lab says | No. A failure is looked into and blocks nothing | Akira's CachyOS desktop, with Windows in its virtual machine, and a Mac, once on a phone's hotspot | Not built |
+| D | One real call | The microphone, the speaker, echo and the permission questions | No | People, once for each release, one of them on mobile data | Not written |
 
 Not every platform is tried on every network. All apps use WebRTC of one branch, M150, so getting
-through a router should go alike on each: a judgement, which C checks. In C every device links to
-every other, so one call covers all three pairs.
+through a router should go alike on each: a judgement, which C checks for the Mac on one real network.
 
-Not covered: the Mac and Windows behind a made-up router, which get a run through TURN alone and C in
-its place; mobile networks, VPNs, the iPhone, Android and the guests' page, whose engines cannot use a
-TURN server yet. The lab has no IPv6, over which two devices, such as a phone on mobile data, may
-reach each other where their IPv4 routers would not let them.
+Not covered: the Mac and Windows behind a made-up router, in whose place the Mac gets a run through
+TURN alone and both get C; more than one mobile network, VPNs, the iPhone, and Android and the guests'
+page, whose engines cannot use a TURN server yet. The lab has no IPv6, over which two devices, such as a
+phone on mobile data, may reach each other where their IPv4 routers would not let them.
 
 ## What one run does
 
@@ -57,7 +57,9 @@ reach each other where their IPv4 routers would not let them.
   energy of the sound rises. Connected alone is not enough.
 - The result is a JSON file. A failure names one reason: `relay`, `invite`, `signalling`,
   `connection` or `sound`.
-- No run opens a window, the microphone, the keyring or a permission question.
+- No run of A or B opens a window, the microphone, the keyring or a permission question. In C the Mac's
+  peer leaves the loopback addresses, and macOS may ask whether it may use the local network: not
+  checked, see [below](#open-questions-on-call-tests).
 
 The network lab runs only by hand (Lari, 2026-12-27: "it should be ran only by hand", on hearing that
 the plan had GitHub run it for each push that touches calls). Whoever changes the code of calls runs it
@@ -89,28 +91,38 @@ reason.
 | The network of one home gone for 20 seconds during a call | `outage` | Comes back by itself |
 | A Nostr relay that delivers 40 seconds late | `late-relay` | Fails with the reason `signalling`, a known fault: [issue 13](https://github.com/kaikille/kannu/issues/13) |
 
-## The order of building call tests
+## What each setup is made of, and what is left
 
-Each step but the first is one commit, made straight on the local branch, with no pull request of its
-own (Lari, 2026-12-27: "Each commit should be added straight to local branch").
+Each piece is one commit, made straight on the local branch, with no pull request of its own (Lari,
+2026-12-27: "Each commit should be added straight to local branch").
 
-0. Two trials, not committed. The first is done: the Linux library runs in an x86-64 container on a
-   Mac with Apple silicon, which it needs since Marmot C has no build for Linux on ARM. The second is
-   not run: whether GitHub's machines reach each other over UDP, which takes a branch pushed for a
-   while. If it fails, C goes through TURN alone.
-1. `kannu-peer`, setup A and the Linux log. Done on 2026-12-27, but for Windows: its build makes the
-   peer, which nobody has built or run there, and `pair.sh` starts none in the virtual machine yet.
-   On the Mac the peer is a target of its own in `src/apple/KannuCore/Package.swift`; for Linux and
-   Windows it is one source, `src/linux/core/tests/call_peer.cpp`, which needs no Qt.
-   `src/call-lab/pair.sh` starts the relay and both peers, and stops only what it started. The relay
-   is strfry, for the reason in [A test relay on the Mac](design.md#a-test-relay-on-the-mac).
-2. TURN in both engines, as an option that no app sets, with a switch for TURN alone and a way to
-   read which route a link took. Then setup B, `src/call-lab/networks.sh`, and a run through TURN
-   alone in A, `pair.sh --turn`. Done on 2026-12-27.
-3. Setup C, the internet run, in `.github/workflows/`. It uses the default relay, as people do, and a
-   slow relay is reported as `relay`. Passwords are GitHub secrets, which a fork never gets, and the
-   public logs hold no address.
-4. A page in [development.md](development.md) with what to try in the one real call.
+- **The peer.** On the Mac `kannu-peer` is a target of its own in `src/apple/KannuCore/Package.swift`.
+  For Linux and Windows it is one source, `src/linux/core/tests/call_peer.cpp`, which needs no Qt. The
+  Windows build makes it, and nobody has built or run it there yet. Both engines take a TURN server as
+  an option that no app sets, with a switch for TURN alone, and tell which route a link took.
+- **A**, `src/call-lab/pair.sh`, starts a relay and both peers, with `--turn` through a TURN server
+  alone, and stops only what it started. The relay is strfry, for the reason in
+  [A test relay on the Mac](design.md#a-test-relay-on-the-mac). The Linux peer runs in an x86-64
+  container on a Mac with Apple silicon too, since Marmot C has no build for Linux on ARM. Left: three
+  peers in one room. The peers take `--peers`, `pair.sh` starts two, and no call of three was tried.
+- **B**, `src/call-lab/networks.sh`. Nothing is left.
+- **C** has no script. A person starts `kannu-peer` on each of two computers, over the default relay
+  and the apps' STUN server, and pastes the account that one prints into the command of the other,
+  which has to follow within the 3 minutes a peer waits for its invitation. Left: the commands, in
+  [src/call-lab/CLAUDE.md](../call-lab/CLAUDE.md), and three calls:
+  1. Linux with Windows, in the virtual machine on Akira's CachyOS desktop.
+  2. The Mac with Windows, once.
+  3. The Mac on a phone's hotspot with a computer at a home, once, before the TURN server is chosen. It
+     compares the lab with a real network, and a call that fails there is an answer too.
+- **D.** Left: a page in [development.md](development.md) with what to try. One of the people is on
+  mobile data.
+
+Until 2026-12-27 C was to be a Mac, a Linux and a Windows machine of GitHub's in one room, once a week.
+Lari first took the weekly run away, "yes, only by hand, no weekly run", and then the whole of it: "yes,
+write it this way once step 2 is committed", the answer to "Should I write the plan this way, with the
+GitHub run removed and only setups A to D, once step 2 is committed?". Run by hand it would no longer
+find a fault by itself, and it needed a Windows build on GitHub, stored passwords and perhaps a TURN
+server of its own. What that costs: no call is tried without somebody starting it.
 
 ## What the pair tests showed
 
@@ -166,13 +178,13 @@ On 2026-12-27, on the same Mac, with two Linux peers for each case:
   row. A single miss is looked into, not run again until it passes.
 - One thing is broken on purpose at a time, and the reason named has to fit: a changed certificate
   fingerprint, TURN switched off, one side silent, the relay stopped.
-- C runs three times by hand before it runs each week.
 
 ## Open questions on call tests
 
-- Which TURN server people get, for Akira and Lari to decide after B shows which networks need one.
-  It changes "no call server", though it sees only encrypted sound. Cloudflare's needs a server of
-  Kannu's own that hands out passwords. Claude's proposal is a small coturn server whose address and
-  password travel inside the encrypted group.
-- Who opens the Cloudflare account for C's run through TURN. The first 1,000 GB a month are free, by
-  its pricing page, read on 2026-12-27. Without one C runs direct alone.
+- Which TURN server people get, for Akira and Lari to decide after C's call from a phone's hotspot.
+  It changes "no call server", though it sees only encrypted sound. Cloudflare's needs an
+  account and a server of Kannu's own that hands out passwords, and its first 1,000 GB a month are
+  free, by its pricing page, read on 2026-12-27. Claude's proposal is a small coturn server whose
+  address and password travel inside the encrypted group.
+- Whether macOS asks a program started in a terminal for the local network, once it is not kept to
+  loopback addresses. The person who runs C on the Mac is told of it before the run.
