@@ -34,7 +34,7 @@ One small program without a window, `kannu-peer`, is one person in a call. It us
 | --- | --- | --- | --- | --- | --- |
 | A | Platform pairs on one machine, over a relay there | Whether two platforms understand each other | Yes, and a failure blocks a merge | The Mac with Linux in a container on the Mac | Built. Three in one room run only when named, since [a known fault](#what-three-in-one-room-showed) ends some of those calls |
 | B | The network lab, made-up routers in one Linux container | Which networks connect directly, which need TURN, and whether a failure looks right | Yes, and a failure blocks a merge | Any machine with Docker | Built |
-| C | Two computers, a peer on each, over the default relay | Whether Windows understands Linux and the Mac, and whether a real network does what the lab says | No. A failure is looked into and blocks nothing | Akira's CachyOS desktop, with Windows in its virtual machine, and a Mac, once on a phone's hotspot | Not built |
+| C | Two computers, a peer on each, over the default relay | Whether Windows understands Linux and the Mac, and whether a real network does what the lab says | No. A failure is looked into and blocks nothing | Akira's CachyOS desktop, with Windows in its virtual machine, and a Mac, once on a phone's hotspot | The commands are written, no call was made |
 | D | One real call | The microphone, the speaker, echo and the permission questions | No | People, once for each release, one of them on mobile data | Not written |
 
 Not every platform is tried on every network. All apps use WebRTC of one branch, M150, so getting
@@ -111,8 +111,8 @@ Each piece is one commit, made straight on the local branch, with no pull reques
 - **B**, `src/call-lab/networks.sh`. Nothing is left.
 - **C** has no script. A person starts `kannu-peer` on each of two computers, over the default relay
   and the apps' STUN server, and pastes the account that one prints into the command of the other,
-  which has to follow within the 3 minutes a peer waits for its invitation. Left: the commands, in
-  [src/call-lab/CLAUDE.md](../call-lab/CLAUDE.md), and three calls:
+  which has to follow within the 3 minutes a peer waits for its invitation. The commands are in
+  [src/call-lab/CLAUDE.md](../call-lab/CLAUDE.md#two-computers). Left: three calls.
   1. Linux with Windows, in the virtual machine on Akira's CachyOS desktop.
   2. The Mac with Windows, once.
   3. The Mac on a phone's hotspot with a computer at a home, once, before the TURN server is chosen. It
@@ -175,6 +175,9 @@ On 2026-12-27, on the same Mac, the third peer a second Linux one, in a containe
   Mac and Linux each way, passed 20 of 20 directly and 20 of 20 through TURN with it, and every case of
   the network lab came out as expected once.
 - With the third peer broken on purpose, the reason named fitted for all four faults, each tried once.
+- The commands of setup C were tried with two Linux peers in two containers of this Mac, over
+  `relay.primal.net` and Cloudflare's STUN server. Both rounds passed, in 38 seconds. The two were on one
+  network, so it says nothing of two homes.
 
 ## What the network lab showed
 

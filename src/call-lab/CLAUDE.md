@@ -79,10 +79,74 @@ Remove the image and what it built:
 docker volume rm kannu-call-lab-build && docker rmi kannu-call-lab
 ```
 
-- No run opens a window, the microphone, the keyring or a permission question. The Mac's peer keeps
-  to loopback addresses, and keys are in memory.
+- No run of the two scripts opens a window, the microphone, the keyring or a permission question. The
+  Mac's peer keeps to loopback addresses there, and keys are in memory.
 - The containers of `networks.sh` are privileged, which making networks takes, and have no network but
   the made-up ones.
 - The TURN server's password is made up and stands in the scripts. A real one never does.
 - A run that failed is looked into, not run again until it passes: `results/` has each peer's log.
 - More calls at once than the machine has room for make sound come late, which fails as `sound`.
+
+## Two computers
+
+Setup C has no script. A person starts a peer on each of two computers, on networks of their own,
+over the apps' relay and STUN server. Both make a throwaway account there, whose profile, relay lists
+and KeyPackage anyone can read, as the relay tests do.
+
+Build the peer on each. On the Mac:
+
+```bash
+swift build --package-path src/apple/KannuCore --product kannu-peer
+```
+
+On Linux, once configured as [src/linux/CLAUDE.md](../linux/CLAUDE.md#building-and-testing) says:
+
+```bash
+cmake --build src/linux/build --target kannu-peer
+```
+
+On Windows, once configured as [src/windows/CLAUDE.md](../windows/CLAUDE.md#building-and-testing)
+says, in Visual Studio's developer shell:
+
+```powershell
+cmake --build src/windows/build/msvc --target kannu-peer
+```
+
+1. Start one computer's peer, the one that is invited. It prints a line with `npub` and its account.
+
+   On the Mac:
+
+   ```bash
+   src/apple/KannuCore/.build/debug/kannu-peer --folder "$(mktemp -d)" --order 1 \
+     --relay wss://relay.primal.net --stun stun:stun.cloudflare.com:3478
+   ```
+
+   On Linux:
+
+   ```bash
+   src/linux/build/kannu-peer --folder "$(mktemp -d)" --order 1 \
+     --relay wss://relay.primal.net --stun stun:stun.cloudflare.com:3478
+   ```
+
+   On Windows:
+
+   ```powershell
+   $folder = New-Item -ItemType Directory (Join-Path $env:TEMP "kannu-peer-$(Get-Random)")
+   src/windows/build/msvc/bin/kannu-peer.exe --folder $folder.FullName --order 1 `
+     --relay wss://relay.primal.net --stun stun:stun.cloudflare.com:3478
+   ```
+
+2. Within 3 minutes start the other computer's peer, with the same command but
+   `--order 0 --invite NPUB` in place of `--order 1`, where NPUB is the account that the first
+   printed, from `npub1` on.
+
+Each ends by itself, in about 40 seconds, with its result as the last line. `"passed":true` on both is
+a pass, and `route` says how each link went. A failure names its reason, and the lines before it say
+how far the call came. Which addresses the two found is in no line.
+
+- The Mac's peer is not kept to loopback addresses here, so macOS may ask whether the terminal may use
+  the local network. Whoever runs it is told so first. Not checked: whether it asks.
+- Two strict routers, or one and an ordinary one, end in `connection` after up to 30 seconds. That is
+  what the network lab shows of them without a TURN server, and no fault of the peer.
+- A peer takes a TURN server too, with `--turn`, `--turn-user` and `--turn-password`. `--turn-only`
+  leaves no other way.
