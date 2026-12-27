@@ -1215,8 +1215,15 @@ for the audio, or for the whole session, the device gives WebRTC `a=sendrecv`. O
 WebRTC leaves the track the device added unused and receives on a second transceiver, which the
 switch and the volume did not reach: in a test on the Mac on 2026-12-26 a device that had switched
 the link off went on playing it, and showed nobody as speaking. Claude, not put to a developer. The
-Mac and the iPhone alone so far. Linux, Windows and the guests' page are to get it: Linux picks the
-link's audio the same way, by its code, and none of the three was tested.
+Mac and the iPhone alone so far. The others were read in their code on 2026-12-27, and none was tested:
+
+- Linux, and Windows by its shared code, are to get it. `audioReceiver` in `call_engine.cc` takes the
+  link's first audio transceiver, and deafening, the volume and a host's mute of a guest all go
+  through it. So a guest with a changed page may still be heard by a host there who silenced them.
+- Android is to get it for the volume and the mark for speaking, which read the first audio track
+  alone. Its deafening mutes the whole speaker, so it holds.
+- The guests' page needs no change: `setPlaying` in `engine.js` switches every audio track of the
+  link, and one that comes later starts as the link stands.
 
 ### What is authenticated
 
@@ -1230,8 +1237,15 @@ link's audio the same way, by its code, and none of the three was tested.
   a device that holds a member's key, and the room lists that member for it. Tested: with one
   digit of the fingerprint changed, in the answer or in the offer, the deceived device's link
   fails and neither device receives audio.
-- So nobody outside the group can open, read or alter a link, a relay included, and no member
-  can pose as another or listen without being listed.
+- That the author written inside an event is its MLS sender. MDK 0.21.0 refuses any other:
+  `validate_app_payload_for_sender` in `crates/cgka-engine/src/app_payload.rs`, with a test of its
+  own, read on 2026-12-27 and not run.
+- So nobody outside the group can open, read or alter a link, a relay included, and no member can
+  send an event as another or listen without a member being listed for the link.
+
+What encrypts a link, measured on 2026-12-27 between two links of the Mac's WebRTC build: DTLS 1.3
+with `TLS_AES_128_GCM_SHA256`, and SRTP with `AES_CM_128_HMAC_SHA1_80`. The keys are made anew for each
+link and never travel in an event, so an account's key that is stolen later opens no recorded call.
 
 What is not authenticated:
 
@@ -1242,14 +1256,19 @@ What is not authenticated:
 - The timestamp. It is the sender's own clock, so a member can make an old event of theirs look
   fresh, which gains them nothing a new event would not.
 - Who is in the room, for a device outside it: the hint above.
+- That a fingerprint is the sender's own. A description names no account, so a member can hand on
+  another's as theirs, an unknown key-share attack [71]. Mallory sends Alice's offer to Bob, and Bob's
+  answer to Alice. Alice and Bob are then linked to each other, and each sees Mallory's name on the
+  other's voice. Nobody outside the group hears anything by it. The same holds in a guest room, among
+  those with the code. Found by reading on 2026-12-27, not run, see [Open](#open).
 
 What every member of the group learns, in the room or not: who joins and leaves and when, and the
 network addresses in each description, which are the device's addresses on its own network and,
 through the STUN server, the address its router shows the internet.
 
-Not checked: whether MarmotKit compares the public key written inside an event with the MLS
-sender; which DTLS version and ciphers the WebRTC build negotiates; what a relay can tell a
-call's events from a chat's by, such as their size and timing.
+Not checked: which DTLS version and ciphers a link gets on Linux, Windows and Android, with a guest's
+browser or between two platforms; what a relay can tell a call's events from a chat's by, such as
+their size and timing.
 
 ### The Mac and iPhone build
 
@@ -1574,6 +1593,12 @@ On 2026-12-26 the Mac's voice room was reviewed, and what the review found was c
   `ssrc-audio-level`, unencrypted, also with `srtpEnableEncryptedRtpHeaderExtensions` set on either
   end or both, see [Open](#open).
 - 435 unit tests passed, and the Mac app and the iPhone app for the simulator built.
+
+On 2026-12-27 a small program outside the repository linked two connections of the Mac's WebRTC
+150.7871.10 over loopback, with a video section alone, so no microphone and no STUN server. WebRTC's
+statistics gave the version and the ciphers under [What is authenticated](#what-is-authenticated).
+The formats it lists for sound give Opus `minptime` and `useinbandfec` and no `cbr`, see
+[Open](#open). The 30 tests of `WebRTCCallEngineTests` passed the same day.
 
 Not tried: the changes to the views, by eye or with a screen reader, a closed window while it is
 shared, how much other programs' sound is lowered, and any of it on an iPhone.
@@ -3116,7 +3141,28 @@ cannot connect directly, store releases, and what [The voice room](#the-voice-ro
   sees the packets on their way can tell who speaks when. The others' marks for speaking read it.
   Seen on the Mac on 2026-12-26: its WebRTC build encrypts no such header when asked. Whether to
   keep it, or to leave the header out and find the speaker from the decoded sound, is not decided.
-  Claude. Not checked on Linux, Windows, Android and the guests' page.
+  Claude. Not checked on Linux, Windows, Android and the guests' page. Claude recommends leaving it
+  out, 2026-12-27, not put to a developer.
+- Whether Opus should send at a constant bitrate. No app asks for it, and WebRTC's default varies, as
+  Claude knows it, so the size of each encrypted packet follows what is said. With older speech codecs
+  such sizes were enough to find phrases in an encrypted call [72]. `cbr=1` in the audio section asks
+  the other end for it, and costs some quality at the same rate. It hides little while the loudness
+  above stays readable, so the two go together. Claude recommends it, 2026-12-27, not put to a
+  developer. Not measured: the sizes of Kannu's packets.
+- Whether a device should refuse a description whose fingerprint another account sent before, against
+  the attack under [What is authenticated](#what-is-authenticated). Every offer and answer reaches the
+  whole group and each link has a certificate of its own, so a device can compare them with no new
+  event. Not solved: relays keep no order, so the copy can arrive before the original. Claude,
+  2026-12-27, not put to a developer.
+- An outside review. Nobody independent has reviewed Kannu or its calls. Least Authority audited MDK
+  and closed on 2026-03-20 with 43 issues, of which one stays unresolved by the choice of MDK's makers:
+  a KeyPackage can be used more than once [73]. That was revision `a6815c7e`. The 0.21.0 that Kannu
+  uses came 2298 commits later, with its engine in a new crate, `cgka-engine`, so the audit says little
+  of it. Read on 2026-12-27. Claude recommends a review before a public release, not put to a
+  developer.
+- Whether WebRTC's security fixes reach Kannu in time. The build is of WebRTC 150, and `stasel/WebRTC`
+  had 158 out on 2026-11-18. Not checked: which later fixes LiveKit's builds for Apple, Linux and
+  Android carry. A member, or a guest with the code, can send a device any packet on a link.
 - When the Pi relay replaces `relay.primal.net` in `defaultRelays`, and whether a public relay
   stays beside it. Akira picked the Pi on 2026-12-12, see [The Pi relay](#the-pi-relay), and the
   relay test passed on it alone the same day. As the default, it would refuse a new account until
@@ -3185,7 +3231,10 @@ cannot connect directly, store releases, and what [The voice room](#the-voice-ro
   [What the Linux tests showed](#what-the-linux-tests-showed). Not checked: whether MarmotKit
   orders the same on the Mac, and which order the chat view should show.
 - A group's members, removing one, admins and leaving a single group: specified on 2026-12-23 and
-  not built, see [A group's members](members.md), which names the order and the tests. What
+  not built, see [A group's members](members.md), which names the order and the tests. Until then
+  whoever holds a stolen device, or has fallen out with the group, goes on reading the chat and can
+  join its calls. Claude takes it for the largest gap in the safety of calls and recommends it before
+  the other points here, 2026-12-27, not put to a developer. What
   it says of MDK was read and not run, what a leave answers with no relay reached among it. Not
   checked: whether a chat in Marmot's list `LEFT` opens like any other in the apps.
 - Whether the voice room's events should stay in each member's message database, where MarmotKit
@@ -3225,7 +3274,9 @@ cannot connect directly, store releases, and what [The voice room](#the-voice-ro
   [How the app reaches people](windows.md#how-the-app-reaches-people).
 - Which relay serves network pairs that cannot connect directly, such as a phone on mobile data
   [4], and how a group names it. Not checked: whether Akira's iPhone on mobile data reaches the
-  Mac directly.
+  Mac directly. Such a relay could also hide a person's address from the others, as a choice to
+  connect through it alone, which today only a [VPN](#vpns) does. The relay would then see the
+  addresses and when a call runs, and could not read it. Claude, 2026-12-27, not put to a developer.
 - Four questions on what the map shows, and the yes to the repository for the file of places, see
   [The map's open questions](map.md#the-maps-open-questions).
 - How Linux and Windows draw a map that is saved on the device, see
@@ -3242,8 +3293,23 @@ cannot connect directly, store releases, and what [The voice room](#the-voice-ro
   engine: it carries data only.
 - MLS suits small groups: every join or leave is a change all members process. The Marmot spec
   sets no member limit, and one invite fits about 1,900 members [9].
-- Discord's own calls work the same way as Kannu's: keys from the group, audio encrypted on each
-  device, a server that forwards what it cannot read [10].
+- Discord's own calls take their keys from an MLS group too and encrypt the audio on each device.
+  Theirs pass a server, which forwards what it cannot read [10].
+
+Who else has encrypted voice for a group, read on 2026-12-27 by Claude. None was run, and what an app
+says of itself is not checked:
+
+| App | Device to device | How it differs from Kannu |
+| --- | --- | --- |
+| Keet | Yes, by its own page, which calls it end-to-end encrypted [74] | The closest product. Not found: whether its code is open, a limit on people, and a voice room that is always there |
+| Jami | Yes, over encrypted links | One device mixes the sound for all, so it can hear everyone. A group can have a fixed meeting point to join, much like a voice room [75] |
+| nostr-call | Yes, a full mesh with public STUN and no relay, signalled over Nostr | Nearly the same way to call, for about 5 people. A small project in the browser, with a key for each call and no MLS group [76] |
+| Discord | No, through its servers | End-to-end encrypted for every call but stage channels since March 2026 [77]. Its text is not |
+| Signal | No, group calls pass a server that cannot read them [78] | |
+| Element Call | No, through a LiveKit server that one can host [79] | Encrypted on each device |
+
+So an encrypted voice room alone sets Kannu apart no more. Claude found no app with all of what Kannu
+has: no call server, MLS groups, native apps, a room to drop into and guests from a browser.
 
 ## Sources
 
@@ -3317,3 +3383,12 @@ cannot connect directly, store releases, and what [The voice room](#the-voice-ro
 68. https://github.com/webrtc-sdk/webrtc/blob/45da21b2e48019b9b7c4ef158e73aad7cfb7793e/modules/audio_device/audio_engine_device.h
 69. https://github.com/webrtc-sdk/webrtc/blob/45da21b2e48019b9b7c4ef158e73aad7cfb7793e/pc/rtp_sender.cc
 70. https://github.com/webrtc-sdk/webrtc/blob/45da21b2e48019b9b7c4ef158e73aad7cfb7793e/media/engine/webrtc_video_engine.cc
+71. https://www.rfc-editor.org/rfc/rfc8844.html
+72. https://www.cs.unc.edu/~fabian/papers/oakland08.pdf
+73. https://leastauthority.com/wp-content/uploads/2026/03/Least-Authority-White-Noise-MDK-Final-Audit-Report.pdf
+74. https://apps.apple.com/us/app/keet-private-encrypted-chat/id6443880549
+75. https://docs.jami.net/developer/jami-concepts/calls-in-swarm.html
+76. https://github.com/kojira/nostr-call/issues/1
+77. https://discord.com/blog/every-voice-and-video-call-on-discord-is-now-end-to-end-encrypted
+78. https://signal.org/blog/how-to-build-encrypted-group-calls/
+79. https://element.io/blog/element-call-redefining-conferencing-for-privacy-scale-and-sovereignty/
