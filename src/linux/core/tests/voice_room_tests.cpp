@@ -304,6 +304,30 @@ TEST(VoiceRoom, whenBothOfferTheLowerDevicesOfferStands) {
     EXPECT_TRUE(carolRoom.engine->accepted().empty());
 }
 
+TEST(VoiceRoom, anOlderOfferThatComesAfterTheAnswerReplacesNoLinkThatLives) {
+    // Bob gave his offer up and answered Alice's, and the relay hands her the answer first.
+    Room alice;
+    alice.receive(CallSignal::join(), bob);
+    const auto offer = alice.sent(CallSignal::offerKind);
+    const auto link = alice.engineLink(bob);
+    ASSERT_TRUE(offer);
+    ASSERT_TRUE(link);
+    alice.receive(CallSignal::answer(alice.me, offer->signal.link, "bob's answer"), bob);
+    alice.receive(CallSignal::offer(alice.me, "00000000000000f1", "given up"), bob);
+    alice.engine->report(CallLinkState::connected, *link);
+    alice.receive(CallSignal::offer(alice.me, "00000000000000f2", "given up"), bob);
+    Room::settle();
+    EXPECT_TRUE(alice.engine->answered().empty());
+    EXPECT_TRUE(alice.engine->closed().empty());
+    EXPECT_EQ(alice.links(), States{CallLinkState::connected});
+
+    // Once her link lost its packets, his offer is for a new one.
+    alice.engine->report(CallLinkState::connecting, *link);
+    alice.receive(CallSignal::offer(alice.me, "00000000000000f3", "again"), bob);
+    EXPECT_TRUE(eventually([&] { return alice.engine->answered().size() == 1; }));
+    EXPECT_TRUE(eventually([&] { return alice.engine->closed() == std::vector{*link}; }));
+}
+
 TEST(VoiceRoom, staleEventsStartNothing) {
     Room room;
     room.receive(CallSignal::join(), bob, room.now - 2 * 3600);

@@ -137,6 +137,7 @@ public final class VoiceRoomModel {
         let id: String
         let engineID = UUID().uuidString
         var phase: RoomLinkPhase
+        let isOwn: Bool
         var state = CallLinkState.connecting
         /// When it first was.
         var connectedAt: ContinuousClock.Instant?
@@ -144,6 +145,12 @@ public final class VoiceRoomModel {
         var screenIsOn = false
         /// Nil while it is not connected.
         var sound: SoundWatch?
+
+        init(id: String, phase: RoomLinkPhase) {
+            self.id = id
+            self.phase = phase
+            isOwn = phase == .offering
+        }
     }
 
     /// A device whose link was connected in this stay.

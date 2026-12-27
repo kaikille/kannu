@@ -87,6 +87,28 @@ test('when both offer the offer of the lower key stands', async () => {
   assert.equal(guest.link(1).isClosed, true);
 });
 
+test('an older offer that comes after the answer replaces no link that lives', async () => {
+  // The other gave its offer up and answered, and a relay hands over the answer first.
+  const guest = await makeGuest();
+  const higher = new Other(3, guest.relay, { host: true });
+  await higher.say(signals.join('Higher'));
+  assert.ok(await eventually(async () => (await guest.sentOf('offer')).length === 1));
+  const [offer] = await guest.sentOf('offer');
+  await higher.say(signals.answer(guest.id, offer.link, 'v=answer'));
+  assert.ok(await eventually(() => guest.link(0).accepted.length === 1));
+  await higher.say(signals.offer(guest.id, 'ff00000000000003', 'v=given up', 'Higher'));
+  await settle();
+  assert.deepEqual(await guest.sentOf('answer'), []);
+  assert.equal(guest.link(0).isClosed, false);
+
+  // Once the link lost its packets, an offer is for a new one.
+  guest.link(0).onState('connected');
+  guest.link(0).onState('connecting');
+  await higher.say(signals.offer(guest.id, 'ff00000000000004', 'v=again', 'Higher'));
+  assert.ok(await eventually(async () => (await guest.sentOf('answer')).length === 1));
+  assert.equal(guest.link(0).isClosed, true);
+});
+
 test('an answer is taken only for its own unanswered offer', async () => {
   const guest = await makeGuest();
   const host = new Other(3, guest.relay, { host: true });

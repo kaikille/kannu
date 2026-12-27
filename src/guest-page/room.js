@@ -280,8 +280,9 @@ export class GuestRoom {
     const existing = this.links.get(peer);
     if (existing) {
       if (existing.id === linkId) return;
-      // Both devices offered. The offer of the lower key stands while it can still be answered.
-      if (existing.phase === 'offering' && existing.state !== 'failed' && me < peer) return;
+      // Both devices offered. The link of the lower key's offer stands while it lives, also once it
+      // is answered: a relay may hand over the offer that the other gave up after its answer.
+      if (existing.isOwn && isAlive(existing) && me < peer) return;
     }
     if (!this.mayOpen(peer) || !this.hasRoom(peer)) return;
     this.closeLink(peer);
@@ -302,7 +303,8 @@ export class GuestRoom {
 
   openLink(peer, id, phase) {
     const adapter = this.engine.makeLink();
-    const link = { id, adapter, phase, state: 'connecting', hasConnected: false };
+    const isOwn = phase === 'offering';
+    const link = { id, adapter, phase, isOwn, state: 'connecting', hasConnected: false };
     adapter.onState = (state) => this.apply(peer, link, state);
     this.links.set(peer, link);
     const { opened } = this;

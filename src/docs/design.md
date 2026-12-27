@@ -1008,9 +1008,14 @@ What a device in the room does:
   open any number. For one more it lets a failed link of that account go, and with none failed it
   opens none. The Mac and the iPhone alone so far, since 2026-12-26: Claude, not put to a developer,
   the number that of a guest room's links.
-- An offer with a new `link` from a device replaces the link to it, unless the receiver's own
-  offer to that device stands by the rule before: still unanswered, not failed, and the receiver
-  the lower of the two.
+- An offer with a new `link` from a device replaces the link to it, unless the receiver is the lower
+  of the two, offered that link itself and the link lives. It lives while it is being opened for the
+  first time, answered or not, and while it is connected. So an offer that the higher device gave up,
+  and that a relay hands over after its answer, changes nothing. Until 2026-12-27 it counted only
+  until the answer, and such an offer replaced the good link with one that nobody waited for, as [a
+  call of three](call-tests.md#what-three-in-one-room-showed) showed. Lari, 2026-12-27: "Yes, I do
+  accept it, and it is sufficient", the answer to whether a device should ignore a late offer while
+  the link from its own answered offer still works. Not put to Akira.
 - It takes an answer only from the device its offer named, carrying that offer's `link`, and only
   while the offer is unanswered.
 - At a leave it closes the link to that device.
@@ -3162,14 +3167,6 @@ cannot connect directly, store releases, and what [The voice room](#the-voice-ro
   whole group and each link has a certificate of its own, so a device can compare them with no new
   event. Not solved: relays keep no order, so the copy can arrive before the original. Claude,
   2026-12-27, not put to a developer.
-- What a device does with an offer that comes after the answer to its own. When two devices offer at the
-  same moment, the higher one closes its own link and answers. Its answer can arrive before the offer it
-  gave up, since relays keep no order. By [the rules](#rules) that offer is new and the lower device's
-  own is answered, so it closes the good link and answers an offer that nobody waits for. That link
-  fails, and the two hear nothing of each other until a join is said again. Seen on 2026-12-27 in [a
-  test of three](call-tests.md#what-three-in-one-room-showed). Every app and the guests' page have the
-  same check in their code. Claude recommends that the lower device passes over an offer while the link
-  of its own answered offer lives, not put to a developer and not tried.
 - An outside review. Nobody independent has reviewed Kannu or its calls. Least Authority audited MDK
   and closed on 2026-03-20 with 43 issues, of which one stays unresolved by the choice of MDK's makers:
   a KeyPackage can be used more than once [73]. That was revision `a6815c7e`. The 0.21.0 that Kannu

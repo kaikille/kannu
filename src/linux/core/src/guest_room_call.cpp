@@ -656,10 +656,9 @@ void GuestRoomCall::receiveOffer(const std::string& sdp, const std::string& link
                                  const std::string& peer, const std::string& me) {
     if (auto existing = links_.find(peer); existing != links_.end()) {
         if (existing->second.id == linkId) return;
-        // Both devices offered. The offer of the lower key stands while it can still be answered.
-        if (existing->second.phase == Link::Phase::offering &&
-            existing->second.state != CallLinkState::failed && me < peer)
-            return;
+        // Both devices offered. The link of the lower key's offer stands while it lives, also once it
+        // is answered: a relay may hand over the offer that the other gave up after its answer.
+        if (existing->second.isOwn && existing->second.isAlive() && me < peer) return;
     }
     if (!mayOpen(peer) || !hasRoom(peer)) return;
     closeLink(peer);

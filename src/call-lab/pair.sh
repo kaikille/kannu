@@ -5,7 +5,7 @@
 #   src/call-lab/pair.sh [--times N] [--at-once N] [--no-build] [--turn] [--break WHAT]
 #                        [FIRST SECOND [THIRD]]
 #
-# Each peer is mac or linux; without them it runs mac linux and then linux mac. --break
+# Each peer is mac or linux; without them it runs mac linux, linux mac and mac linux linux. --break
 # breaks one thing, in the last peer where it is a peer's, and passes when the reason fits:
 # fingerprint, silent, relay or turn. With --turn the call goes through a TURN server of its own and no
 # other way, and --break turn leaves that server out. Two calls run at once unless --at-once says
@@ -41,7 +41,7 @@ while [ $# -gt 0 ]; do
   shift
 done
 case ${#peers[@]} in
-  0) calls=("mac linux" "linux mac") ;;
+  0) calls=("mac linux" "linux mac" "mac linux linux") ;;
   2 | 3) calls=("${peers[*]}") ;;
   *) fail "name two or three peers, each mac or linux" ;;
 esac

@@ -101,6 +101,27 @@ class VoiceRoomTests {
         assertTrue(carol.engine.accepted.isEmpty())
     }
 
+    @Test fun anOlderOfferThatComesAfterTheAnswerReplacesNoLinkThatLives() = runTest {
+        // Bob gave his offer up and answered Alice's, and the relay hands her the answer first.
+        val alice = Room(this).joined()
+        alice.receive(CallSignal.Join, bob)
+        val offer = alice.sent<CallSignal.Offer>().single().second
+        val link = alice.engine.offered.single()
+        alice.receive(CallSignal.Answer(alice.me, offer.link, "bob's answer"), bob)
+        alice.receive(CallSignal.Offer(alice.me, "00000000000000f1", "given up"), bob)
+        alice.engine.emit(CallLinkState.Connected, link)
+        alice.receive(CallSignal.Offer(alice.me, "00000000000000f2", "given up"), bob)
+        assertTrue(alice.engine.answered.isEmpty())
+        assertTrue(alice.engine.closed.isEmpty())
+        assertEquals(listOf(CallLinkState.Connected), alice.links)
+
+        // Once her link lost its packets, his offer is for a new one.
+        alice.engine.emit(CallLinkState.Connecting, link)
+        alice.receive(CallSignal.Offer(alice.me, "00000000000000f3", "again"), bob)
+        assertEquals(1, alice.engine.answered.size)
+        assertEquals(listOf(link), alice.engine.closed)
+    }
+
     @Test fun staleEventsStartNothing() = runTest {
         val room = Room(this).joined()
         room.receive(CallSignal.Join, bob, age = 2.hours)

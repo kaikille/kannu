@@ -117,6 +117,30 @@ import Testing
         #expect(await second.engine.accepted.isEmpty)
     }
 
+    @Test func anOlderOfferThatComesAfterTheAnswerReplacesNoLinkThatLives() async throws {
+        // The other gave its offer up and answered, and a relay hands over the answer first.
+        let device = try await Device()
+        let higher = Other(3, at: device.relay)
+        await higher.say(.join(name: "Higher"))
+        guard case .offer(_, let id, _, _) = try #require(await device.sent("offer").first) else { throw Unexpected() }
+        let link = try #require(await device.engine.offered.first)
+        await higher.say(.answer(to: device.id, link: id, sdp: "the answer"))
+        #expect(await eventually { await device.engine.accepted.count == 1 })
+        await higher.say(.offer(to: device.id, link: "00000000000000f1", sdp: "given up"))
+        await device.settle()
+        #expect(await device.engine.answered.isEmpty)
+        #expect(await device.engine.closed.isEmpty)
+
+        // Once the link lost its packets, an offer is for a new one.
+        await device.engine.emit(.connected, on: link)
+        #expect(await eventually { device.model.participants.map(\.link) == [.connected] })
+        await device.engine.emit(.connecting, on: link)
+        #expect(await eventually { device.model.participants.map(\.link) == [.connecting] })
+        await higher.say(.offer(to: device.id, link: "00000000000000f2", sdp: "again"))
+        #expect(await eventually { await device.engine.answered.count == 1 })
+        #expect(await eventually { await device.engine.closed == [link] })
+    }
+
     @Test func aHostIsTheDeviceThatProvesIt() async throws {
         let device = try await Device(role: .guest)
         let host = Other(1, at: device.relay, host: true)
@@ -308,6 +332,8 @@ import Testing
         else { throw Unexpected() }
         await guest.say(.answer(to: device.id, link: link, sdp: "the answer"))
         #expect(await eventually { await device.engine.accepted.count == 1 })
+        await device.engine.emit(.failed, on: toGuest)
+        #expect(await eventually { device.model.participants.first { $0.id == guest.id }?.link == .failed })
         await guest.say(.offer(to: device.id, link: "00000000000000f1", sdp: "anew"))
         #expect(await eventually { await device.engine.answered.count == 1 })
         let anew = try #require(await device.engine.answered.first?.link)

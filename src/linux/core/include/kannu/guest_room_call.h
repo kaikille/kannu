@@ -206,6 +206,8 @@ private:
         // What the engine calls it. Never taken from an event.
         std::string engineId;
         Phase phase = Phase::offering;
+        // Whether this device offered it. Set as the link is made, and the phase then moves on.
+        bool isOwn = phase == Phase::offering;
         CallLinkState state = CallLinkState::connecting;
         bool hasConnected = false;
         // Whether a join over this dead link had this host say its decisions again.

@@ -33,7 +33,7 @@ One small program without a window, `kannu-peer`, is one person in a call. It us
 
 | | Setup | What it answers | Same result each time | Where, always started by hand | State |
 | --- | --- | --- | --- | --- | --- |
-| A | Platform pairs on one machine, over a relay there | Whether two platforms understand each other | Yes, and a failure blocks a merge | The Mac with Linux in a container on the Mac | Built. Three in one room run only when named, since [a known fault](#what-three-in-one-room-showed) ends some of those calls |
+| A | Platform pairs on one machine, over a relay there | Whether two platforms understand each other | Yes, and a failure blocks a merge | The Mac with Linux in a container on the Mac | Built for two and for three in one room |
 | B | The network lab, made-up routers in one Linux container | Which networks connect directly, which need TURN, and whether a failure looks right | Yes, and a failure blocks a merge | Any machine with Docker | Built |
 | C | Two computers, a peer on each, over the default relay | Whether Windows understands Linux and the Mac, and whether a real network does what the lab says | No. A failure is looked into and blocks nothing | Akira's CachyOS desktop, with Windows in its virtual machine, and a Mac, once on a phone's hotspot | The commands are written, no call was made |
 | D | One real call | The microphone, the speaker, echo and the permission questions | No | People, once for each release, one of them on mobile data | Written, not run |
@@ -107,8 +107,7 @@ Each piece is one commit, made straight on the local branch, with no pull reques
   alone, and stops only what it started. The relay is strfry, for the reason in
   [A test relay on the Mac](design.md#a-test-relay-on-the-mac). The Linux peer runs in an x86-64
   container on a Mac with Apple silicon too, since Marmot C has no build for Linux on ARM. It starts two
-  peers, or the three it is given. Left: three peers in what it runs by itself, once
-  [the room's rule on crossed offers](design.md#open) is decided.
+  or three peers. Nothing is left.
 - **B**, `src/call-lab/networks.sh`. Nothing is left.
 - **C** has no script. A person starts `kannu-peer` on each of two computers, over the default relay
   and the apps' STUN server, and pastes the account that one prints into the command of the other,
@@ -167,8 +166,11 @@ On 2026-12-27, on the same Mac, the third peer a second Linux one, in a containe
 - One call ended in `connection`, by a fault of the room's rules and not of the test. Two peers had
   offered to each other. The higher gave its offer up and answered, and the relay handed over the
   answer before the older offer. The lower then closed the link that was just connecting and answered the
-  offer given up, which nobody waited for. Its link failed 15 seconds later. The question that this
-  asks is under [Open](design.md#open). It takes three in a room, or two that join at the same moment.
+  offer given up, which nobody waited for. Its link failed 15 seconds later. It takes
+  three in a room, or two that join at the same moment. [The rule](design.md#rules) was changed the same
+  day, in every app and the guests' page. A test in each has the two events in that order. Those of the
+  Mac, Linux and the page failed under the old rule and pass under the new. Android's was not run.
+  With the new rule 12 calls of three of 12 passed, 10 directly and 2 through TURN.
 - One call ended in `sound`, by a fault of the peer as far as the logs tell. An offer that the other
   side's own replaces leaves a link that the engine still finishes before the room closes it. The peer
   took that one for a link of the call and waited for its sound. Such a link was seen open for a moment

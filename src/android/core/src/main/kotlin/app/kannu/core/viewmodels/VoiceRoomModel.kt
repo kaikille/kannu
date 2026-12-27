@@ -186,6 +186,9 @@ class VoiceRoomModel(
          * member's link.
          */
         val engineId: String = UUID.randomUUID().toString()
+
+        /** Whether this device offered it. Set as the link is made, and the phase then moves on. */
+        val isOwn = phase == LinkPhase.Offering
         var state = CallLinkState.Connecting
         var hasConnected = false
         var screen: ScreenSize? = null
@@ -455,8 +458,9 @@ class VoiceRoomModel(
     private fun receiveOffer(offer: CallSignal.Offer, peer: CallPeer, me: CallPeer) {
         links[peer]?.let { existing ->
             if (existing.id == offer.link) return
-            // Both devices offered. The offer of the lower one stands while it can still be answered.
-            if (existing.phase == LinkPhase.Offering && existing.state != CallLinkState.Failed && me < peer) return
+            // Both devices offered. The link of the lower one's offer stands while it lives, also once it
+            // is answered: a relay may hand over the offer that the other gave up after its answer.
+            if (existing.isOwn && existing.isAlive && me < peer) return
             closeLink(peer)
         }
         val link = Link(offer.link, LinkPhase.Answering)

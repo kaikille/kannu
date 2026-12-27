@@ -524,10 +524,9 @@ void VoiceRoom::receiveOffer(const std::string& sdp, const std::string& linkId,
                              const CallPeer& peer, const CallPeer& me) {
     if (auto existing = links_.find(peer); existing != links_.end()) {
         if (existing->second.id == linkId) return;
-        // Both devices offered. The offer of the lower one stands while it can still be answered.
-        if (existing->second.phase == Link::Phase::offering &&
-            existing->second.state != CallLinkState::failed && me < peer)
-            return;
+        // Both devices offered. The link of the lower one's offer stands while it lives, also once it
+        // is answered: a relay may hand over the offer that the other gave up after its answer.
+        if (existing->second.isOwn && existing->second.isAlive() && me < peer) return;
         closeLink(peer);
     }
     Link link{linkId, "link-" + std::to_string(++nextEngineLink_), Link::Phase::answering};

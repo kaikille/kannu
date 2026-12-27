@@ -74,6 +74,31 @@ import Testing
         #expect(await room.engine.answered.count == 1)
     }
 
+    @Test func anOlderOfferThatComesAfterTheAnswerReplacesNoLinkThatLives() async throws {
+        // Bob gave his offer up and answered Alice's, and the relay hands her the answer first.
+        let alice = try await Room(joined: true)
+        await alice.receive(.join, from: Self.bob)
+        guard case .offer(_, let id, _) = try #require(await alice.sent(CallSignal.offerKind)).signal
+        else { throw Unexpected() }
+        let link = try #require(await alice.engineLink(to: Self.bob))
+        await alice.receive(.answer(to: alice.me, link: id, sdp: "bob's answer"), from: Self.bob)
+        await alice.receive(.offer(to: alice.me, link: "00000000000000f1", sdp: "given up"), from: Self.bob)
+        await alice.settle()
+        await alice.engine.emit(.connected, on: link)
+        #expect(await eventually { alice.model.participants.map(\.link) == [.connected] })
+        await alice.receive(.offer(to: alice.me, link: "00000000000000f2", sdp: "given up"), from: Self.bob)
+        await alice.settle()
+        #expect(await alice.engine.answered.isEmpty)
+        #expect(await alice.engine.closed.isEmpty)
+
+        // Once her link lost its packets, his offer is for a new one.
+        await alice.engine.emit(.connecting, on: link)
+        #expect(await eventually { alice.model.participants.map(\.link) == [.connecting] })
+        await alice.receive(.offer(to: alice.me, link: "00000000000000f3", sdp: "again"), from: Self.bob)
+        #expect(await eventually { await alice.engine.answered.count == 1 })
+        #expect(await eventually { await alice.engine.closed == [link] })
+    }
+
     @Test func whenBothOfferTheLowerDevicesOfferStands() async throws {
         // Alice ranks below Bob: her offer stands and his is dropped.
         let alice = try await Room(joined: true)

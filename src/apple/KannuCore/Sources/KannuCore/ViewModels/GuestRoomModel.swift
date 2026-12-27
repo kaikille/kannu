@@ -102,11 +102,18 @@ public final class GuestRoomModel {
         let id: String
         let engineID = UUID().uuidString
         var phase: RoomLinkPhase
+        let isOwn: Bool
         var state = CallLinkState.connecting
         var hasConnected = false
         /// Whether this host said its decisions again to a device whose link failed and for which
         /// there was no place.
         var hasToldAgain = false
+
+        init(id: String, phase: RoomLinkPhase) {
+            self.id = id
+            self.phase = phase
+            isOwn = phase == .offering
+        }
     }
 
     /// The join under way. Leaving ends it: a join that finds another here, or none, stops.

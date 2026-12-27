@@ -212,6 +212,8 @@ private:
         // member's link.
         std::string engineId;
         Phase phase = Phase::offering;
+        // Whether this device offered it. Set as the link is made, and the phase then moves on.
+        bool isOwn = phase == Phase::offering;
         CallLinkState state = CallLinkState::connecting;
         bool hasConnected = false;
         bool screenIsOn = false;

@@ -392,6 +392,30 @@ TEST(GuestRoomCall, whenBothOfferTheOfferOfTheLowerKeyStands) {
     EXPECT_TRUE(second.engine->accepted().empty());
 }
 
+TEST(GuestRoomCall, anOlderOfferThatComesAfterTheAnswerReplacesNoLinkThatLives) {
+    // The other gave its offer up and answered, and a relay hands over the answer first.
+    Device device;
+    Other higher(3, device.relay);
+    higher.say(GuestSignal::join("Higher"));
+    const auto offers = device.sent(Type::offer);
+    ASSERT_EQ(offers.size(), 1u);
+    ASSERT_EQ(device.engine->offered().size(), 1u);
+    const std::string link = device.engine->offered().front();
+    higher.say(GuestSignal::answer(device.id, offers[0].link, "the answer"));
+    ASSERT_TRUE(eventually([&] { return device.engine->accepted().size() == 1; }));
+    higher.say(GuestSignal::offer(device.id, "00000000000000f1", "given up"));
+    settle();
+    EXPECT_TRUE(device.engine->answered().empty());
+    EXPECT_TRUE(device.engine->closed().empty());
+
+    // Once the link lost its packets, an offer is for a new one.
+    device.engine->report(CallLinkState::connected, link);
+    device.engine->report(CallLinkState::connecting, link);
+    higher.say(GuestSignal::offer(device.id, "00000000000000f2", "again"));
+    EXPECT_TRUE(eventually([&] { return device.engine->answered().size() == 1; }));
+    EXPECT_TRUE(eventually([&] { return device.engine->closed() == std::vector{link}; }));
+}
+
 TEST(GuestRoomCall, aHostIsTheDeviceThatProvesIt) {
     Device device(2, Role::guest);
     Other host(1, device.relay, true);
@@ -561,6 +585,7 @@ TEST(GuestRoomCall, aHostSilencesAGuestAndNobodyElseDoes) {
     ASSERT_FALSE(link.empty());
     guest.say(GuestSignal::answer(device.id, link, "the answer"));
     ASSERT_TRUE(eventually([&] { return device.engine->accepted().size() == 1; }));
+    device.engine->report(CallLinkState::failed, *toGuest);
     guest.say(GuestSignal::offer(device.id, "00000000000000f1", "anew"));
     ASSERT_TRUE(eventually([&] { return device.engine->answered().size() == 1; }));
     const std::string anew = device.engine->answered().front().first;

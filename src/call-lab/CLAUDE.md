@@ -24,29 +24,24 @@ It needs Docker, and the Mac's peer what `swift test` needs. The first run makes
 downloads what [src/linux/CLAUDE.md](../linux/CLAUDE.md#building-and-testing) lists into the Docker
 volume `kannu-call-lab-build`. All run from the repository root.
 
-The Mac and Linux, each making the group once, 40 seconds after the build:
+The Mac and Linux, each making the group once, and the Mac with two Linux peers in one room, 80
+seconds after the build:
 
 ```bash
 src/call-lab/pair.sh
 ```
 
-Ten times each way, five calls at once, three minutes:
+Ten times each, four calls at once, five minutes:
 
 ```bash
-src/call-lab/pair.sh --times 10 --at-once 5
+src/call-lab/pair.sh --times 10 --at-once 4
 ```
 
-Three in one room, the first making the group. It may fail now and then as `connection`, by
-[a known fault](../docs/call-tests.md#what-three-in-one-room-showed) of the room's rules:
+One call of two or three peers, the first making the group. With Linux alone it runs on a machine that
+is no Mac too:
 
 ```bash
-src/call-lab/pair.sh mac linux linux
-```
-
-Two or three Linux peers, also on a machine that is no Mac:
-
-```bash
-src/call-lab/pair.sh linux linux
+src/call-lab/pair.sh linux linux linux
 ```
 
 All calls through a TURN server of the run's own and no other way:
