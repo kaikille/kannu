@@ -1290,6 +1290,78 @@ TEST(VoiceRoom, nobodyIsCalledAgainAfterALeave) {
     }
 }
 
+const CallPeer bobAgain{"bob", "00000000000000b1"};
+
+// Bob's computer crashes, which says no leave, and he joins anew. If he is quick, the link to his
+// old device fails only once the new one is connected.
+TEST(VoiceRoom, whoeverCrashedAndIsBackHasOneRow) {
+    for (const bool isQuick : {false, true}) {
+        SCOPED_TRACE(isQuick ? "back before the old link fails" : "back after it failed");
+        Room room("alice", true, 30s, 5ms);
+        room.connect(carol);
+        const auto old = room.connect(bob);
+        room.clock->store(room.now + 20);
+        const auto comesBack = [&] {
+            room.receive(CallSignal::join(), bobAgain, room.now + 20);
+            room.engine->report(CallLinkState::connected,
+                                room.engineLink(bobAgain).value_or(""));
+        };
+        if (isQuick) comesBack();
+        room.engine->report(CallLinkState::failed, old);
+        if (!isQuick) {
+            EXPECT_EQ(room.participants(), (std::vector{bob, carol}));
+            comesBack();
+        }
+        EXPECT_EQ(room.participants(), (std::vector{bobAgain, carol}));
+        EXPECT_EQ(room.model->state().connection, RoomConnection::connected);
+
+        // Nothing is said for the old link any more, and nobody is heard to go.
+        for (int i = 0; i < 6; ++i) room.uptime->pass(50s);
+        Room::settle();
+        EXPECT_EQ(room.joins().size(), 1u);
+        const auto chimes = room.engine->chimes();
+        EXPECT_EQ(std::count(chimes.begin(), chimes.end(), CallChime::went), 0);
+    }
+}
+
+TEST(VoiceRoom, aSecondDeviceThatIsStillThereKeepsItsRow) {
+    Room room("alice", true, 30s, 5ms);
+    const auto old = room.connect(bob);
+    room.clock->store(room.now + 21);
+    room.receive(CallSignal::join(), bobAgain, room.now + 20);
+    // The device that was there offers to the one that came.
+    room.receive(CallSignal::offer(bobAgain, "00000000000000f1", "to the other"), bob,
+                 room.now + 21);
+    room.engine->report(CallLinkState::connected, room.engineLink(bobAgain).value_or(""));
+    room.engine->report(CallLinkState::failed, old);
+    EXPECT_EQ(room.participants(), (std::vector{bob, bobAgain}));
+    EXPECT_EQ(room.again(), (std::vector{true, false}));
+}
+
+TEST(VoiceRoom, anEventOfTheOldDeviceBringsItBackOnlyIfItIsStillThere) {
+    Room room("alice", true, 30s, 5ms);
+    const auto old = room.connect(bob);
+    room.clock->store(room.now + 30);
+    room.receive(CallSignal::join(), bobAgain, room.now + 20);
+    room.engine->report(CallLinkState::connected, room.engineLink(bobAgain).value_or(""));
+    room.engine->report(CallLinkState::failed, old);
+    ASSERT_EQ(room.participants(), std::vector{bobAgain});
+
+    const auto failsAfter = [&](Timestamp sentAt, std::size_t offers) {
+        room.receive(CallSignal::here(false, 1), bob, sentAt);
+        ASSERT_TRUE(eventually([&] { return room.engine->offered().size() == offers; }));
+        EXPECT_EQ(room.participants(), (std::vector{bob, bobAgain}));
+        room.engine->report(CallLinkState::failed, room.engine->offered().back());
+    };
+    // One from before the crash that a relay held back opens a link to nobody.
+    failsAfter(room.now + 5, 3);
+    EXPECT_EQ(room.participants(), std::vector{bobAgain});
+    // One from after it shows that both devices are there.
+    failsAfter(room.now + 25, 4);
+    EXPECT_EQ(room.participants(), (std::vector{bob, bobAgain}));
+    EXPECT_EQ(room.links(), (States{CallLinkState::failed, CallLinkState::connected}));
+}
+
 TEST(VoiceRoom, theJoinAfterAPauseIsOneOfThoseForALostLink) {
     Room room("alice", true, 30s, 5ms);
     const auto link = room.connect(bob);

@@ -1076,9 +1076,38 @@ What a device in the room does:
   - When both ends notice the failure, both may say their join and both may offer. The rule on two
     devices that offer at the same moment settles that as at a first join.
   - An app shows such a link as "Connecting again", until it is back or the tries are over.
+- Since 2026-12-27, on Linux, and on Windows by its shared code: whoever crashed and is back has one
+  row. A crash says no leave, so the old link fails, and its row stood beside the new one for as long
+  as the others stayed, with "Not connected to everyone" in the bar. Now a failed link goes, with its
+  row, once another device of the same account is connected whose first event was sent later than the
+  last one of the device whose link failed. Lari, 2026-12-27: "yes, add the rule and fix both on a new
+  branch", the answer to "Do you want me to add that rule and fix points 1 and 2 on a new branch?",
+  where the rule was "removing a failed entry once the same account is connected again from a new
+  session". The times are Claude's, not put to a developer.
+  - A device looks at this when a link fails and when one connects. Whoever starts Kannu again at
+    once is back before the others' old link has failed.
+  - The times are those of the events, whole seconds by the senders' clocks, among the events that the
+    device took in this stay. So the order in which a relay hands them over changes nothing.
+  - An account that is in the room on two devices keeps both rows: the one that was there offers to
+    the one that comes, or answers it, after that one's first event. Where the two clocks differ, a
+    link that fails can take a row away too early. Any later event brings it back, a `here` after 5
+    minutes at most.
+  - No sound tells that the old row goes, since nobody went.
+  - Whoever crashed and does not come back keeps a failed row until this device leaves the room. Open.
+  - A guest room cannot have this rule: a device has a new key for each stay there, so nothing says
+    that two rows are one person.
 
-One account in the room on two devices is two devices like any other two: they link to each
-other and to everyone else, and each shows the other as its own account on another device.
+  On 2026-12-27 a member's process was killed in a call of two in the container of the call lab, with
+  real Marmot and WebRTC and made-up sound, and started again with the same account. Back after 1
+  second, it was connected 3 seconds after the kill, and its old row went at 17.5 seconds, when
+  WebRTC gave the dead link up. The bar said "Connecting again" for the last 10 of these. Back after
+  25 seconds, the old row went as the new link connected. Without the rule it stayed both times. Who
+  came back saw no row of their own dead session. Not run between real apps, not built on Windows,
+  and not yet on the Mac, the iPhone and Android.
+
+One account in the room on two devices is two devices like any other two, but for the rule on one
+that crashed: they link to each other and to everyone else, and each shows the other as its own
+account on another device.
 
 Join is off in a chat this account cannot write to, where the conversation's `canSend` is false:
 taken out of the group, on its way out of it or not in it yet. So are making a guest room there and

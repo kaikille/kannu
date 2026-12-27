@@ -492,6 +492,8 @@ void VoiceRoom::receive(const CallSignal& signal, const CallPeer& peer,
         publish();
         return;
     }
+    Said& said = said_.try_emplace(peer, Said{sentAt, sentAt}).first->second;
+    said = {std::min(said.first, sentAt), std::max(said.last, sentAt)};
     const CallPeer me{account_.id, *session_};
     const auto sent = static_cast<std::int64_t>(sentAt);
     if (signal.type == CallSignal::Type::offer && signal.to == me)
@@ -629,11 +631,13 @@ void VoiceRoom::apply(const CallLinkUpdate& update) {
         if (watchedScreen_ == found->first && !found->second.screenIsOn) holdWatch();
     }
     note("link to " + shortId(found->first.accountId) + " is " + stateName(update.state));
-    if (update.state == CallLinkState::connected)
+    if (update.state == CallLinkState::connected) {
         tasks_->spawn([this, link = update.link, name = shortId(found->first.accountId)] {
             if (const auto route = engine_->route(link))
                 note("link to " + name + " goes " + routeName(*route));
         });
+        dropReplaced();
+    }
     publish();
 }
 
@@ -693,6 +697,7 @@ void VoiceRoom::fail(const std::string& engineId) {
                 tasks_->after(wait, [this, session = *session_] { joinAgain(session); });
         }
     }
+    dropReplaced();
     publish();
     tasks_->spawn([this, engineId] { engine_->close(engineId); });
 }
@@ -708,8 +713,30 @@ void VoiceRoom::part(const CallPeer& peer) {
     // Before the close: a chime plays to its end when the last link closes, and does not begin
     // once the speaker is closed.
     play(chimes_->left(peer, pauses_->now()));
+    forget(peer);
+}
+
+void VoiceRoom::forget(const CallPeer& peer) {
     closeLink(peer);
+    reached_.erase(peer);
     heard_.erase(peer);
+}
+
+void VoiceRoom::dropReplaced() {
+    const auto isBack = [&](const CallPeer& lost) {
+        return std::any_of(links_.begin(), links_.end(), [&](const auto& entry) {
+            return entry.first.accountId == lost.accountId &&
+                   entry.second.state == CallLinkState::connected &&
+                   said_.at(entry.first).first > said_.at(lost).last;
+        });
+    };
+    std::vector<CallPeer> replaced;
+    for (const auto& [peer, link] : links_)
+        if (link.state == CallLinkState::failed && isBack(peer)) replaced.push_back(peer);
+    for (const auto& peer : replaced) {
+        forget(peer);
+        note(shortId(peer.accountId) + "/" + peer.sessionId + " is back as another device");
+    }
 }
 
 void VoiceRoom::play(std::optional<CallChime> chime) {
@@ -927,6 +954,7 @@ void VoiceRoom::endRoom() {
     session_.reset();
     links_.clear();
     reached_.clear();
+    said_.clear();
     ownSpeech_.reset();
     heard_.clear();
     hereNumber_ = 0;

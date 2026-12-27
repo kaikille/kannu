@@ -222,6 +222,12 @@ private:
         std::optional<std::chrono::milliseconds> due;
     };
 
+    // When the first and the last event of a device in this stay were sent, by its clock.
+    struct Said {
+        Timestamp first;
+        Timestamp last;
+    };
+
     using Members = std::map<std::string, GroupMember>;
 
     // What is left of a departure once the room's state is cleared: the engine and the leave,
@@ -272,6 +278,10 @@ private:
     void closeLink(const CallPeer& peer);
     // Closes the link to a device that is in the room no more.
     void part(const CallPeer& peer);
+    // Closes the link and takes the row away, without a chime. A later event brings both back.
+    void forget(const CallPeer& peer);
+    // Forgets each device whose link failed and whose account has since come back as another one.
+    void dropReplaced();
     void play(std::optional<CallChime> chime);
     // Looks every pauseCheck whether to say the join again.
     void watchLinks(const std::string& session);
@@ -340,6 +350,7 @@ private:
     std::set<std::string> ownSessions_;
     std::map<CallPeer, Link> links_;
     std::map<CallPeer, Reached> reached_;
+    std::map<CallPeer, Said> said_;
     // The choice that the engine was last asked to follow. The state may be ahead of it.
     // The choices as follow() last found them.
     CallChoices::State followed_;
