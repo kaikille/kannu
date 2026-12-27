@@ -5,8 +5,9 @@ Part of [Kannu's design](design.md), which holds the decisions and the order of 
 How calls between different networks and different platforms are tested without people calling each
 other each time. Setup A is built between the Mac and Linux, see
 [What the pair tests showed](#what-the-pair-tests-showed), and setup B, see
-[What the network lab showed](#what-the-network-lab-showed). The rest is planned, as of 2026-12-27,
-see [what is left](#what-each-setup-is-made-of-and-what-is-left).
+[What the network lab showed](#what-the-network-lab-showed). C and D are written down for the people who
+run them, and neither has been run, as of 2026-12-27, see
+[what is left](#what-each-setup-is-made-of-and-what-is-left).
 
 Lari, 2026-12-27: "create a detailed plan which would enabel convenient way to test following: calls
 from different networks, calls from different networks and different platforms (eg. macos and linux
@@ -35,7 +36,7 @@ One small program without a window, `kannu-peer`, is one person in a call. It us
 | A | Platform pairs on one machine, over a relay there | Whether two platforms understand each other | Yes, and a failure blocks a merge | The Mac with Linux in a container on the Mac | Built. Three in one room run only when named, since [a known fault](#what-three-in-one-room-showed) ends some of those calls |
 | B | The network lab, made-up routers in one Linux container | Which networks connect directly, which need TURN, and whether a failure looks right | Yes, and a failure blocks a merge | Any machine with Docker | Built |
 | C | Two computers, a peer on each, over the default relay | Whether Windows understands Linux and the Mac, and whether a real network does what the lab says | No. A failure is looked into and blocks nothing | Akira's CachyOS desktop, with Windows in its virtual machine, and a Mac, once on a phone's hotspot | The commands are written, no call was made |
-| D | One real call | The microphone, the speaker, echo and the permission questions | No | People, once for each release, one of them on mobile data | Not written |
+| D | One real call | The microphone, the speaker, echo and the permission questions | No | People, once for each release, one of them on mobile data | Written, not run |
 
 Not every platform is tried on every network. All apps use WebRTC of one branch, M150, so getting
 through a router should go alike on each: a judgement, which C checks for the Mac on one real network.
@@ -117,8 +118,9 @@ Each piece is one commit, made straight on the local branch, with no pull reques
   2. The Mac with Windows, once.
   3. The Mac on a phone's hotspot with a computer at a home, once, before the TURN server is chosen. It
      compares the lab with a real network, and a call that fails there is an answer too.
-- **D.** Left: a page in [development.md](development.md) with what to try. One of the people is on
-  mobile data.
+- **D** is a list of what to try, in
+  [development.md](development.md#one-real-call-for-each-release). Left: the call itself, at the next
+  release.
 
 Until 2026-12-27 C was to be a Mac, a Linux and a Windows machine of GitHub's in one room, once a week.
 Lari first took the weekly run away, "yes, only by hand, no weekly run", and then the whole of it: "yes,

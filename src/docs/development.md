@@ -133,6 +133,48 @@ printf '%s\n' "TEAM_ID_HERE" > src/apple/.team-id && \
   service `app.kannu` was on 2026-12-08. Not checked: whether a signed build reads a key back
   after a rebuild without a password dialog.
 
+## One real call for each release
+
+What only people can try, setup D of [call-tests.md](call-tests.md): the microphone, the speaker, echo
+and the permission questions. It takes two people on two networks, about 15 minutes, and the build that
+is to be released. A third person is better, on a platform that the other two do not have.
+
+Before it:
+
+- One person is on mobile data, on an iPhone or on a computer that uses a phone's hotspot.
+- One person uses the speakers of their device, not a headset, or no echo can be heard.
+- One device has never had Kannu, or its answers taken back, or the system asks nothing. On the Mac
+  this takes back the one on the microphone:
+
+  ```bash
+  tccutil reset Microphone app.kannu.mac
+  ```
+
+Then, in the voice room of one group:
+
+| Try | It passes when |
+| --- | --- |
+| Join on the device that never had Kannu | The system asks what [Permissions](#permissions) lists for it. After a yes the person is in the room |
+| Wait for the state of the call | It says Connected within 30 seconds |
+| Each says a few sentences in turn | The others hear every word, the first one too, and see who speaks |
+| The person with the speakers turned up is silent while another speaks | The one who speaks does not hear themselves |
+| Both speak at once, with one on speakers | Each still hears the other |
+| Each mutes, says something, and unmutes | Nobody hears it, the others see the mute, and the next words are heard |
+| One goes over to another microphone or speaker, a headset for example | The sound goes on |
+| The person on mobile data goes to Wi-Fi | It says Connecting again, and the sound comes back by itself |
+| All leave | No system still shows the microphone as in use |
+
+- When the call does not connect, try once more with nobody on mobile data. If that works, the mobile
+  network and the other router do not let the two reach each other without a TURN server, which Kannu
+  has not got, see [the network lab's cases](call-tests.md#the-network-labs-cases). Write that down
+  rather than call the release broken.
+- Write down each platform, each kind of network and each row that did not pass. A fault becomes an
+  issue on [GitHub](https://github.com/kaikille/kannu/issues), with no account, address or name of a
+  person in it.
+- A debug build keeps a log of the call, which names accounts by the first digits of their keys: on
+  Linux in `~/.cache/kannu/voice.log`, on the Mac in the system's log under `app.kannu`. A release
+  build keeps none.
+
 ## Permissions
 
 The first time a device joins a voice room, the system asks whether Kannu may use the
