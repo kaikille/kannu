@@ -19,6 +19,7 @@ final class Peer {
         struct Link: Encodable {
             var packetsPerSecond: Double
             var energy: Double
+            var route: String?
         }
         var offered: Int
         var connectedAfter: Double
@@ -31,6 +32,8 @@ final class Peer {
         var passed: Bool
         var failure: String?
         var foundHere: Bool?
+        /// From the join to a link that failed.
+        var failedAfter: Double?
         var rounds: [RoundResult]
     }
 
@@ -40,6 +43,7 @@ final class Peer {
     private var texts = Texts()
     private var stage = "relay"
     private var rounds: [RoundResult] = []
+    private var failedAfter: Double?
     /// The devices met in an earlier round.
     private var met: Set<CallPeer> = []
     private var client: KannuClient?
@@ -75,7 +79,7 @@ final class Peer {
         try? await client?.close()
         let result = Result(
             name: arguments.name, passed: failure == nil, failure: failure?.reason,
-            foundHere: failure.map { !$0.isTold }, rounds: rounds)
+            foundHere: failure.map { !$0.isTold }, failedAfter: failedAfter, rounds: rounds)
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys
         if let json = try? encoder.encode(result) { say(line: String(decoding: json, as: UTF8.self)) }
@@ -168,10 +172,12 @@ final class Peer {
         }
 
         let hum = Hum()
-        engine = WebRTCCallEngine(
-            options: WebRTCCallEngine.Options(
-                stunServers: arguments.stunServers, audio: .made { hum.fill($0) },
-                loopbackOnly: arguments.loopbackOnly, screen: nil, sound: choices.sound))
+        var options = WebRTCCallEngine.Options(
+            stunServers: arguments.stunServers, audio: .made { hum.fill($0) },
+            loopbackOnly: arguments.loopbackOnly, screen: nil, sound: choices.sound)
+        if !arguments.turnServer.addresses.isEmpty { options.turnServer = arguments.turnServer }
+        options.turnOnly = arguments.turnOnly
+        engine = WebRTCCallEngine(options: options)
         watched = WatchedEngine(engine, changesFingerprint: arguments.broken == .fingerprint)
         let room = VoiceRoomModel(account: account, service: client, engine: watched, choices: choices)
         self.room = room
@@ -222,7 +228,7 @@ final class Peer {
         let joined = ContinuousClock.now
         await room.join(groupID: groupID)
         if let error = room.error { throw Failure(reason: stage, detail: "the join failed: \(error)") }
-        try await connect(round)
+        try await connect(round, since: joined)
         var result = RoundResult(
             offered: watched.descriptions.count(where: \.isOffered),
             connectedAfter: (ContinuousClock.now - joined) / .seconds(1), links: [])
@@ -240,12 +246,15 @@ final class Peer {
         try await meet("left \(round)")
     }
 
-    private func connect(_ round: Int) async throws {
+    private func connect(_ round: Int, since joined: ContinuousClock.Instant) async throws {
         do {
             // A room gives a link 30 seconds, from an offer that may come late.
             try await wait("a connected link to every other peer, round \(round)", seconds: 90) {
                 let links = room.participants.map(\.link)
-                if links.contains(.failed) { throw Failure(reason: "connection", detail: "a link failed") }
+                if links.contains(.failed) {
+                    failedAfter = (ContinuousClock.now - joined) / .seconds(1)
+                    throw Failure(reason: "connection", detail: "a link failed")
+                }
                 return links.count == others && links.allSatisfy { $0 == .connected }
             }
         } catch let failure as Failure where !failure.isTold {
@@ -273,12 +282,14 @@ final class Peer {
                 guard packets >= counted else { continue }
                 done[link] = RoundResult.Link(
                     packetsPerSecond: Double(packets) / ((ContinuousClock.now - start.at) / .seconds(1)),
-                    energy: now.energyPlayed - start.counters.energyPlayed)
+                    energy: now.energyPlayed - start.counters.energyPlayed,
+                    route: await engine.route(link: link)?.rawValue)
             }
             return done.count == links.count
         }
         for link in done.values {
-            let text = String(format: "%.1f packets a second, energy %.6f", link.packetsPerSecond, link.energy)
+            let text = String(
+                format: "%.1f packets a second, energy %.6f, %@", link.packetsPerSecond, link.energy, link.route ?? "no route")
             log.note(text)
             guard (45...55).contains(link.packetsPerSecond) else {
                 throw Failure(reason: stage, detail: "not about 50 packets a second: \(text)")

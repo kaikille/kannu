@@ -49,6 +49,18 @@ typedef enum {
     KANNU_CALL_LINK_FAILED = 2,
 } KannuCallLinkState;
 
+/* Which way a link's sound and pictures go. */
+typedef enum {
+    /* The link is not connected. */
+    KANNU_CALL_ROUTE_NONE = 0,
+    /* From one device to the other. */
+    KANNU_CALL_ROUTE_DIRECT = 1,
+    /* Through a TURN server, this device's or the other's. */
+    KANNU_CALL_ROUTE_TURN = 2,
+    /* The same, with this device's way to its server over TCP. */
+    KANNU_CALL_ROUTE_TURN_TCP = 3,
+} KannuCallRoute;
+
 /* The short sounds of a call. */
 typedef enum {
     KANNU_CALL_CHIME_CAME = 0,
@@ -81,6 +93,14 @@ typedef struct {
     int loopback_only;
     const char* const* stun_servers;
     size_t stun_server_count;
+    /* The addresses of one TURN server, such as turn:host:3478 and turn:host:3478?transport=tcp, and
+     * what it asks for. A link uses it where the devices do not reach each other. */
+    const char* const* turn_servers;
+    size_t turn_server_count;
+    const char* turn_user;
+    const char* turn_password;
+    /* Nonzero: a link goes through the TURN server or not at all. */
+    int turn_only;
     /* How long an offer or an answer waits for the device's candidates. */
     uint32_t gathering_timeout_ms;
     /* A share whose source handed over nothing for this long sends its last picture again. Zero
@@ -192,6 +212,10 @@ KANNU_CALL_API
 KannuCallStatus kannu_call_engine_audio_counters(KannuCallEngine* engine, const char* link,
                                                  uint64_t* sent, uint64_t* received,
                                                  double* played);
+/* Which way a link goes now. */
+KANNU_CALL_API
+KannuCallStatus kannu_call_engine_route(KannuCallEngine* engine, const char* link,
+                                        KannuCallRoute* route);
 
 /* What tells whether the other device speaks and whether its microphone is closed. */
 typedef struct {

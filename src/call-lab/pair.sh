@@ -2,12 +2,13 @@
 # Setup A of src/docs/call-tests.md: two peers in one call on this machine, over a relay of its own
 # that nothing else reaches. The first peer makes the group and invites the second.
 #
-#   src/call-lab/pair.sh [--times N] [--at-once N] [--no-build] [--break WHAT] [FIRST SECOND]
+#   src/call-lab/pair.sh [--times N] [--at-once N] [--no-build] [--turn] [--break WHAT] [FIRST SECOND]
 #
 # FIRST and SECOND are mac or linux; without them it runs mac linux and then linux mac. --break
 # breaks one thing, in the second peer where it is a peer's, and passes when the reason fits:
-# fingerprint, silent or relay. Two calls run at once unless --at-once says otherwise, each with a
-# relay and a port of its own. The results and logs are in src/call-lab/results.
+# fingerprint, silent, relay or turn. With --turn the call goes through a TURN server of its own and no
+# other way, and --break turn leaves that server out. Two calls run at once unless --at-once says
+# otherwise, each with a relay and ports of its own. The results and logs are in src/call-lab/results.
 #
 # It opens no window, microphone, keyring or permission question, and stops only what it started.
 set -euo pipefail
@@ -20,6 +21,7 @@ times=1
 at_once=2
 build=yes
 broken=
+turn=
 pairs=()
 
 fail() { echo "pair.sh: $*" >&2; exit 2; }
@@ -29,7 +31,8 @@ while [ $# -gt 0 ]; do
     --times) times="${2:?--times needs a number}"; shift ;;
     --at-once) at_once="${2:?--at-once needs a number}"; shift ;;
     --no-build) build= ;;
-    --break) broken="${2:?--break needs fingerprint, silent or relay}"; shift ;;
+    --turn) turn=yes ;;
+    --break) broken="${2:?--break needs fingerprint, silent, relay or turn}"; shift ;;
     mac | linux)
       case "${2:-}" in mac | linux) ;; *) fail "name two peers, each mac or linux" ;; esac
       pairs+=("$1 $2"); shift ;;
@@ -43,6 +46,7 @@ case "$broken" in
   fingerprint) expected=connection ;;
   silent) expected=sound ;;
   relay) expected=relay ;;
+  turn) expected=connection turn=yes ;;
   *) fail "unknown to --break: $broken" ;;
 esac
 
@@ -51,7 +55,7 @@ pids=()
 stop_peers() {
   local pid
   for pid in ${pids[@]+"${pids[@]}"}; do kill "$pid" 2>/dev/null || true; done
-  docker rm -f "$relay-first" "$relay-second" "$relay" >/dev/null 2>&1 || true
+  docker rm -f "$relay-first" "$relay-second" "$relay-turn" "$relay" >/dev/null 2>&1 || true
   for pid in ${pids[@]+"${pids[@]}"}; do wait "$pid" 2>/dev/null || true; done
   pids=()
 }
@@ -86,15 +90,17 @@ fi
 peer() {
   local platform="$1" place="$2" other="$3"; shift 3
   local arguments=(--name "$place-$platform" --relay "ws://127.0.0.1:$port" --peers 2 "$@")
+  [ -z "$turn" ] || arguments+=(--turn "turn:127.0.0.1:$turn_port" --turn-user kannu --turn-password lab --turn-only)
   if [ "$platform" = mac ]; then
     mkdir "$own/$place"
     "$root/src/apple/KannuCore/.build/debug/kannu-peer" --folder "$own/$place" --loopback \
       "${arguments[@]}" >"$out/$place.out" 2>"$out/$place.log" &
   else
     # Beside the relay, whose 127.0.0.1 is then its own. A peer on the Mac offers the Mac's
-    # 127.0.0.1, which Docker gives containers under another address.
+    # 127.0.0.1, which Docker gives containers under another address. Through TURN both send to the
+    # server alone, which is beside the relay too.
     local reach='--loopback'
-    [ "$other" = linux ] ||
+    [ "$other" = linux ] || [ -n "$turn" ] ||
       reach='--reach "$(getent ahostsv4 host.docker.internal | awk "NR == 1 { print \$1 }")"'
     in_lab --name "$relay-$place" --network "container:$relay" \
       -e DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent/kannu-tests-use-no-keyring \
@@ -117,15 +123,29 @@ reason() {
 
 # run FIRST SECOND: one call, in a subshell with its own relay, port, own and out.
 run() {
-  local started=$SECONDS broken_peer=() npub=
+  local started=$SECONDS broken_peer=() npub= ports=(-p "127.0.0.1:$port:$port")
+  [ -z "$turn" ] || ports+=(-p "127.0.0.1:$turn_port:$turn_port/udp")
   : >"$out/first.out"
+  : >"$out/second.out"
   sed "s/port = .*/port = $port/" "$root/src/linux/core/tests/strfry.conf" >"$own/strfry.conf"
-  docker run -d --rm --init --name "$relay" -p "127.0.0.1:$port:$port" --tmpfs /app/strfry-db \
+  docker run -d --rm --init --name "$relay" "${ports[@]}" --tmpfs /app/strfry-db \
     -v "$own/strfry.conf:/etc/strfry.conf:ro" dockurr/strfry:1.1.3 >/dev/null
   until curl -s -o /dev/null -H 'Accept: application/nostr+json' "http://127.0.0.1:$port"; do
     [ $((SECONDS - started)) -lt 30 ] || fail "the relay does not answer"
     sleep 0.2
   done
+  if [ -n "$turn" ] && [ "$broken" != turn ]; then
+    # It passes on between two addresses of its own, both 127.0.0.1.
+    in_lab -d --name "$relay-turn" --network "container:$relay" "$image" \
+      turnserver -n --verbose --no-cli --no-tls --no-dtls --lt-cred-mech --realm=kannu-lab \
+      --user=kannu:lab --listening-port="$turn_port" --relay-ip=127.0.0.1 --allow-loopback-peers \
+      --log-file=stdout --pidfile=/tmp/turnserver.pid >/dev/null
+    # Not with grep -q, which stops at the line and so ends the other command with an error.
+    until docker logs "$relay-turn" 2>&1 | grep 'UDP listener opened' >/dev/null; do
+      [ $((SECONDS - started)) -lt 60 ] || fail "the TURN server does not start"
+      sleep 0.2
+    done
+  fi
   case "$broken" in fingerprint | silent) broken_peer=(--break "$broken") ;; esac
   [ "$broken" != relay ] || docker pause "$relay" >/dev/null
 
@@ -145,13 +165,15 @@ run() {
     # The second found the fault before the first was started.
     echo '{"passed":false,"failure":"none","foundHere":false}' >"$out/first.out"
   fi
+  [ -z "$turn" ] || docker logs "$relay-turn" >"$out/turn.log" 2>&1 || true
   stop_peers
 
   local why
   why="$(reason)"
   echo "  first:  $(result first)"
   echo "  second: $(result second)"
-  local passed
+  local passed route=direct
+  [ -z "$turn" ] || route=turn
   passed="$(cat "$out/first.out" "$out/second.out" | grep -c '"passed":true' || true)"
   # Each side has made the offer once.
   local offers
@@ -164,6 +186,9 @@ run() {
     return 1
   elif [ "$offers" != '"offered":1 "offered":0 "offered":0 "offered":1 ' ]; then
     echo "  failed: each side should offer once, in turns: $offers"
+    return 1
+  elif [ "$(cat "$out/first.out" "$out/second.out" | grep -o "\"route\":\"$route\"" | wc -l)" -ne 4 ]; then
+    echo "  failed: not every link went $route"
     return 1
   else
     echo "  passed, $((SECONDS - started)) s"
@@ -184,18 +209,19 @@ finish() {
 }
 for ((time = 1; time <= times; time++)); do
   for pair in "${pairs[@]}"; do
-    out="$lab/results/${pair/ /-}${broken:+-$broken}-$time"
+    out="$lab/results/${pair/ /-}${turn:+-turn}${broken:+-$broken}-$time"
     rm -rf "$out"
     mkdir -p "$out"
     (
       relay="kannu-lab-$$-$runs"
       # The relay has one address in both peers, so its port is the same in the container and here.
       port=$((20000 + $$ % 1000 * 20 + runs % 20))
+      turn_port=$((port + 20000))
       own="$work/$runs"
       mkdir "$own"
       trap stop_peers EXIT
       trap 'exit 130' INT TERM
-      echo "$pair${broken:+, broken: $broken}, $time of $times"
+      echo "$pair${turn:+, through TURN}${broken:+, broken: $broken}, $time of $times"
       # shellcheck disable=SC2086
       run $pair
     ) >"$out/run.txt" 2>&1 &

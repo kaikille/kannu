@@ -247,11 +247,26 @@ TEST(WebRTCCallEngine, twoEnginesConnectAndCarryAudio) {
                 (unsigned long long)atAlice.packetsSent, (unsigned long long)atAlice.packetsReceived,
                 (unsigned long long)atBob.packetsSent, (unsigned long long)atBob.packetsReceived);
     EXPECT_EQ(soundLibraries(), std::set<std::string>());
+    EXPECT_EQ(alice.route("to-bob"), LinkRoute::direct);
+    EXPECT_EQ(bob.route("to-alice"), LinkRoute::direct);
+    EXPECT_EQ(alice.route("to-carol"), std::nullopt);
 
     EXPECT_EQ(alice.openLinks(), std::vector<std::string>{"to-bob"});
     alice.stop();
     bob.stop();
     EXPECT_TRUE(alice.openLinks().empty());
+}
+
+// A call through a TURN server is tested in src/call-lab, which has one.
+TEST(WebRTCCallEngine, aLinkThroughTurnAloneTellsNoAddressOfTheDevice) {
+    auto options = testOptions();
+    options.turnOnly = true;
+    options.gatheringTimeout = 1s;
+    WebRTCCallEngine alice(options);
+    alice.start();
+    EXPECT_TRUE(lines(alice.offer("to-bob"), "a=candidate:").empty());
+    EXPECT_EQ(alice.route("to-bob"), std::nullopt);
+    alice.stop();
 }
 
 // What the design rests on: a device only links to the holder of the certificate whose

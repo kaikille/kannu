@@ -4,7 +4,8 @@ Part of [Kannu's design](design.md), which holds the decisions and the order of 
 
 How calls between different networks and different platforms are tested without people calling each
 other each time. Setup A is built between the Mac and Linux, see
-[What the pair tests showed](#what-the-pair-tests-showed). The rest is planned, as of 2026-12-27.
+[What the pair tests showed](#what-the-pair-tests-showed), and setup B, see
+[What the network lab showed](#what-the-network-lab-showed). The rest is planned, as of 2026-12-27.
 
 Lari, 2026-12-27: "create a detailed plan which would enabel convenient way to test following: calls
 from different networks, calls from different networks and different platforms (eg. macos and linux
@@ -18,10 +19,10 @@ On the morning of 2026-12-27 these stood between the apps and a first call betwe
 
 | Risk | What the plan does about it |
 | --- | --- |
-| Two networks that cannot reach each other get no call, since there is no TURN server | Both engines learn to use one, off at first. The network lab shows when it is needed. Which server people get is [open](#open-questions-on-call-tests) |
+| Two networks that cannot reach each other get no call, since there is no TURN server | The engine of the Mac and the iPhone and the one of Linux and Windows can use one, and no app sets one. The network lab shows when it is needed. Which server people get is [open](#open-questions-on-call-tests) |
 | No account of the Linux library has been in a group with the Mac app | The platform pairs invite and send texts both ways before each call. Done, and it works |
 | The Mac's WebRTC offers a key exchange that Linux's does not | The pairs run with each side making the offer. Done, and it works |
-| The Linux app keeps no log of a call | A debug build writes `VoiceRoom::setLog` and `KannuClient::setLog` to a file, `~/.cache/kannu/voice.log`, as `CallLog` does on the Mac. Done. Both are also to say whether a link is direct or goes through TURN, and never an address |
+| The Linux app keeps no log of a call | A debug build writes `VoiceRoom::setLog` and `KannuClient::setLog` to a file, `~/.cache/kannu/voice.log`, as `CallLog` does on the Mac. Both say whether a link is direct or goes through TURN, and never an address. Done |
 
 ## The four setups
 
@@ -31,7 +32,7 @@ One small program without a window, `kannu-peer`, is one person in a call. It us
 | | Setup | What it answers | Same result each time | Where |
 | --- | --- | --- | --- | --- |
 | A | Platform pairs on one machine, over a relay there | Whether two platforms understand each other | Yes, and a failure blocks a merge | The Mac with Linux in a container on the Mac. Linux with Windows in its virtual machine on the CachyOS desktop |
-| B | The network lab, made-up routers in one Linux container | Which networks connect directly, which need TURN, and whether a failure looks right | Yes, and a failure blocks a merge | Any machine with Docker, and GitHub's for each push that touches calls |
+| B | The network lab, made-up routers in one Linux container | Which networks connect directly, which need TURN, and whether a failure looks right | Yes, and a failure blocks a merge | Any machine with Docker, by hand |
 | C | The internet run, a Mac, a Linux and a Windows machine of GitHub's in one room | Whether it works over the real internet on all three | Mostly. It is a report and blocks nothing | GitHub, by hand and once a week |
 | D | One real call | The microphone, the speaker, echo and the permission questions | No | People, once for each release |
 
@@ -40,7 +41,9 @@ through a router should go alike on each: a judgement, which C checks. In C ever
 every other, so one call covers all three pairs.
 
 Not covered: the Mac and Windows behind a made-up router, which get a run through TURN alone and C in
-its place; mobile networks, VPNs, the iPhone, Android and the guests' page.
+its place; mobile networks, VPNs, the iPhone, Android and the guests' page, whose engines cannot use a
+TURN server yet. The lab has no IPv6, over which two devices, such as a phone on mobile data, may
+reach each other where their IPv4 routers would not let them.
 
 ## What one run does
 
@@ -56,23 +59,35 @@ its place; mobile networks, VPNs, the iPhone, Android and the guests' page.
   `connection` or `sound`.
 - No run opens a window, the microphone, the keyring or a permission question.
 
+The network lab runs only by hand (Lari, 2026-12-27: "it should be ran only by hand", on hearing that
+the plan had GitHub run it for each push that touches calls). Whoever changes the code of calls runs it
+before the commit, and a change to the lab itself needs ten runs in a row of each case it touches.
+That is Claude's, and not put to a developer.
+
 ## The network lab's cases
 
-Made of Linux network namespaces, nftables and coturn. Each run first checks that the made-up
-routers do what their case says, so that none passes for the wrong reason. All results are expected,
-none is seen yet.
+Made of Linux network namespaces, nftables and coturn, in a container without a network. Each run
+first checks that the made-up routers do what their case says, so that none passes for the wrong
+reason.
 
-| Case | Expected |
-| --- | --- |
-| The same network | Direct |
-| Two ordinary home routers | Direct, through STUN |
-| A strict (symmetric) router with an ordinary or a strict one, no TURN | Fails cleanly at 30 seconds |
-| The same with TURN | Through TURN |
-| UDP blocked on one side | Through TURN over TCP |
-| A STUN server that does not answer, on the same network | Direct, at most 2 seconds later |
-| A delay of 300 ms and 2 percent lost | Connects, so TURN's address is found within the 2 seconds a description waits |
-| The network gone for 20 seconds during a call | Comes back by itself |
-| A Nostr relay that delivers 40 seconds late | Fails, a known fault: [issue 13](https://github.com/kaikille/kannu/issues/13) |
+- An ordinary router keeps a device's port, so every server sees the device at one address. It lets
+  in only what comes from an address and a port that something went out to.
+- A strict (symmetric) router takes a new port for each address and port that something goes out to.
+  So the address the STUN server saw is of no use to the other device.
+- A router that filters less than the ordinary one here may connect directly with a strict one. The
+  lab has none.
+
+| Case | Its name | Expected, and seen |
+| --- | --- | --- |
+| The same network | `same-network` | Direct |
+| Two ordinary home routers | `ordinary` | Direct, through STUN |
+| A strict router with an ordinary or a strict one, no TURN | `strict-ordinary`, `strict` | Fails cleanly within 30 seconds, with the reason `connection` |
+| The same with TURN | `strict-ordinary-turn`, `strict-turn` | Through TURN |
+| UDP blocked on one side, with TURN | `udp-blocked` | Through TURN, which that side reaches over TCP |
+| A STUN server that does not answer, on the same network | `silent-stun` | Direct, about 2 seconds later |
+| Two strict routers with TURN, 300 ms from one device to the other and 2 percent lost | `slow` | Through TURN, whose address is found within the 2 seconds a description waits |
+| The network of one home gone for 20 seconds during a call | `outage` | Comes back by itself |
+| A Nostr relay that delivers 40 seconds late | `late-relay` | Fails with the reason `signalling`, a known fault: [issue 13](https://github.com/kaikille/kannu/issues/13) |
 
 ## The order of building call tests
 
@@ -91,10 +106,10 @@ own (Lari, 2026-12-27: "Each commit should be added straight to local branch").
    is strfry, for the reason in [A test relay on the Mac](design.md#a-test-relay-on-the-mac).
 2. TURN in both engines, as an option that no app sets, with a switch for TURN alone and a way to
    read which route a link took. Then setup B, `src/call-lab/networks.sh`, and a run through TURN
-   alone in A.
-3. Setup C, in `.github/workflows/`: the lab for each push that touches calls, and the internet
-   run. It uses the default relay, as people do, and a slow relay is reported as `relay`. Passwords
-   are GitHub secrets, which a fork never gets, and the public logs hold no address.
+   alone in A, `pair.sh --turn`. Done on 2026-12-27.
+3. Setup C, the internet run, in `.github/workflows/`. It uses the default relay, as people do, and a
+   slow relay is reported as `relay`. Passwords are GitHub secrets, which a fork never gets, and the
+   public logs hold no address.
 4. A page in [development.md](development.md) with what to try in the one real call.
 
 ## What the pair tests showed
@@ -118,6 +133,32 @@ On 2026-12-27, on Lari's Mac with Apple silicon, the Linux peer in a container o
   `noiseIsSuppressedUnlessThePersonSwitchedItOff`, failed under Rosetta twice while something else
   kept the Mac busy, and passed 12 and 6 times in a row on their own. That load is the cause is
   Claude's guess. No message of a failure was kept.
+
+## What the network lab showed
+
+On 2026-12-27, on the same Mac, with two Linux peers for each case:
+
+- All 11 cases came out as expected 10 times in a row, eight calls at once. `silent-stun` did so at the
+  second try: once in the first it connected after 4.52 seconds, over a limit of 4.5 that counted the
+  start of the engine on a busy machine too. Its limit is now on the second round, which took 2.4 to
+  2.7 seconds.
+- Without TURN a strict router got no call, with an ordinary one or another strict one. WebRTC gave up
+  on the link after about 16 seconds, before the 30 seconds of the room, which
+  [the rules](design.md#rules) allow. A link for which a device finds no address at all, as through a
+  TURN server that is off, fails at the 30 seconds.
+- With TURN over UDP a call connected as fast as a direct one, about 1.5 seconds after the join. With
+  UDP blocked, or a STUN server that did not answer, it took about 3 seconds: WebRTC goes on asking,
+  so the description leaves only at the end of its 2 seconds.
+- After 20 seconds without a network the room said its join again and the link came back, a few seconds
+  after the network.
+- Between the Mac and Linux, 20 calls of 20 passed through TURN alone and 20 of 20 directly, 10 of each
+  with each side making the group. With the TURN server off both ends named `connection`. One call of
+  each kind had stopped before it began in an earlier try, by two faults of `pair.sh` since mended.
+- Two faults of the lab itself showed first as failed calls. Without a route for private addresses
+  coturn closed every allocation at its first packet to one, where a real server's network loses the
+  packet. Where Docker runs, a bridge's own packets pass the router's rules, so two devices of one home
+  did not reach each other until the rules let them, which each run now checks.
+- Not tested: Windows and the iPhone with a TURN server, a TURN server over TLS, and a real router.
 
 ## How the tests are tested
 

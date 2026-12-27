@@ -6,6 +6,16 @@ public enum CallLinkState: Sendable, Equatable {
     case failed
 }
 
+/// Which way a link's sound and pictures go.
+public enum LinkRoute: String, Sendable {
+    /// From one device to the other.
+    case direct
+    /// Through a TURN server, this device's or the other's.
+    case turn
+    /// The same, with this device's way to its server over TCP.
+    case turnOverTCP = "turn over tcp"
+}
+
 /// How a call is, over all the other devices in its room.
 public enum RoomConnection: Sendable, Equatable {
     /// There is no other device.
@@ -84,6 +94,8 @@ public protocol CallEngine: Sendable {
     func setVolume(_ percent: Int, link: String) async
     /// What tells who speaks and who is muted, read several times a second. Nil for no such link.
     func sound(link: String) async -> LinkSound?
+    /// Which way a link goes. Nil for one that is not connected.
+    func route(link: String) async -> LinkRoute?
 
     /// Opens a link and returns its offer, complete with this device's network candidates.
     func offer(link: String) async throws -> String

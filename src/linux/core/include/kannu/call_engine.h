@@ -14,6 +14,25 @@ namespace kannu {
 
 enum class CallLinkState { connecting, connected, failed };
 
+// Which way a link's sound and pictures go.
+enum class LinkRoute {
+    // From one device to the other.
+    direct,
+    // Through a TURN server, this device's or the other's.
+    turn,
+    // The same, with this device's way to its server over TCP.
+    turnOverTcp,
+};
+
+inline const char* routeName(LinkRoute route) {
+    switch (route) {
+        case LinkRoute::turn: return "turn";
+        case LinkRoute::turnOverTcp: return "turn over tcp";
+        case LinkRoute::direct: break;
+    }
+    return "direct";
+}
+
 struct CallLinkUpdate {
     std::string link;
     CallLinkState state = CallLinkState::connecting;
@@ -145,6 +164,11 @@ public:
     // What tells who is speaking and who is muted, empty for a link the engine does not have. Read
     // several times a second.
     virtual std::optional<CallSound> sound(const std::string& link) {
+        (void)link;
+        return std::nullopt;
+    }
+    // Which way a link goes, empty for one that is not connected.
+    virtual std::optional<LinkRoute> route(const std::string& link) {
         (void)link;
         return std::nullopt;
     }

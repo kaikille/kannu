@@ -213,12 +213,19 @@ WebRTCCallEngine::WebRTCCallEngine(Options options)
       worker_(std::make_unique<Worker>()) {
     std::vector<const char*> stun;
     for (const auto& server : options.stunServers) stun.push_back(server.c_str());
+    std::vector<const char*> turn;
+    for (const auto& address : options.turnServer.addresses) turn.push_back(address.c_str());
     KannuCallOptions made{};
     made.audio = options.audio == Options::Audio::silent ? KANNU_CALL_AUDIO_SILENT
                                                          : KANNU_CALL_AUDIO_DEVICES;
     made.loopback_only = options.loopbackOnly ? 1 : 0;
     made.stun_servers = stun.data();
     made.stun_server_count = stun.size();
+    made.turn_servers = turn.data();
+    made.turn_server_count = turn.size();
+    made.turn_user = options.turnServer.user.c_str();
+    made.turn_password = options.turnServer.password.c_str();
+    made.turn_only = options.turnOnly ? 1 : 0;
     made.gathering_timeout_ms = static_cast<std::uint32_t>(options.gatheringTimeout.count());
     made.screen_refresh_ms = static_cast<std::uint32_t>(options.screenRefresh.count());
     made.screen_timeout_ms = static_cast<std::uint32_t>(options.screenTimeout.count());
@@ -320,6 +327,19 @@ std::optional<CallSound> WebRTCCallEngine::sound(const std::string& link) {
     CallSound sound{heard.sounds, heard.signs, std::nullopt};
     if (heard.loudness >= 0) sound.loudness = heard.loudness;
     return sound;
+}
+
+std::optional<LinkRoute> WebRTCCallEngine::route(const std::string& link) {
+    KannuCallRoute route = KANNU_CALL_ROUTE_NONE;
+    if (kannu_call_engine_route(handle_->engine, link.c_str(), &route) != KANNU_CALL_OK)
+        return std::nullopt;
+    switch (route) {
+        case KANNU_CALL_ROUTE_DIRECT: return LinkRoute::direct;
+        case KANNU_CALL_ROUTE_TURN: return LinkRoute::turn;
+        case KANNU_CALL_ROUTE_TURN_TCP: return LinkRoute::turnOverTcp;
+        case KANNU_CALL_ROUTE_NONE: break;
+    }
+    return std::nullopt;
 }
 
 MicrophoneLevel WebRTCCallEngine::microphone() {

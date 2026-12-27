@@ -193,8 +193,30 @@ struct Counters {
     uint64_t received = 0;
     double played = 0;
     uint64_t signs = 0;
+    KannuCallRoute route = KANNU_CALL_ROUTE_NONE;
     KannuCallShareCounters share{};
 };
+
+// By the pair of addresses the link uses.
+KannuCallRoute routeOf(const webrtc::RTCStatsReport& report) {
+    for (const auto* transport : report.GetStatsOfType<webrtc::RTCTransportStats>()) {
+        if (!transport->selected_candidate_pair_id) continue;
+        const auto* pair = report.GetAs<webrtc::RTCIceCandidatePairStats>(
+            *transport->selected_candidate_pair_id);
+        if (!pair) continue;
+        const auto candidate = [&](const std::optional<std::string>& id) {
+            const auto* stats = id ? report.Get(*id) : nullptr;
+            return static_cast<const webrtc::RTCIceCandidateStats*>(stats);
+        };
+        const auto* own = candidate(pair->local_candidate_id);
+        const auto* other = candidate(pair->remote_candidate_id);
+        if (!own || !other) continue;
+        if (own->candidate_type == "relay")
+            return own->relay_protocol == "udp" ? KANNU_CALL_ROUTE_TURN : KANNU_CALL_ROUTE_TURN_TCP;
+        return other->candidate_type == "relay" ? KANNU_CALL_ROUTE_TURN : KANNU_CALL_ROUTE_DIRECT;
+    }
+    return KANNU_CALL_ROUTE_NONE;
+}
 
 class StatsObserver : public webrtc::RTCStatsCollectorCallback {
 public:
@@ -224,6 +246,7 @@ public:
                 pair->requests_received.value_or(0) + pair->responses_received.value_or(0);
         for (const auto* transport : report->GetStatsOfType<webrtc::RTCTransportStats>())
             counters.signs += transport->packets_received.value_or(0);
+        counters.route = routeOf(*report);
         result.set(counters);
     }
 
@@ -447,6 +470,8 @@ struct KannuCallEngine {
     KannuCallAudio audio = KANNU_CALL_AUDIO_DEVICES;
     bool loopbackOnly = false;
     std::vector<std::string> stunServers;
+    webrtc::PeerConnectionInterface::IceServer turnServer;
+    bool turnOnly = false;
     milliseconds gatheringTimeout{2000};
     milliseconds screenRefresh{1000};
     milliseconds screenTimeout{3000};
@@ -830,6 +855,8 @@ std::shared_ptr<Link> KannuCallEngine::open(const std::string& id, bool offering
         server.urls = stunServers;
         configuration.servers.push_back(server);
     }
+    if (!turnServer.urls.empty()) configuration.servers.push_back(turnServer);
+    if (turnOnly) configuration.type = webrtc::PeerConnectionInterface::kRelay;
 
     auto link = std::make_shared<Link>();
     link->observer = std::make_unique<LinkObserver>(id, callbacks.on_link, context);
@@ -1257,6 +1284,12 @@ KANNU_EXPORT KannuCallEngine* kannu_call_engine_new(const KannuCallOptions* opti
         engine->loopbackOnly = options->loopback_only != 0;
         for (size_t i = 0; i < options->stun_server_count; ++i)
             if (options->stun_servers[i]) engine->stunServers.emplace_back(options->stun_servers[i]);
+        for (size_t i = 0; i < options->turn_server_count; ++i)
+            if (options->turn_servers[i])
+                engine->turnServer.urls.emplace_back(options->turn_servers[i]);
+        if (options->turn_user) engine->turnServer.username = options->turn_user;
+        if (options->turn_password) engine->turnServer.password = options->turn_password;
+        engine->turnOnly = options->turn_only != 0;
         if (options->gathering_timeout_ms > 0)
             engine->gatheringTimeout = milliseconds(options->gathering_timeout_ms);
         if (options->screen_refresh_ms > 0)
@@ -1377,6 +1410,13 @@ KANNU_EXPORT KannuCallStatus kannu_call_engine_audio_counters(KannuCallEngine* e
         if (received) *received = counted->received;
         if (played) *played = counted->played;
     }
+    return status;
+}
+
+KANNU_EXPORT KannuCallStatus kannu_call_engine_route(KannuCallEngine* engine, const char* link,
+                                                     KannuCallRoute* route) {
+    KannuCallStatus status = KANNU_CALL_OK;
+    if (const auto counted = engine->counters(link, status)) *route = counted->route;
     return status;
 }
 

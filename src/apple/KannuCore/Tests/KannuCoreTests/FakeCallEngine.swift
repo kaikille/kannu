@@ -121,6 +121,8 @@ actor FakeCallEngine: CallEngine {
         return found.sound
     }
 
+    func route(link: String) async -> LinkRoute? { .direct }
+
     func offer(link: String) async throws -> String {
         offered.append(link)
         if let offerFailure { throw offerFailure }

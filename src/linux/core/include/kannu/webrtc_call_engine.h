@@ -18,6 +18,15 @@
 
 namespace kannu {
 
+// A server that passes on what two devices send each other where neither reaches the other. It sees
+// their addresses and encrypted packets.
+struct TurnServer {
+    // Such as turn:host:3478 and turn:host:3478?transport=tcp.
+    std::vector<std::string> addresses;
+    std::string user;
+    std::string password;
+};
+
 struct WebRTCCallEngineOptions {
     enum class Audio {
         // The system's microphone and speakers.
@@ -28,6 +37,10 @@ struct WebRTCCallEngineOptions {
     };
 
     std::vector<std::string> stunServers = Configuration::defaultStunServers();
+    // No app sets one, see src/docs/call-tests.md.
+    TurnServer turnServer;
+    // A link goes through the TURN server or not at all. For tests.
+    bool turnOnly = false;
     Audio audio = Audio::devices;
     // Offers only this machine's loopback addresses, so a test stays off the network.
     bool loopbackOnly = false;
@@ -86,6 +99,7 @@ public:
     void setNoiseSuppression(bool isOn) override;
     void play(CallChime chime) override;
     std::optional<CallSound> sound(const std::string& link) override;
+    std::optional<LinkRoute> route(const std::string& link) override;
     MicrophoneLevel microphone() override;
     void sayBack(const std::string& link) override;
     SayBack sayBackState() override;

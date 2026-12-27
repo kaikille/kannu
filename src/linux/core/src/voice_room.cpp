@@ -633,6 +633,11 @@ void VoiceRoom::apply(const CallLinkUpdate& update) {
         if (watchedScreen_ == found->first && !found->second.screenIsOn) holdWatch();
     }
     note("link to " + shortId(found->first.accountId) + " is " + stateName(update.state));
+    if (update.state == CallLinkState::connected)
+        tasks_->spawn([this, link = update.link, name = shortId(found->first.accountId)] {
+            if (const auto route = engine_->route(link))
+                note("link to " + name + " goes " + routeName(*route));
+        });
     publish();
 }
 

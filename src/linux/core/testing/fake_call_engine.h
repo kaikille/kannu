@@ -185,6 +185,7 @@ public:
         found->second.signs += signs;
         return found->second;
     }
+    std::optional<LinkRoute> route(const std::string&) override { return LinkRoute::turn; }
     MicrophoneLevel microphone() override {
         std::lock_guard lock(mutex_);
         ++looks_;

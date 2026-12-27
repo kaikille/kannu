@@ -695,6 +695,12 @@ public final class VoiceRoomModel {
         } else if link.sound == nil {
             links[peer]?.sound = timing.sound
         }
+        if update.state == .connected {
+            Task {
+                guard let route = await engine.route(link: update.link) else { return }
+                CallLog.note("link to \(peer.accountID.prefix(8)) goes \(route.rawValue)")
+            }
+        }
         if update.state == .connected, link.connectedAt == nil {
             links[peer]?.connectedAt = uptime()
             reached[peer] = reached[peer] ?? Reached()

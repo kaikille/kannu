@@ -1,7 +1,8 @@
 import Foundation
+import KannuCore
 
-/// The same as those of the Linux and Windows peer, but `--reach`: a peer in a container reaches the
-/// Mac, and the Mac no container.
+/// The same as those of the Linux and Windows peer, but `--reach`, `--gate` and `--outage`: a peer in
+/// a container reaches the Mac, and the Mac no container, and only Linux runs in the network lab.
 struct Arguments {
     enum Break: String {
         case fingerprint
@@ -13,6 +14,8 @@ struct Arguments {
     var folder = ""
     var relays: [String] = []
     var stunServers: [String] = []
+    var turnServer = WebRTCCallEngine.TurnServer(addresses: [], user: "", password: "")
+    var turnOnly = false
     var invited: [String] = []
     var peers = 2
     /// Of joining in the first round; the second goes the other way round.
@@ -28,12 +31,19 @@ struct Arguments {
                 loopbackOnly = true
                 continue
             }
+            if option == "--turn-only" {
+                turnOnly = true
+                continue
+            }
             guard let value = rest.next() else { return nil }
             switch option {
             case "--name": name = value
             case "--folder": folder = value
             case "--relay": relays.append(value)
             case "--stun": stunServers.append(value)
+            case "--turn": turnServer.addresses.append(value)
+            case "--turn-user": turnServer.user = value
+            case "--turn-password": turnServer.password = value
             case "--invite": invited.append(value)
             case "--peers":
                 guard let number = Int(value) else { return nil }

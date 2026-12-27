@@ -54,11 +54,27 @@ import CoreAudio
         #expect(await until { await (bob.audioCounters(link: "to-alice")?.packetsReceived ?? 0) > 20 })
         let counted = (await alice.audioCounters(link: "to-bob"), await bob.audioCounters(link: "to-alice"))
         print("[webrtc test] audio packets: \(String(describing: counted))")
+        #expect(await alice.route(link: "to-bob") == .direct)
+        #expect(await bob.route(link: "to-alice") == .direct)
+        #expect(await alice.route(link: "to-carol") == nil)
         if microphoneWasIdle == true { #expect(Microphone.isIdle == true) }
         print("[webrtc test] microphone idle before: \(String(describing: microphoneWasIdle)), during: \(String(describing: Microphone.isIdle))")
 
         await alice.stop()
         await bob.stop()
+    }
+
+    /// A call through a TURN server is tested in src/call-lab, which has one.
+    @Test(.timeLimit(.minutes(1)))
+    func aLinkThroughTurnAloneTellsNoAddressOfTheDevice() async throws {
+        var options = Self.options
+        options.turnOnly = true
+        options.gatheringTimeout = .seconds(1)
+        let alice = WebRTCCallEngine(options: options)
+        try await alice.start()
+        #expect(try await !alice.offer(link: "to-bob").contains("a=candidate:"))
+        #expect(await alice.route(link: "to-bob") == nil)
+        await alice.stop()
     }
 
     /// WebRTC asks for sound only while a link is open, so the sound for the last who goes would be

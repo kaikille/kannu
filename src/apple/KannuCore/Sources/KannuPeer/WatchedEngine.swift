@@ -29,6 +29,7 @@ final class WatchedEngine: CallEngine {
     func setPlaying(_ plays: Bool, link: String) async { await engine.setPlaying(plays, link: link) }
     func setVolume(_ percent: Int, link: String) async { await engine.setVolume(percent, link: link) }
     func sound(link: String) async -> LinkSound? { await engine.sound(link: link) }
+    func route(link: String) async -> LinkRoute? { await engine.route(link: link) }
 
     func offer(link: String) async throws -> String {
         let sdp = sent(try await engine.offer(link: link))

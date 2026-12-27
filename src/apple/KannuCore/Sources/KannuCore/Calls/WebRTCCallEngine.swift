@@ -20,6 +20,10 @@ public actor WebRTCCallEngine: CallEngine {
         }
 
         public var stunServers: [String]
+        /// No app sets one, see src/docs/call-tests.md.
+        public var turnServer: TurnServer?
+        /// A link goes through the TURN server or not at all. For tests.
+        public var turnOnly = false
         public var audio: Audio
         /// Offers only this machine's loopback addresses, so a test stays off the network.
         public var loopbackOnly: Bool
@@ -58,6 +62,21 @@ public actor WebRTCCallEngine: CallEngine {
             #else
             nil
             #endif
+        }
+    }
+
+    /// A server that passes on what two devices send each other where neither reaches the other. It
+    /// sees their addresses and encrypted packets.
+    public struct TurnServer: Sendable {
+        /// Such as turn:host:3478 and turn:host:3478?transport=tcp.
+        public var addresses: [String]
+        public var user: String
+        public var password: String
+
+        public init(addresses: [String], user: String, password: String) {
+            self.addresses = addresses
+            self.user = user
+            self.password = password
         }
     }
 
@@ -300,6 +319,10 @@ public actor WebRTCCallEngine: CallEngine {
             loudness: level.map { Int(SpeechFinder.loudness(ofPower: $0 * $0).rounded()) })
     }
 
+    public func route(link id: String) async -> LinkRoute? {
+        await links[id]?.connection.route()
+    }
+
     /// WebRTC keeps the volume of a track it does not play, for when it plays it again.
     public func setVolume(_ percent: Int, link id: String) async {
         for case let track as LKRTCAudioTrack in links[id]?.connection.incomingAudio ?? [] {
@@ -527,6 +550,11 @@ public actor WebRTCCallEngine: CallEngine {
         if !options.stunServers.isEmpty {
             configuration.iceServers = [LKRTCIceServer(urlStrings: options.stunServers)]
         }
+        if let turn = options.turnServer {
+            configuration.iceServers.append(
+                LKRTCIceServer(urlStrings: turn.addresses, username: turn.user, credential: turn.password))
+        }
+        if options.turnOnly { configuration.iceTransportPolicy = .relay }
         let observer = LinkObserver(link: id, reporter: reporter)
         guard
             let connection = factory.peerConnection(
@@ -1137,6 +1165,26 @@ extension LKRTCPeerConnection {
                     }
                 }
                 continuation.resume(returning: counters)
+            }
+        }
+    }
+
+    /// By the pair of addresses the link uses.
+    fileprivate func route() async -> LinkRoute? {
+        await withCheckedContinuation { continuation in
+            statistics { report in
+                let entry = { (id: Any?) in (id as? String).flatMap { report.statistics[$0]?.values } }
+                let transport = report.statistics.values.first {
+                    $0.type == "transport" && $0.values["selectedCandidatePairId"] != nil
+                }
+                guard let pair = entry(transport?.values["selectedCandidatePairId"]),
+                    let own = entry(pair["localCandidateId"]), let other = entry(pair["remoteCandidateId"])
+                else { return continuation.resume(returning: nil) }
+                if own["candidateType"] as? String == "relay" {
+                    continuation.resume(returning: own["relayProtocol"] as? String == "udp" ? .turn : .turnOverTCP)
+                } else {
+                    continuation.resume(returning: other["candidateType"] as? String == "relay" ? .turn : .direct)
+                }
             }
         }
     }

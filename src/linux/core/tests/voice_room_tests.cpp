@@ -414,6 +414,24 @@ TEST(VoiceRoom, aDeviceTakenOutOfTheGroupEndsItsRoomWithoutAskingForTheMembers) 
     EXPECT_EQ(outside.engine->stopCount(), 0);
 }
 
+TEST(VoiceRoom, theLogSaysWhichWayAConnectedLinkGoes) {
+    Room room;
+    std::mutex mutex;
+    std::vector<std::string> lines;
+    room.model->setLog([&](const std::string& line) {
+        std::lock_guard lock(mutex);
+        lines.push_back(line);
+    });
+    room.receive(CallSignal::join(), bob);
+    ASSERT_TRUE(eventually([&] { return room.engine->offered().size() == 1; }));
+    room.engine->report(CallLinkState::connected, room.engine->offered().front());
+    EXPECT_TRUE(eventually([&] {
+        std::lock_guard lock(mutex);
+        return std::find(lines.begin(), lines.end(), "link to bob goes turn") != lines.end();
+    }));
+    room.model->setLog({});
+}
+
 TEST(VoiceRoom, aMemberListThatCannotBeReadLeavesTheRoomAsItIs) {
     Room room;
     std::vector<std::string> lines;

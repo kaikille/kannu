@@ -44,6 +44,8 @@ struct Arguments {
     std::string folder;
     std::vector<std::string> relays;
     std::vector<std::string> stunServers;
+    TurnServer turnServer;
+    bool turnOnly = false;
     std::vector<std::string> invited;
     std::size_t peers = 2;
     // Of joining in the first round; the second goes the other way round.
@@ -52,6 +54,10 @@ struct Arguments {
     // Where the other peer's loopback address is reached from here, for a peer in a container and
     // one on the machine around it.
     std::string reach;
+    // For the network lab. The peer says "ready" before it joins and goes on once this file is there.
+    std::string gate;
+    // It says "in call" in the first round and waits until its links are lost and back.
+    bool hasOutage = false;
     Break broken = Break::nothing;
 };
 
@@ -141,6 +147,9 @@ public:
     void setNoiseSuppression(bool isOn) override { engine_->setNoiseSuppression(isOn); }
     std::optional<CallSound> sound(const std::string& link) override {
         return engine_->sound(link);
+    }
+    std::optional<LinkRoute> route(const std::string& link) override {
+        return engine_->route(link);
     }
     MicrophoneLevel microphone() override { return engine_->microphone(); }
 
@@ -245,12 +254,15 @@ private:
 struct LinkResult {
     double packetsPerSecond = 0;
     double energy = 0;
+    std::string route;
 };
 
 struct RoundResult {
     std::size_t offered = 0;
     double connectedAfter = 0;
     std::vector<LinkResult> links;
+    // How long the links were lost, with --outage.
+    std::optional<double> backAfter;
 };
 
 class Peer {
@@ -356,6 +368,8 @@ private:
         WebRTCCallEngine::Options options;
         options.audio = WebRTCCallEngine::Options::Audio::silent;
         options.stunServers = arguments_.stunServers;
+        options.turnServer = arguments_.turnServer;
+        options.turnOnly = arguments_.turnOnly;
         options.loopbackOnly = arguments_.loopbackOnly;
         options.screen = nullptr;
         engine_ = std::make_shared<WebRTCCallEngine>(options);
@@ -364,6 +378,10 @@ private:
         room_->setLog([this](const std::string& line) { log_("room: " + line); });
         if (arguments_.broken == Break::silent) room_->choices()->setMuted(true);
         meet("hello");
+        if (!arguments_.gate.empty()) {
+            std::cout << "ready" << std::endl;
+            wait("the gate", [&] { return std::filesystem::exists(arguments_.gate); });
+        }
 
         for (std::size_t round = 1; round <= 2; ++round) hold(round);
         tell("done");
@@ -434,7 +452,7 @@ private:
              [&] { return othersInRoom() >= place; });
         const auto joined = Clock::now();
         room_->join(*groupId_);
-        connect(number);
+        connect(number, joined);
         result.connectedAfter = secondsSince(joined);
         for (const auto& [link, description] : watched_->descriptions())
             if (description.isOffered) ++result.offered;
@@ -442,6 +460,10 @@ private:
 
         stage_ = "sound";
         result.links = listen();
+        if (round == 1 && arguments_.hasOutage) {
+            result.backAfter = loseAndRegain();
+            result.links = listen();
+        }
         rounds_.push_back(result);
         meet("heard " + number);
         if (round == 1) arguments_.order == others ? muteAndUnmute() : hearTheMute();
@@ -452,20 +474,35 @@ private:
         meet("left " + number);
     }
 
-    void connect(const std::string& number) {
+    bool allConnected() {
+        const auto participants = room_->state().participants;
+        return participants.size() == arguments_.peers - 1 &&
+               std::all_of(participants.begin(), participants.end(),
+                           [](const auto& it) { return it.link == CallLinkState::connected; });
+    }
+
+    double loseAndRegain() {
+        stage_ = "connection";
+        std::cout << "in call" << std::endl;
+        wait("a lost link", [&] { return !allConnected(); });
+        const auto lost = Clock::now();
+        wait("every link back", [&] { return allConnected(); }, seconds(150));
+        stage_ = "sound";
+        return secondsSince(lost);
+    }
+
+    void connect(const std::string& number, Clock::time_point joined) {
         const std::size_t others = arguments_.peers - 1;
         try {
             wait(
                 "a connected link to every other peer, round " + number,
                 [&] {
-                    const auto participants = room_->state().participants;
-                    for (const auto& other : participants)
-                        if (other.link == CallLinkState::failed)
-                            throw Failure("connection", "a link failed");
-                    return participants.size() == others &&
-                           std::all_of(participants.begin(), participants.end(), [](const auto& it) {
-                               return it.link == CallLinkState::connected;
-                           });
+                    for (const auto& other : room_->state().participants) {
+                        if (other.link != CallLinkState::failed) continue;
+                        failedAfter_ = secondsSince(joined);
+                        throw Failure("connection", "a link failed");
+                    }
+                    return allConnected();
                 },
                 // A room gives a link 30 seconds, from an offer that may come late.
                 seconds(90));
@@ -481,6 +518,11 @@ private:
 
     WebRTCCallEngine::AudioCounters counters(const std::string& link) {
         return engine_->audioCounters(link).value_or(WebRTCCallEngine::AudioCounters());
+    }
+
+    std::string routeOf(const std::string& link) {
+        const auto route = engine_->route(link);
+        return route ? routeName(*route) : "no route";
     }
 
     // Counts 10 seconds of sound on each link: 50 packets go out each second.
@@ -513,15 +555,15 @@ private:
                     const auto packets = now.packetsReceived - start.counters.packetsReceived;
                     if (packets < counted) continue;
                     done[link] = {double(packets) / secondsSince(start.at),
-                                  now.played - start.counters.played};
+                                  now.played - start.counters.played, routeOf(link)};
                 }
                 return done.size() == links.size();
             },
             seconds(20));
         for (const auto& [link, result] : done) {
-            char text[80];
-            std::snprintf(text, sizeof text, "%.1f packets a second, energy %.6f",
-                          result.packetsPerSecond, result.energy);
+            char text[100];
+            std::snprintf(text, sizeof text, "%.1f packets a second, energy %.6f, %s",
+                          result.packetsPerSecond, result.energy, result.route.c_str());
             log_(text);
             if (result.packetsPerSecond < 45 || result.packetsPerSecond > 55)
                 throw Failure(stage_, std::string("not about 50 packets a second: ") + text);
@@ -562,14 +604,18 @@ private:
         if (failure)
             json << ",\"failure\":\"" << failure->reason
                  << "\",\"foundHere\":" << (failure->isTold ? "false" : "true");
+        if (failedAfter_) json << ",\"failedAfter\":" << *failedAfter_;
         json << ",\"rounds\":[";
         for (std::size_t i = 0; i < rounds_.size(); ++i) {
             const auto& round = rounds_[i];
             json << (i ? "," : "") << "{\"offered\":" << round.offered
-                 << ",\"connectedAfter\":" << round.connectedAfter << ",\"links\":[";
+                 << ",\"connectedAfter\":" << round.connectedAfter;
+            if (round.backAfter) json << ",\"backAfter\":" << *round.backAfter;
+            json << ",\"links\":[";
             for (std::size_t j = 0; j < round.links.size(); ++j)
                 json << (j ? "," : "") << "{\"packetsPerSecond\":" << round.links[j].packetsPerSecond
-                     << ",\"energy\":" << round.links[j].energy << "}";
+                     << ",\"energy\":" << round.links[j].energy << ",\"route\":\""
+                     << round.links[j].route << "\"}";
             json << "]}";
         }
         json << "]}";
@@ -584,6 +630,8 @@ private:
     Texts texts_;
     std::set<CallPeer> met_;
     std::vector<RoundResult> rounds_;
+    // From the join to a link that failed.
+    std::optional<double> failedAfter_;
     std::shared_ptr<KannuClient> client_;
     std::unique_ptr<Subscription> chats_;
     std::unique_ptr<Subscription> conversation_;
@@ -600,6 +648,14 @@ Arguments parsed(int count, char** values) {
             arguments.loopbackOnly = true;
             continue;
         }
+        if (option == "--turn-only") {
+            arguments.turnOnly = true;
+            continue;
+        }
+        if (option == "--outage") {
+            arguments.hasOutage = true;
+            continue;
+        }
         if (++i == count) throw std::invalid_argument(option + " needs a value");
         const std::string value = values[i];
         if (option == "--name") {
@@ -610,6 +666,14 @@ Arguments parsed(int count, char** values) {
             arguments.relays.push_back(value);
         } else if (option == "--stun") {
             arguments.stunServers.push_back(value);
+        } else if (option == "--turn") {
+            arguments.turnServer.addresses.push_back(value);
+        } else if (option == "--turn-user") {
+            arguments.turnServer.user = value;
+        } else if (option == "--turn-password") {
+            arguments.turnServer.password = value;
+        } else if (option == "--gate") {
+            arguments.gate = value;
         } else if (option == "--invite") {
             arguments.invited.push_back(value);
         } else if (option == "--peers") {
