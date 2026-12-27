@@ -20,6 +20,9 @@ share `src/linux/core/tests/call_peer.cpp`. The two do the same steps, wait for 
 same texts and print the same result, so a change to one goes into the other. Only the Linux one has
 `--reach`, and `--gate` and `--outage` for the network lab.
 
+What is built, run and left of the setups is said in the State column of
+[the plan](../docs/call-tests.md#the-four-setups) alone, so a change to that is a change there.
+
 ## Running
 
 It needs Docker, and the Mac's peer what `swift test` needs. The first run makes the image and

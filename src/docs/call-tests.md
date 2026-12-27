@@ -3,11 +3,9 @@
 Part of [Kannu's design](design.md), which holds the decisions and the order of work.
 
 How calls between different networks and different platforms are tested without people calling each
-other each time. Setup A is built between the Mac and Linux, see
-[What the pair tests showed](#what-the-pair-tests-showed), and setup B, see
-[What the network lab showed](#what-the-network-lab-showed). C and D are written down for the people who
-run them, and neither has been run, as of 2026-12-27, see
-[what is left](#what-each-setup-is-made-of-and-what-is-left).
+other each time. What is built and what is left is said in one place, the State column under
+[The four setups](#the-four-setups). What a run showed stays under its day, from
+[What the pair tests showed](#what-the-pair-tests-showed) on.
 
 Lari, 2026-12-27: "create a detailed plan which would enabel convenient way to test following: calls
 from different networks, calls from different networks and different platforms (eg. macos and linux
@@ -22,9 +20,9 @@ On the morning of 2026-12-27 these stood between the apps and a first call betwe
 | Risk | What the plan does about it |
 | --- | --- |
 | Two networks that cannot reach each other get no call, since there is no TURN server | The engine of the Mac and the iPhone and the one of Linux and Windows can use one, and no app sets one. The network lab shows when it is needed. Which server people get is [open](design.md#open) |
-| No account of the Linux library has been in a group with the Mac app | The platform pairs invite and send texts both ways before each call. Done, and it works |
-| The Mac's WebRTC offers a key exchange that Linux's does not | The pairs run with each side making the offer. Done, and it works |
-| The Linux app keeps no log of a call | A debug build writes `VoiceRoom::setLog` and `KannuClient::setLog` to a file, `~/.cache/kannu/voice.log`, as `CallLog` does on the Mac. Both say whether a link is direct or goes through TURN, and never an address. Done |
+| No account of the Linux library has been in a group with the Mac app | The platform pairs invite and send texts both ways before each call |
+| The Mac's WebRTC offers a key exchange that Linux's does not | The pairs run with each side making the offer |
+| The Linux app keeps no log of a call | A debug build writes `VoiceRoom::setLog` and `KannuClient::setLog` to a file, `~/.cache/kannu/voice.log`, as `CallLog` does on the Mac. Both say whether a link is direct or goes through TURN, and never an address |
 
 ## The four setups
 
@@ -33,10 +31,10 @@ One small program without a window, `kannu-peer`, is one person in a call. It us
 
 | | Setup | What it answers | Same result each time | Where, always started by hand | State |
 | --- | --- | --- | --- | --- | --- |
-| A | Platform pairs on one machine, over a relay there | Whether two platforms understand each other | Yes, and a failure blocks a merge | The Mac with Linux in a container on the Mac | Built for two and for three in one room |
-| B | The network lab, made-up routers in one Linux container | Which networks connect directly, which need TURN, and whether a failure looks right | Yes, and a failure blocks a merge | Any machine with Docker | Built |
-| C | Two computers, a peer on each, over the default relay | Whether Windows understands Linux and the Mac, and whether a real network does what the lab says | No. A failure is looked into and blocks nothing | Akira's CachyOS desktop, with Windows in its virtual machine, and a Mac, once on a phone's hotspot | The commands are written, no call was made |
-| D | One real call | The microphone, the speaker, echo and the permission questions | No | People, once for each release, one of them on mobile data | Written, not run |
+| A | Platform pairs on one machine, over a relay there | Whether two platforms understand each other | Yes, and a failure blocks a merge | The Mac with Linux in a container on the Mac | Done, for two and for three in one room. Left: a made-up sound that Linux does not take for noise or echo, see [What three in one room showed](#what-three-in-one-room-showed) |
+| B | The network lab, made-up routers in one Linux container | Which networks connect directly, which need TURN, and whether a failure looks right | Yes, and a failure blocks a merge | Any machine with Docker | Done |
+| C | Two computers, a peer on each, over the default relay | Whether Windows understands Linux and the Mac, and whether a real network does what the lab says | No. A failure is looked into and blocks nothing | Akira's CachyOS desktop, with Windows in its virtual machine, and a Mac, once on a phone's hotspot | The commands are written. Left: its [three calls](#what-each-setup-is-made-of), none of them made, and to build and run the peer on Windows, which nobody has yet |
+| D | One real call | The microphone, the speaker, echo and the permission questions | No | People, once for each release, one of them on mobile data | The list is written. Left: the call, at the next release |
 
 Not every platform is tried on every network. All apps use WebRTC of one branch, M150, so getting
 through a router should go alike on each: a judgement, which C checks for the Mac on one real network.
@@ -94,32 +92,31 @@ reason.
 | The network of one home gone for 20 seconds during a call | `outage` | Comes back by itself |
 | A Nostr relay that delivers 40 seconds late | `late-relay` | Fails with the reason `signalling`, a known fault: [issue 13](https://github.com/kaikille/kannu/issues/13) |
 
-## What each setup is made of, and what is left
+## What each setup is made of
 
 Each piece is one commit, made straight on the local branch, with no pull request of its own (Lari,
 2026-12-27: "Each commit should be added straight to local branch").
 
 - **The peer.** On the Mac `kannu-peer` is a target of its own in `src/apple/KannuCore/Package.swift`.
-  For Linux and Windows it is one source, `src/linux/core/tests/call_peer.cpp`, which needs no Qt. The
-  Windows build makes it, and nobody has built or run it there yet. Both engines take a TURN server as
-  an option that no app sets, with a switch for TURN alone, and tell which route a link took.
+  For Linux and Windows it is one source, `src/linux/core/tests/call_peer.cpp`, which needs no Qt. Both
+  engines take a TURN server as an option that no app sets, with a switch for TURN alone, and tell which
+  route a link took.
 - **A**, `src/call-lab/pair.sh`, starts a relay and both peers, with `--turn` through a TURN server
   alone, and stops only what it started. The relay is strfry, for the reason in
   [A test relay on the Mac](design.md#a-test-relay-on-the-mac). The Linux peer runs in an x86-64
   container on a Mac with Apple silicon too, since Marmot C has no build for Linux on ARM. It starts two
-  or three peers. Nothing is left.
-- **B**, `src/call-lab/networks.sh`. Nothing is left.
+  or three peers.
+- **B**, `src/call-lab/networks.sh`, runs each case in a container of its own.
 - **C** has no script. A person starts `kannu-peer` on each of two computers, over the default relay
   and the apps' STUN server, and pastes the account that one prints into the command of the other,
   which has to follow within the 3 minutes a peer waits for its invitation. The commands are in
-  [src/call-lab/CLAUDE.md](../call-lab/CLAUDE.md#two-computers). Left: three calls.
+  [src/call-lab/CLAUDE.md](../call-lab/CLAUDE.md#two-computers). It is three calls:
   1. Linux with Windows, in the virtual machine on Akira's CachyOS desktop.
   2. The Mac with Windows, once.
   3. The Mac on a phone's hotspot with a computer at a home, once, before the TURN server is chosen. It
      compares the lab with a real network, and a call that fails there is an answer too.
 - **D** is a list of what to try, in
-  [development.md](development.md#one-real-call-for-each-release). Left: the call itself, at the next
-  release.
+  [development.md](development.md#one-real-call-for-each-release).
 
 Until 2026-12-27 C was to be a Mac, a Linux and a Windows machine of GitHub's in one room, once a week.
 Lari first took the weekly run away, "yes, only by hand, no weekly run", and then the whole of it: "yes,
@@ -177,6 +174,12 @@ On 2026-12-27, on the same Mac, the third peer a second Linux one, in a containe
   links whose two descriptions are there, and this has not come back in 44 calls since. The pairs, the
   Mac and Linux each way, passed 20 of 20 directly and 20 of 20 through TURN with it, and every case of
   the network lab came out as expected once.
+- Another call ended in `sound` later that day, one of 13 of three. Its links were connected and brought
+  50 packets a second, and one Linux peer's sound reached both others as silence. All peers send the
+  same steady hum, which Linux's sound processing takes out as noise or as an echo, as its engine's own
+  tests note. The Mac's hum arrives with an energy of about 0.045, Linux's with 0.007 down to 0.000003 in
+  the calls before it. Which of the two did it was not tried. So a lone `sound` with 50 packets a second
+  and no energy, from a Linux peer, is this and no fault of the call.
 - With the third peer broken on purpose, the reason named fitted for all four faults, each tried once.
 - The commands of setup C were tried with two Linux peers in two containers of this Mac, over
   `relay.primal.net` and Cloudflare's STUN server. Both rounds passed, in 38 seconds. The two were on one
