@@ -102,7 +102,11 @@ actor FakeChatService: ChatService {
     }
     var openChatFeeds: Int { chatFeeds.count }
     var openConversationFeeds: Int { conversationFeeds.count }
-    func push(event: GroupEvent) { eventFeeds.forEach { $0.yield(event) } }
+    private(set) var pushedEvents = 0
+    func push(event: GroupEvent) {
+        pushedEvents += 1
+        eventFeeds.forEach { $0.yield(event) }
+    }
     var openEventFeeds: Int { eventFeeds.count }
 
     private func failIfAsked() throws {

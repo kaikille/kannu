@@ -98,21 +98,15 @@ public final class GuestRoomModel {
     /// Called with the room and the reason whenever `ending` is set.
     @ObservationIgnored public var onEnding: ((GuestRoom, Ending) -> Void)?
 
-    private struct Link {
-        enum Phase { case offering, answering, established }
-
+    private struct Link: RoomLink {
         let id: String
-        /// What the engine calls it. Never taken from an event.
         let engineID = UUID().uuidString
-        var phase: Phase
+        var phase: RoomLinkPhase
         var state = CallLinkState.connecting
         var hasConnected = false
         /// Whether this host said its decisions again to a device whose link failed and for which
         /// there was no place.
         var hasToldAgain = false
-
-        /// Whether the link carries sound or is being opened. One that lost its packets does not count.
-        var isAlive: Bool { state == .connected || (state == .connecting && !hasConnected) }
     }
 
     /// The join under way. Leaving ends it: a join that finds another here, or none, stops.
@@ -552,13 +546,8 @@ public final class GuestRoomModel {
     }
 
     private func receiveOffer(_ sdp: String, link id: String, from peer: String, me: String) {
-        if let existing = links[peer] {
-            if existing.id == id { return }
-            // Both devices offered. The offer of the lower key stands while it can still be answered.
-            if existing.phase == .offering, existing.state != .failed, me.utf8.lexicographicallyPrecedes(peer.utf8) {
-                return
-            }
-        }
+        let isOwnLower = me.utf8.lexicographicallyPrecedes(peer.utf8)
+        if let existing = links[peer], existing.stands(against: id, isOwnLower: isOwnLower) { return }
         guard hasPlace(for: peer), mayOpenLink(with: peer) else { return }
         closeLink(to: peer)
         let link = Link(id: id, phase: .answering)
@@ -571,7 +560,7 @@ public final class GuestRoomModel {
     }
 
     private func receiveAnswer(_ sdp: String, link id: String, from peer: String) {
-        guard let link = links[peer], link.id == id, link.phase == .offering else { return }
+        guard let link = links[peer], link.awaits(answer: id) else { return }
         links[peer]?.phase = .established
         Task {
             do {
@@ -617,7 +606,7 @@ public final class GuestRoomModel {
     // MARK: Links
 
     private func apply(_ update: CallLinkUpdate) {
-        guard let (peer, link) = links.first(where: { $0.value.engineID == update.link }), link.state != .failed
+        guard let (peer, link) = links.link(ofEngine: update.link), link.state != .failed
         else { return }
         CallLog.note("guest room: link to \(peer.prefix(8)) is \(update.state)")
         guard update.state != .failed else { return fail(link) }
@@ -631,7 +620,7 @@ public final class GuestRoomModel {
 
     /// Closes this end of the link, so that it stays failed whatever the engine would still say.
     private func fail(_ link: Link) {
-        guard let (peer, link) = links.first(where: { $0.value.engineID == link.engineID }), link.state != .failed
+        guard let (peer, link) = links.link(ofEngine: link.engineID), link.state != .failed
         else { return }
         links[peer]?.state = .failed
         // A link that never connected says nothing about its host: two devices in one room may have

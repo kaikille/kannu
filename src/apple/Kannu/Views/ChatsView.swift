@@ -10,6 +10,8 @@ struct ChatsView: View {
     @State private var guests: GuestRoomsModel
     @State private var connection: ConnectionModel
     @State private var selection: Chat.ID?
+    @State private var columns = NavigationSplitViewVisibility.automatic
+    @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var showsNewGroup = false
     @State private var showsProfile = false
 
@@ -32,7 +34,10 @@ struct ChatsView: View {
         @Bindable var voice = voice
         @Bindable var guests = guests
         @Bindable var guestRoom = guests.room
-        NavigationSplitView {
+        let roomBar = RoomBar(voice: voice, guests: guests, chats: list.chats, selection: $selection)
+        // Narrow, the chat covers the list, and a person may hide the list too.
+        let isListHidden = sizeClass == .compact || columns == .detailOnly
+        NavigationSplitView(columnVisibility: $columns) {
             List(selection: $selection) {
                 if connection.isLost { ConnectionLine().selectionDisabled() }
                 if let setup = session.pendingSetup {
@@ -64,9 +69,7 @@ struct ChatsView: View {
                         description: Text("Create a group, or give someone your public key so they can invite you."))
                 }
             }
-            .safeAreaInset(edge: .bottom) {
-                RoomBar(voice: voice, guests: guests, chats: list.chats, selection: $selection)
-            }
+            .safeAreaInset(edge: .bottom) { roomBar }
             .navigationTitle("Chats")
             .navigationSplitViewColumnWidth(min: 280, ideal: 320)
             .toolbar {
@@ -81,7 +84,7 @@ struct ChatsView: View {
             if let selection {
                 ConversationView(
                     account: account, groupID: selection, service: service, voice: voice, guests: guests,
-                    connection: connection, closing: session.closing)
+                    connection: connection, closing: session.closing, roomBar: isListHidden ? roomBar : nil)
                     .id(selection)
             } else {
                 ContentUnavailableView("Pick a chat", systemImage: "bubble.left")
@@ -104,6 +107,20 @@ struct ChatsView: View {
         .errorAlert($voice.error)
         .errorAlert($guests.error)
         .errorAlert($guestRoom.error)
+        .alert("Kannu", isPresented: $voice.isPutOut) {
+            Button("OK") {}
+        } message: {
+            Text("You are no longer in the group, so its voice room closed for you.")
+        }
+        .alert(
+            "Kannu",
+            isPresented: Binding(get: { guests.roomGone != nil }, set: { if !$0 { guests.roomGone = nil } }),
+            presenting: guests.roomGone
+        ) { _ in
+            Button("OK") {}
+        } message: { gone in
+            Text(gone.text)
+        }
         #if os(macOS)
         .dismissalConfirmationDialog("End the guest room?", shouldPresent: guests.leavingEndsRoom) {
             Button("End the room", role: .destructive) {}
@@ -126,12 +143,16 @@ struct ConnectionLine: View {
 }
 
 /// The room this device is in, at the foot of the chat list whichever chat is open: its chat's title,
-/// which opens the chat, how the call is, and the room's controls.
-private struct RoomBar: View {
+/// which opens the chat, how the call is, and the room's controls. Where the list is out of sight, at
+/// the foot of another chat.
+struct RoomBar: View {
     let voice: VoiceRoomModel
     let guests: GuestRoomsModel
     let chats: [Chat]
     @Binding var selection: Chat.ID?
+
+    /// Of the room the device is in.
+    var groupID: Chat.ID? { voice.joinedGroupID ?? guests.joinedGroupID }
 
     var body: some View {
         if let groupID = voice.joinedGroupID {
@@ -255,18 +276,38 @@ private struct RoomPeople: View {
                         isDeafened: voice.choices.isDeafened)
                 }
                 ForEach(people) { person in
-                    let isConnected = person.link == .connected
                     line(
-                        person.displayName, isSpeaking: person.isSpeaking, isMuted: isConnected && person.isMuted,
-                        isDeafened: isConnected && person.isDeafened)
+                        person.displayName, isSpeaking: person.isSpeaking, isMuted: person.mark == .muted,
+                        isDeafened: person.mark == .deafened)
                 }
             }
             .font(.footnote)
             .foregroundStyle(.secondary)
             .padding(.leading, 12)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(Text.inTheRoom((isHere ? [you] : []) + people.map(\.displayName)))
+            .accessibilityLabel(Text.inTheRoom(spoken(you: isHere ? you : nil, people)))
         }
+    }
+
+    /// Each person with what their line shows, for a screen reader.
+    private func spoken(you: String?, _ people: [VoiceRoomModel.Participant]) -> [String] {
+        func said(_ name: String, isSpeaking: Bool, isMuted: Bool, isDeafened: Bool) -> String {
+            if isDeafened { return String(localized: "\(name) (deafened)") }
+            if isMuted { return String(localized: "\(name) (muted)") }
+            if isSpeaking { return String(localized: "\(name) (speaking)") }
+            return name
+        }
+        let own = you.map {
+            said(
+                $0, isSpeaking: voice.isSpeaking, isMuted: voice.choices.isMicrophoneClosed,
+                isDeafened: voice.choices.isDeafened)
+        }
+        return [own].compactMap { $0 }
+            + people.map {
+                said(
+                    $0.displayName, isSpeaking: $0.isSpeaking, isMuted: $0.mark == .muted,
+                    isDeafened: $0.mark == .deafened)
+            }
     }
 
     private func line(_ name: String, isSpeaking: Bool, isMuted: Bool, isDeafened: Bool) -> some View {

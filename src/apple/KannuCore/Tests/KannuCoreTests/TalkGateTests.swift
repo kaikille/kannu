@@ -24,6 +24,25 @@ import Testing
         }
     }
 
+    /// The microphone closes with the last link. A key still down then, or sound held back, is not to
+    /// open the gate when it opens again.
+    @Test func nothingFromBeforeTheMicrophoneWasClosedGoesOut() {
+        let gate = TalkGate()
+        gate.send(.whileHeld(releaseDelay: 2000))
+        gate.setHeld(true)
+        let before = ContinuousClock.now
+        func send(at time: ContinuousClock.Instant) -> Float {
+            var samples = (0..<Self.piece).map(Self.voice)
+            samples.withUnsafeMutableBufferPointer { gate.process($0, rate: Self.rate, at: time) }
+            return samples.withUnsafeBufferPointer { SpeechFinder.loudness($0) }
+        }
+        _ = send(at: before)
+        #expect(send(at: before + .milliseconds(10)) < 40)
+        gate.setHeld(false)
+        #expect(send(at: before + .seconds(5)) == SpeechFinder.silence)
+        #expect(gate.reading?.isOpen == false)
+    }
+
     @Test func speechGoesOutWithItsBeginningAndTheRestIsSilence() {
         let gate = TalkGate()
         gate.send(.speech)

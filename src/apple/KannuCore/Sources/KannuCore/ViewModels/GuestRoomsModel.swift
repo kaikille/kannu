@@ -37,6 +37,19 @@ public final class GuestRoomsModel {
     public var leavingEndsRoom: Bool { joinedGroupID != nil && room.leavingEndsRoom }
     public var error: KannuError?
 
+    /// Why the guest room this device was in, or was entering, is gone without its doing.
+    public enum Notice: Sendable, Equatable {
+        /// Another host ended it, or told the group that it is closed.
+        case ended
+        /// A host put this device out.
+        case removed
+        /// The account is out of the group.
+        case noLongerMember
+    }
+
+    /// Set until it is read.
+    public var roomGone: Notice?
+
     private struct Attempt: Equatable {
         let id = UUID()
         let groupID: String
@@ -159,7 +172,7 @@ public final class GuestRoomsModel {
 
     private func enter(_ entered: GuestRoom, as attempt: Attempt) async -> Bool {
         guard working == attempt else { return false }
-        await voice?.leave()
+        await voice?.giveWay()
         guard working == attempt else { return false }
         await room.join(entered, as: .host, name: account.displayName, isMaker: attempt.opened == nil)
         guard working == attempt else { return false }
@@ -194,6 +207,7 @@ public final class GuestRoomsModel {
     /// The room this device was in, or was entering, ended without its doing.
     private func left(_ room: GuestRoom, _ ending: GuestRoomModel.Ending) {
         let groupID = joinedGroupID ?? working?.groupID
+        if groupID != nil { roomGone = ending == .removed ? .removed : .ended }
         joinedGroupID = nil
         working = nil
         if ending == .ended, let groupID { note(closed: room.code, inGroup: groupID) }
@@ -225,9 +239,11 @@ public final class GuestRoomsModel {
             note(closed: code, inGroup: groupID)
             // No device of the group answers under a closed room's code.
             if joinedGroupID == groupID, room.room?.code == code {
+                roomGone = .ended
                 joinedGroupID = nil
                 await room.leave()
             } else if working?.groupID == groupID, working?.opened?.code == code {
+                roomGone = .ended
                 working = nil
                 await room.leave()
             }
@@ -244,6 +260,7 @@ public final class GuestRoomsModel {
         if isHere, let code = room.room?.code { closed[groupID, default: []].insert(code) }
         publish()
         guard isHere else { return }
+        roomGone = .noLongerMember
         joinedGroupID = nil
         working = nil
         await room.leave(mayEnd: false)

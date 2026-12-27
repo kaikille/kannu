@@ -19,12 +19,16 @@ public actor SystemScreenSource: ScreenSource {
     }
 
     private var capture: Capture?
+    /// The picker that is up, so that `stop` can take it away.
+    private var picking: PickerObserver?
 
     public init() {}
 
     public func start() async throws -> AsyncStream<ScreenFrame>? {
         await stop()
         let observer = PickerObserver()
+        picking = observer
+        defer { if picking === observer { picking = nil } }
         await Self.present(observer)
         do {
             var picked: Picked?
@@ -56,6 +60,7 @@ public actor SystemScreenSource: ScreenSource {
     }
 
     public func stop() async {
+        picking?.cancel()
         guard let capture else { return }
         self.capture = nil
         capture.end()
@@ -109,6 +114,11 @@ private final class PickerObserver: NSObject, SCContentSharingPickerObserver, Se
         (answers, answer) = AsyncStream.makeStream(of: Result<Picked?, any Error>.self)
     }
 
+    /// As the person would with the picker's own Cancel.
+    func cancel() {
+        answer.yield(.success(nil))
+    }
+
     func contentSharingPicker(_ picker: SCContentSharingPicker, didCancelFor stream: SCStream?) {
         answer.yield(.success(nil))
     }
@@ -137,8 +147,11 @@ private final class StreamOutput: NSObject, SCStreamOutput, SCStreamDelegate, Se
         guard type == .screen, sampleBuffer.isValid,
             let attachments = CMSampleBufferGetSampleAttachmentsArray(sampleBuffer, createIfNecessary: false)
                 as? [[SCStreamFrameInfo: Any]],
-            let status = (attachments.first?[.status] as? Int).flatMap(SCFrameStatus.init(rawValue:)),
-            status == .complete || status == .started, let picture = sampleBuffer.imageBuffer
+            let status = (attachments.first?[.status] as? Int).flatMap(SCFrameStatus.init(rawValue:))
+        else { return }
+        // The stream says so itself. Left alone, the last picture would be sent on and on.
+        if status == .stopped { return pictures.finish() }
+        guard status == .complete || status == .started, let picture = sampleBuffer.imageBuffer
         else { return }
         pictures.yield(ScreenFrame(picture))
     }

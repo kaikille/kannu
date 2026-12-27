@@ -20,6 +20,7 @@ struct SharedScreen: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(FullScreenText.open)
+        .accessibilityValue(Text("Screen of \(name)"))
         .fullScreenCover(isPresented: $fillsDisplay) {
             Button {
                 fillsDisplay = false
@@ -39,7 +40,13 @@ struct SharedScreen: View {
         .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
         #else
         inline
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text("Screen of \(name)"))
         #endif
+    }
+
+    private var name: String {
+        voice.participants.first { $0.id == peer }?.displayName ?? String(localized: "A member")
     }
 
     private var inline: some View {
@@ -47,6 +54,15 @@ struct SharedScreen: View {
             .aspectRatio(16 / 9, contentMode: .fit)
             .frame(maxWidth: .infinity, maxHeight: 360)
             .background(.black)
+            .overlay(alignment: .topLeading) {
+                Text("Screen of \(name)")
+                    .font(.caption)
+                    .lineLimit(1)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(.regularMaterial, in: .rect(cornerRadius: 4))
+                    .padding(6)
+            }
             .contentShape(.rect)
     }
 }
@@ -64,10 +80,13 @@ struct ScreenView: View {
     let peer: CallPeer
     @State private var display = ScreenDisplay()
 
+    /// Another for a link opened anew, whose pictures are a new stream.
+    private var linkID: String? { voice.participants.first { $0.id == peer }?.linkID }
+
     var body: some View {
         ScreenLayerView(display: display)
             .allowsHitTesting(false)
-            .task(id: peer) {
+            .task(id: linkID) {
                 for await frame in await voice.screenFrames(of: peer) { display.show(frame) }
             }
     }

@@ -1224,8 +1224,7 @@ import Testing
         choices.setQuietest(20)
         microphone.withLock { $0 = 3000 }
         #expect(await eventually { gate.reading?.loudness == 21 })
-        await room.settle()
-        #expect(gate.reading?.isOpen == false && !room.model.isSpeaking)
+        #expect(await eventually { gate.reading?.isOpen == false && !room.model.isSpeaking })
         choices.setQuietest(100)
         #expect(await eventually { room.model.isSpeaking })
         // A microphone that is gone gives nothing more, and no word of it either.
@@ -1517,6 +1516,133 @@ import Testing
         #expect(CallPeer(accountID: "a", sessionID: "f") < CallPeer(accountID: "b", sessionID: "0"))
         #expect(CallPeer(accountID: "a", sessionID: "0") < CallPeer(accountID: "a", sessionID: "f"))
     }
+
+    // MARK: Leaving
+
+    /// A slow relay holds up no other room, and a leave on its way is waited for before the app quits.
+    @Test func anotherRoomIsEnteredWhileTheLeaveIsOnItsWay() async throws {
+        let room = try await Room(joined: true)
+        await room.service.set(members: ["alice"], ofGroup: "other")
+        await room.service.set(holdsEvents: true)
+        let joining = Task { await room.model.join(groupID: "other") }
+        #expect(await eventually { room.model.joinedGroupID == "other" })
+
+        let quitting = Task { await room.stopObserving() }
+        #expect(await eventually { room.model.joinedGroupID == nil })
+        let done = Mutex(false)
+        let watching = Task {
+            await quitting.value
+            done.withLock { $0 = true }
+        }
+        await room.settle()
+        #expect(!done.withLock { $0 })
+        await room.service.set(holdsEvents: false)
+        await watching.value
+        await joining.value
+        let left = await room.service.sentEvents.filter { $0.kind == CallSignal.leaveKind }.map(\.groupID)
+        #expect(left.sorted() == ["other", Self.group].sorted())
+    }
+
+    /// A quit that follows a press on Leave finds the room already left, and waits all the same.
+    @Test func quittingRightAfterALeaveWaitsForIt() async throws {
+        let room = try await Room(joined: true)
+        await room.engine.set(holdsStops: true)
+        let leaving = Task { await room.model.leave() }
+        #expect(await eventually { await room.engine.waitingStops == 1 })
+        let done = Mutex(false)
+        let quitting = Task {
+            await room.stopObserving()
+            done.withLock { $0 = true }
+        }
+        await room.settle()
+        #expect(!done.withLock { $0 })
+        await room.engine.set(holdsStops: false)
+        await quitting.value
+        await leaving.value
+        #expect(await room.service.sentEvents.map(\.kind) == [CallSignal.joinKind, CallSignal.leaveKind])
+    }
+
+    /// Who was in the room stays listed after this device leaves, connected to it or not.
+    @Test func thoseInTheRoomStayListedAfterLeaving() async throws {
+        let room = try await Room(joined: false)
+        await room.receive(.join, from: Self.carol)
+        #expect(await eventually { room.model.seen[Self.group]?.map(\.id) == [Self.carol] })
+        await room.model.join(groupID: Self.group)
+        await room.receive(.join, from: Self.bob)
+        #expect(await eventually { room.model.participants.map(\.id) == [Self.bob] })
+        await room.model.leave()
+        #expect(Set(room.model.seen[Self.group]?.map(\.id) ?? []) == [Self.bob, Self.carol])
+    }
+
+    // MARK: Links that come to nothing
+
+    @Test func anOfferWhoseDeviceLeftMeanwhileIsNotSent() async throws {
+        let room = try await Room(joined: true)
+        await room.engine.set(holdsOffers: true)
+        await room.receive(.join, from: Self.bob)
+        #expect(await eventually { await room.engine.offered.count == 1 })
+        await room.receive(.leave, from: Self.bob)
+        #expect(await eventually { room.model.participants.isEmpty })
+        await room.engine.set(holdsOffers: false)
+        await room.settle()
+        #expect(await room.service.sentEvents.allSatisfy { $0.kind != CallSignal.offerKind })
+    }
+
+    @Test func anOfferThatCannotBeMadeFailsTheLink() async throws {
+        let room = try await Room(joined: true)
+        await room.engine.set(offerFailure: .other("no"))
+        await room.receive(.join, from: Self.bob)
+        #expect(await eventually { room.model.participants.map(\.link) == [.failed] })
+        #expect(await eventually { await room.engine.closed.count == 1 })
+    }
+
+    /// One account cannot make a device open any number of links.
+    @Test func anAccountGetsLinksToSoManyDevicesOnly() async throws {
+        let room = try await Room(joined: true)
+        let devices = (0...VoiceRoomModel.maxDevicesPerAccount).map {
+            CallPeer(accountID: "bob", sessionID: String(format: "%016x", 0xb00 + $0))
+        }
+        for device in devices { await room.receive(.join, from: device) }
+        await room.settle()
+        #expect(room.model.participants.count == VoiceRoomModel.maxDevicesPerAccount)
+        // Another account has its own.
+        await room.receive(.join, from: Self.carol)
+        #expect(await eventually { room.model.participants.count == VoiceRoomModel.maxDevicesPerAccount + 1 })
+    }
+
+    @Test func aShareThatBeginsAfterTheRoomWasLeftIsNotShown() async throws {
+        let room = try await Room(joined: true)
+        await room.engine.set(holdsShares: true)
+        let sharing = Task { await room.model.startScreenShare() }
+        #expect(await eventually { await room.engine.shareStarts == 1 })
+        await room.model.leave()
+        await room.engine.set(holdsShares: false)
+        await sharing.value
+        #expect(!room.model.isSharingScreen && room.model.error == nil)
+    }
+
+    @Test func beingPutOutOfTheGroupIsSaid() async throws {
+        let room = try await Room(joined: true)
+        #expect(!room.model.isPutOut)
+        await room.push(.ended)
+        #expect(await eventually { room.model.joinedGroupID == nil })
+        #expect(room.model.isPutOut)
+    }
+
+    /// What a row says of a device, the first that holds.
+    @Test func aRowsMarkIsTheFirstThatHolds() {
+        var person = VoiceRoomModel.Participant(id: Self.bob, name: nil, isOwnAccount: false, link: nil)
+        person.isMuted = true
+        #expect(person.mark == nil)
+        person.link = .connecting
+        #expect(person.mark == .link(.connecting))
+        person.link = .connected
+        #expect(person.mark == .muted)
+        person.isDeafened = true
+        #expect(person.mark == .deafened)
+        person.isConnectingAgain = true
+        #expect(person.mark == .connectingAgain)
+    }
 }
 
 /// `CallSignal` and an event of the group.
@@ -1668,8 +1794,11 @@ private struct Room {
         await all(CallSignal.hereKind).map(\.signal)
     }
 
-    /// Lets everything already delivered be handled, before a test claims nothing happened.
+    /// Lets everything already delivered be handled, before a test claims nothing happened: the
+    /// events of the group are waited for, and then what they set off is given a moment.
     func settle() async {
+        let (service, model) = (self.service, self.model)
+        _ = await eventually { model.eventsHandled >= (await service.pushedEvents) }
         try? await Task.sleep(for: .milliseconds(40))
     }
 }

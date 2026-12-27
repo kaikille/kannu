@@ -545,10 +545,10 @@ role exists in `KannuCore` too, where the tests use it.
 | The link | `GuestRoom.link`, from `KannuConfiguration.guestPage`, shown with a copy button in the group's chat while the room is open | The page's address changes in one place |
 | Views | In a group's chat, under the voice room's bar: make a guest room, its link, join, and in the room the devices with their names, a mark on members, mute and remove on guests, the microphone, leave and end. No share button | Sound alone, as the spec has it |
 | The question | Since 2026-12-23 a dialog, "End the guest room?", at Leave and at joining or making another room, and before the Mac's window closes, when `GuestRoomsModel.leavingEndsRoom` is true. Its button says what follows, such as "End the room and join". At Leave, joining and making it closes when leaving would no longer end the room, as when another host joins while it is up. It closes too once the room it leads to can be joined no more. The model turns `leavingEndsRoom` when the 30 seconds have passed, so the view follows, and the button looks at both again when it is pressed: a leave that has come to end the room is asked about first. End asks nothing, as before | The rule on a host that leaves. End already says what it does |
+| A room that goes by itself | Since 2026-12-26 `GuestRoomsModel` keeps why, and an alert says that the room was ended, that a host put the device out, or that the account is out of the group | Until then it closed without a word. Claude, not put to a developer |
 | Test relay | Started with `-KannuTestRelay`, a debug build sends a guest room's events to that relay alone | No test event reaches a public relay. Not run in the app |
 
-Not built: a notice to the user when a room's `end` arrives, which closes the room without a
-word; and Finnish for the new texts, which are in the catalog in English.
+Not built: Finnish for the new texts, which are in the catalog in English.
 
 ## What the tests showed
 

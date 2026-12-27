@@ -171,6 +171,9 @@ public actor WebRTCCallEngine: CallEngine {
                 factory.audioDeviceModule.isManualRenderingMode
             else { throw KannuError.other("WebRTC refused to run without an audio device") }
         }
+        // The system's processing of the microphone lowers what other programs play, a game or music.
+        // As little as it can be asked to.
+        factory.audioDeviceModule.duckingLevel = .min
         if options.loopbackOnly {
             let networks = LKRTCPeerConnectionFactoryOptions()
             networks.disableNetworkMonitor = true
@@ -217,8 +220,10 @@ public actor WebRTCCallEngine: CallEngine {
         link.sender?.parameters = parameters
     }
 
+    /// Every sound the link receives. It has one, see `received`: were there ever more, this is still
+    /// all of them.
     private func play(_ link: Link) {
-        link.connection.incomingAudio?.isEnabled = link.isPlayed && !hearing.isSilenced
+        link.connection.incomingAudio.forEach { $0.isEnabled = link.isPlayed && !hearing.isSilenced }
     }
 
     /// Hands the choice on noise suppression to the microphone's track, which keeps it through a mute,
@@ -251,7 +256,8 @@ public actor WebRTCCallEngine: CallEngine {
             refused.speaker = devices.speaker
             _ = module.trySetOutputDevice(nil)
         }
-        CallLog.note("devices: \(devices), refused: \(refused)")
+        // Never the devices' own names for themselves: a Bluetooth one holds its hardware address.
+        CallLog.note("devices: microphone refused \(refused.microphone != nil), speaker refused \(refused.speaker != nil)")
         options.sound.refused(refused)
         #endif
     }
@@ -273,7 +279,8 @@ public actor WebRTCCallEngine: CallEngine {
             options.sound.chimes.stop()
             if options.audio.isMicrophone { try? Self.setAudioSession(active: false) }
         }
-        if wasSharing { await options.screen?.stop() }
+        // A picker that is still up goes too.
+        if wasSharing || isPicking { await options.screen?.stop() }
     }
 
     public func setPlaying(_ plays: Bool, link id: String) async {
@@ -293,7 +300,9 @@ public actor WebRTCCallEngine: CallEngine {
 
     /// WebRTC keeps the volume of a track it does not play, for when it plays it again.
     public func setVolume(_ percent: Int, link id: String) async {
-        (links[id]?.connection.incomingAudio as? LKRTCAudioTrack)?.source.volume = Double(percent) / 100
+        for case let track as LKRTCAudioTrack in links[id]?.connection.incomingAudio ?? [] {
+            track.source.volume = Double(percent) / 100
+        }
     }
 
     /// Whether WebRTC takes the microphone's sound.
@@ -315,7 +324,13 @@ public actor WebRTCCallEngine: CallEngine {
 
     /// Whether what a link receives is played. Nil for a link that is not open.
     func isPlaying(link id: String) -> Bool? {
-        links[id]?.connection.incomingAudio?.isEnabled
+        guard let tracks = links[id]?.connection.incomingAudio, !tracks.isEmpty else { return nil }
+        return tracks.contains(where: \.isEnabled)
+    }
+
+    /// How many sounds a link can receive. For the tests.
+    func audioSections(link id: String) -> Int? {
+        links[id]?.connection.transceivers.count { $0.mediaType == .audio }
     }
 
     public func offer(link id: String) async throws -> String {
@@ -329,6 +344,8 @@ public actor WebRTCCallEngine: CallEngine {
         let offer = try Self.received(offer)
         let link = try open(id, offering: false)
         try await link.connection.setRemote(LKRTCSessionDescription(type: .offer, sdp: offer))
+        // Had the offer's audio made a track of its own, it would play until told otherwise.
+        play(link)
         // An answer names the formats in the offer's order otherwise, RED first.
         if let factory, let transceiver = link.connection.audioTransceiver {
             let formats = factory.rtpSenderCapabilities(forKind: kLKRTCMediaStreamTrackKindAudio).codecs
@@ -348,19 +365,37 @@ public actor WebRTCCallEngine: CallEngine {
     /// Another device's description as WebRTC may have it: with one audio section at most, and
     /// without the lines that name the streams in it. A link then has one audio track, which
     /// `setPlaying` switches whatever streams the device sends. RED comes first among the audio
-    /// formats, so that each sound packet this device sends carries the one before it too. The
-    /// lines end where WebRTC ends them, at a line feed.
+    /// formats, so that each sound packet this device sends carries the one before it too. Audio
+    /// is open both ways: offered as one way or inactive, WebRTC would leave the track this device
+    /// added unused and receive on a second one, which nothing here would switch. The lines end where
+    /// WebRTC ends them, at a line feed.
     static func received(_ sdp: String) throws -> String {
         var audioSections = 0
         var isInAudio = false
-        var lines = sdp.utf8.split(separator: UInt8(ascii: "\n"), omittingEmptySubsequences: false).filter { line in
+        /// Before the first section, where a direction holds for every section without its own.
+        var isInSession = true
+        let kept = sdp.utf8.split(separator: UInt8(ascii: "\n"), omittingEmptySubsequences: false).filter { line in
             if line.starts(with: "m=".utf8) {
                 isInAudio = line.starts(with: "m=audio".utf8)
+                isInSession = false
                 if isInAudio { audioSections += 1 }
             }
             // a=ssrc: and a=ssrc-group:
             return !(isInAudio && line.starts(with: "a=ssrc".utf8))
-        }.map { String(Substring($0)) }
+        }
+        (isInAudio, isInSession) = (false, true)
+        var lines = kept.map { line -> String in
+            let text = String(Substring(line))
+            if line.starts(with: "m=".utf8) {
+                isInAudio = line.starts(with: "m=audio".utf8)
+                isInSession = false
+            }
+            guard isInAudio || isInSession else { return text }
+            for oneWay in ["a=sendonly", "a=inactive"] where text == oneWay || text == oneWay + "\r" {
+                return "a=sendrecv" + text.dropFirst(oneWay.count)
+            }
+            return text
+        }
         guard audioSections <= 1 else { throw KannuError.other("a description with more than one audio section") }
         if let audio = lines.firstIndex(where: { $0.hasPrefix("m=audio") }) {
             lines[audio] = preferringRED(in: lines[audio], of: lines[(audio + 1)...].prefix { !$0.hasPrefix("m=") })
@@ -563,7 +598,7 @@ public actor WebRTCCallEngine: CallEngine {
     /// would change its audio engine under the sound.
     private func hush(_ link: Link, named id: String) {
         link.sender?.track = nil
-        link.connection.incomingAudio?.isEnabled = false
+        link.connection.incomingAudio.forEach { $0.isEnabled = false }
         guard let screen = link.screen else { return }
         screen.sender.track = nil
         hide(screen, of: id)
@@ -641,36 +676,6 @@ public actor WebRTCCallEngine: CallEngine {
         }
     }
 
-    /// A decoded picture as a pixel buffer: the hardware decoder's own, or a copy of the
-    /// three planes a software decoder made.
-    fileprivate static func screenFrame(of buffer: any LKRTCVideoFrameBuffer) -> ScreenFrame? {
-        if let native = buffer as? LKRTCCVPixelBuffer, !native.requiresCropping(),
-            !native.requiresScaling(toWidth: native.width, height: native.height)
-        {
-            return ScreenFrame(native.pixelBuffer)
-        }
-        let planes = buffer.toI420()
-        var made: CVPixelBuffer?
-        let attributes = [kCVPixelBufferIOSurfacePropertiesKey: [:] as CFDictionary] as CFDictionary
-        guard
-            CVPixelBufferCreate(
-                nil, Int(planes.width), Int(planes.height), kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
-                attributes, &made) == kCVReturnSuccess, let made
-        else { return nil }
-        CVPixelBufferLockBaseAddress(made, [])
-        defer { CVPixelBufferUnlockBaseAddress(made, []) }
-        guard let y = CVPixelBufferGetBaseAddressOfPlane(made, 0), let uv = CVPixelBufferGetBaseAddressOfPlane(made, 1)
-        else { return nil }
-        LKRTCYUVHelper.i420(
-            toNV12: planes.dataY, srcStrideY: planes.strideY, srcU: planes.dataU, srcStrideU: planes.strideU,
-            srcV: planes.dataV, srcStrideV: planes.strideV, dstY: y.assumingMemoryBound(to: UInt8.self),
-            dstStrideY: Int32(CVPixelBufferGetBytesPerRowOfPlane(made, 0)),
-            dstUV: uv.assumingMemoryBound(to: UInt8.self),
-            dstStrideUV: Int32(CVPixelBufferGetBytesPerRowOfPlane(made, 1)), width: planes.width,
-            height: planes.height)
-        return ScreenFrame(made)
-    }
-
     /// What a picture of three planes, as a software decoder makes them, reaches a view as.
     /// For the tests, which cannot build a WebRTC buffer themselves.
     static func screenFrame(width: Int, height: Int, y: [UInt8], u: [UInt8], v: [UInt8]) -> ScreenFrame? {
@@ -685,7 +690,8 @@ public actor WebRTCCallEngine: CallEngine {
         fill(buffer.mutableDataY, stride: buffer.strideY, from: y, width: width, height: height)
         fill(buffer.mutableDataU, stride: buffer.strideU, from: u, width: chromaWidth, height: chromaHeight)
         fill(buffer.mutableDataV, stride: buffer.strideV, from: v, width: chromaWidth, height: chromaHeight)
-        return screenFrame(of: buffer)
+        var pictures = PictureMaker()
+        return pictures.picture(of: buffer)
     }
 
     // MARK: Platform
@@ -782,7 +788,9 @@ private final class ScreenRenderer: NSObject, LKRTCVideoRenderer, @unchecked Sen
     private let reporter: AsyncStream<Report>.Continuation
     private let lock = NSLock()
     private var readers: [UUID: AsyncStream<ScreenFrame>.Continuation] = [:]
-    private var newest: ScreenFrame?
+    /// As the decoder left it. It is made into a pixel buffer only for one who reads.
+    private var newest: (any LKRTCVideoFrameBuffer)?
+    private var maker = PictureMaker()
     private var newestAt = ContinuousClock.now
     private var isOn = false
     private var isClosed = false
@@ -796,16 +804,17 @@ private final class ScreenRenderer: NSObject, LKRTCVideoRenderer, @unchecked Sen
     func setSize(_ size: CGSize) {}
 
     func renderFrame(_ frame: LKRTCVideoFrame?) {
-        guard let frame, let picture = WebRTCCallEngine.screenFrame(of: frame.buffer) else { return }
+        guard let buffer = frame?.buffer else { return }
         lock.withLock {
             guard !isClosed else { return }
-            newest = picture
+            newest = buffer
             newestAt = .now
             if !isOn {
                 isOn = true
                 reporter.yield(.screen(link: link, isOn: true))
                 watch()
             }
+            guard !readers.isEmpty, let picture = maker.picture(of: buffer) else { return }
             for reader in readers.values { reader.yield(picture) }
         }
     }
@@ -821,7 +830,7 @@ private final class ScreenRenderer: NSObject, LKRTCVideoRenderer, @unchecked Sen
         let isOpen = lock.withLock {
             guard !isClosed else { return false }
             readers[id] = continuation
-            if let newest { continuation.yield(newest) }
+            if let newest, let picture = maker.picture(of: newest) { continuation.yield(picture) }
             return true
         }
         // Finishing calls onTermination, which takes the lock.
@@ -867,6 +876,54 @@ private final class ScreenRenderer: NSObject, LKRTCVideoRenderer, @unchecked Sen
             reporter.yield(.screen(link: link, isOn: false))
             return nil
         }
+    }
+}
+
+/// Makes pixel buffers of decoded pictures: the hardware decoder's own, or a copy of the three
+/// planes a software decoder made, in a buffer used again once its reader is done with it.
+private struct PictureMaker {
+    private var pool: CVPixelBufferPool?
+    private var width = 0
+    private var height = 0
+
+    mutating func picture(of buffer: any LKRTCVideoFrameBuffer) -> ScreenFrame? {
+        if let native = buffer as? LKRTCCVPixelBuffer, !native.requiresCropping(),
+            !native.requiresScaling(toWidth: native.width, height: native.height)
+        {
+            return ScreenFrame(native.pixelBuffer)
+        }
+        let planes = buffer.toI420()
+        guard let made = empty(width: Int(planes.width), height: Int(planes.height)) else { return nil }
+        CVPixelBufferLockBaseAddress(made, [])
+        defer { CVPixelBufferUnlockBaseAddress(made, []) }
+        guard let y = CVPixelBufferGetBaseAddressOfPlane(made, 0), let uv = CVPixelBufferGetBaseAddressOfPlane(made, 1)
+        else { return nil }
+        LKRTCYUVHelper.i420(
+            toNV12: planes.dataY, srcStrideY: planes.strideY, srcU: planes.dataU, srcStrideU: planes.strideU,
+            srcV: planes.dataV, srcStrideV: planes.strideV, dstY: y.assumingMemoryBound(to: UInt8.self),
+            dstStrideY: Int32(CVPixelBufferGetBytesPerRowOfPlane(made, 0)),
+            dstUV: uv.assumingMemoryBound(to: UInt8.self),
+            dstStrideUV: Int32(CVPixelBufferGetBytesPerRowOfPlane(made, 1)), width: planes.width,
+            height: planes.height)
+        return ScreenFrame(made)
+    }
+
+    private mutating func empty(width: Int, height: Int) -> CVPixelBuffer? {
+        if pool == nil || width != self.width || height != self.height {
+            let attributes =
+                [
+                    kCVPixelBufferWidthKey: width, kCVPixelBufferHeightKey: height,
+                    kCVPixelBufferPixelFormatTypeKey: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
+                    kCVPixelBufferIOSurfacePropertiesKey: [:] as CFDictionary,
+                ] as CFDictionary
+            pool = nil
+            guard CVPixelBufferPoolCreate(nil, nil, attributes, &pool) == kCVReturnSuccess else { return nil }
+            (self.width, self.height) = (width, height)
+        }
+        guard let pool else { return nil }
+        var made: CVPixelBuffer?
+        guard CVPixelBufferPoolCreatePixelBuffer(nil, pool, &made) == kCVReturnSuccess else { return nil }
+        return made
     }
 }
 
@@ -1049,8 +1106,10 @@ extension LKRTCPeerConnection {
         }
     }
 
-    /// The track of the other device's sound. WebRTC plays a track only while it is enabled.
-    fileprivate var incomingAudio: LKRTCMediaStreamTrack? { audioTransceiver?.receiver.track }
+    /// The tracks of the other device's sound. WebRTC plays a track only while it is enabled.
+    fileprivate var incomingAudio: [LKRTCMediaStreamTrack] {
+        transceivers.filter { $0.mediaType == .audio }.compactMap(\.receiver.track)
+    }
 
     fileprivate var audioTransceiver: LKRTCRtpTransceiver? { transceivers.first { $0.mediaType == .audio } }
 

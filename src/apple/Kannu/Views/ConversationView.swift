@@ -7,19 +7,22 @@ struct ConversationView: View {
     let guests: GuestRoomsModel
     let connection: ConnectionModel
     let closing: ClosingWork
+    /// The room the device is in, where the list that shows it is out of sight.
+    let roomBar: RoomBar?
     @State private var model: ConversationModel
     @State private var showsInvite = false
     @Environment(\.scenePhase) private var scenePhase
 
     init(
         account: Account, groupID: String, service: any ChatService, voice: VoiceRoomModel, guests: GuestRoomsModel,
-        connection: ConnectionModel, closing: ClosingWork
+        connection: ConnectionModel, closing: ClosingWork, roomBar: RoomBar? = nil
     ) {
         self.service = service
         self.voice = voice
         self.guests = guests
         self.connection = connection
         self.closing = closing
+        self.roomBar = roomBar
         _model = State(initialValue: ConversationModel(account: account, groupID: groupID, service: service))
     }
 
@@ -48,7 +51,13 @@ struct ConversationView: View {
                 }
             }
         }
-        .safeAreaInset(edge: .bottom) { composer }
+        .safeAreaInset(edge: .bottom) {
+            VStack(spacing: 0) {
+                // This chat's own room has its bar above.
+                if let roomBar, roomBar.groupID != model.groupID { roomBar }
+                composer
+            }
+        }
         .navigationTitle(model.conversation?.title.text ?? Text(verbatim: ""))
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)

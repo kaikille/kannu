@@ -55,6 +55,9 @@ actor FakeCallEngine: CallEngine {
         feeds.forEach { $0.yield(CallLinkUpdate(link: link, state: state)) }
     }
     var openFeeds: Int { feeds.count }
+    /// Makes the picker stay up until it is false again.
+    var holdsShares = false
+    func set(holdsShares: Bool) { self.holdsShares = holdsShares }
     func set(picks: Bool) { self.picks = picks }
     func set(shareFailure: KannuError?) { self.shareFailure = shareFailure }
     func emit(_ update: CallScreenUpdate) {
@@ -122,10 +125,13 @@ actor FakeCallEngine: CallEngine {
         offered.append(link)
         if let offerFailure { throw offerFailure }
         while holdsOffers { try await Task.sleep(for: .milliseconds(5)) }
+        // As the real one, which has no link to describe once it is stopped.
+        guard isOn else { throw KannuError.other("the call engine is not started") }
         return "offer:\(link)"
     }
 
     func answer(link: String, offer: String) async throws -> String {
+        guard isOn else { throw KannuError.other("the call engine is not started") }
         answered.append((link, offer))
         return "answer:\(link)"
     }
@@ -134,7 +140,10 @@ actor FakeCallEngine: CallEngine {
         if let acceptFailure { throw acceptFailure }
         accepted.append((link, answer))
     }
-    func close(link: String) async { closed.append(link) }
+    func close(link: String) async {
+        closed.append(link)
+        pictureFeeds.removeValue(forKey: link)?.forEach { $0.finish() }
+    }
 
     func updates() async -> AsyncStream<CallLinkUpdate> {
         AsyncStream { feeds.append($0) }
@@ -143,6 +152,7 @@ actor FakeCallEngine: CallEngine {
     func startScreenShare() async throws -> Bool {
         shareStarts += 1
         if let shareFailure { throw shareFailure }
+        while holdsShares { try await Task.sleep(for: .milliseconds(5)) }
         isSharingScreen = picks
         return picks
     }

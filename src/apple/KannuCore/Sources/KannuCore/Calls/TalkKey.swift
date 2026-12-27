@@ -26,10 +26,11 @@ public struct TalkKey: Sendable, Equatable, Codable {
     /// What stands on the key, with the signs of its modifiers before it. Nothing for the space bar.
     public let name: String
 
-    /// Nil for Escape, Return and Enter, which work the window the key is picked in. A key with
-    /// Command is a program's own shortcut, so the caller passes none on.
+    /// Nil for Escape, Return, Enter and Tab, alone or with Shift, which work the window the key is
+    /// picked in. A key with Command is a program's own shortcut, so the caller passes none on.
     public init?(code: Int, modifiers: Modifiers = [], characters: String = "") {
-        guard ![53, 36, 76].contains(code) else { return nil }
+        guard ![53, 36, 76].contains(code), code != 48 || !modifiers.isDisjoint(with: [.control, .option])
+        else { return nil }
         self.code = code
         self.modifiers = modifiers
         let signs = [(Modifiers.control, "⌃"), (.option, "⌥"), (.shift, "⇧")]

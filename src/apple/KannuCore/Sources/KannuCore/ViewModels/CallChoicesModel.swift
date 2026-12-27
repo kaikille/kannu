@@ -107,6 +107,8 @@ public final class CallChoicesModel {
     public private(set) var pickingKey: KeyUse? {
         didSet { if pickingKey != oldValue { listen() } }
     }
+    /// Whether the key just pressed was not taken: the push-to-talk key, while push to talk is on.
+    public private(set) var isPickRefused = false
     /// Whether the push-to-talk key is held.
     public var isKeyHeld: Bool { down.contains(.talk) }
     /// The keys that are down: holding one that mutes or deafens does nothing more.
@@ -194,6 +196,27 @@ public final class CallChoicesModel {
     public var hasKeyDownSound: Bool { kept.hasKeyDownSound }
     public var hasKeyUpSound: Bool { kept.hasKeyUpSound }
 
+    /// What a room's bar says of the microphone beyond its problems.
+    public enum TalkState: Sendable, Equatable {
+        case deafened
+        /// The system did not give the push-to-talk key.
+        case keyRefused
+        case muted
+        /// The key is held.
+        case heard
+        case hold(TalkKey)
+    }
+
+    /// Nil where there is nothing to say: no push to talk, or no microphone, which is said as such.
+    public var talkState: TalkState? {
+        if isDeafened { return .deafened }
+        guard isPushToTalk, !microphone.hasNone else { return nil }
+        if refusedKeys.contains(.talk) { return .keyRefused }
+        if isMuted { return .muted }
+        if talking == .held { return .heard }
+        return kept.keys[.talk].map(TalkState.hold)
+    }
+
     public var talking: Talking {
         if isMicrophoneClosed || (isPushToTalk && !isKeyHeld) { return .closed }
         return isPushToTalk ? .held : .open
@@ -209,17 +232,21 @@ public final class CallChoicesModel {
 
     public func pickKey(for use: KeyUse) {
         guard hasKeys else { return }
+        isPickRefused = false
         pickingKey = use
     }
 
-    public func cancelPicking() { pickingKey = nil }
+    public func cancelPicking() {
+        pickingKey = nil
+        isPickRefused = false
+    }
 
     /// One key does one thing: it leaves what it did before. Only the push-to-talk key is not taken
     /// while push to talk is on, since without it nothing would keep the microphone closed.
     public func pick(_ key: TalkKey) {
         guard let use = pickingKey else { return }
         let others = kept.keys.filter { $0.key != use && $0.value.clashes(with: key) }.keys
-        guard !isPushToTalk || !others.contains(.talk) else { return }
+        guard !isPushToTalk || !others.contains(.talk) else { return isPickRefused = true }
         cancelPicking()
         change {
             for other in others { $0.keys[other] = nil }

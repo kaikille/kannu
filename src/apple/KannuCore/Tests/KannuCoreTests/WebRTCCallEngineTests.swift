@@ -629,6 +629,57 @@ import CoreAudio
         await bob.stop()
     }
 
+    /// Offered one way, WebRTC would receive on a second track that nothing switches: a changed app
+    /// would be heard by a person who deafened.
+    @Test(.timeLimit(.minutes(1)), arguments: ["a=sendonly", "a=inactive"])
+    func audioOfferedOneWayStaysUnderTheSwitch(direction: String) async throws {
+        let alice = WebRTCCallEngine(options: Self.options)
+        let bob = WebRTCCallEngine(options: Self.options)
+        try await alice.start()
+        try await bob.start()
+        let offer = try await alice.offer(link: "to-bob")
+        let audio = try #require(offer.range(of: "m=audio"))
+        let end = offer.range(of: "\nm=", range: audio.upperBound..<offer.endIndex)?.lowerBound ?? offer.endIndex
+        var changed = offer
+        changed.replaceSubrange(
+            audio.lowerBound..<end,
+            with: offer[audio.lowerBound..<end].replacingOccurrences(of: "a=sendrecv", with: direction))
+        #expect(changed != offer)
+        _ = try await bob.answer(link: "to-alice", offer: changed)
+        #expect(await bob.audioSections(link: "to-alice") == 1)
+        await bob.setPlaying(false, link: "to-alice")
+        #expect(await bob.isPlaying(link: "to-alice") == false)
+        await alice.stop()
+        await bob.stop()
+    }
+
+    @Test func audioIsTakenAsOpenBothWays() throws {
+        let text = { (lines: [String]) in lines.joined(separator: "\r\n") + "\r\n" }
+        let head = ["v=0", "s=-"]
+        let audio = ["m=audio 9 UDP/TLS/RTP/SAVPF 111", "a=rtpmap:111 opus/48000/2"]
+        let video = ["m=video 9 UDP/TLS/RTP/SAVPF 96", "a=sendonly"]
+        for direction in ["a=sendonly", "a=inactive"] {
+            #expect(
+                try WebRTCCallEngine.received(text(head + [direction] + audio + [direction] + video))
+                    == text(head + ["a=sendrecv"] + audio + ["a=sendrecv"] + video))
+        }
+        #expect(
+            try WebRTCCallEngine.received(text(head + audio + ["a=recvonly"]))
+                == text(head + audio + ["a=recvonly"]))
+    }
+
+    /// Leaving takes an unanswered picker away.
+    @Test(.timeLimit(.minutes(1)))
+    func stoppingTakesThePickerAway() async throws {
+        let source = GeneratedScreenSource(.unanswered)
+        let engine = WebRTCCallEngine(options: Self.options(screen: source))
+        try await engine.start()
+        let sharing = Task { try await engine.startScreenShare() }
+        while await !source.isPicking { try await Task.sleep(for: .milliseconds(5)) }
+        await engine.stop()
+        #expect(try await sharing.value == false)
+    }
+
     /// The switch that silences a guest is on the link's one audio track.
     @Test func aDescriptionIsTakenWithOneAudioSectionAndNoNamedStreams() throws {
         let video = [

@@ -115,6 +115,10 @@ private struct PushToTalkSection: View {
                             Text("Heard after letting go")
                         }
                         .labelsHidden()
+                        .accessibilityValue(
+                            Text(
+                                Duration.milliseconds(choices.releaseDelay),
+                                format: .units(allowed: [.seconds], width: .wide, fractionalPart: .show(length: 1))))
                         Text(
                             Duration.milliseconds(choices.releaseDelay),
                             format: .units(allowed: [.seconds], width: .narrow, fractionalPart: .show(length: 1))
@@ -175,6 +179,13 @@ private struct KeyRow: View {
             #if os(macOS)
             .background { KeyCatcher(choices: choices) }
             #endif
+            if choices.isPickRefused {
+                Label(
+                    "That is the push-to-talk key. Press another one, or turn push to talk off first.",
+                    systemImage: "exclamationmark.triangle"
+                )
+                .font(.footnote)
+            }
         } else {
             let key = choices.key(for: use)
             LabeledContent(title) {
@@ -216,6 +227,7 @@ private struct SpeechSection: View {
                         Text("Send sound louder than")
                     }
                     .labelsHidden()
+                    .accessibilityValue("\(choices.quietest) decibels below the loudest")
                 }
             }
             LoudnessBar(gate: choices.sound.gate)
@@ -251,7 +263,7 @@ private struct LoudnessBar: View {
                                 reading.isOpen ? Text("Your sound goes out") : Text("Your sound does not go out"))
                     }
                 } else {
-                    Text("Shows while you are in a call, unmuted").foregroundStyle(.secondary)
+                    Text("Shows while you are in a call with someone, unmuted").foregroundStyle(.secondary)
                 }
             }
         }
@@ -310,18 +322,14 @@ struct TalkingLine: View {
     let choices: CallChoicesModel
 
     var body: some View {
-        if choices.isDeafened {
-            line("Deafened: you hear nobody, and nobody hears you.", "headphones.slash")
-        } else if choices.isPushToTalk, !choices.microphone.hasNone {
-            if choices.refusedKeys.contains(.talk) {
-                line("macOS does not give Kannu the push-to-talk key, so nobody hears you.", "exclamationmark.triangle")
-            } else if choices.isMuted {
-                line("You are muted.", "mic.slash")
-            } else if choices.talking == .held {
-                line("The others hear you.", "waveform")
-            } else if let key = choices.key(for: .talk) {
-                line("Hold \(key.displayName) to talk.", "mic")
-            }
+        switch choices.talkState {
+        case .deafened: line("Deafened: you hear nobody, and nobody hears you.", "headphones.slash")
+        case .keyRefused:
+            line("macOS does not give Kannu the push-to-talk key, so nobody hears you.", "exclamationmark.triangle")
+        case .muted: line("You are muted.", "mic.slash")
+        case .heard: line("The others hear you.", "waveform")
+        case .hold(let key): line("Hold \(key.displayName) to talk.", "mic")
+        case nil: EmptyView()
         }
         if let problem = choices.microphone.problem(isMicrophone: true) { line(problem, "exclamationmark.triangle") }
         if let problem = choices.speaker.problem(isMicrophone: false) { line(problem, "exclamationmark.triangle") }
@@ -363,6 +371,7 @@ struct VolumeButton: View {
                     Text("Volume of \(name)")
                 }
                 .labelsHidden()
+                .accessibilityValue(Text(volume, format: .percent))
                 .frame(width: 200)
                 Button { set(CallChoicesModel.normalVolume) } label: {
                     Text(CallChoicesModel.normalVolume, format: .percent)
@@ -385,11 +394,15 @@ private struct KeyCatcher: View {
         Color.clear
             .onAppear {
                 watch = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+                    // With Command it is a shortcut of the app or the system, as to quit.
+                    if event.modifierFlags.contains(.command) { return event }
                     if event.keyCode == 53 {
                         choices.cancelPicking()
-                    } else if let key = TalkKey(event) {
-                        choices.pick(key)
+                        return nil
                     }
+                    // Tab, Return and Enter work the window, for one without a pointer.
+                    guard let key = TalkKey(event) else { return event }
+                    choices.pick(key)
                     return nil
                 }
             }

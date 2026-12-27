@@ -27,6 +27,25 @@ public final class VoiceRoomModel {
         public var isDeafened = false
         /// How loud this device plays the person, in percent.
         public var volume = CallChoicesModel.normalVolume
+        /// What names the link to the device, another for each one opened anew. Nil without one.
+        public var linkID: String?
+
+        /// What a row says of the device beside who speaks: the first of these that holds.
+        public enum Mark: Sendable, Equatable {
+            case connectingAgain
+            case deafened
+            case muted
+            case link(CallLinkState)
+        }
+
+        /// Nil for a device in a room this device is not in, of which nothing tells.
+        public var mark: Mark? {
+            if isConnectingAgain { return .connectingAgain }
+            guard let link else { return nil }
+            if link == .connected, isDeafened { return .deafened }
+            if link == .connected, isMuted { return .muted }
+            return .link(link)
+        }
     }
 
     public struct Timing: Sendable {
@@ -86,6 +105,10 @@ public final class VoiceRoomModel {
         }
     }
     public var isJoining: Bool { joining != nil }
+    /// The group whose room this device is joining.
+    public var joiningGroupID: String? { joining?.groupID }
+    /// Set when a room ended because the account is out of its group, until it is read.
+    public var isPutOut = false
     /// Whether the person at this device speaks, as the others hear it.
     public var isSpeaking: Bool { ownSpeech.isSpeaking && !choices.isMicrophoneClosed }
     private var ownSpeech: SpeechWatch
@@ -110,24 +133,17 @@ public final class VoiceRoomModel {
     /// microphone is off.
     @ObservationIgnored public var beforeJoining: (@MainActor () async -> Void)?
 
-    private struct Link {
-        enum Phase { case offering, answering, established }
-
-        /// What the two devices call the link in their events. The offering device picked it.
+    private struct Link: RoomLink {
         let id: String
-        /// What the engine calls it. Never taken from an event, so no member can aim at
-        /// another member's link.
         let engineID = UUID().uuidString
-        var phase: Phase
+        var phase: RoomLinkPhase
         var state = CallLinkState.connecting
         /// When it first was.
         var connectedAt: ContinuousClock.Instant?
+        var hasConnected: Bool { connectedAt != nil }
         var screenIsOn = false
         /// Nil while it is not connected.
         var sound: SoundWatch?
-
-        /// Whether the link carries sound or is being opened. One that lost its packets does not count.
-        var isAlive: Bool { state == .connected || (state == .connecting && connectedAt == nil) }
     }
 
     /// A device whose link was connected in this stay.
@@ -175,6 +191,11 @@ public final class VoiceRoomModel {
     /// By group, when the newest event of each device on record was sent.
     @ObservationIgnored private var hints: [String: [CallPeer: Date]] = [:]
     @ObservationIgnored private var recordLooks: Task<Void, Never>?
+    /// In the joined room, when the newest event of each device was sent: the room's record, for
+    /// when this device is outside it again.
+    @ObservationIgnored private var heardFrom: [CallPeer: Date] = [:]
+    /// The leaves on their way to the group, one after another.
+    @ObservationIgnored private var sendingLeaves: Task<Void, Never>?
     /// Devices that said they left. A join of theirs that arrives late is not acted on.
     @ObservationIgnored private var gone: Set<CallPeer> = []
     @ObservationIgnored private var members: [String: [String: GroupMember]] = [:]
@@ -182,6 +203,12 @@ public final class VoiceRoomModel {
     /// before the change.
     @ObservationIgnored private var changes: [String: Int] = [:]
     @ObservationIgnored private var isStartingScreenShare = false
+    /// The events of the groups handled so far, for the tests to wait for.
+    @ObservationIgnored private(set) var eventsHandled = 0
+
+    /// A room keeps links to this many devices of one account at most, or one member could make
+    /// every device open any number.
+    static let maxDevicesPerAccount = 8
 
     public init(
         account: Account, service: any ChatService, engine: (any CallEngine)? = nil,
@@ -211,7 +238,10 @@ public final class VoiceRoomModel {
     public func observe() async {
         await withTaskGroup(of: Void.self) { group in
             group.addTask {
-                for await event in await self.service.groupEvents() { await self.handle(event) }
+                for await event in await self.service.groupEvents() {
+                    await self.handle(event)
+                    await self.countEvent()
+                }
             }
             group.addTask {
                 for await update in await self.engine.updates() { await self.apply(update) }
@@ -223,6 +253,8 @@ public final class VoiceRoomModel {
         // In a task of its own: MarmotKit sends nothing from a cancelled one.
         await Task { await leave() }.value
     }
+
+    private func countEvent() { eventsHandled += 1 }
 
     public func join(groupID: String) async {
         guard !isJoining, joinedGroupID != groupID else { return }
@@ -251,7 +283,8 @@ public final class VoiceRoomModel {
         ownSessions.insert(sessionID)
         session = sessionID
         joinedGroupID = groupID
-        comings.start(enteredAt: now(), present: Set(hints[groupID, default: [:]].keys))
+        heardFrom = hints[groupID] ?? [:]
+        comings.start(enteredAt: now(), present: Set(heardFrom.keys))
         hints[groupID] = nil
         publish()
         saidAt = uptime()
@@ -271,8 +304,17 @@ public final class VoiceRoomModel {
         }
     }
 
-    /// Leaves the room, or ends the join under way. The microphone is off when it returns.
+    /// Leaves the room, or ends the join under way. The microphone is off, and the group has been
+    /// told or could not be, when it returns: the app waits for this before it quits, also for a
+    /// leave that another call began.
     public func leave() async {
+        await giveWay()
+        await sendingLeaves?.value
+    }
+
+    /// Leaves the room, or ends the join under way, for another room to be entered. The microphone is
+    /// off when it returns, and the group is told in the meantime: a slow relay holds up no join.
+    func giveWay() async {
         joining = nil
         await leaveRoom()
     }
@@ -280,11 +322,23 @@ public final class VoiceRoomModel {
     private func leaveRoom() async {
         guard let groupID = joinedGroupID, let sessionID = session else { return await engineSwitch.stop() }
         let connected = links.filter { $0.value.state == .connected }.map(\.key)
+        let others = heardFrom
         endRoom()
+        // Those still there stay on the group's record, the connected ones as of now.
+        for (peer, sentAt) in others where !connected.contains(peer) { record(peer, inGroup: groupID, sentAt: sentAt) }
         for peer in connected { record(peer, inGroup: groupID, sentAt: now()) }
         publish()
+        // The send is on record before anything is waited for, so that a `leave` that comes meanwhile
+        // waits for it too. It goes once the microphone is off.
+        let earlier = sendingLeaves
+        let (stopping, stopped) = AsyncStream.makeStream(of: Void.self)
+        sendingLeaves = Task {
+            await earlier?.value
+            for await _ in stopping {}
+            try? await send(.leave, session: sessionID, toGroup: groupID)
+        }
         await engineSwitch.stop()
-        try? await send(.leave, session: sessionID, toGroup: groupID)
+        stopped.finish()
     }
 
     // MARK: A link that is lost
@@ -407,6 +461,11 @@ public final class VoiceRoomModel {
 
     private func record(_ peer: CallPeer, inGroup groupID: String, sentAt: Date) {
         hints[groupID, default: [:]][peer] = max(sentAt, hints[groupID]?[peer] ?? sentAt)
+        // No more of one account than a room would keep links to, the newest.
+        let same = hints[groupID, default: [:]].filter { $0.key.accountID == peer.accountID }
+        if same.count > Self.maxDevicesPerAccount, let oldest = same.min(by: { $0.value < $1.value }) {
+            hints[groupID]?[oldest.key] = nil
+        }
         guard recordLooks == nil else { return }
         recordLooks = Task { [weak self, timing] in
             while (try? await Task.sleep(for: timing.recordCheck)) != nil, self?.hints.isEmpty == false { self?.publish() }
@@ -437,15 +496,18 @@ public final class VoiceRoomModel {
 
     public func startScreenShare() async {
         guard joinedGroupID != nil, canShareScreen, !isSharingScreen, !isStartingScreenShare else { return }
+        let stay = session
         isStartingScreenShare = true
-        defer { isStartingScreenShare = false }
+        defer { if session == stay { isStartingScreenShare = false } }
         do {
             // The engine answers false too when the room was left while the person picked.
-            isSharingScreen = try await engine.startScreenShare()
+            let isShared = try await engine.startScreenShare()
+            guard session == stay else { return }
+            isSharingScreen = isShared
             CallLog.note("sharing the screen: \(isSharingScreen)")
         } catch {
             CallLog.note("sharing the screen failed: \(error)")
-            self.error = SessionModel.kannuError(error)
+            if session == stay { self.error = SessionModel.kannuError(error) }
         }
     }
 
@@ -499,6 +561,7 @@ public final class VoiceRoomModel {
         if signal == .leave {
             gone.insert(peer)
             hints[groupID]?[peer] = nil
+            if groupID == joinedGroupID { heardFrom[peer] = nil }
             if groupID == joinedGroupID { part(peer) }
             publish()
             return
@@ -515,6 +578,7 @@ public final class VoiceRoomModel {
             return
         }
         let me = CallPeer(accountID: account.id, sessionID: session)
+        heardFrom[peer] = max(sentAt, heardFrom[peer] ?? sentAt)
         if signal == .join { comings.joined(peer, sentAt: sentAt) }
         switch signal {
         case .offer(let to, let link, let sdp) where to == me:
@@ -530,7 +594,22 @@ public final class VoiceRoomModel {
         // A device says its join again when the app was paused and lost a link.
         if signal == .join, links[peer]?.isAlive == false { closeLink(to: peer) }
         // Any fresh event shows its sender is in the room, also when its join never arrived.
-        if links[peer] == nil { startOffer(to: peer) }
+        if links[peer] == nil, hasPlace(for: peer) { startOffer(to: peer) }
+    }
+
+    /// Whether a first link to the device may be opened, with its account at the most: one of its
+    /// failed links is let go for it, and none of the others.
+    private func hasPlace(for peer: CallPeer) -> Bool {
+        let same = links.filter { $0.key.accountID == peer.accountID }
+        guard same.count >= Self.maxDevicesPerAccount else { return true }
+        guard let failed = same.first(where: { $0.value.state == .failed })?.key else {
+            CallLog.note("no link for \(peer.accountID.prefix(8)): too many devices of that account")
+            return false
+        }
+        closeLink(to: failed)
+        reached[failed] = nil
+        heard[failed] = nil
+        return true
     }
 
     private func startOffer(to peer: CallPeer) {
@@ -544,10 +623,10 @@ public final class VoiceRoomModel {
 
     private func receiveOffer(_ sdp: String, link id: String, from peer: CallPeer, me: CallPeer) {
         if let existing = links[peer] {
-            if existing.id == id { return }
-            // Both devices offered. The offer of the lower one stands while it can still be answered.
-            if existing.phase == .offering, existing.state != .failed, me < peer { return }
+            if existing.stands(against: id, isOwnLower: me < peer) { return }
             closeLink(to: peer)
+        } else if !hasPlace(for: peer) {
+            return
         }
         let link = Link(id: id, phase: .answering)
         open(link, to: peer)
@@ -558,7 +637,7 @@ public final class VoiceRoomModel {
     }
 
     private func receiveAnswer(_ sdp: String, link id: String, from peer: CallPeer) {
-        guard let link = links[peer], link.id == id, link.phase == .offering else { return }
+        guard let link = links[peer], link.awaits(answer: id) else { return }
         links[peer]?.phase = .established
         Task {
             do {
@@ -606,7 +685,7 @@ public final class VoiceRoomModel {
     // MARK: Links
 
     private func apply(_ update: CallLinkUpdate) {
-        guard let (peer, link) = links.first(where: { $0.value.engineID == update.link }), link.state != .failed
+        guard let (peer, link) = links.link(ofEngine: update.link), link.state != .failed
         else { return }
         CallLog.note("link to \(peer.accountID.prefix(8)) is \(update.state)")
         guard update.state != .failed else { return fail(link) }
@@ -628,7 +707,7 @@ public final class VoiceRoomModel {
         switch update {
         case .screen(let link, let isOn):
             // Links and screens are told of in two streams: a screen's news may come after the failure.
-            guard let (peer, current) = links.first(where: { $0.value.engineID == link }),
+            guard let (peer, current) = links.link(ofEngine: link),
                 !isOn || current.state != .failed
             else { return }
             links[peer]?.screenIsOn = isOn
@@ -642,7 +721,7 @@ public final class VoiceRoomModel {
 
     /// Closes this end of the link, so that it stays failed whatever the engine would still say.
     private func fail(_ link: Link) {
-        guard let (peer, link) = links.first(where: { $0.value.engineID == link.engineID }), link.state != .failed
+        guard let (peer, link) = links.link(ofEngine: link.engineID), link.state != .failed
         else { return }
         links[peer]?.state = .failed
         links[peer]?.screenIsOn = false
@@ -688,6 +767,7 @@ public final class VoiceRoomModel {
         links = [:]
         reached = [:]
         heard = [:]
+        heardFrom = [:]
         isJoiningAgain = false
         ownSpeech = timing.speech
         hereNumber = 0
@@ -695,6 +775,7 @@ public final class VoiceRoomModel {
         isSayingHere = false
         isHereOwed = false
         isSharingScreen = false
+        isStartingScreenShare = false
     }
 
     // MARK: Members
@@ -715,6 +796,7 @@ public final class VoiceRoomModel {
         guard let current = members[groupID] else { return }
         guard current[account.id] != nil else { return await forget(groupID) }
         hints[groupID] = hints[groupID]?.filter { current[$0.key.accountID] != nil }
+        if groupID == joinedGroupID { heardFrom = heardFrom.filter { current[$0.key.accountID] != nil } }
         if groupID == joinedGroupID {
             for peer in links.keys where current[peer.accountID] == nil { part(peer) }
         }
@@ -728,6 +810,7 @@ public final class VoiceRoomModel {
         let isHere = joinedGroupID == groupID || joining?.groupID == groupID
         if joining?.groupID == groupID { joining = nil }
         if joinedGroupID == groupID { endRoom() }
+        if isHere { isPutOut = true }
         publish()
         if isHere { await engineSwitch.stop() }
     }
@@ -759,6 +842,7 @@ public final class VoiceRoomModel {
             participant.isMuted = link.sound?.isMuted == true
             participant.isDeafened = heard[peer]?.isDeafened == true
             participant.volume = choices.volume(of: peer.accountID)
+            participant.linkID = link.engineID
             return participant
         }.sorted(by: Self.inOrder)
         shownScreen = participants.first(where: \.isSharingScreen)?.id

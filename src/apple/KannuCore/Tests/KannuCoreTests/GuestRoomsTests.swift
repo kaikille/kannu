@@ -214,11 +214,12 @@ import Testing
             await alice.settle()
             let making = Task { await alice.model.make(inGroup: Self.group) }
             #expect(await alice.reaches { alice.voice.isJoining == false })
-            if step == 0 {
-                #expect(await eventually { await alice.engine.isOn })
-            } else {
+            // The guest room waits for the voice room's microphone alone, not for its relay.
+            if step == 1 {
                 await alice.settle()
                 #expect(await alice.engine.isOn == false)
+            } else {
+                #expect(await eventually { await alice.engine.isOn })
             }
             await alice.service.set(holdsMembers: false)
             await alice.voiceEngine.set(holdsStarts: false)
@@ -825,6 +826,29 @@ import Testing
         #expect(alice.model.open[Self.group] == nil)
         // The group was told already.
         #expect(await alice.service.sentEvents.map(\.kind) == [4820])
+    }
+
+    /// Why the room went is kept to be said: it was closed, or the account is out of the group.
+    @Test func aRoomThatGoesByItselfSaysWhy() async throws {
+        let alice = try await Member("alice", relay: FakeGuestRelay())
+        await alice.model.make(inGroup: Self.group)
+        let room = try #require(alice.model.room.room)
+        #expect(alice.model.roomGone == nil)
+        await alice.receive(.closed(code: room.code), from: "bob", sentAt: Date())
+        #expect(await eventually { alice.model.roomGone == .ended })
+
+        alice.model.roomGone = nil
+        await alice.model.make(inGroup: Self.group)
+        await alice.push(.ended)
+        #expect(await eventually { alice.model.roomGone == .noLongerMember })
+    }
+
+    @Test func aRoomThisDeviceEndsSaysNothing() async throws {
+        let alice = try await Member("alice", relay: FakeGuestRelay())
+        await alice.model.make(inGroup: Self.group)
+        await alice.model.end()
+        await alice.settle()
+        #expect(alice.model.roomGone == nil)
     }
 
     @Test func aRoomThatCannotBeToldOfIsNotMade() async throws {

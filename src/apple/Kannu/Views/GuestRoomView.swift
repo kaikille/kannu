@@ -15,6 +15,7 @@ struct GuestRoomBar: View {
             HStack {
                 Label("Guest room", systemImage: "person.2.wave.2")
                     .font(.headline)
+                if isHere { RoomStateText(connection: guests.room.connection) }
                 Spacer()
                 if isHere {
                     GuestRoomControls(guests: guests)
@@ -60,8 +61,10 @@ struct GuestRoomBar: View {
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
-                ForEach(guests.room.participants) { participant in
-                    GuestRow(participant: participant, room: guests.room)
+                PeopleList {
+                    ForEach(guests.room.participants) { participant in
+                        GuestRow(participant: participant, room: guests.room)
+                    }
                 }
             } else if canJoin, guests.joinedGroupID != nil {
                 Text("Joining here leaves the guest room you are in.")

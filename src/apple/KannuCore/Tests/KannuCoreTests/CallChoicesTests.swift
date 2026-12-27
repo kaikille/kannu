@@ -30,6 +30,39 @@ import Testing
         #expect(CallChoicesModel().hasKeys == false)
     }
 
+    /// Nothing happening at a press would be read as a key that did not arrive.
+    @Test func aPressThatIsNotTakenIsSaid() {
+        let model = CallChoicesModel(keys: FakeKeys())
+        model.setPushToTalk(true)
+        model.pick(Self.f8)
+        model.pickKey(for: .mute)
+        model.pick(Self.f8)
+        #expect(model.isPickRefused && model.pickingKey == .mute)
+        model.cancelPicking()
+        #expect(!model.isPickRefused)
+    }
+
+    @Test func theBarSaysOneThingOfTheMicrophone() {
+        let keys = FakeKeys()
+        let model = CallChoicesModel(keys: keys)
+        #expect(model.talkState == nil)
+        model.setPushToTalk(true)
+        model.pick(Self.f8)
+        model.set(.voice, isJoined: true)
+        #expect(model.talkState == .hold(Self.f8))
+        keys.press(true)
+        #expect(model.talkState == .heard)
+        model.switchMute()
+        #expect(model.talkState == .muted)
+        model.switchDeafen()
+        #expect(model.talkState == .deafened)
+    }
+
+    @Test func tabWorksTheWindowAndIsNoKeyToPick() {
+        #expect(TalkKey(code: 48) == nil && TalkKey(code: 48, modifiers: .shift) == nil)
+        #expect(TalkKey(code: 48, modifiers: .control) != nil)
+    }
+
     @Test func theKeyIsListenedForInARoomAlone() {
         let keys = FakeKeys()
         let model = CallChoicesModel(keys: keys)

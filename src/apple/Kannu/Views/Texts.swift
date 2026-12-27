@@ -89,6 +89,16 @@ extension VoiceRoomModel.Participant {
     }
 }
 
+extension GuestRoomsModel.Notice {
+    var text: LocalizedStringKey {
+        switch self {
+        case .ended: "The guest room was ended."
+        case .removed: "A host removed you from the guest room."
+        case .noLongerMember: "You are no longer in the group, so you left its guest room."
+        }
+    }
+}
+
 extension GuestRoomModel.Participant {
     var displayName: String {
         if let name, !name.isEmpty { return name }
@@ -221,7 +231,7 @@ extension View {
             "Kannu", isPresented: Binding(get: { error.wrappedValue != nil }, set: { if !$0 { error.wrappedValue = nil } }),
             presenting: error.wrappedValue
         ) { error in
-            if error == .microphoneDenied { Button(SystemSettings.title) { SystemSettings.open() } }
+            if error == .microphoneDenied || error == .screenRecordingDenied { Button(SystemSettings.title) { SystemSettings.open() } }
             Button("OK") {}
         } message: { error in
             Text(error.text)

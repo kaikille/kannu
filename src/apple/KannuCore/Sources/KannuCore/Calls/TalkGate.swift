@@ -59,8 +59,8 @@ public final class TalkGate: Sendable {
     }
 
     /// The next 10 ms of one channel, on WebRTC's thread. They are changed in place.
-    func process(_ sound: UnsafeMutableBufferPointer<Float>, rate: Int) {
-        state.withLock { $0.process(sound, rate: rate) }
+    func process(_ sound: UnsafeMutableBufferPointer<Float>, rate: Int, at now: ContinuousClock.Instant = .now) {
+        state.withLock { $0.process(sound, rate: rate, at: now) }
     }
 
     private struct State {
@@ -75,14 +75,18 @@ public final class TalkGate: Sendable {
         var reading: Reading?
         var readAt = ContinuousClock.now
         var finder = SpeechFinder()
-        /// The sound held back, the oldest first.
-        var earlier: [[Float]] = []
+        /// The sound held back, and the newest, in places used again and again: WebRTC's thread
+        /// makes no new ones once they have their size.
+        var earlier = [[Float]](repeating: [], count: piecesBefore + 1)
+        /// Where the next piece goes, and how many of the places hold one.
+        var next = 0
+        var count = 0
         var left = 0
         var level: Float = 0
 
         /// What was recorded until now never goes out after this.
         mutating func forget() {
-            earlier = []
+            count = 0
             left = 0
             level = 0
         }
@@ -93,8 +97,11 @@ public final class TalkGate: Sendable {
             reading = nil
         }
 
-        mutating func process(_ sound: UnsafeMutableBufferPointer<Float>, rate: Int) {
+        mutating func process(_ sound: UnsafeMutableBufferPointer<Float>, rate: Int, at now: ContinuousClock.Instant) {
             guard !isMuted else { return sound.update(repeating: 0) }
+            // No sound for this long is a microphone that was closed, as when the last link went. What
+            // was held or open then is not to go out now.
+            if now - readAt > .milliseconds(200) { forget() }
             let loudness = Int(SpeechFinder.loudness(UnsafeBufferPointer(sound)).rounded())
             // Asked for every sound, so that the floor under it is known when speech is looked for.
             let isSpeech = finder.isSpeech(UnsafeBufferPointer(sound), rate: rate, goesOn: left > 0)
@@ -112,7 +119,7 @@ public final class TalkGate: Sendable {
                 isOpen = isHeld || left > 0
             }
             reading = Reading(loudness: loudness, isOpen: isOpen)
-            readAt = .now
+            readAt = now
             fade(sound, to: isOpen ? 1 : 0)
         }
 
@@ -120,8 +127,14 @@ public final class TalkGate: Sendable {
         /// whether that one goes out.
         private mutating func open(for counts: Bool, _ sound: UnsafeMutableBufferPointer<Float>) -> Bool {
             left = counts ? Self.piecesHeld : max(0, left - 1)
-            earlier.append(Array(sound))
-            let due = earlier.count > Self.piecesBefore ? earlier.removeFirst() : []
+            if earlier[next].count != sound.count { earlier[next] = [Float](repeating: 0, count: sound.count) }
+            earlier[next].withUnsafeMutableBufferPointer { place in
+                for index in sound.indices { place[index] = sound[index] }
+            }
+            next = (next + 1) % earlier.count
+            count = min(count + 1, earlier.count)
+            // With every place taken, the next to be written over holds the oldest.
+            let due = count == earlier.count ? earlier[next] : []
             for index in sound.indices { sound[index] = index < due.count ? due[index] : 0 }
             return left > 0
         }

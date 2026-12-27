@@ -1,7 +1,16 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "%@ (deafened)" : {
+
+    },
+    "%@ (muted)" : {
+
+    },
     "%@ (not connected)" : {
+
+    },
+    "%@ (speaking)" : {
 
     },
     "%@ added %@." : {
@@ -55,6 +64,9 @@
         }
       }
     },
+    "%lld decibels below the loudest" : {
+
+    },
     "%lld unread messages" : {
       "localizations" : {
         "en" : {
@@ -78,6 +90,9 @@
       }
     },
     "A guest" : {
+
+    },
+    "A host removed you from the guest room." : {
 
     },
     "A member" : {
@@ -278,6 +293,9 @@
     "Join" : {
 
     },
+    "Joining" : {
+
+    },
     "Joining here leaves the guest room you are in." : {
 
     },
@@ -467,6 +485,9 @@
     "Remove the key" : {
 
     },
+    "Screen of %@" : {
+
+    },
     "Secret key (nsec1...)" : {
 
     },
@@ -494,7 +515,7 @@
     "Show full screen" : {
 
     },
-    "Shows while you are in a call, unmuted" : {
+    "Shows while you are in a call with someone, unmuted" : {
 
     },
     "Sign in" : {
@@ -542,6 +563,9 @@
     "That is not a secret key. It starts with nsec1." : {
 
     },
+    "That is the push-to-talk key. Press another one, or turn push to talk off first." : {
+
+    },
     "That is your own key." : {
 
     },
@@ -558,6 +582,9 @@
 
     },
     "The group was renamed." : {
+
+    },
+    "The guest room was ended." : {
 
     },
     "The others hear everything your microphone picks up." : {
@@ -618,6 +645,12 @@
 
     },
     "You are muted." : {
+
+    },
+    "You are no longer in the group, so its voice room closed for you." : {
+
+    },
+    "You are no longer in the group, so you left its guest room." : {
 
     },
     "You are speaking" : {

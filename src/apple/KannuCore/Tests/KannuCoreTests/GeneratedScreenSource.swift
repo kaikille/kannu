@@ -14,6 +14,8 @@ actor GeneratedScreenSource: ScreenSource {
         case ending(after: Int)
         /// The person closes the picker.
         case nothingPicked
+        /// The picker stays up until `stop`.
+        case unanswered
     }
 
     static let width = 640
@@ -26,6 +28,8 @@ actor GeneratedScreenSource: ScreenSource {
     private(set) var stopCount = 0
     private var drawing: Task<Void, Never>?
     private var pictures: AsyncStream<ScreenFrame>.Continuation?
+    private var picker: CheckedContinuation<Void, Never>?
+    var isPicking: Bool { picker != nil }
 
     init(_ script: Script, width: Int = GeneratedScreenSource.width, height: Int = GeneratedScreenSource.height) {
         self.script = script
@@ -37,6 +41,10 @@ actor GeneratedScreenSource: ScreenSource {
         startCount += 1
         let script = self.script
         if case .nothingPicked = script { return nil }
+        if case .unanswered = script {
+            await withCheckedContinuation { picker = $0 }
+            return nil
+        }
         let (stream, continuation) = AsyncStream.makeStream(of: ScreenFrame.self, bufferingPolicy: .bufferingNewest(1))
         pictures = continuation
         drawing = Task {
@@ -60,6 +68,8 @@ actor GeneratedScreenSource: ScreenSource {
 
     func stop() async {
         stopCount += 1
+        picker?.resume()
+        picker = nil
         drawing?.cancel()
         pictures?.finish()
     }

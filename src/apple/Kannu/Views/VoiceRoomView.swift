@@ -15,11 +15,22 @@ struct VoiceRoomBar: View {
             HStack {
                 Label("Voice room", systemImage: "waveform")
                     .font(.headline)
-                if isHere { SpeakingMark("You are speaking", isOn: voice.isSpeaking) }
+                if isHere {
+                    SpeakingMark("You are speaking", isOn: voice.isSpeaking)
+                    RoomStateText(connection: voice.connection)
+                }
                 Spacer()
                 CallSoundButton(choices: voice.choices)
                 if isHere {
                     VoiceRoomControls(voice: voice)
+                } else if voice.joiningGroupID == groupID {
+                    ProgressView()
+                        .controlSize(.small)
+                        .accessibilityLabel("Joining")
+                    Button("Cancel") {
+                        Task { await voice.leave() }
+                    }
+                    .buttonStyle(.bordered)
                 } else {
                     // In a room they stand with its other buttons.
                     if voice.joinedGroupID == nil, guests.joinedGroupID == nil {
@@ -41,8 +52,10 @@ struct VoiceRoomBar: View {
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
-                ForEach(voice.participants) { participant in
-                    ParticipantRow(participant: participant) { voice.setVolume($0, of: participant.id) }
+                PeopleList {
+                    ForEach(voice.participants) { participant in
+                        ParticipantRow(participant: participant) { voice.setVolume($0, of: participant.id) }
+                    }
                 }
             } else {
                 if let seen = voice.seen[groupID] {
@@ -116,20 +129,47 @@ private struct ParticipantRow: View {
                     .foregroundStyle(.secondary)
             }
             VolumeButton(name: participant.displayName, volume: participant.volume, set: setVolume)
-            if let link = participant.link {
-                state(link)
+            if let mark = participant.mark {
+                label(mark)
                     .font(.footnote)
-                    .foregroundStyle(
-                        link == .failed && !participant.isConnectingAgain
-                            ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
+                    .foregroundStyle(mark == .link(.failed) ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
             }
         }
     }
 
-    private func state(_ link: CallLinkState) -> some View {
-        if participant.isConnectingAgain { return Label("Connecting again", systemImage: "arrow.clockwise") }
-        if link == .connected, participant.isDeafened { return Label("Deafened", systemImage: "headphones.slash") }
-        if link == .connected, participant.isMuted { return Label("Muted", systemImage: "mic.slash") }
-        return Label(link.text, systemImage: link.symbol)
+    private func label(_ mark: VoiceRoomModel.Participant.Mark) -> some View {
+        switch mark {
+        case .connectingAgain: Label("Connecting again", systemImage: "arrow.clockwise")
+        case .deafened: Label("Deafened", systemImage: "headphones.slash")
+        case .muted: Label("Muted", systemImage: "mic.slash")
+        case .link(let link): Label(link.text, systemImage: link.symbol)
+        }
+    }
+}
+
+/// How the call in the room the device is in is, beside the room's name in its chat.
+struct RoomStateText: View {
+    let connection: RoomConnection
+
+    var body: some View {
+        Text(connection.text)
+            .font(.footnote)
+            .foregroundStyle(connection == .incomplete ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
+            .lineLimit(1)
+    }
+}
+
+/// The rows of a room's people, which scroll once they are too many to stand above the messages.
+struct PeopleList<Rows: View>: View {
+    @ViewBuilder let rows: Rows
+    @State private var height: CGFloat = 0
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 6) { rows }
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .frame(height: min(height, 180))
     }
 }
