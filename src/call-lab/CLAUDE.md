@@ -9,6 +9,8 @@ rules that every part shares are in [src/CLAUDE.md](../CLAUDE.md).
 - `networks.sh`: setup B, two Linux peers behind made-up routers, each case in a container without a
   network. `network_lab.py` runs in there: it holds the cases with what is expected of each, makes the
   networks, checks them and judges the call.
+- `lab.sh`: what the two scripts share, which source it: the common options, the build of the image and
+  the Linux peer, and the calls that run at once.
 - `Dockerfile`: the image that builds and runs the Linux library without Qt, x86-64 everywhere, with
   the TURN server coturn and what makes the networks.
 - `results/`: the logs and results of the last runs, git-ignored.

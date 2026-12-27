@@ -86,12 +86,13 @@ private:
     std::mutex mutex_;
 };
 
-// The description with the last digit of its certificate's fingerprint changed.
+// The description with the last digit of its certificate's fingerprint changed, in each section.
 std::string withAnotherFingerprint(std::string sdp) {
-    const auto at = sdp.find("a=fingerprint:");
-    if (at == std::string::npos) return sdp;
-    char& digit = sdp[sdp.find_first_of("\r\n", at) - 1];
-    digit = digit == '0' ? '1' : '0';
+    const std::string name = "a=fingerprint:";
+    for (auto at = sdp.find(name); at != std::string::npos; at = sdp.find(name, at + 1)) {
+        char& digit = sdp[sdp.find_first_of("\r\n", at) - 1];
+        digit = digit == '0' ? '1' : '0';
+    }
     return sdp;
 }
 

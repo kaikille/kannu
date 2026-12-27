@@ -14,25 +14,17 @@
 # It opens no window, microphone, keyring or permission question, and stops only what it started.
 set -euo pipefail
 
-root="$(cd "$(dirname "$0")/../.." && pwd)"
-lab="$root/src/call-lab"
-image=kannu-call-lab
-volume=kannu-call-lab-build
-times=1
+# shellcheck source=src/call-lab/lab.sh
+. "$(dirname "$0")/lab.sh"
 at_once=2
-build=yes
 broken=
 turn=
 peers=()
 places=(first second third)
 
-fail() { echo "pair.sh: $*" >&2; exit 2; }
-
 while [ $# -gt 0 ]; do
+  if common_option "$@"; then shift "$taken"; continue; fi
   case "$1" in
-    --times) times="${2:?--times needs a number}"; shift ;;
-    --at-once) at_once="${2:?--at-once needs a number}"; shift ;;
-    --no-build) build= ;;
     --turn) turn=yes ;;
     --break) broken="${2:?--break needs fingerprint, silent, relay or turn}"; shift ;;
     mac | linux) peers+=("$1") ;;
@@ -66,28 +58,11 @@ stop_peers() {
 trap 'rm -rf "$work"' EXIT
 trap 'wait; exit 130' INT TERM
 
-in_lab() { docker run --rm --init --platform linux/amd64 -v "$volume:/build" "$@"; }
-
-build_linux() {
-  docker build -q --platform linux/amd64 -t "$image" "$lab" >/dev/null
-  in_lab -v "$root:/kannu:ro" "$image" bash -c '
-    { [ -f /build/build.ninja ] || cmake -S /kannu/src/linux -B /build -G Ninja \
-        -DKANNU_BUILD_APP=OFF -DKANNU_DEPS_DIR=/build/deps; } && cmake --build /build --target kannu-peer'
-}
-build_mac() {
-  swift build --package-path "$root/src/apple/KannuCore" --product kannu-peer
-}
-
 if [ -n "$build" ]; then
-  mkdir -p "$lab/results"
-  for platform in linux mac; do
-    case " ${calls[*]} " in *" $platform "*) ;; *) continue ;; esac
-    echo "building the $platform peer"
-    "build_$platform" >"$lab/results/build-$platform.log" 2>&1 || {
-      tail -30 "$lab/results/build-$platform.log" >&2
-      fail "the $platform peer does not build"
-    }
-  done
+  case " ${calls[*]} " in *" linux "*) build_image; build_linux_peer ;; esac
+  case " ${calls[*]} " in
+    *" mac "*) built 'mac peer' swift build --package-path "$root/src/apple/KannuCore" --product kannu-peer ;;
+  esac
 fi
 
 # peer ORDER [ARGUMENTS]: starts one of the call's platforms, its output in PLACE.out and its log in
@@ -135,7 +110,7 @@ any_runs() {
   return 1
 }
 
-# run PLATFORM...: one call, in a subshell with its own relay, port, own and out.
+# run PLATFORM...: one call, with its relay, ports, own and out.
 run() {
   local platforms=("$@") last=$(($# - 1)) used=("${places[@]:0:$#}")
   local started=$SECONDS ports=(-p "127.0.0.1:$port:$port") invited=() broken_peer order npub place
@@ -143,7 +118,7 @@ run() {
   for place in "${used[@]}"; do : >"$out/$place.out"; done
   sed "s/port = .*/port = $port/" "$root/src/linux/core/tests/strfry.conf" >"$own/strfry.conf"
   docker run -d --rm --init --name "$relay" "${ports[@]}" --tmpfs /app/strfry-db \
-    -v "$own/strfry.conf:/etc/strfry.conf:ro" dockurr/strfry:1.1.3 >/dev/null
+    -v "$own/strfry.conf:/etc/strfry.conf:ro" "$relay_image" >/dev/null
   until curl -s -o /dev/null -H 'Accept: application/nostr+json' "http://127.0.0.1:$port"; do
     [ $((SECONDS - started)) -lt 30 ] || fail "the relay does not answer"
     sleep 0.2
@@ -221,41 +196,24 @@ run() {
   fi
 }
 
-runs=0
-missed=0
-batch=()
-# Waits for the calls under way, says what they said and counts those that missed.
-finish() {
-  local entry
-  for entry in ${batch[@]+"${batch[@]}"}; do
-    wait "${entry%% *}" || missed=$((missed + 1))
-    cat "${entry#* }/run.txt"
-  done
-  batch=()
+# try CALL: the platforms of one call, with a relay, ports and a folder of its own.
+try() {
+  relay="kannu-lab-$$-$runs"
+  # The relay has one address in both peers, so its port is the same in the container and here.
+  port=$((20000 + $$ % 200 * 100 + runs % 100))
+  turn_port=$((port + 20000))
+  own="$work/$runs"
+  mkdir "$own"
+  trap stop_peers EXIT
+  trap 'exit 130' INT TERM
+  echo "$1${turn:+, through TURN}${broken:+, broken: $broken}, $time of $times"
+  # shellcheck disable=SC2086
+  run $1
 }
+
 for ((time = 1; time <= times; time++)); do
   for call in "${calls[@]}"; do
-    out="$lab/results/${call// /-}${turn:+-turn}${broken:+-$broken}-$time"
-    rm -rf "$out"
-    mkdir -p "$out"
-    (
-      relay="kannu-lab-$$-$runs"
-      # The relay has one address in both peers, so its port is the same in the container and here.
-      port=$((20000 + $$ % 1000 * 20 + runs % 20))
-      turn_port=$((port + 20000))
-      own="$work/$runs"
-      mkdir "$own"
-      trap stop_peers EXIT
-      trap 'exit 130' INT TERM
-      echo "$call${turn:+, through TURN}${broken:+, broken: $broken}, $time of $times"
-      # shellcheck disable=SC2086
-      run $call
-    ) >"$out/run.txt" 2>&1 &
-    batch+=("$! $out")
-    runs=$((runs + 1))
-    [ ${#batch[@]} -lt "$at_once" ] || finish
+    start "${call// /-}${turn:+-turn}${broken:+-$broken}-$time" try "$call"
   done
 done
-finish
-echo "$((runs - missed)) of $runs passed"
-[ "$missed" = 0 ]
+finish passed
