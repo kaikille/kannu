@@ -2,8 +2,9 @@
 
 Part of [Kannu's design](design.md), which holds the decisions and the order of work.
 
-Planned, not built, as of 2026-12-27. How calls between different networks and different platforms
-are tested without people calling each other each time.
+How calls between different networks and different platforms are tested without people calling each
+other each time. Setup A is built between the Mac and Linux, see
+[What the pair tests showed](#what-the-pair-tests-showed). The rest is planned, as of 2026-12-27.
 
 Lari, 2026-12-27: "create a detailed plan which would enabel convenient way to test following: calls
 from different networks, calls from different networks and different platforms (eg. macos and linux
@@ -13,14 +14,14 @@ Claude's. Not put to Akira.
 
 ## Why calls need these tests
 
-On 2026-12-27 these stood between the apps and a first call between the Mac and Linux:
+On the morning of 2026-12-27 these stood between the apps and a first call between the Mac and Linux:
 
 | Risk | What the plan does about it |
 | --- | --- |
 | Two networks that cannot reach each other get no call, since there is no TURN server | Both engines learn to use one, off at first. The network lab shows when it is needed. Which server people get is [open](#open-questions-on-call-tests) |
-| No account of the Linux library has been in a group with the Mac app | The platform pairs invite and send texts both ways before each call |
-| The Mac's WebRTC offers a key exchange that Linux's does not | The pairs run with each side making the offer |
-| The Linux app keeps no log of a call | A debug build writes `VoiceRoom::setLog` and `KannuClient::setLog` to a file, as `CallLog` does on the Mac. Both also say whether a link is direct or goes through TURN, and never an address |
+| No account of the Linux library has been in a group with the Mac app | The platform pairs invite and send texts both ways before each call. Done, and it works |
+| The Mac's WebRTC offers a key exchange that Linux's does not | The pairs run with each side making the offer. Done, and it works |
+| The Linux app keeps no log of a call | A debug build writes `VoiceRoom::setLog` and `KannuClient::setLog` to a file, `~/.cache/kannu/voice.log`, as `CallLog` does on the Mac. Done. Both are also to say whether a link is direct or goes through TURN, and never an address |
 
 ## The four setups
 
@@ -78,17 +79,16 @@ none is seen yet.
 Each step but the first is one commit, made straight on the local branch, with no pull request of its
 own (Lari, 2026-12-27: "Each commit should be added straight to local branch").
 
-0. Two trials, not committed. Whether the Linux library runs in an x86-64 container on a Mac with
-   Apple silicon, since Marmot C has no build for Linux on ARM: such a container starts there, seen
-   on 2026-12-27, and the library was not tried. And whether GitHub's machines reach each other over
-   UDP, which takes a branch pushed for a while. If the first fails, the Mac and Linux meet in C
-   alone, or Marmot C is built for ARM as `src/windows/build-marmot-c.sh` builds it for Windows. If
-   the second fails, C goes through TURN alone.
-1. `kannu-peer`, setup A and the Linux log. On the Mac a target of its own in
-   `src/apple/KannuCore/Package.swift`; for Linux and Windows one source,
-   `src/linux/core/tests/call_peer.cpp`, which needs no Qt. `src/call-lab/pair.sh` starts the relay
-   and both peers, and stops only what it started. The relay is strfry, for the reason in
-   [A test relay on the Mac](design.md#a-test-relay-on-the-mac).
+0. Two trials, not committed. The first is done: the Linux library runs in an x86-64 container on a
+   Mac with Apple silicon, which it needs since Marmot C has no build for Linux on ARM. The second is
+   not run: whether GitHub's machines reach each other over UDP, which takes a branch pushed for a
+   while. If it fails, C goes through TURN alone.
+1. `kannu-peer`, setup A and the Linux log. Done on 2026-12-27, but for Windows: its build makes the
+   peer, which nobody has built or run there, and `pair.sh` starts none in the virtual machine yet.
+   On the Mac the peer is a target of its own in `src/apple/KannuCore/Package.swift`; for Linux and
+   Windows it is one source, `src/linux/core/tests/call_peer.cpp`, which needs no Qt.
+   `src/call-lab/pair.sh` starts the relay and both peers, and stops only what it started. The relay
+   is strfry, for the reason in [A test relay on the Mac](design.md#a-test-relay-on-the-mac).
 2. TURN in both engines, as an option that no app sets, with a switch for TURN alone and a way to
    read which route a link took. Then setup B, `src/call-lab/networks.sh`, and a run through TURN
    alone in A.
@@ -96,6 +96,28 @@ own (Lari, 2026-12-27: "Each commit should be added straight to local branch").
    run. It uses the default relay, as people do, and a slow relay is reported as `relay`. Passwords
    are GitHub secrets, which a fork never gets, and the public logs hold no address.
 4. A page in [development.md](development.md) with what to try in the one real call.
+
+## What the pair tests showed
+
+On 2026-12-27, on Lari's Mac with Apple silicon, the Linux peer in a container of Docker Desktop:
+
+- The first group and the first call between the Mac and Linux. The Mac invited Linux and Linux the
+  Mac, texts went both ways, and each side made the offer once in each call.
+- 20 calls of 20 passed, 10 with each side making the group, five at a time, 32 to 33 seconds each.
+  About 50 sound packets a second arrived each way, and each end showed the other's mute.
+- With a changed certificate fingerprint both ends named `connection`, with one side silent the other
+  named `sound`, and with the relay stopped the first to start named `relay`, with either platform as
+  the broken one. `invite` and `signalling` were not provoked.
+- Docker gives a container no way to the Mac's 127.0.0.1 but under another address, so the Linux peer
+  puts that address in place of 127.0.0.1 in the descriptions it receives. The Mac's peer offers
+  loopback addresses alone, so the call touches no network. It says nothing of how the two reach
+  each other over a real one, which is for B and C.
+- Rosetta cannot run two of the Linux library's tests, those of a system without a thread left: they
+  limit the memory, and it needs more.
+- Two more of its tests, `nothingFromBeforeAMuteIsHeardAfterIt` and
+  `noiseIsSuppressedUnlessThePersonSwitchedItOff`, failed under Rosetta twice while something else
+  kept the Mac busy, and passed 12 and 6 times in a row on their own. That load is the cause is
+  Claude's guess. No message of a failure was kept.
 
 ## How the tests are tested
 

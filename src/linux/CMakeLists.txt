@@ -306,6 +306,7 @@ if(KANNU_BUILD_TESTS)
 
   add_executable(kannu_core_tests
     core/tests/audio_devices_tests.cpp
+    core/tests/call_log_tests.cpp
     core/tests/chat_writing_tests.cpp
     core/tests/client_tests.cpp
     core/tests/configuration_tests.cpp
@@ -340,6 +341,12 @@ if(KANNU_BUILD_TESTS)
   add_test(NAME SoundProcessing COMMAND "${_webrtc_build}/sound_processing_tests")
   add_test(NAME Vp8Encoder COMMAND "${_webrtc_build}/vp8_encoder_tests")
   add_test(NAME Screen COMMAND "${_webrtc_build}/screen_tests")
+
+  # One person in a call, without a window, for src/call-lab. No test of ctest's: it needs a relay
+  # and another peer.
+  add_executable(kannu-peer core/tests/call_peer.cpp)
+  target_link_libraries(kannu-peer PRIVATE kannu_core)
+  target_compile_options(kannu-peer PRIVATE -Wall -Wextra)
 
   # Runs only with KANNU_RELAY_TESTS=1; skipped otherwise.
   add_executable(kannu_relay_tests core/tests/location_relay_tests.cpp core/tests/relay_tests.cpp)

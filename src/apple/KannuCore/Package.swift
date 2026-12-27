@@ -22,7 +22,9 @@ let package = Package(
         .macOS(.v15),
     ],
     products: [
-        .library(name: "KannuCore", targets: ["KannuCore"])
+        .library(name: "KannuCore", targets: ["KannuCore"]),
+        // One person in a call, without a window, for src/call-lab. No part of the app.
+        .executable(name: "kannu-peer", targets: ["KannuPeer"]),
     ],
     dependencies: [
         // secp256k1 keys and BIP-340 signatures for guest rooms: bitcoin-core's libsecp256k1
@@ -63,6 +65,8 @@ let package = Package(
         .target(
             name: "KannuCore",
             dependencies: ["MarmotKit", "LiveKitWebRTC", .product(name: "P256K", package: "swift-secp256k1")]),
-        .testTarget(name: "KannuCoreTests", dependencies: ["KannuCore"]),
+        .target(name: "KannuTesting", dependencies: ["MarmotKit"]),
+        .executableTarget(name: "KannuPeer", dependencies: ["KannuCore", "KannuTesting"]),
+        .testTarget(name: "KannuCoreTests", dependencies: ["KannuCore", "KannuTesting"]),
     ]
 )

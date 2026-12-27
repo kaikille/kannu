@@ -94,6 +94,7 @@ only once its Read tool opens a file in that folder, and not for a shell command
 | `src/windows/` | The C++ app for Windows on WinUI 3 | [src/windows/CLAUDE.md](windows/CLAUDE.md), and Linux's for the code they share |
 | `src/android/` | The Kotlin and Compose app, built in a container | [src/android/CLAUDE.md](android/CLAUDE.md) |
 | `src/guest-page/` | The guests' page of a guest room, in HTML, CSS and JavaScript | [src/guest-page/CLAUDE.md](guest-page/CLAUDE.md) |
+| `src/call-lab/` | The tests of calls between platforms and networks, without people | [src/call-lab/CLAUDE.md](call-lab/CLAUDE.md) |
 | `src/spec-pages/` | The program, in Rust, that makes web pages of `src/docs/` | [src/spec-pages/CLAUDE.md](spec-pages/CLAUDE.md) |
 
 ## Specs every app shares

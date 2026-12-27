@@ -11,6 +11,8 @@ app's own `CLAUDE.md`, which [src/CLAUDE.md](../CLAUDE.md#layout) lists.
 - Xcode 27. The app is built with Xcode 27.2; its deployment targets are iOS 18.0 and macOS 15.0.
 - About 6 GB of free disk and a connection for 1.4 GB: the first test run and the first Xcode
   build each download the WebRTC framework.
+- Docker Desktop, for a test relay and [the call lab](../call-lab/CLAUDE.md) alone. Its x86-64
+  containers run on Apple's Rosetta.
 - XcodeGen and xcbeautify, from Homebrew:
 
   ```bash

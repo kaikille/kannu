@@ -255,6 +255,7 @@ if(KANNU_BUILD_TESTS)
   set(_tests "${_core}/tests")
   add_executable(kannu_core_tests
     ${_tests}/audio_devices_tests.cpp
+    ${_tests}/call_log_tests.cpp
     ${_tests}/chat_writing_tests.cpp
     ${_tests}/client_tests.cpp
     ${_tests}/configuration_tests.cpp
@@ -296,6 +297,12 @@ if(KANNU_BUILD_TESTS)
   add_test(NAME SoundProcessing COMMAND sound_processing_tests)
   add_test(NAME Vp8Encoder COMMAND vp8_encoder_tests)
   add_test(NAME Screen COMMAND screen_tests)
+
+  # One person in a call, without a window, for src/call-lab. No test of ctest's: it needs a relay
+  # and another peer.
+  add_executable(kannu-peer ${_tests}/call_peer.cpp)
+  target_link_libraries(kannu-peer PRIVATE kannu_core)
+  add_dependencies(kannu-peer kannu_runtime_dlls)
 
   # Runs only with KANNU_RELAY_TESTS=1; skipped otherwise.
   add_executable(kannu_relay_tests

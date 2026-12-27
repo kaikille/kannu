@@ -28,6 +28,7 @@ app shares are in [src/CLAUDE.md](../CLAUDE.md).
   `ScreenSource`, `AudioDevices` with the picked microphone and speaker and the rules for one that
   is gone, `CallChoices` with mute, deafen, the volumes, push to talk, when speech goes out, noise
   suppression and the sounds, `MicrophoneTest`, which runs an engine linked to itself,
+  `call_log.h`, the file a debug build keeps its log in,
   `message_text.h` with the links in a message's text and the rows that begin a day, `CallSignal`
   and `VoiceRoom` with the room's rules, `room_connection.h` with how a call is in one word,
   `screen_place.h` and `PictureZoom` with where a watched screen is shown and which part of it; a
@@ -40,7 +41,8 @@ app shares are in [src/CLAUDE.md](../CLAUDE.md).
   the fake `PositionTransport`, the fake `LocationShareStore`, the fake `AudioDeviceSource` and
   `GeneratedScreenSource`, which the tests and the pictures use; `tests/` the GoogleTest tests,
   `relay_tests.cpp` and `location_relay_tests.cpp` among them, `relay_test_support.h` with what
-  the relay tests share, and `silent_relay.h`, a proxy on this machine that keeps a connection
+  the relay tests share, `call_peer.cpp`, the `kannu-peer` of [src/call-lab](../call-lab/CLAUDE.md),
+  which Windows builds too, and `silent_relay.h`, a proxy on this machine that keeps a connection
   open and lets nothing back.
 - `models/`: `kannu_models`, the QML module `Kannu.Models`, one QObject view model per screen
   over `ChatService`, giving typed values only, `VoiceRoomModel` with its `ScreenFeed` and
@@ -269,7 +271,9 @@ cmake --build src/linux/build-release && cmake --install src/linux/build-release
 - Marmot C is pinned in `src/linux/CMakeLists.txt` by version and checksum, both from its
   release. It moves together with MarmotKit, to the same MDK release.
 - `KannuClient::setLog` receives what Marmot answered each group event sent, each group's joins
-  and state changes, and Marmot's faults. The relay test prints them.
+  and state changes, and Marmot's faults, and `VoiceRoom::setLog` what the room sent, received and
+  dropped. The relay test prints them. A debug build of the app writes both to
+  `~/.cache/kannu/voice.log`, and one configured with `-DCMAKE_BUILD_TYPE=Release` keeps no log.
 - WebRTC is pinned in `src/linux/CMakeLists.txt` by LiveKit's release and the SHA-256 GitHub
   lists for `webrtc-linux-x64-release.zip`. It links only into `libkannu_webrtc.so`, which hides
   every symbol but its C functions, so WebRTC's libc++ never meets the system's libstdc++ that Qt

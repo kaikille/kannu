@@ -62,16 +62,18 @@ public actor WebRTCCallEngine: CallEngine {
     }
 
     /// Audio packets a link has sent and received, as WebRTC's statistics count them.
-    struct AudioCounters: Sendable, Equatable {
-        var packetsSent = 0
-        var packetsReceived = 0
+    package struct AudioCounters: Sendable, Equatable {
+        package var packetsSent = 0
+        package var packetsReceived = 0
         /// `LinkSound.signs`.
         var signs = 0
         /// The size of the sound sent, without the packets' heads.
         var bytesSent = 0
         /// The energy of the sound sent and of the sound played, which silence adds nothing to.
         var energySent = 0.0
-        var energyPlayed = 0.0
+        package var energyPlayed = 0.0
+
+        package init() {}
     }
 
     /// The screen a link sends and the one it receives, as WebRTC's statistics count them, the
@@ -496,7 +498,7 @@ public actor WebRTCCallEngine: CallEngine {
         return renderer.pictures()
     }
 
-    func audioCounters(link id: String) async -> AudioCounters? {
+    package func audioCounters(link id: String) async -> AudioCounters? {
         guard let link = links[id] else { return nil }
         return await link.connection.audioCounters()
     }
@@ -508,7 +510,7 @@ public actor WebRTCCallEngine: CallEngine {
         return counters
     }
 
-    var openLinks: [String] { Array(links.keys) }
+    package var openLinks: [String] { Array(links.keys) }
 
     // MARK: Links
 

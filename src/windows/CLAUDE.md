@@ -105,6 +105,9 @@ ctest --test-dir src/windows/build/msvc `
   -R RelayIntegration.twoAccountsChatInAGroup -V
 ```
 
+The build makes `kannu-peer.exe` too, one person in a call for
+[src/call-lab](../call-lab/CLAUDE.md). It was not built or run on Windows yet.
+
 What the sealed engine exports, which is the `kannu_call_*` functions but the desktop portal's,
 and nothing else:
 

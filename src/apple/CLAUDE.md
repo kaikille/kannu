@@ -25,6 +25,9 @@ The Swift and SwiftUI app for Mac and iPhone. The rules and specs that every app
   room's rules, `GuestRoomsModel` with what a group knows of its guest room and `CallChoicesModel`
   with the person's choices for the sound of calls. Its tests need
   no host app and open no window.
+- `KannuCore/Sources/KannuPeer/`: `kannu-peer`, one person in a call without a window, for
+  [src/call-lab](../call-lab/CLAUDE.md). `KannuCore/Sources/KannuTesting/` holds the
+  `MemorySecretStore` that it shares with the tests. Neither is a part of the app.
 - `KannuCore/Sources/MarmotKit/`: MarmotKit's generated Swift, its privacy manifest and MDK's
   MIT licence, copied from a MarmotKit release. Never edited by hand: `scripts/sync-marmotkit.sh`
   replaces them.

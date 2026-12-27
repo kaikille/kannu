@@ -127,6 +127,8 @@ What the app keeps:
   by the desktop, after a sign-out too.
 - Each account's key in the desktop's keyring through the Secret Service, under the service
   `app.kannu`, or `app.kannu.test` for the test relay. On KDE Plasma, KWallet holds them.
+- `~/.cache/kannu/voice.log`, or `$XDG_CACHE_HOME/kannu/voice.log`, mode 600: what the voice room
+  and Marmot sent and received, written by debug builds only. Signing out leaves it.
 - Once the app has the map: `~/.cache/kannu/map`, or `$XDG_CACHE_HOME/kannu/map`, mode 700, the
   map's pictures of the areas looked at, at most 50 MB, and `places` beside it, the file of shops
   and other places, 12.5 MB.
@@ -144,8 +146,8 @@ xargs -d '\n' rm -v -- < src/linux/build-release/install_manifest.txt && \
   rmdir ~/.local/lib/kannu
 ```
 
-Then delete `~/.local/share/kannu`, `~/.config/Kannu` and, where the app has the map,
-`~/.cache/kannu`, and each account's key from the keyring. Not checked: a command that deletes the
+Then delete `~/.local/share/kannu`, `~/.config/Kannu` and, where there is one, `~/.cache/kannu`,
+and each account's key from the keyring. Not checked: a command that deletes the
 keys, since the keyring was not read here. An account whose key is saved nowhere else is gone for
 good once its key is deleted.
 
