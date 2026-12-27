@@ -1012,10 +1012,14 @@ What a device in the room does:
   of the two, offered that link itself and the link lives. It lives while it is being opened for the
   first time, answered or not, and while it is connected. So an offer that the higher device gave up,
   and that a relay hands over after its answer, changes nothing. Until 2026-12-27 it counted only
-  until the answer, and such an offer replaced the good link with one that nobody waited for, as [a
-  call of three](call-tests.md#what-three-in-one-room-showed) showed. Lari, 2026-12-27: "Yes, I do
-  accept it, and it is sufficient", the answer to whether a device should ignore a late offer while
-  the link from its own answered offer still works. Not put to Akira.
+  until the answer, and such an offer replaced the good link with one that nobody waited for. That
+  ended one of 55 test calls of three that day, in a link that failed 15 seconds later. Lari,
+  2026-12-27: "Yes, I do accept it, and it is sufficient", the answer to whether a device should ignore
+  a late offer while the link from its own answered offer still works. Not put to Akira. The code of
+  every app and of the guests' page has it since that day, each with a test. What is left:
+  - Android: neither the change nor its test was compiled or run.
+  - Windows: not built with it. It is in the code shared with Linux, whose tests pass.
+  - The guests' page: its tests pass, and the published page does not have it yet.
 - It takes an answer only from the device its offer named, carrying that offer's `link`, and only
   while the offer is unanswered.
 - At a leave it closes the link to that device.

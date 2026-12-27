@@ -168,9 +168,8 @@ On 2026-12-27, on the same Mac, the third peer a second Linux one, in a containe
   answer before the older offer. The lower then closed the link that was just connecting and answered the
   offer given up, which nobody waited for. Its link failed 15 seconds later. It takes
   three in a room, or two that join at the same moment. [The rule](design.md#rules) was changed the same
-  day, in every app and the guests' page. A test in each has the two events in that order. Those of the
-  Mac, Linux and the page failed under the old rule and pass under the new. Android's was not run.
-  With the new rule 12 calls of three of 12 passed, 10 directly and 2 through TURN.
+  day, and says what is left in which app. With the new rule 12 calls of three of 12 passed, 10 directly
+  and 2 through TURN.
 - One call ended in `sound`, by a fault of the peer as far as the logs tell. An offer that the other
   side's own replaces leaves a link that the engine still finishes before the room closes it. The peer
   took that one for a link of the call and waited for its sound. Such a link was seen open for a moment
