@@ -32,7 +32,7 @@ One small program without a window, `kannu-peer`, is one person in a call. It us
 
 | | Setup | What it answers | Same result each time | Where, always started by hand | State |
 | --- | --- | --- | --- | --- | --- |
-| A | Platform pairs on one machine, over a relay there | Whether two platforms understand each other | Yes, and a failure blocks a merge | The Mac with Linux in a container on the Mac | Built for two peers. Three in one room is next |
+| A | Platform pairs on one machine, over a relay there | Whether two platforms understand each other | Yes, and a failure blocks a merge | The Mac with Linux in a container on the Mac | Built. Three in one room run only when named, since [a known fault](#what-three-in-one-room-showed) ends some of those calls |
 | B | The network lab, made-up routers in one Linux container | Which networks connect directly, which need TURN, and whether a failure looks right | Yes, and a failure blocks a merge | Any machine with Docker | Built |
 | C | Two computers, a peer on each, over the default relay | Whether Windows understands Linux and the Mac, and whether a real network does what the lab says | No. A failure is looked into and blocks nothing | Akira's CachyOS desktop, with Windows in its virtual machine, and a Mac, once on a phone's hotspot | Not built |
 | D | One real call | The microphone, the speaker, echo and the permission questions | No | People, once for each release, one of them on mobile data | Not written |
@@ -50,7 +50,7 @@ phone on mobile data, may reach each other where their IPv4 routers would not le
 1. Each peer makes a throwaway account. One makes a group and invites the others, and texts go both
    ways.
 2. They join the room and send sound for 10 seconds. One mutes and unmutes.
-3. All leave and join again in the reverse order, so that each side makes the offer once.
+3. All leave and join again in the reverse order, so that each side of two makes the offer once.
 
 - Each step waits for something seen, with a time limit, and never for a fixed time.
 - A run passes when both ends are connected, about 50 sound packets a second arrive each way, and the
@@ -105,8 +105,9 @@ Each piece is one commit, made straight on the local branch, with no pull reques
 - **A**, `src/call-lab/pair.sh`, starts a relay and both peers, with `--turn` through a TURN server
   alone, and stops only what it started. The relay is strfry, for the reason in
   [A test relay on the Mac](design.md#a-test-relay-on-the-mac). The Linux peer runs in an x86-64
-  container on a Mac with Apple silicon too, since Marmot C has no build for Linux on ARM. Left: three
-  peers in one room. The peers take `--peers`, `pair.sh` starts two, and no call of three was tried.
+  container on a Mac with Apple silicon too, since Marmot C has no build for Linux on ARM. It starts two
+  peers, or the three it is given. Left: three peers in what it runs by itself, once
+  [the room's rule on crossed offers](design.md#open) is decided.
 - **B**, `src/call-lab/networks.sh`. Nothing is left.
 - **C** has no script. A person starts `kannu-peer` on each of two computers, over the default relay
   and the apps' STUN server, and pastes the account that one prints into the command of the other,
@@ -150,6 +151,30 @@ On 2026-12-27, on Lari's Mac with Apple silicon, the Linux peer in a container o
   `noiseIsSuppressedUnlessThePersonSwitchedItOff`, failed under Rosetta twice while something else
   kept the Mac busy, and passed 12 and 6 times in a row on their own. That load is the cause is
   Claude's guess. No message of a failure was kept.
+
+## What three in one room showed
+
+On 2026-12-27, on the same Mac, the third peer a second Linux one, in a container beside the first:
+
+- The first call of three connected, with sound both ways on all three links. Of 55 calls by the end
+  53 passed, 10 of them through TURN alone. The two that did not were looked into.
+- Three show what two cannot. A signal goes to the whole group, so who joins sees an offer meant for
+  another before the one meant for it, takes its sender for one it has no link to, and offers too. So
+  offers crossed in each of the 39 calls where they were counted, and how many each side makes differs
+  from call to call. The run counts them for two peers alone.
+- One call ended in `connection`, by a fault of the room's rules and not of the test. Two peers had
+  offered to each other. The higher gave its offer up and answered, and the relay handed over the
+  answer before the older offer. The lower then closed the link that was just connecting and answered the
+  offer given up, which nobody waited for. Its link failed 15 seconds later. The question that this
+  asks is under [Open](design.md#open). It takes three in a room, or two that join at the same moment.
+- One call ended in `sound`, by a fault of the peer as far as the logs tell. An offer that the other
+  side's own replaces leaves a link that the engine still finishes before the room closes it. The peer
+  took that one for a link of the call and waited for its sound. Such a link was seen open for a moment
+  as the others connected. The same end was not brought about on purpose. The peer now listens on the
+  links whose two descriptions are there, and this has not come back in 44 calls since. The pairs, the
+  Mac and Linux each way, passed 20 of 20 directly and 20 of 20 through TURN with it, and every case of
+  the network lab came out as expected once.
+- With the third peer broken on purpose, the reason named fitted for all four faults, each tried once.
 
 ## What the network lab showed
 

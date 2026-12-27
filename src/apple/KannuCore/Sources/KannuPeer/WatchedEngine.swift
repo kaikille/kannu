@@ -19,7 +19,7 @@ final class WatchedEngine: CallEngine {
         self.changesFingerprint = changesFingerprint
     }
 
-    var descriptions: [Descriptions] { noted.withLock { Array($0.values) } }
+    var descriptions: [String: Descriptions] { noted.withLock { $0 } }
 
     func start() async throws {
         noted.withLock { $0 = [:] }

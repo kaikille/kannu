@@ -230,7 +230,7 @@ final class Peer {
         if let error = room.error { throw Failure(reason: stage, detail: "the join failed: \(error)") }
         try await connect(round, since: joined)
         var result = RoundResult(
-            offered: watched.descriptions.count(where: \.isOffered),
+            offered: watched.descriptions.values.count(where: \.isOffered),
             connectedAfter: (ContinuousClock.now - joined) / .seconds(1), links: [])
         met.formUnion(room.participants.map(\.id))
 
@@ -258,15 +258,27 @@ final class Peer {
                 return links.count == others && links.allSatisfy { $0 == .connected }
             }
         } catch let failure as Failure where !failure.isTold {
-            let complete = watched.descriptions.count(where: \.isComplete)
+            let complete = watched.descriptions.values.count(where: \.isComplete)
             throw Failure(reason: complete >= others ? "connection" : "signalling", detail: failure.detail)
         }
+    }
+
+    /// Those whose two descriptions are there. An offer that the other device's own one replaced leaves
+    /// a link that the engine still finishes before the room closes it, and nothing is heard on that.
+    private func openLinks() async -> [String] {
+        let open = await engine.openLinks
+        let descriptions = watched.descriptions
+        return open.filter { descriptions[$0]?.isComplete == true }
     }
 
     /// Counts 10 seconds of sound on each link: 50 packets go out each second.
     private func listen() async throws -> [RoundResult.Link] {
         let counted = 500
-        let links = await engine.openLinks
+        var links: [String] = []
+        try await wait("the open link to every other peer") {
+            links = await openLinks()
+            return links.count == others
+        }
         try await wait("the first sound on every link", seconds: 20) {
             for link in links where await counters(link).packetsReceived < 50 { return false }
             return true

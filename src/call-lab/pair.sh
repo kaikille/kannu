@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
-# Setup A of src/docs/call-tests.md: two peers in one call on this machine, over a relay of its own
-# that nothing else reaches. The first peer makes the group and invites the second.
+# Setup A of src/docs/call-tests.md: two or three peers in one call on this machine, over a relay of
+# its own that nothing else reaches. The first peer makes the group and invites the others.
 #
-#   src/call-lab/pair.sh [--times N] [--at-once N] [--no-build] [--turn] [--break WHAT] [FIRST SECOND]
+#   src/call-lab/pair.sh [--times N] [--at-once N] [--no-build] [--turn] [--break WHAT]
+#                        [FIRST SECOND [THIRD]]
 #
-# FIRST and SECOND are mac or linux; without them it runs mac linux and then linux mac. --break
-# breaks one thing, in the second peer where it is a peer's, and passes when the reason fits:
+# Each peer is mac or linux; without them it runs mac linux and then linux mac. --break
+# breaks one thing, in the last peer where it is a peer's, and passes when the reason fits:
 # fingerprint, silent, relay or turn. With --turn the call goes through a TURN server of its own and no
 # other way, and --break turn leaves that server out. Two calls run at once unless --at-once says
 # otherwise, each with a relay and ports of its own. The results and logs are in src/call-lab/results.
@@ -22,7 +23,8 @@ at_once=2
 build=yes
 broken=
 turn=
-pairs=()
+peers=()
+places=(first second third)
 
 fail() { echo "pair.sh: $*" >&2; exit 2; }
 
@@ -33,14 +35,16 @@ while [ $# -gt 0 ]; do
     --no-build) build= ;;
     --turn) turn=yes ;;
     --break) broken="${2:?--break needs fingerprint, silent, relay or turn}"; shift ;;
-    mac | linux)
-      case "${2:-}" in mac | linux) ;; *) fail "name two peers, each mac or linux" ;; esac
-      pairs+=("$1 $2"); shift ;;
+    mac | linux) peers+=("$1") ;;
     *) fail "unknown: $1" ;;
   esac
   shift
 done
-[ ${#pairs[@]} -gt 0 ] || pairs=("mac linux" "linux mac")
+case ${#peers[@]} in
+  0) calls=("mac linux" "linux mac") ;;
+  2 | 3) calls=("${peers[*]}") ;;
+  *) fail "name two or three peers, each mac or linux" ;;
+esac
 case "$broken" in
   '') expected= ;;
   fingerprint) expected=connection ;;
@@ -55,7 +59,7 @@ pids=()
 stop_peers() {
   local pid
   for pid in ${pids[@]+"${pids[@]}"}; do kill "$pid" 2>/dev/null || true; done
-  docker rm -f "$relay-first" "$relay-second" "$relay-turn" "$relay" >/dev/null 2>&1 || true
+  docker rm -f "${places[@]/#/$relay-}" "$relay-turn" "$relay" >/dev/null 2>&1 || true
   for pid in ${pids[@]+"${pids[@]}"}; do wait "$pid" 2>/dev/null || true; done
   pids=()
 }
@@ -77,7 +81,7 @@ build_mac() {
 if [ -n "$build" ]; then
   mkdir -p "$lab/results"
   for platform in linux mac; do
-    case " ${pairs[*]} " in *" $platform "*) ;; *) continue ;; esac
+    case " ${calls[*]} " in *" $platform "*) ;; *) continue ;; esac
     echo "building the $platform peer"
     "build_$platform" >"$lab/results/build-$platform.log" 2>&1 || {
       tail -30 "$lab/results/build-$platform.log" >&2
@@ -86,10 +90,12 @@ if [ -n "$build" ]; then
   done
 fi
 
-# peer PLATFORM PLACE OTHER [ARGUMENTS]: starts one, its output in PLACE.out and its log in PLACE.log.
+# peer ORDER [ARGUMENTS]: starts one of the call's platforms, its output in PLACE.out and its log in
+# PLACE.log.
 peer() {
-  local platform="$1" place="$2" other="$3"; shift 3
-  local arguments=(--name "$place-$platform" --relay "ws://127.0.0.1:$port" --peers 2 "$@")
+  local order="$1" platform="${platforms[$1]}" place="${places[$1]}"; shift
+  local arguments=(--name "$place-$platform" --relay "ws://127.0.0.1:$port"
+    --peers "${#platforms[@]}" --order "$order" "$@")
   [ -z "$turn" ] || arguments+=(--turn "turn:127.0.0.1:$turn_port" --turn-user kannu --turn-password lab --turn-only)
   if [ "$platform" = mac ]; then
     mkdir "$own/$place"
@@ -100,8 +106,9 @@ peer() {
     # 127.0.0.1, which Docker gives containers under another address. Through TURN both send to the
     # server alone, which is beside the relay too.
     local reach='--loopback'
-    [ "$other" = linux ] || [ -n "$turn" ] ||
-      reach='--reach "$(getent ahostsv4 host.docker.internal | awk "NR == 1 { print \$1 }")"'
+    case "$turn ${platforms[*]}" in
+      ' '*mac*) reach='--reach "$(getent ahostsv4 host.docker.internal | awk "NR == 1 { print \$1 }")"' ;;
+    esac
     in_lab --name "$relay-$place" --network "container:$relay" \
       -e DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent/kannu-tests-use-no-keyring \
       "$image" bash -c "mkdir /tmp/peer && exec /build/kannu-peer --folder /tmp/peer $reach \"\$@\"" \
@@ -112,21 +119,28 @@ peer() {
 
 result() { grep '^{' "$out/$1.out" 2>/dev/null || echo '{"passed":false,"failure":"no result"}'; }
 
-# The reason of the peer that found it, the earliest stage where both did.
+# The reason of the peer that found it, the earliest stage where several did.
 reason() {
-  local found stage
-  found="$({ result first; result second; } | grep -v '"foundHere":false' || true)"
+  local found stage place
+  found="$(for place in "${used[@]}"; do result "$place"; done | grep -v '"foundHere":false' || true)"
   for stage in 'no result' relay invite signalling connection sound; do
     case "$found" in *"\"failure\":\"$stage\""*) echo "$stage"; return ;; esac
   done
 }
 
-# run FIRST SECOND: one call, in a subshell with its own relay, port, own and out.
+# Whether a peer started here still runs.
+any_runs() {
+  local pid
+  for pid in "${pids[@]}"; do ! kill -0 "$pid" 2>/dev/null || return 0; done
+  return 1
+}
+
+# run PLATFORM...: one call, in a subshell with its own relay, port, own and out.
 run() {
-  local started=$SECONDS broken_peer=() npub= ports=(-p "127.0.0.1:$port:$port")
+  local platforms=("$@") last=$(($# - 1)) used=("${places[@]:0:$#}")
+  local started=$SECONDS ports=(-p "127.0.0.1:$port:$port") invited=() broken_peer order npub place
   [ -z "$turn" ] || ports+=(-p "127.0.0.1:$turn_port:$turn_port/udp")
-  : >"$out/first.out"
-  : >"$out/second.out"
+  for place in "${used[@]}"; do : >"$out/$place.out"; done
   sed "s/port = .*/port = $port/" "$root/src/linux/core/tests/strfry.conf" >"$own/strfry.conf"
   docker run -d --rm --init --name "$relay" "${ports[@]}" --tmpfs /app/strfry-db \
     -v "$own/strfry.conf:/etc/strfry.conf:ro" dockurr/strfry:1.1.3 >/dev/null
@@ -146,48 +160,60 @@ run() {
       sleep 0.2
     done
   fi
-  case "$broken" in fingerprint | silent) broken_peer=(--break "$broken") ;; esac
   [ "$broken" != relay ] || docker pause "$relay" >/dev/null
 
-  peer "$2" second "$1" --order 1 ${broken_peer[@]+"${broken_peer[@]}"}
-  while [ -z "$npub" ]; do
-    npub="$(sed -n 's/^npub //p' "$out/second.out")"
-    kill -0 "${pids[0]}" 2>/dev/null || break
-    sleep 0.2
+  for ((order = 1; order <= last; order++)); do
+    broken_peer=()
+    case "$order $broken" in "$last fingerprint" | "$last silent") broken_peer=(--break "$broken") ;; esac
+    peer "$order" ${broken_peer[@]+"${broken_peer[@]}"}
   done
-  if [ -n "$npub" ]; then
-    peer "$1" first "$2" --order 0 --invite "$npub"
-    while kill -0 "${pids[0]}" 2>/dev/null || kill -0 "${pids[1]}" 2>/dev/null; do
+  for ((order = 1; order <= last; order++)); do
+    npub=
+    while [ -z "$npub" ]; do
+      npub="$(sed -n 's/^npub //p' "$out/${places[order]}.out")"
+      kill -0 "${pids[order - 1]}" 2>/dev/null || break
+      sleep 0.2
+    done
+    [ -z "$npub" ] || invited+=(--invite "$npub")
+  done
+  if [ ${#invited[@]} -eq $((2 * last)) ]; then
+    peer 0 "${invited[@]}"
+    while any_runs; do
       if [ $((SECONDS - started)) -gt 400 ]; then echo "  stopped after 400 seconds"; break; fi
       sleep 0.2
     done
   else
-    # The second found the fault before the first was started.
-    echo '{"passed":false,"failure":"none","foundHere":false}' >"$out/first.out"
+    # One found the fault before the first was started, and those that still wait for it did not.
+    local none='{"passed":false,"failure":"none","foundHere":false}'
+    echo "$none" >"$out/first.out"
+    for ((order = 1; order <= last; order++)); do
+      ! kill -0 "${pids[order - 1]}" 2>/dev/null || echo "$none" >>"$out/${places[order]}.out"
+    done
   fi
   [ -z "$turn" ] || docker logs "$relay-turn" >"$out/turn.log" 2>&1 || true
   stop_peers
 
-  local why
+  local why route=direct passed=0 offers= links
   why="$(reason)"
-  echo "  first:  $(result first)"
-  echo "  second: $(result second)"
-  local passed route=direct
   [ -z "$turn" ] || route=turn
-  passed="$(cat "$out/first.out" "$out/second.out" | grep -c '"passed":true' || true)"
-  # Each side has made the offer once.
-  local offers
-  offers="$(cat "$out/first.out" "$out/second.out" | grep -o '"offered":[0-9]*' | tr '\n' ' ' || true)"
+  for ((order = 0; order <= last; order++)); do
+    place="${places[order]}"
+    echo "  $place: $(result "$place")"
+    case "$(result "$place")" in *'"passed":true'*) passed=$((passed + 1)) ;; esac
+    offers+="$(result "$place" | grep -o '"offered":[0-9]*' | cut -d: -f2 | tr '\n' ' ' || true)"
+  done
+  links="$(for place in "${used[@]}"; do result "$place"; done | grep -o "\"route\":\"$route\"" | wc -l || true)"
   if [ -n "$broken" ]; then
     echo "  the reason named is ${why:-none}, expected $expected, $((SECONDS - started)) s"
     [ "$why" = "$expected" ]
-  elif [ "$passed" != 2 ]; then
+  elif [ "$passed" -ne $# ]; then
     echo "  failed: ${why:-no reason}, $((SECONDS - started)) s, logs in ${out#"$root/"}"
     return 1
-  elif [ "$offers" != '"offered":1 "offered":0 "offered":0 "offered":1 ' ]; then
+  elif [ $# = 2 ] && [ "$offers" != '1 0 0 1 ' ]; then
+    # Of three, who joins may offer as well: it sees an offer to another before the one to itself.
     echo "  failed: each side should offer once, in turns: $offers"
     return 1
-  elif [ "$(cat "$out/first.out" "$out/second.out" | grep -o "\"route\":\"$route\"" | wc -l)" -ne 4 ]; then
+  elif [ "$links" -ne $((2 * $# * last)) ]; then
     echo "  failed: not every link went $route"
     return 1
   else
@@ -208,8 +234,8 @@ finish() {
   batch=()
 }
 for ((time = 1; time <= times; time++)); do
-  for pair in "${pairs[@]}"; do
-    out="$lab/results/${pair/ /-}${turn:+-turn}${broken:+-$broken}-$time"
+  for call in "${calls[@]}"; do
+    out="$lab/results/${call// /-}${turn:+-turn}${broken:+-$broken}-$time"
     rm -rf "$out"
     mkdir -p "$out"
     (
@@ -221,9 +247,9 @@ for ((time = 1; time <= times; time++)); do
       mkdir "$own"
       trap stop_peers EXIT
       trap 'exit 130' INT TERM
-      echo "$pair${turn:+, through TURN}${broken:+, broken: $broken}, $time of $times"
+      echo "$call${turn:+, through TURN}${broken:+, broken: $broken}, $time of $times"
       # shellcheck disable=SC2086
-      run $pair
+      run $call
     ) >"$out/run.txt" 2>&1 &
     batch+=("$! $out")
     runs=$((runs + 1))

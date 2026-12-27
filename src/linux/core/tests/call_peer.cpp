@@ -51,8 +51,7 @@ struct Arguments {
     // Of joining in the first round; the second goes the other way round.
     std::size_t order = 0;
     bool loopbackOnly = false;
-    // Where the other peer's loopback address is reached from here, for a peer in a container and
-    // one on the machine around it.
+    // Where the loopback address of a peer on the machine around this one's container is reached.
     std::string reach;
     // For the network lab. The peer says "ready" before it joins and goes on once this file is there.
     std::string gate;
@@ -96,14 +95,16 @@ std::string withAnotherFingerprint(std::string sdp) {
     return sdp;
 }
 
-std::string withLoopbackAt(const std::string& address, const std::string& sdp) {
+// The description with each loopback address under this one too. The first stays, since another peer
+// may be in the same container, and the description does not say which of the two sent it.
+std::string withLoopbackAlsoAt(const std::string& address, const std::string& sdp) {
     std::string result;
     std::stringstream lines(sdp);
     for (std::string line; std::getline(lines, line);) {
-        if (line.rfind("a=candidate:", 0) == 0)
-            if (const auto at = line.find(" 127.0.0.1 "); at != std::string::npos)
-                line.replace(at + 1, 9, address);
         result += line + "\n";
+        if (line.rfind("a=candidate:", 0) != 0) continue;
+        if (const auto at = line.find(" 127.0.0.1 "); at != std::string::npos)
+            result += line.replace(at + 1, 9, address) + "\n";
     }
     return result;
 }
@@ -195,7 +196,7 @@ private:
                                                        : sdp;
     }
     std::string received(const std::string& sdp) const {
-        return arguments_.reach.empty() ? sdp : withLoopbackAt(arguments_.reach, sdp);
+        return arguments_.reach.empty() ? sdp : withLoopbackAlsoAt(arguments_.reach, sdp);
     }
 
     const std::shared_ptr<WebRTCCallEngine> engine_;
@@ -521,11 +522,27 @@ private:
         return route ? routeName(*route) : "no route";
     }
 
+    // Those whose two descriptions are there. An offer that the other device's own one replaced leaves
+    // a link that the engine still finishes before the room closes it, and nothing is heard on that.
+    std::vector<std::string> openLinks() {
+        const auto descriptions = watched_->descriptions();
+        auto links = engine_->openLinks();
+        std::erase_if(links, [&](const auto& link) {
+            const auto found = descriptions.find(link);
+            return found == descriptions.end() || !found->second.isComplete;
+        });
+        return links;
+    }
+
     // Counts 10 seconds of sound on each link: 50 packets go out each second.
     std::vector<LinkResult> listen() {
         constexpr std::uint64_t counted = 500;
         std::vector<LinkResult> results;
-        const auto links = engine_->openLinks();
+        std::vector<std::string> links;
+        wait("the open link to every other peer", [&] {
+            links = openLinks();
+            return links.size() == arguments_.peers - 1;
+        });
         wait(
             "the first sound on every link",
             [&] {

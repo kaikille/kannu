@@ -5,7 +5,7 @@ rules that every part shares are in [src/CLAUDE.md](../CLAUDE.md).
 
 ## Layout
 
-- `pair.sh`: setup A, two `kannu-peer` in one call on this machine, over a relay of its own.
+- `pair.sh`: setup A, two or three `kannu-peer` in one call on this machine, over a relay of its own.
 - `networks.sh`: setup B, two Linux peers behind made-up routers, each case in a container without a
   network. `network_lab.py` runs in there: it holds the cases with what is expected of each, makes the
   networks, checks them and judges the call.
@@ -36,13 +36,20 @@ Ten times each way, five calls at once, three minutes:
 src/call-lab/pair.sh --times 10 --at-once 5
 ```
 
-Two Linux peers, also on a machine that is no Mac:
+Three in one room, the first making the group. It may fail now and then as `connection`, by
+[a known fault](../docs/call-tests.md#what-three-in-one-room-showed) of the room's rules:
+
+```bash
+src/call-lab/pair.sh mac linux linux
+```
+
+Two or three Linux peers, also on a machine that is no Mac:
 
 ```bash
 src/call-lab/pair.sh linux linux
 ```
 
-The same through a TURN server of the run's own and no other way:
+All calls through a TURN server of the run's own and no other way:
 
 ```bash
 src/call-lab/pair.sh --turn

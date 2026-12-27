@@ -3162,6 +3162,14 @@ cannot connect directly, store releases, and what [The voice room](#the-voice-ro
   whole group and each link has a certificate of its own, so a device can compare them with no new
   event. Not solved: relays keep no order, so the copy can arrive before the original. Claude,
   2026-12-27, not put to a developer.
+- What a device does with an offer that comes after the answer to its own. When two devices offer at the
+  same moment, the higher one closes its own link and answers. Its answer can arrive before the offer it
+  gave up, since relays keep no order. By [the rules](#rules) that offer is new and the lower device's
+  own is answered, so it closes the good link and answers an offer that nobody waits for. That link
+  fails, and the two hear nothing of each other until a join is said again. Seen on 2026-12-27 in [a
+  test of three](call-tests.md#what-three-in-one-room-showed). Every app and the guests' page have the
+  same check in their code. Claude recommends that the lower device passes over an offer while the link
+  of its own answered offer lives, not put to a developer and not tried.
 - An outside review. Nobody independent has reviewed Kannu or its calls. Least Authority audited MDK
   and closed on 2026-03-20 with 43 issues, of which one stays unresolved by the choice of MDK's makers:
   a KeyPackage can be used more than once [73]. That was revision `a6815c7e`. The 0.21.0 that Kannu
