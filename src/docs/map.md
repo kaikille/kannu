@@ -7,8 +7,10 @@ A member shares where they are with a group, and the whole group sees it on a ma
 map follows it. Every rule, row and figure in this section is Claude's of that day, drawn from those
 words, and "Judgement" marks one with no source. It is a spec that every platform implements alike,
 as [The voice room](design.md#the-voice-room) is for a group's room. Built: since 2026-12-23 the
-rules in `kannu_core`, which Linux and Windows share, and since 2026-12-28 the map in the Linux app,
-which watches, see [The map on Linux](#the-map-on-linux). No app sends a position yet.
+rules in `kannu_core`, which Linux and Windows share, and since 2026-12-28 the map in the Linux and
+Mac apps, which watch, and in the iPhone app, which shares too, see
+[The map on Linux](#the-map-on-linux) and
+[The map on iPhone and Mac](#the-map-on-iphone-and-mac).
 
 Four choices were open. Doing as Mismeet does [9] settles the first two and part of the others. The
 rest are Claude's:
@@ -434,7 +436,9 @@ nothing to a group that does not get through them:
 | 7. Look at the list alone every 5 to 20 ms until it named each group once, counted from step 1 on and not from a listing that was there before. For the groups it has not named within 2 seconds, do step 1 once more, and never a third time | `marmot_account_recovery_status` | `account_recovery_status` |
 | 8. Go on with a group once the list named it since step 1 and it then passed steps 2 to 5 in every round for 3 seconds on end: the worker answered in time, `catching_up_group_ids_hex` did not name the group, all its relays were connected, its state was the right one and its epoch the same. Only then read its roster. The seconds begin again after each round that fails and after two rounds more than 1 second apart. A group that has not got there 10 seconds after step 1 is out. When over 5 seconds lie between two rounds, by a clock that counts sleep, the device slept and every group is out | `marmot_group_roster` | `group_roster` |
 
-The uniffi names were read at MDK's 0.21.0 tag and not called.
+The uniffi names were called on 2026-12-28, by MarmotKit 0.21.0 on the Mac, on strfry 1.1.3 and on a
+stand-in for a relay. On the stand-in made silent for new connections no try of 3 gave an answer,
+and 3 of 3 did once it spoke again. Not run on an iPhone or on Android.
 
 Each step closes a gap that was seen in a run, or in the code where that is said:
 
@@ -538,9 +542,10 @@ What this does not cover, with what was run and what was only read in MDK's code
   answer as whole and lists the group on, so that nothing goes out. Read, not run.
 - A relay less than about 5 ms away, on the same machine or in the same house, often counts as one
   that does not answer, by the table above, and the send is lost. So the relay tests for the map put
-  20 ms each way before the test relay. A relay a group reaches over the internet is farther. A Pi
-  relay in the house of one of the members reaches that member through Tailscale Funnel, whose time
-  was not measured.
+  20 ms each way before the test relay. On the Mac, with strfry and MarmotKit, no share started in
+  90 seconds in 3 of 3 runs without them, and one started at the first try in 8 of 8 with them, on
+  2026-12-28. A relay a group reaches over the internet is farther. A Pi relay in the house of one
+  of the members reaches that member through Tailscale Funnel, whose time was not measured.
 - A member who joined less than about 15 seconds ago gets no answer, so a start waits and tries
   again: Marmot does not list a group in that time (`MAINTENANCE_POST_EOSE_GRACE_SECS` in
   `crates/marmot-session/src/runtime.rs` at the 0.21.0 tag). Run: 10 of 10 reconnects in the first
@@ -776,7 +781,7 @@ The battery's cost is not measured on either phone, and no store text gives a fi
 | --- | --- | --- |
 | Android | MapLibre Native 13.8.1, the OpenGL build, BSD with two clauses [22] | OpenFreeMap's vector tiles, free and without a key [23], in styles of Kannu's own made from its Liberty and Dark |
 | iPhone | MapLibre Native 7.1.0 for iOS [35] | The same |
-| Mac | MapLibre Native 7.0.0 for macOS [36], once [the first try on the Mac](#the-first-try-on-the-mac) has held | The same |
+| Mac | MapLibre Native 7.0.0 for macOS [36], mended in each build, see [MapLibre on the Mac](#maplibre-on-the-mac) | The same |
 | Linux | Kannu's own code: which pictures to show, their store and the maths in `kannu_core`, drawn by an item in C++ as `ScreenView` is | OpenStreetMap's own server, 256 pixel pictures [24] |
 | Windows | The same core, drawn on a WinUI canvas | The same |
 
@@ -787,10 +792,10 @@ Qt version needs Qt Location for its ready item [37], and for Windows it has onl
 
 Until 2026-12-23 the iPhone and the Mac were to have Apple's map [21], see
 [Decisions](design.md#decisions). What is lost with it: its satellite pictures, Look Around and its
-3D view [39]. The two archives for Apple have the same file name, so each is to be a binary target
-of its own in `src/apple/KannuCore/Package.swift`, by address and checksum, as MarmotKit's two are.
-Not tried: MapLibre on an iPhone or a Mac, and whether Swift Package Manager takes two whose
-archives hold a framework of the same name.
+3D view [39]. The two archives for Apple have the same file name, and hold a framework of the same
+name, so each is a binary target of its own in `src/apple/KannuCore/Package.swift`, by address and
+checksum, as MarmotKit's two are. The app alone links them, through the product `KannuMapLibre`, so
+no test loads MapLibre. Both apps were built with them on 2026-12-28, and nothing was drawn yet.
 
 | | iPhone | Mac |
 | --- | --- | --- |
@@ -805,10 +810,16 @@ archives hold a framework of the same name.
   its makers warn that an app with a second one can end up with the wrong one and no encryption,
   without an error [40]. The dynamic framework takes SQLite from the system inside itself. The
   static archive leaves 31 of its functions to the app's linker. Both read from the archives on
-  2026-12-23, not run.
+  2026-12-23. In both built apps of 2026-12-28 Kannu's own program names no `libsqlite3`, and
+  MapLibre's framework names the system's. That an account's database stays encrypted beside it was
+  not run.
 - The styles are carried in the app. Out of Liberty come its layers of places, and names show in the
   local language, where it prefers English. Dark needs more: OpenFreeMap calls it not yet complete
-  and abandoned by its makers [41], and it prefers English names too.
+  and abandoned by its makers [41], and it prefers English names too. Its streets, water and names
+  could hardly be read, so they are made lighter: Claude, 2026-12-28, not put to a developer.
+  `src/apple/scripts/make-map-styles.sh` makes both from OpenFreeMap's, and Android can take the
+  same two files. Their makers' notices, and MapLibre's, are in the app as a file, which no screen
+  shows yet.
 - MapLibre asks OpenFreeMap for the letters of each text it draws. So the names of people and places
   are drawn by the app's own views and never handed to MapLibre, and Kannu's icons are in the app.
 - The credit is always visible on the map, with the real copyright sign in place of (c). On Android,
@@ -874,34 +885,95 @@ also with OpenGL on a virtual screen.
 Not checked: the app itself with the map, which nobody has started; OpenStreetMap's own server and
 the two relays for positions, which no test asks; the entry in KWallet; a graphics card.
 
-### The first try on the Mac
+### The map on iPhone and Mac
+
+Built on 2026-12-28, by Claude. The iPhone shares and watches, the Mac watches. Nobody has started
+either app with it yet, see "Not checked" below:
+
+| Part | What it does |
+| --- | --- |
+| The button | A map in the chat's header, with how many share while anyone does. It is counted from the group's stored events, as on Linux |
+| On the iPhone | The map fills the screen. The members' list is a panel of Kannu's own at its foot, over 40 or 70 percent of the height, and at its side where the screen is low. A system sheet would hide the map there. Its first row is the switch |
+| On the Mac | A panel beside the chat: 40 percent of the width, 360 points at least, and down to 240 where the chat would get less than 280. In less room than those two need it takes the chat's place, and Back or Escape leads back. The chat is then taken away, so that no message behind the map counts as read |
+| The map | MapLibre draws the ground and nothing else. The people, their names, the circle, the scale and the credit are views of Kannu's own on top. North stays up. On the Mac the buttons and the keys + and - go closer and farther, the arrow keys move it, and 0 and a button show everyone |
+| The people | A list: those who share first, with the age of the position and until when, then the rest. Picking someone on the map or in the list shows how accurate the position is, as a circle, and on the iPhone a button for directions. Only the iPhone gives distances. A screen reader gets the people from the list, and the marks are hidden from it |
+| The bar | On the iPhone, at the foot of every screen, sheet and cover: one row for each share that runs, with Stop, and what a Stop left undone |
+| Stop on the Mac | For a share that the person's phone runs. What is left to tell is kept in the keychain, beside the account's key, tried again every minute and when the window comes to the front, and goes on after a restart |
+
+Neither app has [signing out](design.md#signing-out) yet, so nothing calls `LocationShares.stopAll`
+or empties MapLibre's store.
+
+What the iPhone does where this file says nothing. Claude, 2026-12-28, Judgement, not put to a
+developer:
+
+- A measurement takes 45 seconds at most, and 15 when the system woke Kannu. One good to 20 m is
+  used at once, one good to 100 m after 10 seconds, else the best there is at the limit. A share
+  starts with a position up to 60 seconds old.
+- The open map never asks for the permission. It shows this phone's own dot when Kannu has it.
+- "Allow Once" that ran out counts as a permission taken away, and so ends the shares.
+- Coming back from Control Center or from a call's banner sends nothing. Coming back from another
+  app does.
+- A share's end is worked out when the person presses, so the time spent on the system's question is
+  part of it.
+- When only the word of a share's end is left, the background refresh is asked for 15 minutes ahead.
+- A mark in the app's settings says that a share runs, with no group and no place, so that an app
+  that the system starts asks for its wakes before it could read the keychain.
+
+And both apps:
+
+- The map opens at least 400 m across, wider around a rough position. A group on both sides of the
+  180th meridian is not framed well.
+- "The map did not load" comes after a picture that failed, or after 8 seconds without one.
+- Before there is a place to show, a line of text stands where the map goes, and no picture is
+  fetched.
+- MapLibre writes messages that can hold a picture's address to the system's log until it is told
+  not to, so Kannu tells it before anything else.
+- The connections to the relays for positions are opened 50 ms apart. On macOS 27.3 one of several
+  opened in the same moment now and then waited for 60 seconds without a word, in 16 of 500 tries
+  with three, and in none of 1,000 so spaced. Claude, 2026-12-28, in a test on the Mac.
+
+Tested on 2026-12-28, with places nobody is at, no window and no public server: the rules of a
+share, the proof that a relay answered, the transport, when the iPhone sends and what the map
+frames, by unit tests on the Mac. On strfry 1.1.3 on the same Mac, 20 ms away, a share of one
+account reached another one's map and ended there. Both apps were built, unsigned.
+
+Not checked: everything that only a running app shows. That is the map on a screen, with its
+gestures, keys, VoiceOver and dark style; the permission questions; every wake of a closed app and
+whether its time is enough; the keychain; OpenFreeMap and the two relays for positions, which no
+test asks; and the battery.
+
+### MapLibre on the Mac
 
 MapLibre's release for the Mac is the first since 2021, and its guide calls the platform "not
-actively maintained" [43]. By its file it does not start as released: for Apple's processors it
-asks for `libpng16.16.dylib`, `libjpeg.8.dylib` and `libwebp.7.dylib` under `/opt/homebrew/opt`. A
-Mac without Homebrew's three libraries refuses to load it. With them macOS is expected to refuse
-too, since the hardened runtime wants them signed by the same team. It uses none of the three: they
-come from three flags in its build file [44]. Read on 2026-12-23 on Linux, not run on a Mac.
+actively maintained" [43]. As released it does not start inside Kannu, seen on 2026-12-28 on Akira's
+Mac with macOS 27.3:
 
-So the Mac gets one sitting of its own before its map is built. It opens a window, so Akira is asked
-first:
+- For Apple's processors it asks for `libpng16.16.dylib`, `libjpeg.8.dylib` and `libwebp.7.dylib`
+  under `/opt/homebrew/opt`. A Mac without Homebrew has none of them, and one that has them refuses
+  them in an app with the hardened runtime: "different Team IDs". It uses no function of the three.
+  They come from three flags in its build file [44].
+- Its folder is laid out as an iPhone's framework, which Xcode refuses in a Mac app.
 
-1. A bare window outside the checkout, built with Kannu's Xcode, sandbox, hardened runtime and
-   signing, with one `MLNMapView` on the centre of Helsinki and the Mac's archive as a binary
-   target.
-2. If it does not start, for the trial alone: an empty library put in place of the three with
-   `install_name_tool -change`, and the framework signed again.
-3. OpenFreeMap's Liberty, then Dark, and one mark that can be tapped.
-4. The memory with `footprint`: the empty window, the map at rest, and after a minute of moving it.
-5. MarmotKit linked into the same window: `otool -L` names no `libsqlite3` for the program, and the
-   database of an account made there does not begin with `SQLite format 3`. `shared.sqlite3` is
-   never encrypted and proves nothing.
+So a step of every Mac build, `src/apple/scripts/mend-maplibre.sh`, mends the copy in the app. It
+lays the framework out as the Mac has them, with `Versions/A`, leads the three names to
+`/usr/lib/libz.1.dylib`, a library of macOS's own, and signs it as the app is signed. The build
+fails when a library from outside macOS is left. The step runs outside Xcode's sandbox for scripts,
+on the Mac alone. A framework built from the source without the three flags, about 10 GB of disk and
+1 to 2 hours by one user's account [45], is not needed. A release without them makes the step
+needless.
 
-It has held when 1 or 2, and 3 and 5 work, and the map takes under 300 MB more than the empty
-window, Judgement. The app then takes a framework built from the source at that tag without the
-three flags, about 10 GB of disk and 1 to 2 hours by one user's account [45], or a later release
-without them.
+Shown on 2026-12-28 without a window: the mended library, signed by Akira's team, loads in a program
+with the hardened runtime, and the released one is refused there. The Mac app builds with it.
 
+Not run, since it opens a window, and Akira is asked first:
+
+1. The map of the centre of Helsinki in a bare window, in the light style and the dark one, with one
+   mark that can be clicked.
+2. The memory with `footprint`: the empty window, the map at rest, and after a minute of moving it.
+3. MarmotKit in the same window: the database of an account made there does not begin with `SQLite
+   format 3`. `shared.sqlite3` is never encrypted and proves nothing.
+
+It has held when 1 and 3 work and the map takes under 300 MB more than the empty window, Judgement.
 If it does not hold, the Mac draws OpenStreetMap's pictures as Linux and Windows do, by the same
 rules, through `MKTileOverlay` [46]. Not checked: whether Apple's map view then still asks Apple
 for the area. If so, a view of Kannu's own draws them. The iPhone stays on MapLibre either way.
@@ -1297,7 +1369,9 @@ What a device keeps: the two share events in Marmot's encrypted database like an
 hold keys and times and no position; on the phone that shares, the share's keys, its group, its
 end, the members' device counts, the group's epoch and the time of its last event; on a device
 whose Stop for another one's share has not reached the group yet, that share's id, group and end;
-positions in memory only, others' and its own; the map's pictures; and the file of places. Never
+positions in memory only, others' and its own, but for the middle of the circle that an iPhone
+watches, which the system has to know while Kannu is closed; the map's pictures; and the file of
+places. Never
 logged: a position, a share's keys, the address of a picture, and a place someone tapped, searched
 for or proposed.
 

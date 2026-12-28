@@ -13,11 +13,11 @@ its root.
 
 | What | Where | From |
 | --- | --- | --- |
-| The Mac app | `/Applications/Kannu.app`, bundle identifier `app.kannu.mac`, 136 MB with the WebRTC framework inside | the signed Mac build, `src/apple/build/Build/Products/Debug/Kannu.app`, copied with `ditto` |
+| The Mac app | `/Applications/Kannu.app`, bundle identifier `app.kannu.mac`, 155 MB with the WebRTC and MapLibre frameworks inside | the signed Mac build, `src/apple/build/Build/Products/Debug/Kannu.app`, copied with `ditto` |
 | The iPhone app | the iPhone, bundle identifier `app.kannu.ios` | the signed iPhone build, `src/apple/build/Build/Products/Debug-iphoneos/Kannu.app`, installed with `xcrun devicectl` |
 | The signing setup | `src/apple/.team-id`, `src/apple/.device-id` and `src/apple/.asc-key`, git-ignored | written by hand, as `src/docs/development.md` says |
-| The build | `src/apple/Kannu.xcodeproj`, `src/apple/build` and `src/apple/KannuCore/.build`, git-ignored, about 10 GB together after the builds and tests in `src/apple/CLAUDE.md` | XcodeGen, Xcode and `swift test` |
-| Downloaded frameworks | `~/Library/Caches/org.swift.swiftpm/artifacts`, one file per archive: WebRTC 687 MB, MarmotKit for iPhone 81 MB and for Mac 41 MB | Swift Package Manager, at the first resolve |
+| The build | `src/apple/Kannu.xcodeproj`, `src/apple/build` and `src/apple/KannuCore/.build`, git-ignored, about 11 GB together after the builds and tests in `src/apple/CLAUDE.md` | XcodeGen, Xcode and `swift test` |
+| Downloaded frameworks | `~/Library/Caches/org.swift.swiftpm/artifacts`, one file per archive: WebRTC 687 MB, MapLibre for iPhone 167 MB and for Mac 114 MB, MarmotKit for iPhone 81 MB and for Mac 41 MB | Swift Package Manager, at the first resolve |
 
 ## What the Mac app keeps
 
@@ -28,19 +28,24 @@ holds:
 - `Data/Library/Application Support/Kannu/marmot`: MarmotKit's databases, kept out of backups.
   The keys that encrypt them stay on the Mac.
 - `Data/Library/Preferences/app.kannu.mac.plist`: the choices for the sound of calls, such as the
-  push-to-talk key, the picked microphone and each person's volume, once one was changed.
+  push-to-talk key, the picked microphone and each person's volume, once one was changed, and that
+  the map's first line was read.
 - `Data/Library/Caches/voice.log`: what the voice room sent and received, written by debug builds
   only. The same lines go to the system log under the subsystem `app.kannu`, where macOS drops
   old entries by itself.
-- Once the app has the map: `Data/Library/Application Support/app.kannu.mac/.mapbox`, the map's data
-  for the areas looked at, at most 50 MB, and for the areas the person saved, up to 50 MB each. And
-  `Data/Library/Application Support/Kannu/places`, the file of shops and other places.
+- `Data/Library/Application Support/app.kannu.mac/.mapbox`, from the first look at the map on: the
+  map's data for the areas looked at, at most 50 MB. Once the app can save areas, those too, up to
+  50 MB each.
+- Once the app has the map's places: `Data/Library/Application Support/Kannu/places`, the file of
+  shops and other places.
 
 Not checked: what the container holds. It was not listed, so that macOS would put no permission
 question on the screen.
 
 Each account's key is a password item in the login keychain under the service `app.kannu`, which
-MarmotKit writes.
+MarmotKit writes. Beside it, under `app.kannu.location-shares`: a Stop of the phone's location share
+that the group has not been told of yet. In an app started on a test relay the two are
+`app.kannu.test` and `app.kannu.test.location-shares`.
 
 The first time the Mac joins a voice room, macOS asks whether Kannu may use the microphone and
 keeps the answer. Not checked: where macOS keeps it, since its privacy database could not be read
@@ -51,15 +56,19 @@ here, and whether macOS asks about the local network or screen recording too.
 From the code, not checked on the phone:
 
 - The app's container holds MarmotKit's databases under `Library/Application Support/Kannu/marmot`,
-  kept out of backups, and in debug builds `Library/Caches/voice.log`. Once the app has the map, it
-  also holds the map's data under `Library/Application Support/app.kannu.ios/.mapbox`, at most
-  50 MB and up to 50 MB more for each area the person saved, and the file of shops and other places
-  under `Library/Application Support/Kannu/places`.
+  kept out of backups, and in debug builds `Library/Caches/voice.log`. From the first look at the
+  map on it also holds the map's data under `Library/Application Support/app.kannu.ios/.mapbox`, at
+  most 50 MB. Once the app can save areas and has the map's places, up to 50 MB more for each area
+  the person saved, and the file of shops and other places under
+  `Library/Application Support/Kannu/places`.
+- Its settings hold that a location share runs, with no group and no place.
 - Each account's key is in the iPhone's keychain under the service
   `app.kannu.after-first-unlock-v1`, readable after the first unlock and only on that iPhone, as
-  MarmotKit 0.21.0 writes it.
+  MarmotKit 0.21.0 writes it. The keys of the location shares that this iPhone runs are under
+  `app.kannu.location-shares`, readable at the same times and only on that iPhone too.
 - The iPhone asks whether Kannu may use the microphone and reach devices on the local network the
-  first time it joins a voice room, and keeps both answers.
+  first time it joins a voice room, and keeps both answers. When the person first shares their
+  location it asks for that, and whether Kannu may use it while it is closed.
 
 ## Removing it
 
@@ -75,6 +84,13 @@ On the Mac:
 
   ```bash
   security delete-generic-password -s app.kannu
+  ```
+
+- Delete what is left of a Stop of the phone's location share, the same way. With nothing left the
+  command fails at once:
+
+  ```bash
+  security delete-generic-password -s app.kannu.location-shares
   ```
 
 - Make macOS forget the microphone answer:
@@ -96,8 +112,8 @@ Not checked: whether iOS deletes the app's keychain items with it.
 In the clone, delete `src/apple/Kannu.xcodeproj`, `src/apple/build` and
 `src/apple/KannuCore/.build`, or the whole clone, which takes the signing setup with it. The
 downloaded frameworks in `~/Library/Caches/org.swift.swiftpm/artifacts` are the files whose
-names hold `livekit_webrtc_xcframework` and `marmotkit`. Swift Package Manager downloads them
-again when a build needs them.
+names hold `livekit_webrtc_xcframework`, `marmotkit` and `maplibre`. Swift Package Manager
+downloads them again when a build needs them.
 
 ## On Linux
 

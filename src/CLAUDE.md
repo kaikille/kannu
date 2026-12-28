@@ -123,13 +123,14 @@ only once its Read tool opens a file in that folder, and not for a shell command
   `src/guest-page/tests/rooms.mjs`: deriving one takes 600000 rounds.
 - The live map's events and rules are a spec in `src/docs/map.md` that every platform implements
   too. Change it there first, then in `LocationShareNotice`, `PositionEvent` and `LocationShares`
-  of `kannu_core`, and in each app that has them. A member's position never travels as a group
-  event, and no log names a position, a share's keys, a map picture's address or a place someone
-  tapped, searched for or proposed. The map and the file of places are a spec there too, under
-  "Drawing the map" and "Places on the map".
+  of `kannu_core`, in `LiveMap/` of the Apple app's `KannuCore`, and in each app that has them. A
+  member's position never travels as a group event, and no log names a position, a share's keys, a
+  map picture's address or a place someone tapped, searched for or proposed. The map and the file of
+  places are a spec there too, under "Drawing the map" and "Places on the map".
 - Marmot's own catch-up says OK on a connection that is open and silent. So a position, which may go
   out only when nobody was taken out of the group meanwhile, waits for the steps of the spec's
-  "Proof that a relay answered", `ChatService::catchUp` in `kannu_core`.
+  "Proof that a relay answered", `ChatService::catchUp` in `kannu_core` and `KannuClient.catchUp` in
+  the Apple app.
 - The feed's events and rules are a spec in `src/docs/feed.md` that every platform implements too.
   Change them there first. No log holds a post or its id.
 - The status's event and rules are a spec in `src/docs/status.md` that every platform implements
@@ -153,17 +154,17 @@ only once its Read tool opens a file in that folder, and not for a shell command
   member's position in an event only a key handed out in the group opens, and a call's sound over
   links whose certificates the group vouched for. A guest reads the guest room they were let into,
   and nothing of the group. Public by design are an account's profile, relay lists and KeyPackage.
-  What the map tells others, on Linux and once another app has it, is in the spec's "The live map"
-  and nowhere else: the server of its pictures sees which area is on the screen, the host of the
-  file of places sees that a device has Kannu, and the maps app a person opens for directions, or a
-  place's website or phone, gets that one position, visit or call. Two more are planned. One is by
-  Akira's words of 2026-12-23, "everyone also", the answer to whether only the group should see the
-  feed's posts: what a person posts in the public feed is open to anyone, under a key of its own and
-  never the Kannu account's. It comes after the group's feed, whose posts stay inside the rule, and
-  nothing of a group ever goes there, see the spec's "The public feed". The other is in the spec's
-  "Money between friends", by Claude: at a payment over Lightning the server of the friend's address
-  learns the sum and the payer's network address, and the two servers that give bitcoin's price see
-  that a money screen is open.
+  What the map tells others is in the spec's "The live map" and nowhere else: the server of its
+  pictures sees which area is on the screen, the host of the file of places sees that a device has
+  Kannu, and the maps app a person opens for directions, or a place's website or phone, gets that
+  one position, visit or call. Two more are planned. One is by Akira's words of 2026-12-23,
+  "everyone also", the answer to whether only the group should see the feed's posts: what a person
+  posts in the public feed is open to anyone, under a key of its own and never the Kannu account's.
+  It comes after the group's feed, whose posts stay inside the rule, and nothing of a group ever
+  goes there, see the spec's "The public feed". The other is in the spec's "Money between friends",
+  by Claude: at a payment over Lightning the server of the friend's address learns the sum and the
+  payer's network address, and the two servers that give bitcoin's price see that a money screen is
+  open.
 - The app's name is Kannu. The folder, the repository and identifiers are lowercase `kannu`.
 - The code is AGPL-3.0-or-later with the app store exception in `LICENSE-APP-STORE-EXCEPTION` and
   the one for Microsoft's libraries in `LICENSE-WINDOWS-EXCEPTION`, everything else CC BY-SA 4.0.
