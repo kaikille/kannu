@@ -10,7 +10,9 @@ The Swift and SwiftUI app for Mac and iPhone. The rules and specs that every app
 - `Kannu/`: the app target, SwiftUI views only, one set for both platforms. Every text a person
   reads is in `Localizable.xcstrings`, and the texts of the system's permission questions in
   `InfoPlist.xcstrings`. `Kannu-macOS.entitlements` is the Mac sandbox, `Kannu-iOS.plist` the
-  Info.plist keys Xcode cannot generate from `project.yml`.
+  Info.plist keys Xcode cannot generate from `project.yml`. `PrivacyInfo.xcprivacy` names each API
+  the app uses that Apple wants a reason for, such as `UserDefaults`: one more goes in there with
+  the code that uses it.
 - `KannuCore/`: a local Swift package with everything that is not a view. `Client/` holds
   `KannuClient`, the one object that talks to MarmotKit, behind the `ChatService` protocol;
   `Calls/` the voice room's events, `WebRTCCallEngine`, the one file that imports WebRTC,
