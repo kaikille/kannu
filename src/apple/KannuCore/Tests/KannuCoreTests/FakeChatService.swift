@@ -60,6 +60,25 @@ actor FakeChatService: ChatService {
     private(set) var waitingMembers = 0
     /// Carries what this account sends to the other accounts of a test.
     var hub: FakeGroupHub?
+    /// What a location share asks of a group.
+    private var rosters: [String: GroupRoster] = [:]
+    private var rosterFailures: [String: KannuError] = [:]
+    private var duringRoster: Hook?
+    private var beforeSendEvent: (@Sendable (SentEvent) async -> Void)?
+    private var sendEventFailure: KannuError?
+    /// Whether what is sent stays here until `publishHeld`, `dropHeld` or `refuseHeld`.
+    private var holdsBack = false
+    private var storedEvents: [GroupEvent] = []
+    private var heldEvents: [GroupEvent] = []
+    private var refusedEvents: [GroupEvent] = []
+    private var clock: @Sendable () -> Date = { Date() }
+    private var silent: Set<String> = []
+    private var catchUpFailure: KannuError?
+    private var duringCatchUp: Hook?
+    /// The groups each catch-up was asked for.
+    private(set) var catchUps: [[String]] = []
+
+    typealias Hook = @Sendable () async -> Void
 
     struct SentEvent: Equatable {
         var kind: UInt64
@@ -76,6 +95,64 @@ actor FakeChatService: ChatService {
     func set(notReadyCount: Int) { self.notReadyCount = notReadyCount }
     func set(members: [String], ofGroup groupID: String) {
         groupMembers[groupID] = members.map { GroupMember(id: $0, displayName: $0.capitalized) }
+        change(groupID) { $0.devices = Dictionary(uniqueKeysWithValues: members.map { ($0, 1) }) }
+    }
+    func set(deviceCount: Int, of memberID: String, inGroup groupID: String) {
+        change(groupID) { $0.devices[memberID] = deviceCount }
+    }
+    func set(epoch: UInt64, ofGroup groupID: String) { change(groupID) { $0.epoch = epoch } }
+    /// This device is in every group until told otherwise.
+    func set(isInGroup: Bool, _ groupID: String) { change(groupID) { $0.isThisDeviceIn = isInGroup } }
+    /// Without an event, as MarmotKit may leave it. Nothing can be sent to the group from then on.
+    func disband(_ groupID: String) {
+        change(groupID) {
+            $0.isThisDeviceIn = false
+            $0.isDisbanded = true
+        }
+    }
+    /// Fails `roster` alone, for one group.
+    func set(rosterFailure: KannuError?, ofGroup groupID: String) { rosterFailures[groupID] = rosterFailure }
+    /// Runs inside `roster`, once it has the answer.
+    func onRoster(_ during: Hook?) { duringRoster = during }
+    /// Runs inside `sendGroupEvent`, before the group has the event.
+    func onSendEvent(_ before: (@Sendable (SentEvent) async -> Void)?) { beforeSendEvent = before }
+    /// Fails `sendGroupEvent` alone.
+    func set(sendEventFailure: KannuError?) { self.sendEventFailure = sendEventFailure }
+    func set(holdsBack: Bool) { self.holdsBack = holdsBack }
+    func publishHeld() async {
+        let held = heldEvents
+        heldEvents = []
+        for event in held {
+            guard case .message(let message) = event.payload else { continue }
+            await hub?.carry(
+                kind: message.kind, content: message.content, groupID: event.groupID, from: message.senderID)
+        }
+    }
+    func dropHeld() { heldEvents = [] }
+    /// Leaves what is held back among the stored events for good, as MarmotKit does with one it
+    /// refused.
+    func refuseHeld() {
+        refusedEvents += heldEvents
+        heldEvents = []
+    }
+    /// Dates what is held back.
+    func set(clock: @escaping @Sendable () -> Date) { self.clock = clock }
+    /// Takes a stored message away, as MarmotKit does once the group went on without it.
+    func invalidate(_ content: String) {
+        storedEvents.removeAll {
+            if case .message(let message) = $0.payload { message.content == content } else { false }
+        }
+    }
+    /// Fails `catchUp` alone.
+    func set(catchUpFailure: KannuError?) { self.catchUpFailure = catchUpFailure }
+    /// The relays of a silent group never answer in `catchUp`.
+    func set(isSilent: Bool, _ groupID: String) {
+        if isSilent { silent.insert(groupID) } else { silent.remove(groupID) }
+    }
+    /// Runs inside `catchUp`, for what the relays held back.
+    func onCatchUp(_ during: Hook?) { duringCatchUp = during }
+    private func change(_ groupID: String, _ apply: (inout GroupRoster) -> Void) {
+        apply(&rosters[groupID, default: GroupRoster(isThisDeviceIn: true)])
     }
     func set(hub: FakeGroupHub) { self.hub = hub }
     func set(holdsMembers: Bool) { self.holdsMembers = holdsMembers }
@@ -103,8 +180,10 @@ actor FakeChatService: ChatService {
     var openChatFeeds: Int { chatFeeds.count }
     var openConversationFeeds: Int { conversationFeeds.count }
     private(set) var pushedEvents = 0
+    /// Hands the event to everyone who reads the group events. A message is stored too.
     func push(event: GroupEvent) {
         pushedEvents += 1
+        if case .message = event.payload { storedEvents.append(event) }
         eventFeeds.forEach { $0.yield(event) }
     }
     var openEventFeeds: Int { eventFeeds.count }
@@ -124,6 +203,15 @@ actor FakeChatService: ChatService {
             guard (try? await Task.sleep(for: .milliseconds(5))) != nil else { return true }
         }
         return connections.removeFirst()
+    }
+
+    func catchUp(_ groupIDs: [String], account: Account) async throws -> Set<String> {
+        try Task.checkCancellation()
+        catchUps.append(groupIDs)
+        try failIfAsked()
+        if let catchUpFailure { throw catchUpFailure }
+        await duringCatchUp?()
+        return Set(groupIDs).filter { !silent.contains($0) && rosters[$0]?.isDisbanded != true }
     }
 
     func accounts() async throws -> [Account] { storedAccounts }
@@ -269,16 +357,52 @@ actor FakeChatService: ChatService {
         return list
     }
 
+    func roster(ofGroup groupID: String, account: Account) async throws -> GroupRoster {
+        try failIfAsked()
+        if let failure = rosterFailures[groupID] { throw failure }
+        // The roster as it was when asked for, however late the answer.
+        let roster = rosters[groupID] ?? GroupRoster(isThisDeviceIn: true)
+        await duringRoster?()
+        return roster
+    }
+
     func sendGroupEvent(
         kind: UInt64, content: String, tags: [[String]], toGroup groupID: String, account: Account
-    ) async throws {
+    ) async throws -> Bool {
         // MarmotKit does not even begin to send from a cancelled task.
         try Task.checkCancellation()
         if holdsEvents { waitingEvents.append(kind) }
         while holdsEvents { try await Task.sleep(for: .milliseconds(5)) }
+        let event = SentEvent(kind: kind, content: content, groupID: groupID)
+        await beforeSendEvent?(event)
         try failIfAsked()
-        sentEvents.append(SentEvent(kind: kind, content: content, groupID: groupID))
+        if let sendEventFailure { throw sendEventFailure }
+        if rosters[groupID]?.isDisbanded == true { throw KannuError.other("disbanded") }
+        sentEvents.append(event)
+        if holdsBack {
+            let message = GroupMessage(
+                id: "held-\(sentEvents.count)", senderID: account.id, kind: kind, content: content, tags: tags,
+                sentAt: clock())
+            heldEvents.append(GroupEvent(accountID: account.id, groupID: groupID, payload: .message(message)))
+            return false
+        }
         await hub?.carry(kind: kind, content: content, groupID: groupID, from: account.id)
+        return true
+    }
+
+    func storedGroupEvents(
+        inGroup groupID: String, kinds: [UInt64], account: Account
+    ) async throws -> [StoredGroupEvent] {
+        try failIfAsked()
+        let stored = { (events: [GroupEvent], isPublished: Bool) in
+            events.compactMap { event -> StoredGroupEvent? in
+                guard case .message(let message) = event.payload, event.groupID == groupID,
+                    event.accountID == account.id, kinds.contains(message.kind)
+                else { return nil }
+                return StoredGroupEvent(message: message, isPublished: isPublished)
+            }
+        }
+        return stored(storedEvents, true) + stored(heldEvents, false) + stored(refusedEvents, false)
     }
 
     func groupEvents() async -> AsyncStream<GroupEvent> {

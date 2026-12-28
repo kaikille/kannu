@@ -19,8 +19,13 @@ struct ChatsView: View {
         self.account = account
         self.service = service
         self.session = session
-        _list = State(initialValue: ChatListModel(account: account, service: service))
-        _connection = State(initialValue: ConnectionModel(service: service))
+        _list = State(
+            initialValue: ChatListModel(account: account, service: service) {
+                await session.endShares(beforeAccepting: $0)
+            })
+        _connection = State(
+            initialValue: ConnectionModel(
+                service: service, cameBack: { Task { await session.resumeShares() } }))
         let voice = VoiceRoomModel(account: account, service: service, choices: session.choices)
         _voice = State(initialValue: voice)
         _guests = State(

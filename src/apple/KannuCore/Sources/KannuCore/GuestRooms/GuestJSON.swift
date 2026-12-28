@@ -25,9 +25,10 @@ enum GuestJSON {
     /// The largest whole number that JavaScript, and so the guests' page, holds exactly.
     static let maxWhole = 9_007_199_254_740_991
 
-    /// Nil for text the rules refuse.
-    init?(_ text: some Sequence<UInt8>) {
-        var reader = Reader(text: Array(text))
+    /// Nil for text the rules refuse. With `holdsNumbers` a number too large or too small for a
+    /// double is refused too, as in the live map's events.
+    init?(_ text: some Sequence<UInt8>, holdsNumbers: Bool = false) {
+        var reader = Reader(text: Array(text), holdsNumbers: holdsNumbers)
         guard let value = reader.document() else { return nil }
         self = value
     }
@@ -72,9 +73,13 @@ enum GuestJSON {
 
     private struct Reader {
         let text: [UInt8]
+        let holdsNumbers: Bool
         private var at = 0
 
-        init(text: [UInt8]) { self.text = text }
+        init(text: [UInt8], holdsNumbers: Bool) {
+            self.text = text
+            self.holdsNumbers = holdsNumbers
+        }
 
         mutating func document() -> GuestJSON? {
             // What is no UTF-8 comes back repaired, and so changed.
@@ -200,7 +205,14 @@ enum GuestJSON {
                 guard digits() else { return nil }
             }
             // One too large to hold is no whole number, and no fault in a field nobody reads.
-            return .number(Double(String(decoding: text[start..<at], as: UTF8.self)) ?? .infinity)
+            let number = Double(String(decoding: text[start..<at], as: UTF8.self)) ?? .infinity
+            if holdsNumbers {
+                // Swift reads one that is too small as zero.
+                let digits = text[start..<at].prefix { $0 | 0x20 != UInt8(ascii: "e") }
+                let isZero = !digits.contains { (UInt8(ascii: "1")...UInt8(ascii: "9")).contains($0) }
+                guard number.isFinite, number != 0 || isZero else { return nil }
+            }
+            return .number(number)
         }
 
         private mutating func digits() -> Bool {

@@ -4,7 +4,15 @@ import SwiftUI
 @main
 struct KannuApp: App {
     @State private var session = SessionModel(
-        guestRelays: KannuConfiguration.guestRelays(testRelay: KannuApp.testRelay), choices: KannuApp.choices
+        guestRelays: KannuConfiguration.guestRelays(testRelay: KannuApp.testRelay), choices: KannuApp.choices,
+        makeShares: { account, service in
+            try await LocationShares(
+                account: account, service: service,
+                transport: RelayPositionTransport(
+                    relays: KannuConfiguration.positionRelays(testRelay: KannuApp.testRelay)),
+                store: KeychainLocationShareStore(
+                    keychainService: KannuConfiguration.keychainService(testRelay: KannuApp.testRelay)))
+        }
     ) {
         try KannuClient(configuration: .standard(testRelay: KannuApp.testRelay))
     }

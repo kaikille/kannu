@@ -83,6 +83,127 @@ public actor KannuClient: ChatService {
         return health.connected > 0
     }
 
+    // MARK: Whether a group's relays answer
+
+    /// How often a group's relays are looked at while they answer.
+    private static let answerPoll = Duration.milliseconds(100)
+    /// How often a listing is looked for, which can be over within a few milliseconds.
+    private static let listingPoll = Duration.milliseconds(5)
+    /// How soon a worker that waits for no relay answers.
+    private static let workerDelay = Duration.milliseconds(500)
+
+    public func catchUp(_ groupIDs: [String], account: Account) async throws -> Set<String> {
+        // MarmotKit calls a connection that went silent connected, and its catchUpAccounts asks no
+        // relay. On a new connection, once it is made, it asks for what it missed, and lists a
+        // group as catching up until the group's relays answered.
+        var relaysOf: [String: Set<String>] = [:]
+        for groupID in groupIDs {
+            do {
+                let details = try await marmot.groupDetails(accountRef: account.reference, groupIdHex: groupID)
+                relaysOf[groupID] = Set(details.group.relays)
+            } catch {
+                CallLog.note("group \(groupID.prefix(8)): could not be read, \(error)")
+            }
+        }
+        relaysOf = relaysOf.filter { !$0.value.isEmpty }
+        let begun = ContinuousClock.now
+        let uptime = { ContinuousClock.now - begun }
+
+        try await waitToConnect()
+        let listedBefore = try await catchingUp(account)
+        var urlOf: [String: String] = [:]
+        for relay in Set(relaysOf.values.joined()) { urlOf[relay] = await connect(relay, of: account) }
+        // Under the addresses MarmotKit calls them by. A group with a relay it makes no new
+        // connection to is out.
+        relaysOf = relaysOf.compactMapValues { relays in
+            let urls = relays.compactMap { urlOf[$0] }
+            return urls.count == relays.count ? Set(urls) : nil
+        }
+        guard !relaysOf.isEmpty else { return [] }
+
+        var proof = RelayProof(groupIDs: Set(relaysOf.keys), listedBefore: listedBefore, now: uptime())
+        var isSentAgain = false
+        while true {
+            proof.add(try await look(at: relaysOf, of: account, uptime: uptime))
+            if proof.isOver { return proof.proven }
+            // Between two tries at a change of this device's own MarmotKit waits up to an hour.
+            if proof.isHeldBack, !isSentAgain {
+                isSentAgain = true
+                try? await marmot.notifyConnectivityRestored()
+                proof.startAgain(at: uptime())
+            }
+            let unlisted = proof.unlisted
+            if !unlisted.isEmpty {
+                try await waitToConnect()
+                for relay in Set(unlisted.flatMap { relaysOf[$0] ?? [] }) { _ = await connect(relay, of: account) }
+                proof.connectedAgain(at: uptime())
+            }
+            let next = ContinuousClock.now + Self.answerPoll
+            while proof.isWaitingForListing, ContinuousClock.now < next {
+                try await Task.sleep(for: Self.listingPoll)
+                proof.list(try await catchingUp(account))
+            }
+            try await Task.sleep(until: next, clock: .continuous)
+        }
+    }
+
+    private func waitToConnect() async throws {
+        let wallClock = Int(Date().timeIntervalSince1970 * 1000)
+        try await Task.sleep(for: RelayProof.untilConnecting(at: wallClock))
+    }
+
+    /// The address MarmotKit calls the relay by, or nil when it makes no new connection to it.
+    private func connect(_ relay: String, of account: Account) async -> String? {
+        do {
+            return try await marmot.reconnectRelay(accountRef: account.reference, url: relay).url
+        } catch {
+            CallLog.note("a group's relay was not connected again: \(error)")
+            return nil
+        }
+    }
+
+    /// The groups MarmotKit lists as catching up: a relay of theirs has not answered yet.
+    private func catchingUp(_ account: Account) async throws -> Set<String> {
+        try await mapped {
+            Set(try await marmot.accountRecoveryStatus(accountRef: account.reference).catchingUpGroupIdsHex)
+        }
+    }
+
+    /// Whether the account's worker answered at once. What MarmotKit says of the groups is a copy
+    /// that the worker renews before it answers, and never while it waits for a relay with a
+    /// message.
+    private func answersAtOnce(_ account: Account) async -> Bool {
+        let asked = ContinuousClock.now
+        guard (try? await marmot.linkedDevices(accountRef: account.reference)) != nil else { return false }
+        return ContinuousClock.now - asked < Self.workerDelay
+    }
+
+    /// What MarmotKit says now of groups and the relays each has.
+    private func look(
+        at relaysOf: [String: Set<String>], of account: Account, uptime: () -> Duration
+    ) async throws -> RelayProof.Look {
+        let from = uptime()
+        let isRenewed = await answersAtOnce(account)
+        let listed = try await catchingUp(account)
+        let relays = try await mapped { try await marmot.accountRelayLiveness(accountRef: account.reference) }
+        let connected = Set(relays.filter { $0.status == .connected }.map(\.url))
+        var groups: [String: RelayProof.Group] = [:]
+        for (groupID, relays) in relaysOf {
+            var group = RelayProof.Group()
+            group.isListed = listed.contains(groupID)
+            group.isConnected = relays.isSubset(of: connected)
+            let state = try? await marmot.groupMlsState(accountRef: account.reference, groupIdHex: groupID)
+            if let state {
+                // It keeps back what others change while a change of this device's own waits for a
+                // relay, and the roster stays the one from before.
+                group.takesChangesIn = !state.convergenceParked && state.lifecycleState == .stable
+                group.epoch = state.epoch
+            }
+            groups[groupID] = group
+        }
+        return RelayProof.Look(from: from, to: uptime(), isRenewed: isRenewed, groups: groups)
+    }
+
     // MARK: Accounts
 
     public func accounts() throws -> [Account] {
@@ -250,6 +371,14 @@ public actor KannuClient: ChatService {
         }
         return records.map {
             GroupMember(id: $0.memberIdHex, displayName: displayName(of: $0.memberIdHex))
+        }
+    }
+
+    public func roster(ofGroup groupID: String, account: Account) async throws -> GroupRoster {
+        try await mapped {
+            let roster = try await marmot.groupRoster(accountRef: account.reference, groupIdHex: groupID)
+            let details = try await marmot.groupDetails(accountRef: account.reference, groupIdHex: groupID)
+            return Mapping.roster(roster, isInvitation: details.group.pendingConfirmation)
         }
     }
 
@@ -446,14 +575,16 @@ public actor KannuClient: ChatService {
 
     // MARK: Group events
 
+    @discardableResult
     public func sendGroupEvent(
         kind: UInt64, content: String, tags: [[String]], toGroup groupID: String, account: Account
-    ) async throws {
+    ) async throws -> Bool {
         let summary = try await mapped {
             try await marmot.sendCustomEvent(
                 accountRef: account.reference, groupIdHex: groupID, kind: kind, tags: tags, content: content)
         }
         CallLog.note("MarmotKit took \(kind): \(summary.acceptDisposition), published \(summary.published)")
+        return summary.acceptDisposition == .published
     }
 
     public func groupEvents() -> AsyncStream<GroupEvent> {
@@ -463,6 +594,15 @@ public actor KannuClient: ChatService {
             continuation.onTermination = { [weak self] _ in
                 Task { await self?.removeListener(id) }
             }
+        }
+    }
+
+    public func storedGroupEvents(
+        inGroup groupID: String, kinds: [UInt64], account: Account
+    ) throws -> [StoredGroupEvent] {
+        try mapped {
+            Mapping.storedGroupEvents(
+                try marmot.messages(accountRef: account.reference, groupIdHex: groupID, limit: nil, kinds: kinds))
         }
     }
 

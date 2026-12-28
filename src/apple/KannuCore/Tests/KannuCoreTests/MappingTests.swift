@@ -32,6 +32,30 @@ private func system(
         oldName: nil, oldRetentionSeconds: nil, newRetentionSeconds: nil)
 }
 
+private func roster(
+    _ membership: SelfMembershipFfi = .member, state: GroupLifecycleStateFfi = .stable
+) -> GroupRosterFfi {
+    let member = { (id: String, devices: UInt32) in
+        GroupMemberDetailsFfi(
+            memberIdHex: id, account: nil, local: false, isAdmin: false, isSelf: false, npub: id, displayName: nil,
+            deviceCount: devices)
+    }
+    return GroupRosterFfi(
+        groupIdHex: "g1", members: [member("alice", 1), member("bob", 3)], epoch: 7, rosterRevision: 1,
+        selfMembership: membership, memberCount: 2, lifecycleState: state)
+}
+
+private func stored(
+    _ id: String, from sender: String, kind: UInt64, text: String = "{}", tags: [[String]] = [],
+    direction: String = "received", epoch: UInt64? = nil, isInvalidated: Bool = false
+) -> AppMessageRecordFfi {
+    AppMessageRecordFfi(
+        messageIdHex: id, direction: direction, groupIdHex: "g1", sender: sender, plaintext: text,
+        contentTokens: noMarkdown, kind: kind, tags: tags.map { MessageTagFfi(values: $0) }, sticker: nil,
+        sourceEpoch: epoch, retentionSeconds: nil, retentionExpiresAt: nil, recordedAt: 1_800_000_300,
+        receivedAt: 1_800_000_301, invalidated: isInvalidated)
+}
+
 private func row(
     _ preview: SelectedChatPreviewFfi, last: String?, system: GroupSystemEventFfi? = nil
 ) -> PresentedChatRowFfi {
@@ -222,6 +246,10 @@ private func step(
         #expect(payload(.epochChanged(from: 1, to: 2)) == changed)
         #expect(payload(.commitRolledBack(invalidatedCommitIdHex: "c1")) == changed)
         #expect(payload(.localGroupCopyRestored) == changed)
+        // A stored event the group went on without, such as a location share's.
+        #expect(
+            payload(.appMessageInvalidated(messageIdHex: "m1", epoch: 2, reason: "r", decryptedPayloadRef: "p"))
+                == changed)
         for voluntary in [true, false] {
             #expect(
                 payload(.localGroupCopyTerminated(voluntary: voluntary))
@@ -232,6 +260,54 @@ private func step(
                 == GroupEvent(accountID: "me", groupID: "g1", payload: .ended))
         // A message arrives as an event of its own.
         #expect(payload(.messageReceived(senderIdHex: "peer", epoch: 1)) == nil)
+    }
+
+    @Test func theLogNamesNothingOfAnEventTheGroupWentOnWithout() throws {
+        let line = try #require(
+            Mapping.logLine(
+                .groupEvent(
+                    accountIdHex: "me", accountLabel: "me", groupIdHex: "g1",
+                    event: .appMessageInvalidated(
+                        messageIdHex: "m1", epoch: 2, reason: "superseded", decryptedPayloadRef: "payload"))))
+        #expect(!line.contains("payload"))
+    }
+
+    @Test func theRosterCountsTheDevicesOfEachAccount() {
+        #expect(
+            Mapping.roster(roster(), isInvitation: false)
+                == GroupRoster(isThisDeviceIn: true, epoch: 7, devices: ["alice": 1, "bob": 3]))
+        // Invited, perhaps after a removal, and not accepted yet.
+        #expect(!Mapping.roster(roster(), isInvitation: true).isThisDeviceIn)
+        for membership in [SelfMembershipFfi.left, .removed, .deviceRemoved] {
+            #expect(!Mapping.roster(roster(membership), isInvitation: false).isThisDeviceIn)
+        }
+        // MarmotKit goes on counting the account as a member of a group that was disbanded.
+        let disbanded = Mapping.roster(roster(state: .disbanded), isInvitation: false)
+        #expect(disbanded.isDisbanded)
+        #expect(!disbanded.isThisDeviceIn)
+    }
+
+    @Test func storedGroupEventsKeepTheirOrderWithoutInvalidatedOnes() {
+        let tags = [["t", "kannu-test"]]
+        let records = [
+            stored("e1", from: "alice", kind: 4840, text: "{\"v\":1}", tags: tags),
+            stored("e2", from: "bob", kind: 4840, direction: "sent", epoch: 3, isInvalidated: true),
+            stored("e3", from: "bob", kind: 4841, direction: "sent", epoch: 3),
+            // MarmotKit still holds it back.
+            stored("e4", from: "bob", kind: 4841, direction: "sent"),
+        ]
+        let event = { (id: String, sender: String, kind: UInt64, text: String, tags: [[String]], isPublished: Bool) in
+            StoredGroupEvent(
+                message: GroupMessage(
+                    id: id, senderID: sender, kind: kind, content: text, tags: tags,
+                    sentAt: Date(timeIntervalSince1970: 1_800_000_300)),
+                isPublished: isPublished)
+        }
+        #expect(
+            Mapping.storedGroupEvents(records) == [
+                event("e1", "alice", 4840, "{\"v\":1}", tags, true), event("e3", "bob", 4841, "{}", [], true),
+                event("e4", "bob", 4841, "{}", [], false),
+            ])
     }
 
     @Test func signInOffersOnlyTheActionsKannuBuilt() {

@@ -69,9 +69,11 @@ enum GuestRoomCrypto {
         Data(SHA256.hash(data: data))
     }
 
-    /// 12 random bytes, then the ciphertext, then the tag.
-    static func seal(_ plaintext: Data, key: Data, associatedData: Data) -> Data? {
-        try? AES.GCM.seal(plaintext, using: SymmetricKey(data: key), authenticating: associatedData).combined
+    /// 12 random bytes, or those of `nonce`, then the ciphertext, then the tag.
+    static func seal(_ plaintext: Data, key: Data, associatedData: Data, nonce: Data? = nil) -> Data? {
+        guard let nonce = try? nonce.map({ try AES.GCM.Nonce(data: $0) }) ?? AES.GCM.Nonce() else { return nil }
+        return try? AES.GCM.seal(plaintext, using: SymmetricKey(data: key), nonce: nonce, authenticating: associatedData)
+            .combined
     }
 
     static func open(_ sealed: Data, key: Data, associatedData: Data) -> Data? {
