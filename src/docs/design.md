@@ -6,8 +6,8 @@ together. Dates are when the decision was made. A decision changes here first, t
 
 ## What it is
 
-Everything with your friends, in one app: encrypted chat, a voice room people drop into, screen
-sharing and a live map of the members. It runs on computer and phone.
+A voice room for playing with friends, with screen sharing, encrypted chat and a live map of the
+members. It runs on computer and phone.
 
 Akira's words:
 
@@ -21,8 +21,15 @@ Akira's words:
   github project namewise". The app is Kannu, the folder and the repository are `kannu`.
 - 2026-12-23: "also one small group dont really add up in the name when we try to be the next
   facebook app with everything built in it". Claude read "the name" as the line under it, until then
-  "One private space for a small group", and wrote the one at the top of this file. A group still
-  holds a few dozen members at most, and a person can be in several.
+  "One private space for a small group", and wrote "Everything with your friends, in one app", which
+  stood until 2026-12-28. A group still holds a few dozen members at most, and a person can be in
+  several.
+- 2026-12-28: "kannun kuvaus on epätarkka. pyritään ensisijaisesti kuvaamaan sitä discordin
+  korvikkeena puhekanavalle yms pelejä varten" (Kannu's description is inaccurate, describe it first
+  of all as a replacement for Discord, for a voice channel and the like, for games), then "no ei nyt
+  tarvii discordia erikseen mainita mutta siis tuollainen äänikanava juttu eniwei ekana" (no need to
+  name Discord, but the voice channel first anyway). Claude wrote the line at the top of this file
+  from that. "Voice room" in it is what the apps call the channel.
 
 ## Decisions
 
@@ -59,7 +66,7 @@ Akira's words:
 | Money between friends | Asking a friend for money and splitting a bill in the chat, paid in each person's own MobilePay or Lightning app. Kannu never holds friends' money and runs no mint. Whether a wallet comes inside later is [open](money.md#the-open-questions-on-money), see [Money between friends](money.md). Not built | Akira, 2026-12-23: "kannu shoudl also ahve mobilepay like bitcoin wallet you can send money to friends", and "maybe lightning/cashu and mobilepay". How it works is Claude's, not put to Akira |
 | Status | What a member is doing, in one line that ends by itself, shown to the group. Kannu offers one on an iPhone and a Mac while a Focus with Kannu's filter is on, and on Android while Do Not Disturb is on, and the person sets it, see [The status](status.md). Not built | Akira, 2026-12-23: "also way to share status like what youre doing. iphone could also tell if dnd is on etc" |
 | Big files | A file of gigabytes goes from one device to another over iroh, with its offer as a custom event in the group, see [Big files](#big-files). Not built | Akira, 2026-12-10: "b, iroh" |
-| Licence | The code AGPL-3.0-or-later with an app store exception, in `LICENSE` and `LICENSE-APP-STORE-EXCEPTION`, both as Mismeet has them, and since 2026-12-23 a permission in `LICENSE-WINDOWS-EXCEPTION` to pass the Windows app on together with Microsoft's Visual C++ runtime, Windows App SDK and WebView2 libraries, whose source Kannu cannot offer; the rest, such as the docs and the pictures, CC BY-SA 4.0 in `LICENSE-PROSE`. MDK is MIT, and MarmotKit's generated Swift keeps MDK's licence beside it. The repository of the WebRTC build for Apple platforms is MIT [5], and the framework in it carries WebRTC's own licence, BSD with three clauses (the `LICENSE` file inside the framework archive); the Android build's licence [6] is not checked. White Noise's Mac and iPhone apps are AGPL-3.0; Kannu holds no code of theirs | Akira's licence for their own repositories, with the public repository of 2026-12-08. The permission: Akira, 2026-12-23, "yes" to adding it. The AGPL asks whoever passes a built program on for the source of all of it but its System Libraries, and the Free Software Foundation [counts Microsoft's runtime as one](https://www.gnu.org/licenses/gpl-faq.html#WindowsRuntimeAndGPL) only while it does not come with the program |
+| Licence | The code AGPL-3.0-or-later with an app store exception, in `LICENSE` and `LICENSE-APP-STORE-EXCEPTION`, both as Mismeet has them, and since 2026-12-23 a permission in `LICENSE-WINDOWS-EXCEPTION` to pass the Windows app on together with Microsoft's Visual C++ runtime, Windows App SDK and WebView2 libraries, whose source Kannu cannot offer; the rest, such as the docs and the pictures, CC BY-SA 4.0 in `LICENSE-PROSE`. MDK is MIT, and MarmotKit's generated Swift keeps MDK's licence beside it. The repository of the WebRTC build for Apple platforms is MIT [5], and the framework in it carries WebRTC's own licence, BSD with three clauses (the `LICENSE` file inside the framework archive). The speech detector that `KannuCore` compiles has the same, RNNoise in it BSD with three clauses, one of its files with two, and pffft a permissive licence of the BSD kind, each beside its files. The Mac and iPhone apps show none of these texts yet, which they have to once they are given to others; the Android build's licence [6] is not checked. White Noise's Mac and iPhone apps are AGPL-3.0; Kannu holds no code of theirs | Akira's licence for their own repositories, with the public repository of 2026-12-08. The permission: Akira, 2026-12-23, "yes" to adding it. The AGPL asks whoever passes a built program on for the source of all of it but its System Libraries, and the Free Software Foundation [counts Microsoft's runtime as one](https://www.gnu.org/licenses/gpl-faq.html#WindowsRuntimeAndGPL) only while it does not come with the program |
 
 Why call setup travels as custom events and no key is derived from the group: MDK's function that derives extra keys from a group,
 `safe_export_secret`, is in its Rust crate `marmot-app` but not in the Swift and Kotlin bindings
@@ -304,7 +311,8 @@ Claude's, 2026-12-23, from that answer and from MDK's docs at 0.21.0:
   MapLibre's store; the file of places, under `places` beside them; the notes on
   [money](money.md); the feed's notes, in the folder `feed` beside Marmot's, see
   [What the feed keeps](feed.md#what-the-feed-keeps); and a file that names an account, such as the
-  debug log on the Mac and iPhone and [the log of calls on Windows](windows.md#the-log-of-calls).
+  debug log on the Mac and iPhone, the one of a debug build on Linux and
+  [the log of calls on Windows](windows.md#the-log-of-calls).
 - That call leaves a cache of profiles, `shared.sqlite3` in the storage's directory, not encrypted,
   with the id, npub and name of the account and of the people it met. MDK 0.21.0 has no call that
   clears it: read in the Android emulator on 2026-12-23, and `libmarmot_c.so` of that release holds
@@ -418,6 +426,7 @@ Decided while building chat, the first slice. All rows: Claude, 2026-12-05.
 | Where MarmotKit is used | One object, `KannuClient`, behind the protocol `ChatService`. Views and view models never import MarmotKit | View models are tested against a fake, with no relay and no keychain |
 | Group events | One stream in, `groupEvents()`, and one call out, `sendGroupEvent`, both on `ChatService` | The voice room's events travel this way, and a location share's start and end. Positions do not, see [The live map](map.md). The feed's posts, comments and hides, and [statuses](status.md), go another way, since they need a token and every change of a row, see [The list and its order](feed.md#the-list-and-its-order) |
 | Storage | MarmotKit's databases under `Application Support/Kannu/marmot`, kept out of backups. The app keeps no store of its own, apart from the choices for the sound of calls, see [The Mac and iPhone build](#the-mac-and-iphone-build), the keys and notes of the shares this device runs and of the Stops still to be told, in the Keychain, and the two marks of [the live map](map.md#the-map-on-iphone-and-mac) in the app's settings, that a share runs and that its first line was read, the notes on [money](money.md), the few notes of [the feed](feed.md#what-the-feed-keeps), which hold no post but one being written or sent, and those of [changes to a group](members.md#when-a-change-does-not-go-through) | A second store drifts from the first. The database keys stay on the device, so a restored copy could not be read |
+| Privacy manifests | MarmotKit's own, and since 2026-12-28 the app's, `src/apple/Kannu/PrivacyInfo.xcprivacy`: it tracks nobody, and it reads and writes its own `UserDefaults`, Apple's reason `CA92.1`. Not in it: what data the app collects, which its first submission to the App Store has to answer too | App Store Connect takes no app that uses such an API without giving the reason, and MarmotKit's manifest does not speak for the app's own code [80] |
 | Account keys | In the system keychain, through MarmotKit, under the service `app.kannu` | MarmotKit's default on both platforms [2] |
 | Services | MarmotKit's neutral settings: none of White Noise's media, picture, ranking or recovery services. A new group is text only until Kannu names a media server | Nothing falls back to another project's servers [2] |
 | What others can see | No client name on the published KeyPackage, and no fetching of profile pictures or attachments | A client name tells every relay which app a key uses; a fetch tells a server who looks at whom |
@@ -1029,8 +1038,8 @@ What a device in the room does:
 
   Not put to Akira. The code of every app and of the guests' page has it since 2026-12-27, each with
   tests. What is left:
-  - Android: neither the change nor its tests were compiled or run.
-  - Windows: not built with it. It is in the code shared with Linux, whose tests pass.
+  - Android and Windows: both build with it since 2026-12-28 and their tests pass. No call was made
+    with it there.
   - The guests' page: its tests pass, and the published page does not have it yet.
 - It takes an answer only from the device its offer named, carrying that offer's `link`, and only
   while the offer is unanswered.
@@ -1344,12 +1353,13 @@ their size and timing.
 | A description from another device | Since 2026-12-23 `WebRTCCallEngine.received` checks and cleans it before WebRTC gets it, for the voice room and guest rooms alike. A second audio section makes the link fail | The rule on one audio stream |
 | Microphone | Asked for at the first join. Refused, the device does not join and says why. Since 2026-12-23 that alert has a button beside OK: on the iPhone it opens the app's page in Settings, through `UIApplication.openSettingsURLString`, and on the Mac it opens System Settings, whose way to the switch the text names: Privacy & Security, Microphone | Nobody sits in a room unheard without knowing. Claude found no address of the Mac's microphone page in Apple's documentation: the one `x-apple.systempreferences` address in the macOS 27.3 SDK, in EndpointSecurity's `ESClient.h`, opens the page for full disk access |
 | What goes out | Since 2026-12-26 `TalkGate`, which `WebRTCCallEngine` hangs behind WebRTC's processing of the microphone as `capturePostProcessingDelegate`, for the voice room and guest rooms alike. It lets each 10 ms through or puts silence in their place. With the push-to-talk key up a Mac sends silence too, so the others are not shown it as muted. Since 2026-12-26 a gap of 200 ms in the sound, a microphone that was closed, throws away what was held back and open, or a key held while the last link went would send sound at the next with the key up | The echo canceller goes on hearing the room. Handed to the initialiser of `LKRTCDefaultAudioProcessingModule` the delegate is dropped, seen in 150.7871.10, so it is set afterwards. Sending nothing would close the microphone, and opening it takes the start of what is said |
+| What finds speech | Since 2026-12-26 WebRTC's own detector, `VoiceActivityDetectorWrapper` with the network `rnn_vad` in it, compiled from source as the target `SpeechDetector` of `KannuCore`. The files are those of the commit that the framework is built from [18], as they are, with pffft and RNNoise from the commit of Chromium's libraries that WebRTC names, 488 KB together. Only the parts for Arm's processors are there, since MarmotKit's binaries have no others. It is optimised in a debug build too. `SpeechFinder` asks it, and only while speech is looked for | The framework exports nothing of it. Without optimising, 10 ms of sound took 0.51 ms on the M5 Mac, 20 times as long. How it is built is Claude's, not put to a developer |
 | Sounds of the app's own | Since 2026-12-26, for both kinds of room: the sounds when people come and go, and those of the push-to-talk key, which only the Mac has. `ChimePlayer` makes the notes of Linux and Windows, and `WebRTCCallEngine` adds them to what WebRTC is about to play, as `renderPreProcessingDelegate` of the module that has `TalkGate`, set after the initialiser too. The key's sound comes as the key goes down and comes up, not after the release delay, and the end of a room lets go of the key without one. A last link is closed once a sound under way or waiting has ended and the speaker had 100 ms more, 500 ms in all at most, so a second sound that waits behind one can be cut. Meanwhile nothing of the microphone or the screen goes out on it, nothing of it is played or shown, and it goes on sending silence: its sender has lost the track and stays switched on. Stopping the engine waits for nothing. Not built: what a test of the microphone plays back | WebRTC calls the delegate with each 10 ms it is about to play, plays what it leaves there, and gives the same to its own echo canceller [66][67], so the others do not hear the sounds. Once the last link is closed it asks for no more, so the sound for the last one who goes would be cut. A sender that is switched off would close the microphone, and WebRTC would change its audio engine under the sound. The wait is Claude's, 2026-12-26, not put to a developer |
 | Noise suppression as a choice | Since 2026-12-26 a switch in `CallChoicesModel`, on at first, which reaches both engines through `CallSound`. `WebRTCCallEngine` sets `setAudioProcessingOptions` of the microphone's track at every start and at each switch: echo cancellation, gain control and the high-pass filter on, the noise suppression as chosen, each on `automatic`. A release build for the iPhone has no switch and takes the choice as on | The system does its echo cancellation and its noise suppression in one, and WebRTC refuses the one without the other. See [Noise suppression](#noise-suppression). With the switch on, setting the options left the same at work as setting none, seen in 150.7871.10, so they are set always. That is Claude's, 2026-12-26, not put to a developer |
-| The push-to-talk key | Since 2026-12-26, on the Mac alone: Carbon's `RegisterEventHotKey`, for the picked key alone, with Shift and with Control, or for the one combination picked with Control, Option or Shift. Any key but Escape, Return, Enter and Tab, alone or with Shift, which work the window it is picked in, and none with Command. It is asked for while the device is in a room with push to talk on. It counts as let go when the screen locks or sleeps, when another session takes the screen, at the room's end and after 5 minutes. A key macOS refuses is said in the room's bar, and nobody hears the person meanwhile | No permission question, where watching the keyboard needs the one for input monitoring, and no other key ever reaches Kannu. The cost, as on KDE: the program in front does not get the key meanwhile, which the menu says. Lari agreed to that on 2026-12-26: "I agree with both choices", this one and [finding speech from the start](#sending-while-the-person-speaks). No mouse button can be picked |
+| The push-to-talk key | Since 2026-12-26, on the Mac alone: Carbon's `RegisterEventHotKey`, for the picked key alone, with Shift and with Control, or for the one combination picked with Control, Option or Shift. Any key but Escape, Return, Enter and Tab, alone or with Shift, which work the window it is picked in, and none with Command. It is asked for while the device is in a room with push to talk on. It counts as let go when the screen locks or sleeps, when another session takes the screen, at the room's end and after 5 minutes. A key macOS refuses is said in the room's bar, and nobody hears the person meanwhile | No permission question, where watching the keyboard needs the one for input monitoring, and no other key ever reaches Kannu. The cost, as on KDE: the program in front does not get the key meanwhile, Kannu's own chat included, which the menu says. Lari agreed to that on 2026-12-26: "I agree with both choices", this one and [finding speech from the start](#sending-while-the-person-speaks). No mouse button can be picked |
 | The keys for mute and deafen | Since 2026-12-26, on the Mac alone, by [Keys for mute and deafen](#keys-for-mute-and-deafen) and asked for as the push-to-talk key is, with what macOS refuses said beside each. Each has a button beside it that takes it away, where Windows has one switch for both. In Kannu itself ⇧⌘M mutes and ⇧⌘D deafens, from the menu Call | Shift and Command are what Mac apps use where Windows' have Ctrl and Shift, and a menu's shortcut works under an open sheet or popover too. Lari, 2026-12-26: "yes, shortcuts are fine", the answer to "Are ⇧⌘M for mute and ⇧⌘D for deafen fine with you". The button is Claude's, not put to a developer |
 | Choosing devices | Since 2026-12-26, on the Mac alone, by the Linux rows Choosing devices and A chosen device that is gone: `SystemAudioDevices` lists what CoreAudio has and tells of each change, and the engine hands the pick to WebRTC's audio module by CoreAudio's own name for it. A device macOS would not take for its default is left out | WebRTC leaves those out too, such as the device Microsoft Teams installs. The iPhone picks by its audio session |
-| A device that is not there | Since 2026-12-26, on the Mac alone, in the bars of a room and in the sound menu: a line for a picked microphone or speaker that is gone or does not open, and one where there is none, with the sentences of Linux. Without a microphone the bars leave out the push-to-talk line | A call on the system's default, or one without a speaker, must not pass unnoticed |
+| A device that is not there | Since 2026-12-26, on the Mac alone, in the bars of a room and in the sound menu: a line for a picked microphone or speaker that is gone or does not open, and one where there is none, with the sentences of Linux. Without a microphone the bars leave out the push-to-talk line. Since 2026-12-28 a picked device that is there and did not open is tried again once the list of its kind changes or the person picks again, the same device included. Not run with a device that refuses | A call on the system's default, or one without a speaker, must not pass unnoticed. The tries are those of the Linux row A chosen device that is gone |
 | Other programs' sound | Since 2026-12-26 the module's `duckingLevel` is its lowest | Apple's voice processing lowers what else plays, a game or music. Claude, not put to a developer. Not heard |
 | A room that ends by itself | Since 2026-12-26 an alert says that the account is out of the group, or that the guest room was ended or the device put out of it | Or the call is gone without a word. Claude, not put to a developer |
 | Volume | Since 2026-12-26 a button with the percent in each person's row, in a guest room too, which opens a slider. `CallEngine.setVolume` sets the volume of the source of the link's track | WebRTC keeps it while a host silences a guest, and gives it back after. Linux's own limit above 100 percent is not here: WebRTC's mixer limits, see [What the Linux tests showed](#what-the-linux-tests-showed) |
@@ -1559,6 +1569,38 @@ deafen and their keys. No microphone and no speaker was opened:
   nostr-rs-relay on the Mac itself, with no `here` and no link that is lost in them.
 - The buttons, the marks in a person's row and the menu were looked at in pictures drawn off the
   screen.
+
+Later on 2026-12-26, on the M5 Mac, for WebRTC's speech detector in place of the `SpeechFinder`
+above, which was Kannu's own. Both ran behind the same gate on the same sounds, with no noise
+suppression before them. No microphone and no speaker was opened:
+
+- The detector compiled from source against the one inside the framework, called by its place in the
+  file for the test alone: 252381 pieces of 10 ms, at 16, 24 and 48 kHz, of voices, recorded sounds
+  and ringtones. They differed by 0.06 of certainty at most, and 5 pieces fell on another side of a
+  threshold.
+- 15 of macOS's own voices, 6 in English and 9 in Finnish, at 20 to 55 decibels below the loudest,
+  most with noise under them: Kannu's own lost 0.0 to 0.7 percent of the speech on average and 1.9
+  at most, WebRTC's 0.3 to 0.7 and 2.9. At 60 below, Kannu's own lost 3.4 and 13.9, WebRTC's 0.5 and
+  1.4.
+- A whispering voice: Kannu's own lost 0 to 6 percent, WebRTC's 31 to 100.
+- 40 seconds each of 13 sounds that macOS ships, such as rain, a train and many people talking:
+  Kannu's own was open for 15 to 100 percent of the time, WebRTC's never for ten of them and for 2,
+  4 and 5 percent for the others. Music opened both nearly all the time.
+- Made-up clicks of a keyboard and a mouse opened neither. A fan that starts opened Kannu's own for
+  20 percent of the time, WebRTC's never. A made-up vowel held for 15 seconds was cut after 6 by
+  Kannu's own and by WebRTC's not at all.
+- WebRTC's is no better at everything: a made-up hum of 100 Hz kept it open for 90 percent of the
+  time, Kannu's own for 20, and a steady hiss opened it for up to 25 percent of a minute.
+- 10 ms of sound took it about 0.03 ms with other work on the Mac, 0.3 percent of a processor core.
+- Between two engines over loopback a made-up vowel in the microphone's place opened the gate, and
+  faint noise did not.
+- The rules were broken on purpose in five ways, one at a time: other thresholds, a detector kept
+  when the rate changes, pieces of another length. The tests missed one at first and miss none now.
+- 406 unit tests passed. The Mac app, the iPhone app for the simulator and for an iPhone build, the
+  last in a release build too.
+
+Not tried: a real microphone or voice, what the system's noise suppression makes of these sounds
+first, and any of it on an iPhone.
 
 Not tried: any of it in the running app, the shortcuts and holding one among them. Nor a real
 microphone, a network that drops, a call with another platform, a real key press with a game in
@@ -1870,12 +1912,16 @@ and the bar among them. That the device finds speech by itself from the start is
 and that sending everything is the safer start should it cut off words. The rest here is Claude's,
 not put to a developer.
 
-Only what finds the speech is another, since the WebRTC build for Apple's systems hands its detector
-to nobody. Kannu's own, `SpeechFinder`, takes a sound for speech when it is louder than the quietest
-of the last 5 seconds and either has a pitch from 70 to 400 Hz for 30 ms or lasts for 60 ms, which
-the click of a key does not. It reads the sound after the system's own echo cancellation and noise
-suppression, and with the [switch](#noise-suppression) off after WebRTC's echo cancellation. What it
-measured is under [What the tests showed](#what-the-tests-showed).
+WebRTC's detector finds the speech there too, by the same numbers: Akira, 2026-12-26, "yes", the
+answer to "Shall I build the desktop's voice detection into the Mac and iPhone app as its own pull
+request?", after "shouldnt kannu use the same one on mac that i have on desktop voice detection or
+is mac one better". Not put to Lari. The WebRTC build for Apple's systems hands its detector to
+nobody, so `KannuCore` compiles it from WebRTC's source, see
+[The Mac and iPhone build](#the-mac-and-iphone-build). Earlier that day these apps had one of
+Kannu's own, which let through more of what is no speech and cut a held note after 6 seconds, but
+heard a whisper, which WebRTC's mostly does not. WebRTC's reads the sound after the system's own
+echo cancellation and noise suppression, and with the [switch](#noise-suppression) off after
+WebRTC's echo cancellation. Both are measured under [What the tests showed](#what-the-tests-showed).
 
 #### Noise suppression
 
@@ -2472,7 +2518,7 @@ All rows: Claude, 2026-12-08, apart from those that name another day. What a row
 | Buttons and colours | 2026-12-09: every button shows its text, with an icon from the theme beside it where one fits. The views set two colours of their own: the message bubbles' tints and Breeze's negative red, `#da4453`, for a message not sent and a wrong key | Under Fusion with no icon theme, icon-only buttons were drawn empty. A Page's palette left the colour scheme's text colour out: text coloured from it came out near black on Breeze Dark |
 | Window | Claude, 2026-12-23: at least 360 pixels wide and 400 high. From 640 pixels on, the chat list and the open chat are side by side, at least 240 and 280 wide. Below that they take turns: the list, until a chat is picked, and then the chat, whose Back button, or Escape, returns to the list. Widening and narrowing the window keeps the chat that is open, with its draft. The bar of the room the device is in stands below the chat list, and in the narrow layout also below a chat of another group. Its title is above its buttons where they do not fit beside it, and so are those of the two bars above the messages. The bars and a shared screen leave the messages at least 120 pixels: the shared screen gets lower first, down to 140, and past that they scroll together. Of a room's people four rows and a half show, and the rest scroll. A chat opens at its newest message. Where that is in view, it stays so as another one comes, as it gets taller itself, such as a line whose people's names come late, as the lines wrap anew and as a room's bar grows above it. Whoever reads older messages keeps their place until they send one from here. A chat holds its newest 200 messages, so in a longer one each new message drops the oldest, and whoever was reading that one goes on with the message after it. What came meanwhile is marked as read only once the end is in view. A message is marked only once a frame showed the end of the chat, so not while the window is minimised or the screen is off. With the keyboard the chat list is one stop of the Tab key, whose chats the arrow keys go through, and as the list and the chat take turns the keyboard goes with them, to the message field or to the chat's row, which the list scrolls to. A dialog that is open keeps the keyboard until it closes. A window that gets narrow shows the chat that is open. It shows the list when none is, or when Back or Escape led to the list in the narrow window and the chat has not been used since. Whatever gets the keyboard in a dialog, on a page or in the bars of the rooms is scrolled into view whole, and nothing scrolls past its end for it. The two lists do not do it yet: an invitation's buttons and a message can have the keyboard out of sight | 360 is what a tiled quarter of a small screen and the smallest phones give. Two panes at their least need 520, and a chat of 280 beside a list shows few words a line, so they part only where both get about half of 640 |
 | The first key | Claude, 2026-12-25: the rules are those of [The first key](#the-first-key). The storage is opened again after a sign-out, and the new key is made in it: the window shows that it is signing out, then for a moment that it is loading, then the chats. "Use another key" opens the question before signing out, with its own first sentences and a password field for the other key, and "Use this key" in place of "Sign out". From there to the sign-in's own screen the window shows that it is signing out, never the welcome screen | A welcome screen between the two would offer to make a key that the other one is about to replace |
-| Signing out | Claude, 2026-12-23: the rules are those of [Signing out](#signing-out). "Your key" holds the secret key, behind the button "Show secret key", and "Sign out", which opens the question. The question has the key's button too. Until every chat's admins are read, "Sign out" there cannot be pressed. The key is no text to select, only one to copy with its button, which marks it for the clipboard's history with KDE's `x-kde-passwordManagerHint`; it is hidden again once its dialog closes. What an app copied may go when it ends, and the mark asks the history not to hold it. On GNOME, and on X11 with a clipboard manager, it stays, read in the source of Mutter and of Qt 6.12.1 and not run. So once this account's key is copied, a line above the button says to paste it somewhere safe before Kannu closes, then to copy something else. While the clipboard still holds a key Kannu copied after signing out, the window does not close by itself: it asks the same, and names the key as that of an account signed out of earlier where it is one. "OK" leads to the welcome screen, with no new key made, and the window is then closed by hand. "Close anyway" says the same. The mark of a sign-out is written first, then the room the device is in is left, then the chats. Where the mark cannot be written nothing is begun: the error is shown and the room goes on. While signing out runs the window shows that alone, then what could not be done, with "OK": a short paragraph for each, of what is left and what the person can do. Closing the window waits until the next storage is open, which erases what the account left: the window stays, says that Kannu closes by itself, and does once the account and its data are gone. After 60 seconds it also offers "Close anyway", says that the key and the messages may still be on the device, and ends the app at once. A start after a sign-out that was cut off asks before it shows the chats, with "Stay signed in" and "Sign out". Joining or making a room that is on its way as the person signs out ends before the account goes: its microphone and speaker close at once, also while the room before it still waits for its relays, what is still to be sent is not sent, and what is being sent is followed by the leave. The mark of a sign-out, `marmot.sign-out`, and the lock that keeps a second Kannu out are files of Kannu's own beside the storage, so erasing the storage takes neither. The microphone and the speaker the person chose are forgotten with the account | A selection would be copied without the mark. A headset's name can hold its owner's. An app that ended with its window left the storage until the next start, and for good where the person removed Kannu. What the end of a desktop session does with a window that stays was not tried. A join that ends after the leave would leave the device in the room for the others, with no account to leave it with. A key copied as the only one left was lost with the window that closed by itself. A line that said the next account's key was copied, with the earlier one's on the clipboard, could lose the next one for good. An app that ended between leaving the room and writing the mark would have started again with nothing said |
+| Signing out | Claude, 2026-12-23: the rules are those of [Signing out](#signing-out). "Your key" holds the secret key, behind the button "Show secret key", and "Sign out", which opens the question. The question has the key's button too. Until every chat's admins are read, "Sign out" there cannot be pressed. The key is no text to select, only one to copy with its button, which marks it for the clipboard's history with KDE's `x-kde-passwordManagerHint`; it is hidden again once its dialog closes. What an app copied may go when it ends, and the mark asks the history not to hold it. On GNOME, and on X11 with a clipboard manager, it stays, read in the source of Mutter and of Qt 6.12.1 and not run. So once this account's key is copied, a line above the button says to paste it somewhere safe before Kannu closes, then to copy something else. While the clipboard still holds a key Kannu copied after signing out, the window does not close by itself: it asks the same, and names the key as that of an account signed out of earlier where it is one. "OK" leads to the welcome screen, with no new key made, and the window is then closed by hand. "Close anyway" says the same. The mark of a sign-out is written first, then the room the device is in is left, then the chats. Where the mark cannot be written nothing is begun: the error is shown and the room goes on. While signing out runs the window shows that alone, then what could not be done, with "OK": a short paragraph for each, of what is left and what the person can do. Closing the window waits until the next storage is open, which erases what the account left: the window stays, says that Kannu closes by itself, and does once the account and its data are gone. After 60 seconds it also offers "Close anyway", says that the key and the messages may still be on the device, and ends the app at once. A start after a sign-out that was cut off asks before it shows the chats, with "Stay signed in" and "Sign out". Joining or making a room that is on its way as the person signs out ends before the account goes: its microphone and speaker close at once, also while the room before it still waits for its relays, what is still to be sent is not sent, and what is being sent is followed by the leave. The mark of a sign-out, `marmot.sign-out`, and the lock that keeps a second Kannu out are files of Kannu's own beside the storage, so erasing the storage takes neither. The microphone and the speaker the person chose are forgotten with the account, and so are the choices for calls. Since 2026-12-28, Claude's and not put to a developer, a start that finds no account forgets them too, as on Windows, and at both a debug build empties its log of calls, `~/.cache/kannu/voice.log` | A selection would be copied without the mark. A headset's name can hold its owner's. An app that ended with its window left the storage until the next start, and for good where the person removed Kannu. What the end of a desktop session does with a window that stays was not tried. A join that ends after the leave would leave the device in the room for the others, with no account to leave it with. A key copied as the only one left was lost with the window that closed by itself. A line that said the next account's key was copied, with the earlier one's on the clipboard, could lose the next one for good. An app that ended between leaving the room and writing the mark would have started again with nothing said. One that ended once the account was gone left the picks, the choices and the log, which name people |
 | A leave that is lost | Claude, 2026-12-23: a leave is a request that another member's device carries out. One that crosses another change to the group counts for nothing, and the account stays on the others' list. Marmot still counts the group as left, so nothing can tell that it was lost, and signing out deletes what would have asked again. After a group is left without signing out MDK asks again by itself (`auto_repropose_leave_request` in its source), so this holds for signing out alone. The question before signing out says it: "The others may still see you in a chat afterwards." No notice follows | A notice after every sign-out, since none can be told from another, would hide the real ones |
 | App | 2026-12-09: the executable `kannu`, `app/main.cpp`, which hands `SessionModel` a `KannuClient` over `Configuration::standard()`. Built, never started in the session that made it. First started on 2026-12-12, see [What the Linux tests showed](#what-the-linux-tests-showed). Since 2026-12-13 its engine shares through the desktop's portal; not started since | Started for real it opens a window and reaches the keyring |
 | Pictures of the views | 2026-12-09: `kannu_view_shots`, which loads each screen over the fake service with sample data under the offscreen platform and Qt's software renderer and saves a PNG of it. It sets `org.kde.desktop` itself unless `QT_QUICK_CONTROLS_STYLE` names another, and the Breeze icons | The offscreen platform loads no platform theme, so nothing else would pick the style the app gets on Plasma |
@@ -3322,8 +3368,13 @@ cannot connect directly, store releases, and what [The voice room](#the-voice-ro
   `acceptedPending` or `completionUnknown`. Today it shows the device in the room as if the
   event went out. On 2026-12-08 every event answered `completionUnknown` arrived, 39 to 43
   seconds after its timestamp and once after 176. Not checked: what `acceptedPending` leads
-  to. Also open: whether the 30 seconds of a link should run from the offer's arrival, or be
-  longer, so that a slow relay delays a link without failing it.
+  to.
+- A known fault: over a relay that delivers 40 seconds late no link forms, by the rules every app
+  shares. The device that offers opens its link as it sends the offer and gives it up after 30
+  seconds, before the offer has arrived. It happened over `relay.primal.net` on 2026-12-08, see
+  [What the tests showed](#what-the-tests-showed), and the case `late-relay` of the
+  [network lab](call-tests.md) expects it. Open: whether the 30 seconds should run from the offer's
+  arrival, or be longer, so that a slow relay delays a link without failing it.
 - Not checked: whether the Mac asks for the local network as the iPhone does.
 - How the Linux app reaches other people, such as a Flatpak, and whether such a package ships
   `libmarmot_c.so` beside the app, as the install in [The Linux build](#the-linux-build) does,
@@ -3365,8 +3416,8 @@ cannot connect directly, store releases, and what [The voice room](#the-voice-ro
 - Discord's own calls take their keys from an MLS group too and encrypt the audio on each device.
   Theirs pass a server, which forwards what it cannot read [10].
 
-Who else has encrypted voice for a group, read on 2026-12-27 by Claude. None was run, and what an app
-says of itself is not checked:
+Who else has encrypted voice for a group, or plans it, read by Claude on 2026-12-27 and for Fluxer on
+2026-12-28. None was run, and what an app says of itself is not checked:
 
 | App | Device to device | How it differs from Kannu |
 | --- | --- | --- |
@@ -3376,9 +3427,12 @@ says of itself is not checked:
 | Discord | No, through its servers | End-to-end encrypted for every call but stage channels since March 2026 [77]. Its text is not |
 | Signal | No, group calls pass a server that cannot read them [78] | |
 | Element Call | No, through a LiveKit server that one can host [79] | Encrypted on each device |
+| Fluxer | Only in an early preview, for at most 4 people [81]. Its other calls pass its servers | Open source, and one can host it. Like Discord it is for whole communities [82]. Nothing in it is end-to-end encrypted yet. It plans that for calls, with Discord's DAVE, in a public beta by the end of 2026 and a stable release in early 2027, and for direct messages in early 2027 [83]. Guests without an account in a voice channel are planned too, with no date [84] |
 
 So an encrypted voice room alone sets Kannu apart no more. Claude found no app with all of what Kannu
-has: no call server, MLS groups, native apps, a room to drop into and guests from a browser.
+has: no call server, MLS groups, native apps, a room to drop into and guests from a browser. Fluxer
+comes nearer if its plans hold: it has voice channels to drop into and plans guests and calls
+encrypted with MLS, but its standard calls will still pass a server [84].
 
 ## Sources
 
@@ -3461,3 +3515,8 @@ has: no call server, MLS groups, native apps, a room to drop into and guests fro
 77. https://discord.com/blog/every-voice-and-video-call-on-discord-is-now-end-to-end-encrypted
 78. https://signal.org/blog/how-to-build-encrypted-group-calls/
 79. https://element.io/blog/element-call-redefining-conferencing-for-privacy-scale-and-sovereignty/
+80. https://developer.apple.com/documentation/bundleresources/describing-use-of-required-reason-api
+81. https://fluxer.com/help/peer-to-peer-calls
+82. https://fluxer.com/compare/fluxer-vs-discord
+83. https://fluxer.com/help/encryption
+84. https://fluxer.com/roadmap

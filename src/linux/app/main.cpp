@@ -1,5 +1,4 @@
 #include <cstdlib>
-#include <functional>
 #include <memory>
 #include <string>
 
@@ -9,9 +8,7 @@
 #include <QQmlExtensionPlugin>
 #include <QStandardPaths>
 
-#ifndef NDEBUG
 #include "kannu/call_log.h"
-#endif
 #include "kannu/configuration.h"
 #include "kannu/guest_room_call.h"
 #include "kannu/guest_rooms.h"
@@ -43,16 +40,14 @@ std::string testRelay(const QStringList& arguments) {
 #endif
 }
 
-// Where a debug build writes what its voice room and Marmot did. Empty in a release build, which
+// Where a debug build writes what its voice room and Marmot did. Null in a release build, which
 // keeps no log.
-std::function<void(const std::string&)> callLog() {
+std::shared_ptr<kannu::CallLog> callLog() {
 #ifdef NDEBUG
     return {};
 #else
     const QString cache = QStandardPaths::writableLocation(QStandardPaths::GenericCacheLocation);
-    const auto log =
-        std::make_shared<kannu::CallLog>((cache + "/kannu/voice.log").toStdString());
-    return [log](const std::string& line) { log->note(line); };
+    return std::make_shared<kannu::CallLog>((cache + "/kannu/voice.log").toStdString());
 #endif
 }
 
@@ -94,7 +89,7 @@ int main(int argc, char* argv[]) {
     kannu::models::SessionModel session(
         [relay, log] {
             return std::make_shared<kannu::KannuClient>(kannu::Configuration::standard(relay),
-                                                        nullptr, log);
+                                                        nullptr, kannu::CallLog::lines(log));
         },
         std::chrono::seconds(1),
         [devices = audioDevices.devices()] {
@@ -102,11 +97,9 @@ int main(int argc, char* argv[]) {
             options.audioDevices = devices;
             return std::make_shared<kannu::WebRTCCallEngine>(options);
         },
-        [relay, log, devices = audioDevices.devices()](
+        [relay, devices = audioDevices.devices()](
             const kannu::Account& account, std::shared_ptr<kannu::ChatService> service,
             std::shared_ptr<kannu::VoiceRoom> voice) {
-            // Here is where the app first meets the voice room, before it can be joined.
-            voice->setLog(log);
             const auto relays = kannu::Configuration::standard(relay).guestRelays;
             // A guest room shares no screen.
             kannu::WebRTCCallEngine::Options options;
@@ -119,17 +112,17 @@ int main(int argc, char* argv[]) {
             return std::make_shared<kannu::GuestRooms>(account, std::move(service),
                                                        std::move(room), std::move(voice));
         },
-        &audioDevices, &callChoices);
+        &audioDevices, &callChoices, log);
     session.setMap(
         [relay, log](const kannu::Account& account, std::shared_ptr<kannu::ChatService> service) {
             const auto configuration = kannu::Configuration::standard(relay);
             auto transport = std::make_shared<kannu::models::RelayPositionTransport>(
                 configuration.positionRelays);
-            transport->setLog(log);
+            transport->setLog(kannu::CallLog::lines(log));
             auto shares = std::make_unique<kannu::LocationShares>(
                 account, std::move(service), std::move(transport),
                 std::make_shared<kannu::models::KeyringShareStore>(configuration.keychainService));
-            shares->setLog(log);
+            shares->setLog(kannu::CallLog::lines(log));
             return shares;
         },
         &pictures);

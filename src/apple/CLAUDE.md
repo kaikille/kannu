@@ -14,7 +14,8 @@ The Swift and SwiftUI app for Mac and iPhone. The rules and specs that every app
   opens it, `PeopleMap.swift` is the map with the people on it and `MapCanvas.swift` the ground, the
   one file that imports MapLibre. Around them stand `LiveMapView.swift` and `SharingViews.swift` on
   the iPhone and `LiveMapPanel.swift` on the Mac. `MapStyles/` holds the map's two styles and the
-  licences to name with them.
+  licences to name with them. `PrivacyInfo.xcprivacy` names each API the app uses that Apple wants a
+  reason for, such as `UserDefaults`: one more goes in there with the code that uses it.
 - `KannuCore/`: a local Swift package with everything that is not a view. `Client/` holds
   `KannuClient`, the one object that talks to MarmotKit, behind the `ChatService` protocol;
   `Calls/` the voice room's events, `WebRTCCallEngine`, the one file that imports WebRTC,
@@ -40,8 +41,14 @@ The Swift and SwiftUI app for Mac and iPhone. The rules and specs that every app
 - `KannuCore/Sources/MarmotKit/`: MarmotKit's generated Swift, its privacy manifest and MDK's
   MIT licence, copied from a MarmotKit release. Never edited by hand: `scripts/sync-marmotkit.sh`
   replaces them.
+- `KannuCore/Sources/SpeechDetector/`: WebRTC's own speech detector, which `SpeechFinder` asks. In
+  `webrtc/` are WebRTC's files with their licences, never edited by hand:
+  `scripts/sync-speech-detector.sh` replaces them. Kannu's own are `SpeechDetector.cc`, the way to
+  it from Swift, and `stand-ins/`, for the few headers of Abseil and WebRTC that would bring in much
+  more.
 - `scripts/`: `draw-icon.swift` draws the app icon, `sync-marmotkit.sh` moves to another
-  MarmotKit release, `make-map-styles.sh` makes the map's styles from OpenFreeMap's.
+  MarmotKit release, `make-map-styles.sh` makes the map's styles from OpenFreeMap's,
+  `sync-speech-detector.sh` copies WebRTC's speech detector.
   `mend-maplibre.sh` is a step of every Mac build, since MapLibre's release does not start there as
   it is: "MapLibre on the Mac" in `src/docs/map.md`. XcodeGen copies it into the project, so
   generate the project again after an edit of it.
@@ -315,6 +322,13 @@ docker stop kannu-test-relay
   each platform. On the Mac its view differs from the iPhone's, which `MapCanvas.swift` says where
   it matters, so a new release is tried on both.
 - WebRTC is pinned in `src/apple/KannuCore/Package.swift` by version and checksum. To move it, take
-  both from the `Package.swift` of the new release of `livekit/webrtc-xcframework`.
+  both from the `Package.swift` of the new release of `livekit/webrtc-xcframework`. Move the speech
+  detector to the commit that release is built from too: the script's first lines say where that
+  commit stands, and it goes into the script, which then copies the files:
+
+  ```bash
+  src/apple/scripts/sync-speech-detector.sh
+  ```
+
 - `swift-secp256k1` is pinned there at exactly 0.25.1, by its tag. It is the package's one
   dependency fetched as source, and `src/apple/KannuCore/Package.resolved` holds its revision.

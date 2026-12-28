@@ -343,7 +343,42 @@ import Testing
         })
         #expect(!model.speaker.isRefused)
         model.use(microphone: nil)
-        #expect(!model.microphone.isRefused && model.sound.hearing().now == CallHearing())
+        #expect(!model.microphone.isRefused && model.sound.hearing().now.devices == CallDevices())
+    }
+
+    /// `WebRTCCallEngine` tries the devices again as `tries` goes up, which takes a real one to see.
+    @Test func aDeviceThatDidNotOpenIsTriedAgainOnceTheListOrThePickChanges() async {
+        let speaker = AudioDevice(id: "s", name: "Speaker")
+        let devices = FakeDevices()
+        let model = CallChoicesModel(devices: devices)
+        let observing = Task { await model.observe() }
+        defer { observing.cancel() }
+        devices.show(microphones: [Self.headset])
+        #expect(await eventually { model.microphone.present == [Self.headset] })
+        model.use(microphone: Self.headset)
+        model.use(speaker: speaker)
+        func isRefused() async -> Bool {
+            await eventually {
+                model.sound.refused(CallDevices(microphone: Self.headset.id, speaker: speaker.id))
+                return model.microphone.isRefused && model.speaker.isRefused
+            }
+        }
+
+        #expect(await isRefused())
+        var last = model.sound.hearing().now
+        model.use(microphone: Self.headset)
+        #expect(model.sound.hearing().now.tries == last.tries + 1 && model.sound.hearing().now.devices == last.devices)
+        last = model.sound.hearing().now
+        model.use(speaker: speaker)
+        #expect(model.sound.hearing().now.tries == last.tries + 1 && model.sound.hearing().now.devices == last.devices)
+
+        #expect(await isRefused())
+        last = model.sound.hearing().now
+        // CoreAudio tells of a call's own device too, which is left out, so the same list comes again.
+        devices.show(microphones: [Self.headset])
+        devices.show(microphones: [Self.headset, Self.builtIn])
+        #expect(await eventually { model.microphone.present.count == 2 })
+        #expect(model.sound.hearing().now.tries == last.tries + 1 && model.sound.hearing().now.devices == last.devices)
     }
 
     @Test func aStartWithoutAnAccountForgetsTheChoices() async {
