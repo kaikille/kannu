@@ -290,8 +290,10 @@ cmake --build src/linux/build-release && cmake --install src/linux/build-release
   release. It moves together with MarmotKit, to the same MDK release.
 - `KannuClient::setLog` receives what Marmot answered each group event sent, each group's joins
   and state changes, and Marmot's faults, and `VoiceRoom::setLog` what the room sent, received and
-  dropped, and whether a link goes directly or through TURN. The relay test prints them. A debug build of the app writes both to
-  `~/.cache/kannu/voice.log`, and one configured with `-DCMAKE_BUILD_TYPE=Release` keeps no log.
+  dropped, and whether a link goes directly or through TURN. The relay test prints them. A debug
+  build of the app writes both to `~/.cache/kannu/voice.log`, which `SessionModel` empties at a
+  sign-out and at a start that finds no account, and one configured with
+  `-DCMAKE_BUILD_TYPE=Release` keeps no log.
 - WebRTC is pinned in `src/linux/CMakeLists.txt` by LiveKit's release and the SHA-256 GitHub
   lists for `webrtc-linux-x64-release.zip`. It links only into `libkannu_webrtc.so`, which hides
   every symbol but its C functions, so WebRTC's libc++ never meets the system's libstdc++ that Qt

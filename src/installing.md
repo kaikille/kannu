@@ -130,7 +130,8 @@ What the app keeps:
 - Beside it, as "Kannu location sharing": a Stop of the phone's location share that the group has
   not heard of yet, with the share's id, group and end. There only while one waits.
 - `~/.cache/kannu/voice.log`, or `$XDG_CACHE_HOME/kannu/voice.log`, mode 600: what the voice room
-  and Marmot sent and received, written by debug builds only. Signing out leaves it.
+  and Marmot sent and received, written by debug builds only. It names accounts by the first digits
+  of their keys. A debug build empties it at a sign-out, and a release build leaves it as it is.
 - `~/.cache/kannu/map`, or `$XDG_CACHE_HOME/kannu/map`, mode 700: the map's pictures of the areas
   looked at, at most 50 MB. A debug build started with `--test-relay` keeps them in `map-test`
   beside it.
@@ -141,7 +142,8 @@ What the app keeps:
 
 Signing out in the app deletes the account's key, the databases, both of the files in
 `~/.config/Kannu` that the calls use, and the map's pictures. Of `map.ini` it leaves only an address
-set by hand. Once the app has the file of places, that goes too.
+set by hand. A start that finds no account deletes the calls' two files and the map's pictures as
+well, and in a debug build empties the log. Once the app has the file of places, that goes too.
 
 Linux asks no permission for the microphone. Each screen share goes through the desktop's own
 picker.

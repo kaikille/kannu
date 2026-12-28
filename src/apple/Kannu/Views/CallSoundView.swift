@@ -135,7 +135,7 @@ private struct PushToTalkSection: View {
             }
         } footer: {
             if choices.isPushToTalk {
-                Text("The others hear you only while you hold the key. While you are in a room, other programs do not get it.")
+                Text("The others hear you only while you hold the key. While you are in a room, no other program gets it, and neither does Kannu's chat.")
                     .multilineTextAlignment(.leading)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }

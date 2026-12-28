@@ -14,7 +14,7 @@ struct WelcomeView: View {
                 .foregroundStyle(.tint)
             Text("Kannu")
                 .font(.largeTitle.bold())
-            Text("Everything with your friends, in one app. Your identity is a Nostr key that stays on this device.")
+            Text("A voice room for playing with friends, with screen sharing and encrypted chat. Your identity is a Nostr key that stays on this device.")
                 .multilineTextAlignment(.center)
                 .foregroundStyle(.secondary)
             Spacer()

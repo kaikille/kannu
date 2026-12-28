@@ -1,6 +1,8 @@
 #include <gtest/gtest.h>
 
 #include <atomic>
+#include <fstream>
+#include <iterator>
 #include <set>
 
 #include "eventually.h"
@@ -11,6 +13,7 @@
 #include "kannu/models/conversation_model.h"
 #include "kannu/models/session_model.h"
 #include "kannu/models/voice_room_model.h"
+#include "temporary_folder.h"
 
 namespace kannu::models {
 namespace {
@@ -118,7 +121,7 @@ TEST(SessionModel, noKeyIsMadeWhereAnAccountMayStillBe) {
         auto service = std::make_shared<FakeChatService>();
         each.prepare(*service);
         SessionModel model([service] { return service; }, std::chrono::milliseconds(5), {}, {},
-                           nullptr, nullptr, ConnectionWatch::interval,
+                           nullptr, nullptr, {}, ConnectionWatch::interval,
                            std::chrono::milliseconds(50));
         ASSERT_TRUE(loaded(model));
         EXPECT_EQ(model.phase(), each.phase);
@@ -142,12 +145,62 @@ TEST(SessionModel, aSignOutIsFollowedByANewKey) {
     EXPECT_TRUE(eventually([&] { return !service->unreadSignOut(); }));
 }
 
+std::string textOf(const std::filesystem::path& file) {
+    std::ifstream stream(file);
+    return std::string(std::istreambuf_iterator<char>(stream), {});
+}
+
+TEST(SessionModel, theLogOfTheCallsGoesWithTheAccount) {
+    const test::TemporaryFolder folder;
+    const auto file = folder.path() / "voice.log";
+    auto service = std::make_shared<FakeChatService>();
+    service->setAccounts({test::testAccount("alice")});
+    service->setMembers({"alice"}, "group");
+    SessionModel model([service] { return service; }, std::chrono::milliseconds(5),
+                       [] { return std::make_shared<test::FakeCallEngine>(); }, {}, nullptr,
+                       nullptr, std::make_shared<CallLog>(file));
+    ASSERT_TRUE(loaded(model));
+    model.voiceRoom()->join("group");
+    ASSERT_TRUE(eventually([&] { return model.voiceRoom()->joinedGroupId() == "group"; }));
+    EXPECT_NE(textOf(file).find("sent 4810"), std::string::npos) << textOf(file);
+
+    model.signOut();
+    ASSERT_TRUE(eventually(
+        [&] { return model.phase() == Phase::Ready && model.accountId() == "created"; }));
+    EXPECT_EQ(textOf(file), "");
+    // The next account's calls are kept again.
+    service->setMembers({"created"}, "group");
+    model.voiceRoom()->join("group");
+    ASSERT_TRUE(eventually([&] { return model.voiceRoom()->joinedGroupId() == "group"; }));
+    EXPECT_NE(textOf(file).find("sent 4810"), std::string::npos) << textOf(file);
+}
+
+// Such as after a sign-out that ended with the app.
+TEST(SessionModel, aStartWithNoAccountEmptiesTheLogOfTheCalls) {
+    const test::TemporaryFolder folder;
+    const auto file = folder.path() / "voice.log";
+    const auto log = std::make_shared<CallLog>(file);
+    const auto start = [&](std::shared_ptr<FakeChatService> service) {
+        SessionModel model([service] { return service; }, std::chrono::milliseconds(5), {}, {},
+                           nullptr, nullptr, log);
+        ASSERT_TRUE(loaded(model));
+        EXPECT_EQ(model.phase(), Phase::Ready);
+    };
+    log->note("of an earlier account");
+    auto service = std::make_shared<FakeChatService>();
+    service->setAccounts({test::testAccount("alice")});
+    start(service);
+    EXPECT_NE(textOf(file), "") << "Alice is still there";
+    start(std::make_shared<FakeChatService>());
+    EXPECT_EQ(textOf(file), "");
+}
+
 TEST(SessionModel, aStorageRootAnotherProcessHoldsIsReported) {
     SessionModel model(
         []() -> std::shared_ptr<ChatService> {
             throw Error(Error::Code::storageBusy, "busy");
         },
-        std::chrono::milliseconds(5), {}, {}, nullptr, nullptr, ConnectionWatch::interval,
+        std::chrono::milliseconds(5), {}, {}, nullptr, nullptr, {}, ConnectionWatch::interval,
         std::chrono::milliseconds(50));
     ASSERT_TRUE(loaded(model));
     EXPECT_EQ(model.phase(), Phase::Unavailable);
@@ -162,7 +215,7 @@ TEST(SessionModel, aStorageRootThatAClosingAppHoldsOpensOnceItIsFree) {
             if (++tries < 3) throw Error(Error::Code::storageBusy, "busy");
             return service;
         },
-        std::chrono::milliseconds(5), {}, {}, nullptr, nullptr, ConnectionWatch::interval,
+        std::chrono::milliseconds(5), {}, {}, nullptr, nullptr, {}, ConnectionWatch::interval,
         std::chrono::seconds(1));
     ASSERT_TRUE(loaded(model));
     EXPECT_EQ(model.phase(), Phase::Ready);
@@ -287,7 +340,7 @@ protected:
         model = std::make_unique<SessionModel>(
             [this] { return service; }, std::chrono::milliseconds(5),
             [] { return std::make_shared<test::FakeCallEngine>(); },
-            SessionModel::GuestRoomsFactory(), nullptr, nullptr, ConnectionWatch::interval,
+            SessionModel::GuestRoomsFactory(), nullptr, nullptr, nullptr, ConnectionWatch::interval,
             limit);
         QObject::connect(model.get(), &SessionModel::finished, [this] { ++finished; });
         QObject::connect(model.get(), &SessionModel::endWanted, [this] { ++ended; });

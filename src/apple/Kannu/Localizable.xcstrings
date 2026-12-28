@@ -104,6 +104,9 @@
     "A relay refused." : {
 
     },
+    "A voice room for playing with friends, with screen sharing and encrypted chat. Your identity is a Nostr key that stays on this device." : {
+
+    },
     "Accept" : {
 
     },
@@ -237,9 +240,6 @@
 
     },
     "End the room for everyone" : {
-
-    },
-    "Everything with your friends, in one app. Your identity is a Nostr key that stays on this device." : {
 
     },
     "Find speech automatically" : {
@@ -593,7 +593,7 @@
     "The others hear only what is louder than the slider." : {
 
     },
-    "The others hear you only while you hold the key. While you are in a room, other programs do not get it." : {
+    "The others hear you only while you hold the key. While you are in a room, no other program gets it, and neither does Kannu's chat." : {
 
     },
     "The others hear you only while you speak." : {

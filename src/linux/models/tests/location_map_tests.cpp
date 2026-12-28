@@ -249,7 +249,7 @@ protected:
         session = std::make_unique<SessionModel>([this] { return bob.service; }, 1s,
                                                  SessionModel::EngineFactory(),
                                                  SessionModel::GuestRoomsFactory(), nullptr,
-                                                 nullptr, 1s, closingLimit);
+                                                 nullptr, nullptr, 1s, closingLimit);
         session->setMap(
             [this](const Account& account, std::shared_ptr<ChatService> service) {
                 EXPECT_EQ(service, bob.service);

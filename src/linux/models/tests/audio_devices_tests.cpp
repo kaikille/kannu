@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <QFile>
 #include <QTemporaryDir>
 
 #include "eventually.h"
@@ -190,6 +191,23 @@ TEST(AudioDevicesModel, theDevicesAreFollowedInEitherRoomAndNotOutside) {
     ASSERT_TRUE(eventually([&] { return session.guestRooms()->joinedGroupId() == "group"; }));
     const int readings = desk.source->readings();
     EXPECT_TRUE(eventually([&] { return desk.source->readings() > readings + 1; }));
+}
+
+TEST(AudioDevicesModel, aStartWithNoAccountForgetsThePicks) {
+    Desk desk;
+    auto devices = desk.model();
+    devices->setShown(true);
+    ASSERT_TRUE(eventually([&] { return devices->microphones().size() == 3; }));
+    devices->chooseMicrophone("alsa_input.usb");
+    ASSERT_TRUE(eventually([&] { return devices->microphone() == "alsa_input.usb"; }));
+    const QString file = desk.folder.filePath("settings.ini");
+    EXPECT_TRUE(QFile::exists(file));
+    auto service = std::make_shared<test::FakeChatService>();
+    SessionModel session([service] { return service; }, 5ms, {}, {}, devices.get());
+    session.load();
+    ASSERT_TRUE(eventually([&] { return session.phase() == KannuEnums::Phase::Ready; }));
+    EXPECT_TRUE(eventually([&] { return devices->microphone().isEmpty(); }));
+    EXPECT_FALSE(QFile::exists(file));
 }
 
 }  // namespace

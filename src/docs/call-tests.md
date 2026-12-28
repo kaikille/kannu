@@ -90,7 +90,7 @@ reason.
 | A STUN server that does not answer, on the same network | `silent-stun` | Direct, about 2 seconds later |
 | Two strict routers with TURN, 300 ms from one device to the other and 2 percent lost | `slow` | Through TURN, whose address is found within the 2 seconds a description waits |
 | The network of one home gone for 20 seconds during a call | `outage` | Comes back by itself |
-| A Nostr relay that delivers 40 seconds late | `late-relay` | Fails with the reason `signalling`, a known fault: [issue 13](https://github.com/kaikille/kannu/issues/13) |
+| A Nostr relay that delivers 40 seconds late | `late-relay` | Fails with the reason `signalling`, a known fault: the 30 seconds of a link end before the offer arrives, see [Open](design.md#open) |
 
 ## What each setup is made of
 
