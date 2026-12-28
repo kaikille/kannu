@@ -105,10 +105,10 @@ that kind and tag.
 | `nostr.oxtr.dev` | Connected, and gave no answer in 12 seconds |
 | The Pi relay | Refused: "blocked: this relay only stores its owner's and members' events" |
 
-The Pi's strfry 1.1.3 passes an ephemeral event through its write policy like any other
-(`src/apps/relay/RelayWriter.cpp` at the tag), keeps it for 300 seconds and refuses one older
-than 60 (`ephemeralEventsLifetimeSeconds` and `rejectEphemeralEventsOlderThanSeconds` in the
-kit's `strfry.conf`).
+strfry 1.1.3, which the Pi ran until 2026-12-28, passes an ephemeral event through its write
+policy like any other (`src/apps/relay/RelayWriter.cpp` at the tag), keeps it for 300 seconds and
+refuses one older than 60 (`ephemeralEventsLifetimeSeconds` and
+`rejectEphemeralEventsOlderThanSeconds` in the kit's `strfry.conf`).
 
 ## A guest room's events and rules
 

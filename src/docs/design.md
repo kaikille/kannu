@@ -845,12 +845,12 @@ is made.
 
 ### The Pi relay
 
-Akira's Raspberry Pi 5 runs strfry 1.1.3 since 2026-12-12, from a kit kept outside this
-repository: Raspberry Pi OS Lite 64-bit, unattended upgrades, and strfry on 127.0.0.1:7777 with
-Tailscale as the one way in. It was set up for Akira's encrypted notes and stored only the NIP-44
-content of its owner's key. Akira, 2026-12-12: "ill use this relay for kohina", then "a, Funnel",
-when asked whether the group's other members reach it through Tailscale Funnel or through the Pi
-shared to each member's own tailnet.
+Akira's Raspberry Pi 5 runs strfry 1.1.4 since 2026-12-28, and ran 1.1.3 from 2026-12-12, from a
+kit kept outside this repository: Raspberry Pi OS Lite 64-bit, unattended upgrades, and strfry on
+127.0.0.1:7777 with Tailscale as the one way in. It was set up for Akira's encrypted notes and
+stored only the NIP-44 content of its owner's key. Akira, 2026-12-12: "ill use this relay for
+kohina", then "a, Funnel", when asked whether the group's other members reach it through Tailscale
+Funnel or through the Pi shared to each member's own tailnet.
 
 What it stores for Kannu, from Marmot's Nostr binding [33] and the spec of [guest rooms](guest-rooms.md).
 Rows: Claude, 2026-12-12, and the row for kind 24810 on 2026-12-16.
