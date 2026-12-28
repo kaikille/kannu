@@ -77,7 +77,13 @@ The texts say it as it is:
   in the system's settings does so only when Kannu next runs.
 - When the group's relays gave no answer at the last send: that no relay answers and the others get
   no new position until one does. It goes away by itself with the first send that gets through.
-- When a start got no answer: "Could not start sharing. No relay of this group answers. Try again."
+- While a start waits for an answer: "Waiting for the group's relay", with a button that gives up. A
+  start that gets none tries again by itself, a second after each try, for up to a minute, since a
+  member who just joined gets none for up to 38 seconds, see
+  [Proof that a relay answered](#proof-that-a-relay-answered). Claude, 2026-12-28, not put to a
+  developer.
+- When a start got no answer in that minute: "Could not start sharing. No relay of this group
+  answers. Try again."
   When it could not send the event that announces the share: "Could not start sharing. Try again."
 - When no relay has taken a position for 30 minutes, Judgement: since when the others see an old
   one, and to look at the phone's date and time when a relay's answer speaks of `created_at`.
@@ -534,8 +540,8 @@ What this does not cover, with what was run and what was only read in MDK's code
   20 ms each way before the test relay. A relay a group reaches over the internet is farther. A Pi
   relay in the house of one of the members reaches that member through Tailscale Funnel, whose time
   was not measured.
-- A member who joined less than about 15 seconds ago gets no answer, and the start says that no
-  relay does: Marmot does not list a group in that time (`MAINTENANCE_POST_EOSE_GRACE_SECS` in
+- A member who joined less than about 15 seconds ago gets no answer, so a start waits and tries
+  again: Marmot does not list a group in that time (`MAINTENANCE_POST_EOSE_GRACE_SECS` in
   `crates/marmot-session/src/runtime.rs` at the 0.21.0 tag). Run: 10 of 10 reconnects in the first
   15 seconds were not listed, and all later ones were.
 - A relay that refuses the request on the new connection counts as one that answered, since it did,
@@ -571,15 +577,30 @@ to try. Still to be measured before release: how many sends of a real share get 
 and ten minutes apart, on a phone and over the public relay. The other way is a proof that MDK
 itself hands out.
 
-Open: a start that is refused for a minute. In the relay tests of 2026-12-23, with 20 ms each way
-and a load of 4 to 26, a member who had just been invited again got no answer in 10 of 30 runs, and
-one who had just joined for the first time in 3 of 33, each at every try for the minute that the
-test waits. Five of these runs logged what Marmot said: the relay was connected, and the group stood
-on the recovery list from before the first new connection until after the last of six, 11 seconds
-apart. So a further reconnect is no cure for it. Nothing goes out meanwhile, and the person can
-start again later. Marmot's own code waits 30 seconds and more between two tries at what it misses,
-which would fit; which of its waits it is, and how long the list stays so, was not looked at. In 3
-of 5 runs a start or a send within seconds of others got no answer either.
+A start that is refused for a minute, as the relay tests of 2026-12-23 had it in 10 of 30 runs after
+a new invitation and in 3 of 33 after a first join, came from the relay those runs used, a stand-in
+in memory, and not from the steps above. When a new connection is made, Marmot also compares what it
+has in the account's inbox with what the relay has (NIP-77). The stand-in said nothing to that. After
+three such silences in a row Marmot asks that relay for nothing more for a minute, then for twice as
+long each time (`RUNNER_COOLDOWN_AFTER_UNREACHABLE` in `recovery_runner/policy.rs`), and the group
+stands on the list meanwhile. Run on 2026-12-28 on the CachyOS desktop, a proof a second after the
+last one for 60 to 70 seconds, at a load of 10 to 25; Marmot's audit log named the silences:
+
+| Relay | Member | First answer after joining | Longest time without one |
+| --- | --- | --- | --- |
+| The stand-in, silent to a comparison | Invited again | 4 to 6 s | 55 to 57 s and still none at the end in 5 of 6, 22 s in one |
+| The same, refusing the comparison | Invited again | 4 to 6 s | 10 to 11 s in 9 of 10, 22 s in one |
+| strfry 1.1.3 | Invited again | 3 to 4 s | 10 to 11 s in 7 of 8, 21 s in one |
+| strfry 1.1.3 | Joined for the first time | 18 to 38 s | the same time |
+| strfry 1.1.3 with comparisons off, as relay.primal.net has them by its information document | Invited again | 3 to 4 s | 11 to 23 s |
+| The same | Joined for the first time | 18 to 19 s | the same time |
+
+The two relay tests that failed then passed on strfry, 8 of 8 and 4 of 4. What is left is the time
+after a join, in which Marmot lists no group, so a start tries again by itself for a minute, and the
+proof stays as it is. A group whose relay is silent to a comparison shares nothing for as long as
+Marmot leaves that relay alone. relay.primal.net was not asked for one: strfry answers it with a
+refusal when they are off, which the run above had. So no test of the map runs on a relay that
+leaves a request without an answer, unless that silence is what it tests.
 
 Run too, each on its own, and nothing went out: a relay that takes the new connection and then says
 nothing, one that never answers the request for it, one that closes it at once, and one that also
