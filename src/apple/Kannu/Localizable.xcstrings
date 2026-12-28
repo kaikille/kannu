@@ -593,7 +593,7 @@
     "The others hear only what is louder than the slider." : {
 
     },
-    "The others hear you only while you hold the key. While you are in a room, other programs do not get it." : {
+    "The others hear you only while you hold the key. While you are in a room, no other program gets it, and neither does Kannu's chat." : {
 
     },
     "The others hear you only while you speak." : {
