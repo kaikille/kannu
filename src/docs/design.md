@@ -3408,8 +3408,8 @@ cannot connect directly, store releases, and what [The voice room](#the-voice-ro
 - Discord's own calls take their keys from an MLS group too and encrypt the audio on each device.
   Theirs pass a server, which forwards what it cannot read [10].
 
-Who else has encrypted voice for a group, read on 2026-12-27 by Claude. None was run, and what an app
-says of itself is not checked:
+Who else has encrypted voice for a group, or plans it, read by Claude on 2026-12-27 and for Fluxer on
+2026-12-28. None was run, and what an app says of itself is not checked:
 
 | App | Device to device | How it differs from Kannu |
 | --- | --- | --- |
@@ -3419,9 +3419,12 @@ says of itself is not checked:
 | Discord | No, through its servers | End-to-end encrypted for every call but stage channels since March 2026 [77]. Its text is not |
 | Signal | No, group calls pass a server that cannot read them [78] | |
 | Element Call | No, through a LiveKit server that one can host [79] | Encrypted on each device |
+| Fluxer | Only in an early preview, for at most 4 people [81]. Its other calls pass its servers | Open source, and one can host it. Like Discord it is for whole communities [82]. Nothing in it is end-to-end encrypted yet. It plans that for calls, with Discord's DAVE, in a public beta by the end of 2026 and a stable release in early 2027, and for direct messages in early 2027 [83]. Guests without an account in a voice channel are planned too, with no date [84] |
 
 So an encrypted voice room alone sets Kannu apart no more. Claude found no app with all of what Kannu
-has: no call server, MLS groups, native apps, a room to drop into and guests from a browser.
+has: no call server, MLS groups, native apps, a room to drop into and guests from a browser. Fluxer
+comes nearer if its plans hold: it has voice channels to drop into and plans guests and calls
+encrypted with MLS, but its standard calls will still pass a server [84].
 
 ## Sources
 
@@ -3505,3 +3508,7 @@ has: no call server, MLS groups, native apps, a room to drop into and guests fro
 78. https://signal.org/blog/how-to-build-encrypted-group-calls/
 79. https://element.io/blog/element-call-redefining-conferencing-for-privacy-scale-and-sovereignty/
 80. https://developer.apple.com/documentation/bundleresources/describing-use-of-required-reason-api
+81. https://fluxer.com/help/peer-to-peer-calls
+82. https://fluxer.com/compare/fluxer-vs-discord
+83. https://fluxer.com/help/encryption
+84. https://fluxer.com/roadmap
