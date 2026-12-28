@@ -30,6 +30,11 @@ public:
     // room the device is in.
     const std::map<std::string, ChatTitle>& titles() const { return titles_; }
 
+    // What an accept waits for, off the app's thread. When it fails, the accept goes on. Call
+    // before the first accept.
+    void setBeforeAccepting(std::function<void(const std::string& groupId)> before) {
+        beforeAccepting_ = std::move(before);
+    }
     // Follows the account's chat list until the model goes away.
     void observe();
     void accept(const std::string& groupId);
@@ -48,6 +53,7 @@ private:
     ChatRows invitations_;
     bool isLoaded_ = false;
     std::string answering_;
+    std::function<void(const std::string&)> beforeAccepting_;
     std::map<std::string, ChatTitle> titles_;
 };
 

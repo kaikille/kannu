@@ -147,7 +147,9 @@
     <ClCompile Include="dialogs.cpp" />
     <ClCompile Include="dispatcher.cpp" />
     <ClCompile Include="guest-room-bar.cpp" />
+    <ClCompile Include="map-panel.cpp" />
     <ClCompile Include="microphone-choices.cpp" />
+    <ClCompile Include="people-map.cpp" />
     <ClCompile Include="room-people.cpp" />
     <ClCompile Include="screen-capture.cpp" />
     <ClCompile Include="screen-window.cpp" />

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "kannu/map_people.h"
 #include "kannu/models.h"
 #include "kannu/win/audio_devices_model.h"
 #include "kannu/win/call_choices_model.h"
@@ -79,6 +80,16 @@ std::vector<winrt::hstring> keyOnClipboard(kannu::win::CopiedKey copied);
 // While signing out runs: whether Kannu closes after it, and whether it can be closed already.
 std::vector<winrt::hstring> signingOut(bool closesAfter, bool canClose,
                                        kannu::win::CopiedKey copied);
+// A member on the map and in the list beside it.
+winrt::hstring onTheMap(const MapPerson& person);
+// What that list says of the member's location.
+winrt::hstring sharedLocation(const MapPerson& person);
+// How far a stop came. Here it ends a share that the person's phone runs. Empty once all heard.
+winrt::hstring stoppedShare(const std::optional<LocationShares::Stopped>& stopped);
+// The button that opens a chat's map, by how many share there, and its name for a screen reader.
+winrt::hstring mapButton(int sharing);
+winrt::hstring mapButtonName(int sharing);
+winrt::hstring distance(int metres);
 // What signing out could not do, a sentence each.
 std::vector<winrt::hstring> signOut(const SignOutResult& result);
 // The locale's short time.

@@ -21,8 +21,14 @@ rules and specs that every app shares are in [src/CLAUDE.md](../CLAUDE.md).
   the lists that report which rows changed and the steps from one order of rows to another, and
   `room_calls.h` counts the calls to a room that are on their way, which a closing app waits for.
   `RelayGuestRoomTransport` talks to a guest room's relays through `RelaySocket`, which
-  `win_http_relay_socket.cpp` implements with WinHTTP. `tests/` holds their tests, with
-  `test_dispatcher.h`, the tests' `Dispatcher`, and `memory_relay.h`, a relay in memory.
+  `win_http_relay_socket.cpp` implements with WinHTTP. The live map's are `LocationSharesModel`,
+  one for a signed-in account, `LocationMapModel`, one for an open map, with its `MapGround`,
+  `MapPictures`, which gets the map's pictures through `win_http_picture_fetcher.cpp` and
+  `wic_picture_decoder.cpp`, `RelayPositionTransport` over `RelaySocket` too, and
+  `CredentialShareStore`, which keeps the shares in Credential Manager. `src/loop.h` is the thread
+  with timers that the transports and the pictures work on. `tests/` holds their tests, with
+  `test_dispatcher.h`, the tests' `Dispatcher`, `memory_relay.h`, `memory_position_relay.h` and
+  `memory_picture_server.h`, servers in memory, and `loopback_server.h`, one on 127.0.0.1.
 - `app/`: `Kannu.vcxproj`, the MSBuild project of `Kannu.exe`, with its packages pinned in
   `packages.config`, `Package.appxmanifest`, the MSIX package's manifest, and the views, built in
   C++ with no XAML page: `window.cpp` the window, which wires in the real `KannuClient`,
@@ -31,6 +37,7 @@ rules and specs that every app shares are in [src/CLAUDE.md](../CLAUDE.md).
   part of its menu on when the others hear the person, `guest-room-bar.cpp` a guest room's,
   `room-people.cpp` the people of a room under its chat in the list, `shared-screen.cpp` a watched
   screen, `screen-window.cpp` its own window, `screen-capture.cpp` what this device shares,
+  `map-panel.cpp` the live map beside its chat or in its place, `people-map.cpp` the map in it,
   `sign-out-views.cpp` what signing out shows, `dialogs.cpp` the dialogs, `texts.cpp` the words for
   every typed value, `ui.cpp` what the views share, and `dispatcher.cpp` the `Dispatcher` on WinUI's
   `DispatcherQueue`. `App.xaml` loads
@@ -85,11 +92,19 @@ The tests, the verify command. They are the Linux library's tests and keep the r
 every `KannuClient` gets a `MemorySecretStore` and every `WebRTCCallEngine` the test options, so
 none opens a window, the microphone or the network. The view models' tests run against
 `FakeChatService` and, for the rooms, the fake `CallEngine`, and the guest rooms' transport
-against a relay in memory. The WinHTTP socket's tests open a server of their own on loopback. The
-engine's own tests run too, but for the choice of devices, whose tests need PulseAudio:
+against a relay in memory. The tests of what uses WinHTTP open a server of their own on loopback.
+The engine's own tests run too, but for the choice of devices, whose tests need PulseAudio:
 
 ```powershell
 ctest --test-dir src/windows/build/msvc
+```
+
+The tests of `CredentialShareStore` are skipped unless `KANNU_CREDENTIAL_TESTS` is set, since they
+write to the Credential Manager of whoever runs them, under a name of their own, and delete it
+again. Set it in a virtual machine only:
+
+```powershell
+$env:KANNU_CREDENTIAL_TESTS = '1'
 ```
 
 The library's relay tests run there as on Linux, over the public relays, once `KANNU_RELAY_TESTS` is

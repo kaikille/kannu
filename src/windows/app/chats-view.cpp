@@ -1,5 +1,7 @@
 #include "pch.h"
 
+#include <limits>
+
 #include "room-people.h"
 #include "texts.h"
 #include "ui.h"
@@ -15,6 +17,11 @@ using winrt::Windows::Foundation::Collections::IObservableVector;
 using kannu::win::ChatListModel;
 using kannu::win::RowChange;
 using kannu::win::SessionModel;
+
+constexpr double listWidth = 320;
+constexpr double mapWidth = 320;
+// What is left to a chat beside its map. In a window with less room the map takes its place.
+constexpr double leastChatWidth = 280;
 
 controls::RowDefinition autoRow() {
     controls::RowDefinition definition;
@@ -47,6 +54,12 @@ private:
     void renderPeople(const std::string& groupId = {});
     void showPeople(const controls::Primitives::SelectorItem& item, const Chat& chat);
     void open(const std::string& groupId);
+    // Whether the window has too little room for a chat and its map beside each other.
+    bool isMapAlone() const {
+        return root_.ActualWidth() < listWidth + leastChatWidth + mapWidth;
+    }
+    void switchMap();
+    void placeMap();
     void selectOpen();
     std::string roomGroupId() const;
     void renderRoom();
@@ -70,10 +83,13 @@ private:
     std::map<void*, RoomPeople> people_;
     controls::ProgressRing loading_{nullptr};
     controls::StackPanel empty_;
+    controls::Grid chat_;
     controls::Border conversationHost_;
     controls::TextBlock pick_{nullptr};
     std::string openId_;
-    std::shared_ptr<View> conversation_;
+    std::shared_ptr<ChatView> conversation_;
+    controls::Border mapHost_;
+    std::shared_ptr<MapPanel> map_;
     bool selecting_ = false;
     controls::Border roomBar_;
     controls::Button openRoom_;
@@ -97,8 +113,9 @@ private:
 };
 
 void ChatsView::build() {
-    root_.ColumnDefinitions().Append(column(xaml::GridLengthHelper::FromPixels(320)));
+    root_.ColumnDefinitions().Append(column(xaml::GridLengthHelper::FromPixels(listWidth)));
     root_.ColumnDefinitions().Append(column(xaml::GridLengthHelper::FromValueAndType(1, xaml::GridUnitType::Star)));
+    root_.ColumnDefinitions().Append(column(xaml::GridLengthHelper::Auto()));
 
     controls::Border side;
     side.Style(style(L"KannuDividerStyle"));
@@ -106,14 +123,16 @@ void ChatsView::build() {
     side.Child(buildList());
     root_.Children().Append(side);
 
-    controls::Grid chat;
-    controls::Grid::SetColumn(chat, 1);
+    controls::Grid::SetColumn(chat_, 1);
     pick_ = note(L"Pick a chat");
     pick_.HorizontalAlignment(xaml::HorizontalAlignment::Center);
     pick_.VerticalAlignment(xaml::VerticalAlignment::Center);
-    chat.Children().Append(pick_);
-    chat.Children().Append(conversationHost_);
-    root_.Children().Append(chat);
+    chat_.Children().Append(pick_);
+    chat_.Children().Append(conversationHost_);
+    root_.Children().Append(chat_);
+    mapHost_.Style(style(L"KannuDividerStyle"));
+    root_.Children().Append(mapHost_);
+    root_.SizeChanged(weakly(*this, [](ChatsView& self) { self.placeMap(); }));
 
     sessionChanged_ = Connection(session_, session_->changed,
                                  weakly(*this, [](ChatsView& self) { self.render(); }));
@@ -515,11 +534,39 @@ void ChatsView::open(const std::string& groupId) {
     if (groupId == openId_ && conversation_) return;
     auto model = session_->conversation(groupId);
     if (!model) return;
+    if (map_) switchMap();
     openId_ = groupId;
-    conversation_ = conversationView(session_, std::move(model), window_);
+    conversation_ = conversationView(session_, std::move(model), window_,
+                                     weakly(*this, [](ChatsView& self) { self.switchMap(); }));
     conversationHost_.Child(conversation_->element());
     pick_.Visibility(xaml::Visibility::Collapsed);
     selectOpen();
+}
+
+// Opens the open chat's map, or closes it.
+void ChatsView::switchMap() {
+    if (map_) {
+        mapHost_.Child(nullptr);
+        map_.reset();
+    } else if (auto model = session_->map(openId_)) {
+        map_ = mapPanel(std::move(model), isMapAlone(),
+                        weakly(*this, [](ChatsView& self) { self.switchMap(); }));
+        mapHost_.Child(map_->element());
+    }
+    placeMap();
+}
+
+void ChatsView::placeMap() {
+    if (!conversation_) return;
+    const bool isAlone = isMapAlone();
+    const bool isOpen = map_ != nullptr;
+    mapHost_.Visibility(visible(isOpen));
+    controls::Grid::SetColumn(mapHost_, isAlone ? 1 : 2);
+    mapHost_.Width(isAlone ? std::numeric_limits<double>::quiet_NaN() : mapWidth);
+    mapHost_.BorderThickness(xaml::ThicknessHelper::FromLengths(isAlone ? 0 : 1, 0, 0, 0));
+    if (map_) map_->setAlone(isAlone);
+    chat_.Visibility(visible(!isOpen || !isAlone));
+    conversation_->setMap(isOpen, isAlone);
 }
 
 void ChatsView::selectOpen() {

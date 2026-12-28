@@ -41,7 +41,8 @@ app shares are in [src/CLAUDE.md](../CLAUDE.md).
   map is shown and which pictures that takes, and `MapPictureStore` with those kept on the disk;
   `src/guest_room.cpp` is the one file that includes secp256k1, and `src/mapping.cpp` turns Marmot
   C's records into the models; `testing/` the fake `ChatService`, the fake `CallEngine`, the fake
-  `GuestRoomTransport`, the fake `PositionTransport`, the fake `LocationShareStore`, the fake
+  `GuestRoomTransport`, the fake `PositionTransport`, the fake `LocationShareStore`,
+  `location_devices.h` with several devices of a group that share and watch over fakes, the fake
   `AudioDeviceSource` and `GeneratedScreenSource`, which the tests and the pictures use; `tests/`
   the GoogleTest tests, `relay_tests.cpp` and `location_relay_tests.cpp` among them,
   `relay_test_support.h` with what the relay tests share, `call_peer.cpp`, the `kannu-peer` of
@@ -61,7 +62,6 @@ app shares are in [src/CLAUDE.md](../CLAUDE.md).
   signing out and closing the app wait for.
   `tests/` holds the model tests, those of the key over a D-Bus daemon of their own,
   `guest_relay_tests.cpp`, the guest room's relay tests, `position_relay_tests.cpp`, the live map's,
-  `location_devices.h` with several devices of a group that share and watch over fakes,
   `picture_server.h`, a server of made-up map pictures on 127.0.0.1, and `view_shots.cpp`.
 - `views/`: `kannu_views`, the QML module `Kannu.Views`. `Texts.qml` holds the words for every
   typed value; `Main.qml` is the window, `ScreenWindow.qml` the one for a watched screen, and

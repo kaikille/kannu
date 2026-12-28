@@ -82,6 +82,7 @@ fs::path MapPictureStore::file(const MapPicture& picture) const {
 }
 
 std::optional<MapPictureStore::Kept> MapPictureStore::find(const MapPicture& picture) {
+    if (folder_.empty()) return std::nullopt;
     const fs::path path = file(picture);
     std::ifstream stream(path, std::ios::binary);
     std::string first;
@@ -116,6 +117,7 @@ void MapPictureStore::renew(const MapPicture& picture, const Headers& headers) {
 
 void MapPictureStore::write(const MapPicture& picture, const Kept& kept,
                             const std::string& cacheControl) {
+    if (folder_.empty()) return;
     std::error_code error;
     fs::create_directories(folder_, error);
 #ifndef _WIN32

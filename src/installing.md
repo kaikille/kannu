@@ -187,10 +187,14 @@ What the app keeps:
 - `%LOCALAPPDATA%\kannu\marmot.voice.log`: what the voice room and Marmot sent and received, at
   most 2 MB at a start. It names accounts by the first digits of their keys. Signing out empties it.
   The package for the Store keeps none.
-- Once the app has the map: `map` and `places` beside `marmot`, the map's pictures of the areas
-  looked at, at most 50 MB, and the file of shops and other places, 12.5 MB.
+- `%LOCALAPPDATA%\kannu\map`: the map's pictures of the areas looked at, at most 50 MB, or
+  `map-test` for the test relay. Signing out empties it.
+- `%LOCALAPPDATA%\kannu\marmot.map-settings`: whether the person read which server sees the area
+  they look at, once they did. Signing out forgets it.
+- Once the app has them: `places` beside `marmot`, the file of shops and other places, 12.5 MB.
 - Each account's key in Windows' Credential Manager, under the service `app.kannu`, or
-  `app.kannu.test` for the test relay.
+  `app.kannu.test` for the test relay. Beside it, until every group and relay has heard of a
+  location share that was stopped here, that share's id, its group and its end.
 
 Windows asked no permission for the microphone in the tests.
 

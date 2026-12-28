@@ -1,6 +1,4 @@
-// winsock2.h has to come before windows.h, which GoogleTest includes.
-#include <winsock2.h>
-#include <ws2tcpip.h>
+#include "loopback_server.h"
 
 #include <gtest/gtest.h>
 
@@ -25,8 +23,11 @@ using test::eventOf;
 using test::eventually;
 using test::failsUnreachable;
 using test::Heard;
+using test::LoopbackServer;
 using test::MemoryRelay;
 using test::quick;
+using test::readExactly;
+using test::sendAll;
 using test::timed;
 
 std::string acceptKey(const std::string& key) {
@@ -44,32 +45,9 @@ std::string acceptKey(const std::string& key) {
 // A MemoryRelay behind WebSockets on 127.0.0.1.
 class LoopbackRelay {
 public:
-    explicit LoopbackRelay(MemoryRelay& relay) : relay_(relay) {
-        WSADATA data;
-        WSAStartup(MAKEWORD(2, 2), &data);
-        listener_ = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
-        sockaddr_in address{};
-        address.sin_family = AF_INET;
-        address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-        bind(listener_, reinterpret_cast<sockaddr*>(&address), sizeof address);
-        int size = sizeof address;
-        getsockname(listener_, reinterpret_cast<sockaddr*>(&address), &size);
-        port_ = ntohs(address.sin_port);
-        listen(listener_, SOMAXCONN);
-        accepting_ = std::thread([this] { acceptAll(); });
-    }
-    ~LoopbackRelay() {
-        closesocket(listener_);
-        accepting_.join();
-        for (const SOCKET client : clients()) shutdown(client, SD_BOTH);
-        for (auto& serving : serving_) serving.join();
-        for (const SOCKET client : clients_) closesocket(client);
-        WSACleanup();
-    }
+    explicit LoopbackRelay(MemoryRelay& relay) : relay_(relay) {}
 
-    std::string url(const std::string& scheme = "ws") const {
-        return scheme + "://127.0.0.1:" + std::to_string(port_);
-    }
+    std::string url(const std::string& scheme = "ws") const { return server_.url(scheme); }
     // What a request gets in place of a WebSocket, and nothing at all when empty.
     void setAnswer(std::string answer) {
         std::lock_guard lock(mutex_);
@@ -77,9 +55,8 @@ public:
     }
     // The most bytes a frame of a text message carries.
     void setFrameSize(std::size_t size) { frameSize_ = size; }
-    int accepted() const { return accepted_; }
-    // The connections that have ended.
-    int ended() const { return ended_; }
+    int accepted() const { return server_.accepted(); }
+    int ended() const { return server_.ended(); }
     // What the last connection to say something has said, as far as its request goes.
     std::string request() {
         std::lock_guard lock(mutex_);
@@ -87,46 +64,6 @@ public:
     }
 
 private:
-    std::vector<SOCKET> clients() {
-        std::lock_guard lock(mutex_);
-        return clients_;
-    }
-
-    void acceptAll() {
-        for (;;) {
-            const SOCKET client = accept(listener_, nullptr, nullptr);
-            if (client == INVALID_SOCKET) return;
-            ++accepted_;
-            {
-                std::lock_guard lock(mutex_);
-                clients_.push_back(client);
-            }
-            serving_.emplace_back([this, client] {
-                serve(client);
-                ++ended_;
-            });
-        }
-    }
-
-    static bool sendAll(SOCKET client, const std::string& bytes) {
-        for (std::size_t sent = 0; sent < bytes.size();) {
-            const int count = ::send(client, bytes.data() + sent,
-                                     static_cast<int>(bytes.size() - sent), 0);
-            if (count <= 0) return false;
-            sent += static_cast<std::size_t>(count);
-        }
-        return true;
-    }
-    static std::string readExactly(SOCKET client, std::size_t size) {
-        std::string bytes(size, '\0');
-        for (std::size_t read = 0; read < size;) {
-            const int count = recv(client, bytes.data() + read, static_cast<int>(size - read), 0);
-            if (count <= 0) return {};
-            read += static_cast<std::size_t>(count);
-        }
-        return bytes;
-    }
-
     static std::string frame(int opcode, bool isLast, const std::string& payload) {
         std::string bytes(1, static_cast<char>((isLast ? 0x80 : 0) | opcode));
         const std::size_t size = payload.size();
@@ -210,17 +147,12 @@ private:
     }
 
     MemoryRelay& relay_;
-    SOCKET listener_ = INVALID_SOCKET;
-    unsigned short port_ = 0;
-    std::atomic<int> accepted_ = 0;
-    std::atomic<int> ended_ = 0;
     std::atomic<std::size_t> frameSize_ = 1 << 24;
     std::mutex mutex_;
     std::optional<std::string> answer_;
     std::string request_;
-    std::vector<SOCKET> clients_;
-    std::vector<std::thread> serving_;
-    std::thread accepting_;
+    // Last, so that no connection is left once the rest goes.
+    LoopbackServer server_{[this](SOCKET client) { serve(client); }};
 };
 
 // What one socket reported. Its events may still come once this is gone, until WinHTTP has closed

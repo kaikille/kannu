@@ -7,8 +7,9 @@ A member shares where they are with a group, and the whole group sees it on a ma
 map follows it. Every rule, row and figure in this section is Claude's of that day, drawn from those
 words, and "Judgement" marks one with no source. It is a spec that every platform implements alike,
 as [The voice room](design.md#the-voice-room) is for a group's room. Built: since 2026-12-23 the
-rules in `kannu_core`, which Linux and Windows share, and since 2026-12-28 the map in the Linux app,
-which watches, see [The map on Linux](#the-map-on-linux). No app sends a position yet.
+rules in `kannu_core`, which Linux and Windows share, and since 2026-12-28 the map in the Linux and
+the Windows app, which watch, see [The map on Linux](#the-map-on-linux) and
+[The map on Windows](#the-map-on-windows). No app sends a position yet.
 
 Four choices were open. Doing as Mismeet does [9] settles the first two and part of the others. The
 rest are Claude's:
@@ -873,6 +874,33 @@ also with OpenGL on a virtual screen.
 
 Not checked: the app itself with the map, which nobody has started; OpenStreetMap's own server and
 the two relays for positions, which no test asks; the entry in KWallet; a graphics card.
+
+### The map on Windows
+
+Built on 2026-12-28 and 29, by Claude, on the same core, with the same parts, texts and keys as
+[on Linux](#the-map-on-linux). What differs:
+
+| Part | On Windows |
+| --- | --- |
+| The panel | 320 pixels, so that it fits beside the chat in the window's first size. In a window that leaves the chat under 280 it takes the chat's place |
+| The map | One image of WinUI's for each picture, its corners on whole pixels of the screen, so that no line shows between two. Windows' own decoder opens the pictures, and one that it has no decoder for, or that breaks off, counts as none. Everyone is framed clear of the map's buttons where the view has room to spare |
+| The people | The list is moved through with the arrow keys, and Space or Enter picks |
+| Stop | What is left to tell is kept in Credential Manager, one entry for each share, since an entry holds 2560 bytes at most |
+| The colours | Everything that lies on the map is drawn in WinUI's light theme. In a contrast theme the texts take its colours |
+| The pictures | Asked for with WinHTTP, through the proxy Windows is set to |
+
+- The address of the pictures is the line `pictures <address>` in
+  `%LOCALAPPDATA%\kannu\marmot.map-settings`. The file also holds whether the first opening's line
+  was read.
+
+Tested on 2026-12-29 in a virtual machine of Windows 11 without a graphics card, with made-up
+positions, a map server of the test's own and a relay on the same computer: the whole map from the
+first position to the sign-out, by mouse, wheel and keyboard, in the light, the dark and a contrast
+theme, down to a window of 640 x 400. A Stop that no relay heard was kept over a restart of Kannu
+and told once the relay answered again.
+
+Not checked: a real PC, touch, a display scaled past 100%, OpenStreetMap's own server and the two
+relays for positions, which no test asks.
 
 ### The first try on the Mac
 

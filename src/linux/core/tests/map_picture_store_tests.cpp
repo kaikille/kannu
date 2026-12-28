@@ -157,5 +157,14 @@ TEST_F(MapPictureStoreTest, aFolderThatCannotBeMadeKeepsNothing) {
     EXPECT_TRUE(fs::is_regular_file(folder_));
 }
 
+// Not in the folder that the app happens to run in either.
+TEST_F(MapPictureStoreTest, withoutAFolderNothingIsKept) {
+    MapPictureStore none("", "http://127.0.0.1/{z}/{x}/{y}.png");
+    none.keep(picture, bytes, {});
+    EXPECT_FALSE(none.find(picture));
+    EXPECT_FALSE(fs::exists("16-37308-18969"));
+    none.clear();
+}
+
 }  // namespace
 }  // namespace kannu

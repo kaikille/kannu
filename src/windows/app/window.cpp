@@ -17,7 +17,11 @@
 #include "kannu/guest_rooms.h"
 #include "kannu/kannu_client.h"
 #include "kannu/webrtc_call_engine.h"
+#include "kannu/win/credential_share_store.h"
 #include "kannu/win/relay_guest_room_transport.h"
+#include "kannu/win/relay_position_transport.h"
+#include "kannu/win/wic_picture_decoder.h"
+#include "kannu/win/win_http_picture_fetcher.h"
 #include "kannu/win/win_http_relay_socket.h"
 #include "screen-capture.h"
 #include "texts.h"
@@ -104,6 +108,31 @@ std::shared_ptr<kannu::GuestRooms> makeGuestRooms(const kannu::Account& account,
                                                std::move(voice));
 }
 
+std::unique_ptr<kannu::LocationShares> makeShares(const kannu::Account& account,
+                                                  std::shared_ptr<kannu::ChatService> service,
+                                                  const std::shared_ptr<kannu::CallLog>& log) {
+    const auto configuration = kannu::Configuration::standard(testRelay());
+    auto transport = std::make_shared<kannu::win::RelayPositionTransport>(
+        configuration.positionRelays, kannu::win::winHttpRelaySockets());
+    transport->setLog(kannu::CallLog::lines(log));
+    auto shares = std::make_unique<kannu::LocationShares>(
+        account, std::move(service), std::move(transport),
+        std::make_shared<kannu::win::CredentialShareStore>(configuration.keychainService));
+    shares->setLog(kannu::CallLog::lines(log));
+    return shares;
+}
+
+std::shared_ptr<kannu::win::MapPictures> makePictures(kannu::win::Dispatcher& dispatcher) {
+    const auto settings = fileBesideStorage(".map-settings");
+    // Without a place for them the pictures are not kept.
+    const auto folder = settings.empty()
+                            ? settings
+                            : settings.parent_path() / (testRelay().empty() ? "map" : "map-test");
+    return std::make_shared<kannu::win::MapPictures>(dispatcher, folder, settings,
+                                                     kannu::win::winHttpPictureFetcher(),
+                                                     kannu::win::wicPictureDecoder());
+}
+
 std::shared_ptr<kannu::win::SessionModel> makeSession(
     kannu::win::Dispatcher& dispatcher, std::shared_ptr<kannu::win::TalkKeySource> talkKeys,
     std::function<HWND()> window) {
@@ -112,7 +141,7 @@ std::shared_ptr<kannu::win::SessionModel> makeSession(
         fileBesideStorage(".audio-devices"));
     const auto devices = model->devices();
     const auto log = makeCallLog();
-    return std::make_shared<kannu::win::SessionModel>(
+    auto session = std::make_shared<kannu::win::SessionModel>(
         dispatcher,
         [log] {
             return std::make_shared<kannu::KannuClient>(
@@ -140,6 +169,12 @@ std::shared_ptr<kannu::win::SessionModel> makeSession(
                 return std::make_unique<kannu::WebRTCCallEngine>(options);
             }),
         log);
+    session->setMap(
+        [log](const kannu::Account& account, std::shared_ptr<kannu::ChatService> service) {
+            return makeShares(account, std::move(service), log);
+        },
+        makePictures(dispatcher));
+    return session;
 }
 
 }  // namespace

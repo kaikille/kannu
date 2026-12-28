@@ -11,6 +11,8 @@
 
 namespace kannu::win {
 
+class Loop;
+
 // The times RelayGuestRoomTransport waits, apart so that a test can shorten them.
 struct RelayGuestRoomTiming {
     // A send that no relay took within this time of the call has failed.
@@ -47,7 +49,6 @@ public:
     void close() override;
 
 private:
-    class Loop;
     class Worker;
 
     const std::chrono::milliseconds takeTimeout_;

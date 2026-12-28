@@ -69,11 +69,14 @@ void ChatListModel::answer(const std::string& groupId, bool accept) {
         changed();
     };
     inBackground(
-        [service = service_, account = account_, groupId, accept] {
-            if (accept)
-                service->acceptInvitation(groupId, account);
-            else
-                service->declineInvitation(groupId, account);
+        [service = service_, account = account_, groupId, accept, before = beforeAccepting_] {
+            if (!accept) return service->declineInvitation(groupId, account);
+            try {
+                if (before) before(groupId);
+            } catch (const std::exception&) {
+                // Not the person's to solve before they can answer.
+            }
+            service->acceptInvitation(groupId, account);
         },
         done,
         [this, done](const Error& error) {

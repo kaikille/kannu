@@ -12,8 +12,8 @@ namespace kannu {
 
 // The map's pictures on this device, in a folder that only the user can read, as the server of the
 // pictures asks: each for the time its headers gave, and with what asks for it anew. The pictures
-// used the longest ago go once there are too many. A folder that cannot be read or written keeps
-// nothing and says nothing. Used from one thread at a time.
+// used the longest ago go once there are too many. A folder that is empty or cannot be read or
+// written keeps nothing and says nothing. Used from one thread at a time.
 class MapPictureStore {
 public:
     static constexpr std::uintmax_t defaultLimit = 50'000'000;
