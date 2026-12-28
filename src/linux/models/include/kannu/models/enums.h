@@ -103,6 +103,11 @@ Q_ENUM_NS(MicrophoneTest)
 enum class CopiedKey { None, ThisAccount, EarlierAccount };
 Q_ENUM_NS(CopiedKey)
 
+// What became of the end of a location share: the group knows and no position is left, the group or
+// a relay is still to be told, or this device could not even write that down.
+enum class StoppedShare { None, Told, Waiting, NotKept };
+Q_ENUM_NS(StoppedShare)
+
 enum class SignInCommand {
     Retry,
     ContinueWithout,

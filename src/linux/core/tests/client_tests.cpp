@@ -358,6 +358,28 @@ TEST(KannuClient, aSignOutThatFailsWithTheAccountGoneIsAnInterruptedOne) {
     EXPECT_EQ(client.unreadSignOut(), SignOutResult::interrupted());
 }
 
+TEST(KannuClient, signingOutEndsTheSharesAndSaysWhenAGroupWasNotTold) {
+    test::TemporaryFolder folder;
+    const Configuration configuration = unreachable(folder);
+    KannuClient client(configuration, std::make_shared<test::MemorySecretStore>());
+    client.start();
+    const auto signOut = [&](const std::function<bool()>& endShares) {
+        const SignOutResult result = client.signOut(client.createAccount(), {}, endShares);
+        EXPECT_EQ(client.unreadSignOut(), result);
+        return result;
+    };
+    std::optional<SignOutResult> during;
+    EXPECT_FALSE(signOut([&] {
+                     during = client.unreadSignOut();
+                     return true;
+                 }).isSharingUntold);
+    EXPECT_EQ(during, SignOutResult::interrupted());
+    EXPECT_TRUE(signOut([] { return false; }).isSharingUntold);
+    EXPECT_TRUE(signOut([]() -> bool { throw Error(Error::Code::other, "no relay"); })
+                    .isSharingUntold);
+    EXPECT_FALSE(signOut({}).isSharingUntold);
+}
+
 TEST(KannuClient, anInterruptedSignOutIsKeptUntilItIsRead) {
     test::TemporaryFolder folder;
     const Configuration configuration = unreachable(folder);

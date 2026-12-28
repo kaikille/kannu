@@ -8,6 +8,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
+#include <future>
 #include <map>
 #include <mutex>
 #include <random>
@@ -819,15 +820,25 @@ OnlyAdminChats KannuClient::onlyAdminChats(const Account& account) {
 }
 
 SignOutResult KannuClient::signOut(const Account& account,
-                                   const std::function<void()>& leaveRooms) {
+                                   const std::function<void()>& leaveRooms,
+                                   const std::function<bool()>& endShares) {
     const storage::SignOutMark mark(configuration_.rootPath);
     if (!mark.write(SignOutResult::interrupted()))
         throw Error(Error::Code::other, "signing out was not begun, since the storage's folder "
                                         "takes no file. Is the disk full?");
+    std::future<bool> ending;
+    if (endShares) ending = std::async(std::launch::async, endShares);
     try {
         if (leaveRooms) leaveRooms();
     } catch (const std::exception& error) {
         runtime_->note(std::string("a room was not left: ") + error.what());
+    }
+    bool isSharingUntold = false;
+    try {
+        isSharingUntold = ending.valid() && !ending.get();
+    } catch (const std::exception& error) {
+        isSharingUntold = true;
+        runtime_->note(std::string("the location shares were not ended: ") + error.what());
     }
 
     std::map<std::string, mapping::GroupPlace> before;
@@ -860,6 +871,7 @@ SignOutResult KannuClient::signOut(const Account& account,
         runtime_->note("a KeyPackage was not deleted: " +
                        mapping::text(outcome->key_package_failures[i].reason));
     SignOutResult result = mapping::signOut(*outcome, before);
+    result.isSharingUntold = isSharingUntold;
     if (!result.isRemoved) {
         runtime_->note("not everything was deleted: " +
                        mapping::text(outcome->local_cleanup.reason));

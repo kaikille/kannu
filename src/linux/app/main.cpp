@@ -16,10 +16,14 @@
 #include "kannu/guest_room_call.h"
 #include "kannu/guest_rooms.h"
 #include "kannu/kannu_client.h"
+#include "kannu/location_shares.h"
 #include "kannu/models/audio_devices_model.h"
 #include "kannu/models/call_choices_model.h"
+#include "kannu/models/keyring_share_store.h"
+#include "kannu/models/map_pictures.h"
 #include "kannu/models/portal_talk_key.h"
 #include "kannu/models/relay_guest_room_transport.h"
+#include "kannu/models/relay_position_transport.h"
 #include "kannu/models/session_model.h"
 #include "kannu/voice_room.h"
 #include "kannu/webrtc_call_engine.h"
@@ -83,6 +87,9 @@ int main(int argc, char* argv[]) {
             options.audioDevices = devices;
             return std::make_unique<kannu::WebRTCCallEngine>(options);
         });
+    const QString cache = QStandardPaths::writableLocation(QStandardPaths::GenericCacheLocation);
+    kannu::models::MapPictures pictures(cache + (relay.empty() ? "/kannu/map" : "/kannu/map-test"),
+                                        settings + "/map.ini");
     const auto log = callLog();
     kannu::models::SessionModel session(
         [relay, log] {
@@ -113,6 +120,19 @@ int main(int argc, char* argv[]) {
                                                        std::move(room), std::move(voice));
         },
         &audioDevices, &callChoices);
+    session.setMap(
+        [relay, log](const kannu::Account& account, std::shared_ptr<kannu::ChatService> service) {
+            const auto configuration = kannu::Configuration::standard(relay);
+            auto transport = std::make_shared<kannu::models::RelayPositionTransport>(
+                configuration.positionRelays);
+            transport->setLog(log);
+            auto shares = std::make_unique<kannu::LocationShares>(
+                account, std::move(service), std::move(transport),
+                std::make_shared<kannu::models::KeyringShareStore>(configuration.keychainService));
+            shares->setLog(log);
+            return shares;
+        },
+        &pictures);
 
     QObject::connect(&session, &kannu::models::SessionModel::finished, &app,
                      [] { QCoreApplication::exit(0); });

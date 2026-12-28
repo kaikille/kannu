@@ -17,6 +17,8 @@
 #include "kannu/models/conversation_model.h"
 #include "kannu/models/group_models.h"
 #include "kannu/models/guest_rooms_model.h"
+#include "kannu/models/location_map_model.h"
+#include "kannu/models/location_shares_model.h"
 #include "kannu/models/sign_in_model.h"
 #include "kannu/models/sign_out_models.h"
 #include "kannu/models/view_model.h"
@@ -58,6 +60,9 @@ class SessionModel final : public ViewModel {
     // The guest rooms of the account's groups, for as long as it is signed in. Null without the
     // factory, and without an engine for the voice room.
     Q_PROPERTY(kannu::models::GuestRoomsModel* guestRooms READ guestRooms NOTIFY phaseChanged)
+    // Who shares their location with the account's groups, for as long as it is signed in. Null
+    // without setMap.
+    Q_PROPERTY(kannu::models::LocationSharesModel* locations READ locations NOTIFY phaseChanged)
     // For as long as an account is signed in, and null otherwise.
     Q_PROPERTY(kannu::models::ConnectionModel* connection READ connection NOTIFY phaseChanged)
     // The microphone and the speaker of both kinds of room. Null where the app gave none.
@@ -70,6 +75,8 @@ public:
     using EngineFactory = std::function<std::shared_ptr<CallEngine>()>;
     using GuestRoomsFactory = std::function<std::shared_ptr<GuestRooms>(
         const Account&, std::shared_ptr<ChatService>, std::shared_ptr<VoiceRoom>)>;
+    using SharesFactory = std::function<std::unique_ptr<LocationShares>(
+        const Account&, std::shared_ptr<ChatService>)>;
 
     // Without makeEngine the session has no voice room, and without makeGuestRooms no guest
     // rooms. audioDevices and callChoices outlive the session.
@@ -82,6 +89,9 @@ public:
                           std::chrono::milliseconds closingLimit = std::chrono::seconds(5),
                           QObject* parent = nullptr);
     ~SessionModel() override;
+
+    // Gives the chats a map. Call before load. The pictures outlive the session.
+    void setMap(SharesFactory makeShares, MapPictures* pictures);
 
     KannuEnums::Phase phase() const { return phase_; }
     KannuEnums::ErrorCode unavailableError() const { return unavailableError_; }
@@ -102,6 +112,7 @@ public:
     QString storageFolder() const;
     VoiceRoomModel* voiceRoom() const { return voiceRoom_; }
     GuestRoomsModel* guestRooms() const { return guestRooms_; }
+    LocationSharesModel* locations() const { return locations_; }
     ConnectionModel* connection() const { return connection_; }
     AudioDevicesModel* audioDevices() const { return audioDevices_; }
     CallChoicesModel* callChoices() const { return callChoices_; }
@@ -131,6 +142,8 @@ public:
     // so a screen that closes stops following its chat.
     Q_INVOKABLE kannu::models::ChatListModel* chatList();
     Q_INVOKABLE kannu::models::ConversationModel* conversation(const QString& groupId);
+    // Null without setMap too. The map is open from here on.
+    Q_INVOKABLE kannu::models::LocationMapModel* map(const QString& groupId);
     Q_INVOKABLE kannu::models::NewGroupModel* newGroup();
     Q_INVOKABLE kannu::models::InviteModel* invite(const QString& groupId);
     Q_INVOKABLE kannu::models::SignOutModel* signOutQuestion();
@@ -178,6 +191,7 @@ private:
     void setSignOut(bool isUnfinished, const SignOutResult& result);
     void watchSetup();
     void followCall();
+    void makeLocations();
     bool isInRoom() const;
     std::function<void()> leavingRooms() const;
     void setPhase(KannuEnums::Phase phase);
@@ -191,6 +205,9 @@ private:
     VoiceRoomModel* voiceRoom_ = nullptr;
     GuestRoomsFactory makeGuestRooms_;
     GuestRoomsModel* guestRooms_ = nullptr;
+    SharesFactory makeShares_;
+    MapPictures* pictures_ = nullptr;
+    LocationSharesModel* locations_ = nullptr;
     const std::chrono::milliseconds connectionInterval_;
     ConnectionModel* connection_ = nullptr;
     const std::chrono::milliseconds closingLimit_;
@@ -223,6 +240,7 @@ private:
     QTimer setupWatch_;
     QPointer<ChatListModel> chatList_;
     QPointer<ConversationModel> conversation_;
+    QPointer<LocationMapModel> map_;
     QPointer<NewGroupModel> newGroup_;
     QPointer<InviteModel> invite_;
     QPointer<SignOutModel> signOutQuestion_;

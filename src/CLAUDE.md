@@ -153,15 +153,15 @@ only once its Read tool opens a file in that folder, and not for a shell command
   member's position in an event only a key handed out in the group opens, and a call's sound over
   links whose certificates the group vouched for. A guest reads the guest room they were let into,
   and nothing of the group. Public by design are an account's profile, relay lists and KeyPackage.
-  What the map tells others, once an app has it, is in the spec's "The live map" and nowhere else:
-  the server of its pictures sees which area is on the screen, the host of the file of places sees
-  that a device has Kannu, and the maps app a person opens for directions, or a place's website or
-  phone, gets that one position, visit or call. Two more are planned. One is by Akira's words of
-  2026-12-23, "everyone also", the answer to whether only the group should see the feed's posts:
-  what a person posts in the public feed is open to anyone, under a key of its own and never the
-  Kannu account's. It comes after the group's feed, whose posts stay inside the rule, and nothing
-  of a group ever goes there, see the spec's "The public feed". The other is in the spec's "Money
-  between friends", by Claude: at a payment over Lightning the server of the friend's address
+  What the map tells others, on Linux and once another app has it, is in the spec's "The live map"
+  and nowhere else: the server of its pictures sees which area is on the screen, the host of the
+  file of places sees that a device has Kannu, and the maps app a person opens for directions, or a
+  place's website or phone, gets that one position, visit or call. Two more are planned. One is by
+  Akira's words of 2026-12-23, "everyone also", the answer to whether only the group should see the
+  feed's posts: what a person posts in the public feed is open to anyone, under a key of its own and
+  never the Kannu account's. It comes after the group's feed, whose posts stay inside the rule, and
+  nothing of a group ever goes there, see the spec's "The public feed". The other is in the spec's
+  "Money between friends", by Claude: at a payment over Lightning the server of the friend's address
   learns the sum and the payer's network address, and the two servers that give bitcoin's price see
   that a money screen is open.
 - The app's name is Kannu. The folder, the repository and identifiers are lowercase `kannu`.
