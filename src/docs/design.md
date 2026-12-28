@@ -1035,8 +1035,8 @@ What a device in the room does:
 
   Not put to Akira. The code of every app and of the guests' page has it since 2026-12-27, each with
   tests. What is left:
-  - Android: neither the change nor its tests were compiled or run.
-  - Windows: not built with it. It is in the code shared with Linux, whose tests pass.
+  - Android and Windows: both build with it since 2026-12-28 and their tests pass. No call was made
+    with it there.
   - The guests' page: its tests pass, and the published page does not have it yet.
 - It takes an answer only from the device its offer named, carrying that offer's `link`, and only
   while the offer is unanswered.
