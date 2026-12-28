@@ -2,6 +2,7 @@ package app.kannu.android.views
 
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import app.kannu.android.R
 import app.kannu.core.calls.CallAudioState
@@ -27,17 +28,13 @@ val KannuError.text: String
         KannuError.InvalidSecretKey -> stringResource(R.string.error_secret_key)
         KannuError.AccountAlreadyOnDevice -> stringResource(R.string.error_account_exists)
         KannuError.NotReady -> stringResource(R.string.error_not_ready)
+        KannuError.NoRelayAnswered -> stringResource(R.string.error_no_relay)
         KannuError.MicrophoneDenied -> stringResource(R.string.error_microphone)
         is KannuError.Other -> stringResource(R.string.error_other, description)
     }
 
 val ChatTitle.text: String
-    @Composable get() = when (this) {
-        is ChatTitle.Named -> name
-        is ChatTitle.UnnamedGroup -> memberCount?.let { stringResource(R.string.title_group_of, it) }
-            ?: stringResource(R.string.title_unnamed)
-        ChatTitle.Unavailable -> stringResource(R.string.title_unavailable)
-    }
+    @Composable get() = text(LocalResources.current)
 
 val ChatMessage.Content.text: String
     @Composable get() = when (this) {

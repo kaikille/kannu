@@ -26,10 +26,14 @@ dependencies {
     api(libs.compose.runtime)
     implementation(libs.androidx.core)
     implementation(libs.kotlinx.serialization.json)
+    implementation(libs.okhttp)
+    implementation(libs.secp256k1.android)
 
     testImplementation(project(":testing"))
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.okhttp.mockwebserver)
+    testRuntimeOnly(libs.secp256k1.linux)
 
     androidTestImplementation(project(":testing"))
     androidTestImplementation(libs.androidx.test.ext.junit)

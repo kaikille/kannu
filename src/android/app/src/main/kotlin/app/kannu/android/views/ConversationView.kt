@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -24,6 +25,8 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -66,8 +69,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -80,18 +85,20 @@ import app.kannu.core.client.ChatService
 import app.kannu.core.models.ChatMessage
 import app.kannu.core.models.Conversation
 import app.kannu.core.viewmodels.ConversationModel
+import app.kannu.core.viewmodels.LocationMapModel
+import app.kannu.core.viewmodels.LocationSharesModel
 import app.kannu.core.viewmodels.VoiceRoomModel
 import java.util.Date
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
-private enum class Sheet { Invite, Members }
+private enum class Sheet { Invite, Members, Map }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ConversationView(
-    model: ConversationModel, service: ChatService, voiceRoom: VoiceRoomModel, isConnectionLost: Boolean,
-    onClose: () -> Unit,
+    model: ConversationModel, service: ChatService, voiceRoom: VoiceRoomModel, locations: LocationSharesModel,
+    isConnectionLost: Boolean, onClose: () -> Unit,
 ) {
     var sheet: Sheet? by rememberSaveable { mutableStateOf(null) }
     val command = rememberCommands()
@@ -109,6 +116,9 @@ fun ConversationView(
     when (sheet) {
         Sheet.Invite -> InviteView(model.account, model.groupId, service) { sheet = null }
         Sheet.Members -> MembersView(model.account, model.groupId, service) { sheet = null }
+        Sheet.Map -> LocationMapView(
+            remember { LocationMapModel(model.account, model.groupId, service, locations) },
+            model.conversation?.title?.text.orEmpty(), model.canJoinRoom) { sheet = null }
         null -> Scaffold(
             topBar = {
                 TopAppBar(
@@ -123,6 +133,7 @@ fun ConversationView(
                         }
                     },
                     actions = {
+                        MapButton(locations.counts[model.groupId] ?: 0) { sheet = Sheet.Map }
                         IconButton({ sheet = Sheet.Members }) {
                             Symbol(R.drawable.ic_group, label = stringResource(R.string.members))
                         }
@@ -157,6 +168,21 @@ fun ConversationView(
                 })
         }
     }
+}
+
+/** Opens the map, with how many share there while anyone does. */
+@Composable
+private fun MapButton(count: Int, onOpen: () -> Unit) {
+    val label = if (count == 0) stringResource(R.string.map) else pluralStringResource(R.plurals.map_sharing, count, count)
+    // Around the button, whose round edge would cut off a number in a large font.
+    BadgedBox(
+        badge = {
+            if (count > 0) Badge(
+                Modifier.offset((-12).dp, 12.dp).clearAndSetSemantics {},
+                containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary,
+            ) { Text("%d".format(count)) }
+        },
+    ) { IconButton(onOpen) { Symbol(R.drawable.ic_map, label = label) } }
 }
 
 /** A phone on its side, where the room goes beside the messages. */

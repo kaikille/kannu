@@ -2,14 +2,18 @@ package app.kannu.core.client
 
 import app.kannu.core.models.ChatMessage
 import app.kannu.core.models.GroupEvent
+import app.kannu.core.models.GroupRoster
 import app.kannu.core.models.MemberOutcome
 import app.kannu.core.models.SignInProgress
 import app.kannu.core.models.SignOutResult
+import dev.ipf.marmotkit.AppMessageRecordFfi
 import dev.ipf.marmotkit.ChatListDraftPreviewFfi
 import dev.ipf.marmotkit.DeletionSourceFfi
 import dev.ipf.marmotkit.GroupEventKindFfi
 import dev.ipf.marmotkit.GroupLeaveFailureFfi
+import dev.ipf.marmotkit.GroupLifecycleStateFfi
 import dev.ipf.marmotkit.GroupMemberDetailsFfi
+import dev.ipf.marmotkit.GroupRosterFfi
 import dev.ipf.marmotkit.GroupSystemEventFfi
 import dev.ipf.marmotkit.GroupSystemEventProvenanceFfi
 import dev.ipf.marmotkit.LocalCleanupReportFfi
@@ -35,6 +39,7 @@ import dev.ipf.marmotkit.ReceivedMessageFfi
 import dev.ipf.marmotkit.RelayFailureFfi
 import dev.ipf.marmotkit.RuntimeMessageReceivedFfi
 import dev.ipf.marmotkit.SelectedChatPreviewFfi
+import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.marmotkit.TimelineReactionSummaryFfi
 import dev.ipf.marmotkit.WipeOutcomeFfi
@@ -347,6 +352,47 @@ class MappingTests {
     private fun member(id: String, isAdmin: Boolean, isSelf: Boolean = false) = GroupMemberDetailsFfi(
         memberIdHex = id, account = null, local = isSelf, isAdmin = isAdmin, isSelf = isSelf, npub = "npub$id",
         displayName = null)
+
+    private fun roster(
+        membership: SelfMembershipFfi = SelfMembershipFfi.MEMBER,
+        state: GroupLifecycleStateFfi = GroupLifecycleStateFfi.STABLE, isInvitation: Boolean = false,
+    ) = Mapping.roster(
+        GroupRosterFfi(
+            groupIdHex = "g1", members = listOf(member("me", isAdmin = true).copy(deviceCount = 2u), member("sam", false)),
+            epoch = 7u, rosterRevision = 3u, selfMembership = membership, memberCount = 2u, lifecycleState = state),
+        isInvitation)
+
+    @Test fun aRosterCountsTheDevicesOfEachMember() {
+        assertEquals(GroupRoster(isThisDeviceIn = true, epoch = 7u, devices = mapOf("me" to 2, "sam" to 1)), roster())
+    }
+
+    @Test fun thisDeviceIsInAGroupOnlyOnceItAcceptedAndUntilItIsOut() {
+        assertFalse(roster(isInvitation = true).isThisDeviceIn)
+        for (gone in listOf(SelfMembershipFfi.LEFT, SelfMembershipFfi.REMOVED, SelfMembershipFfi.DEVICE_REMOVED))
+            assertFalse("$gone", roster(gone).isThisDeviceIn)
+        val disbanded = roster(state = GroupLifecycleStateFfi.DISBANDED)
+        assertFalse(disbanded.isThisDeviceIn)
+        assertTrue(disbanded.isDisbanded)
+    }
+
+    private fun stored(id: String, direction: String, epoch: ULong?, isInvalid: Boolean = false) = AppMessageRecordFfi(
+        messageIdHex = id, direction = direction, groupIdHex = "g1", sender = "sam", plaintext = "{}",
+        contentTokens = noMarkdown, kind = 4840u, tags = listOf(MessageTagFfi(listOf("a", "b"))), sticker = null,
+        sourceEpoch = epoch, retentionSeconds = null, retentionExpiresAt = null, recordedAt = 1_800_000_000u,
+        receivedAt = 1_800_000_002u, invalidated = isInvalid)
+
+    @Test fun aStoredEventSaysWhetherItWentOut() {
+        val events = Mapping.storedGroupEvents(listOf(
+            stored("theirs", "received", null), stored("published", "sent", 4u), stored("held", "sent", null),
+            stored("lost", "sent", 4u, isInvalid = true)))
+        assertEquals(
+            listOf("theirs" to true, "published" to true, "held" to false), events.map { it.message.id to it.isPublished })
+        val message = events[0].message
+        assertEquals("sam", message.senderId)
+        assertEquals(4840, message.kind)
+        assertEquals(listOf(listOf("a", "b")), message.tags)
+        assertEquals(Instant.ofEpochSecond(1_800_000_000), message.sentAt)
+    }
 
     @Test fun theOnlyAdminAmongOtherMembersCannotLeave() {
         val me = member("me", isAdmin = true, isSelf = true)

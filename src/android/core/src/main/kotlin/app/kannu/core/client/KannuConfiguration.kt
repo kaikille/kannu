@@ -15,6 +15,11 @@ data class KannuConfiguration(
     /** Where signing in looks for an existing account's relay lists and profile. */
     val discoveryRelays: List<String> = defaultDiscoveryRelays,
     /**
+     * Where the members' positions go, the same relays in every group: a member reads the positions of
+     * another only where both ask. src/docs/map.md names them.
+     */
+    val positionRelays: List<String> = defaultPositionRelays,
+    /**
      * The name account keys are stored under. Changing it strands the keys of an existing
      * install.
      */
@@ -35,6 +40,7 @@ data class KannuConfiguration(
         val defaultRelays = listOf("wss://relay.primal.net")
         val defaultDiscoveryRelays =
             defaultRelays + listOf("wss://relay.damus.io", "wss://nos.lol", "wss://purplepag.es")
+        val defaultPositionRelays = listOf("wss://relay.primal.net", "wss://nos.lol")
         const val KEYCHAIN_SERVICE = "app.kannu"
 
         /**
@@ -72,8 +78,8 @@ data class KannuConfiguration(
             if (testRelay == null) return KannuConfiguration(rootPath)
             return KannuConfiguration(
                 rootPath = rootPath, relays = listOf(testRelay), inboxRelays = listOf(testRelay),
-                discoveryRelays = listOf(testRelay), keychainService = "$KEYCHAIN_SERVICE.test",
-                allowsLoopbackRelays = isOnThisDevice(testRelay),
+                discoveryRelays = listOf(testRelay), positionRelays = listOf(testRelay),
+                keychainService = "$KEYCHAIN_SERVICE.test", allowsLoopbackRelays = isOnThisDevice(testRelay),
             )
         }
 

@@ -1,6 +1,7 @@
 package app.kannu.core.client
 
 import android.content.Context
+import android.os.SystemClock
 import app.kannu.core.calls.CallLog
 import app.kannu.core.models.Account
 import app.kannu.core.models.AccountSetupState
@@ -9,18 +10,21 @@ import app.kannu.core.models.Conversation
 import app.kannu.core.models.GroupCreation
 import app.kannu.core.models.GroupEvent
 import app.kannu.core.models.GroupMember
+import app.kannu.core.models.GroupRoster
 import app.kannu.core.models.Member
 import app.kannu.core.models.MemberOutcome
 import app.kannu.core.models.OnlyAdminChats
 import app.kannu.core.models.SignInCommand
 import app.kannu.core.models.SignInProgress
 import app.kannu.core.models.SignOutResult
+import app.kannu.core.models.StoredGroupEvent
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.AttachmentAcquisitionModeFfi
 import dev.ipf.marmotkit.ChatListViewFfi
 import dev.ipf.marmotkit.ConversationOpenModeFfi
 import dev.ipf.marmotkit.DiscardFailedSendOutcomeFfi
 import dev.ipf.marmotkit.EventsSubscription
+import dev.ipf.marmotkit.GroupLifecycleStateFfi
 import dev.ipf.marmotkit.GroupMemberDetailsFfi
 import dev.ipf.marmotkit.Marmot
 import dev.ipf.marmotkit.MarmotAndroid
@@ -30,8 +34,10 @@ import dev.ipf.marmotkit.MarmotOptions
 import dev.ipf.marmotkit.OnboardingOptionsFfi
 import dev.ipf.marmotkit.PresentedChatRowFfi
 import dev.ipf.marmotkit.RelayPolicyFfi
+import dev.ipf.marmotkit.RelayStatusFfi
 import dev.ipf.marmotkit.SecretStore
 import dev.ipf.marmotkit.SelfMembershipFfi
+import dev.ipf.marmotkit.SendAcceptDispositionFfi
 import dev.ipf.marmotkit.marmotDeploymentNeutral
 import dev.ipf.marmotkit.use
 import java.util.UUID
@@ -42,7 +48,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -117,6 +125,104 @@ class KannuClient private constructor(
 
     override suspend fun isConnected(): Boolean = mapped { marmot.relayHealth().connected > 0u }
 
+    // MarmotKit calls a connection that went silent connected. On a new connection, once it is made,
+    // it asks for what it missed, and lists a group as catching up until its relays answered.
+    override suspend fun catchUp(groupIds: Set<String>, account: Account): Set<String> = command {
+        val relaysOf = groupIds.mapNotNull { groupId ->
+            try {
+                groupId to marmot.groupDetails(account.reference, groupId).group.relays.toSet()
+            } catch (error: MarmotKitException) {
+                CallLog.note { "a group could not be read: $error" }
+                null
+            }
+        }.toMap()
+        waitToConnect()
+        val listedBefore = catchingUp(account)
+        val urlOf = relaysOf.values.flatten().toSet().associateWith { connect(it, account) }
+        val urlsOf = relaysOf.filterValues { relays -> relays.isNotEmpty() && relays.all { urlOf[it] != null } }
+            .mapValues { (_, relays) -> relays.mapNotNull(urlOf::get).toSet() }
+        if (urlsOf.isEmpty()) return@command emptySet()
+
+        val proof = RelayProof(urlsOf.keys, listedBefore, uptime())
+        var isSentAgain = false
+        while (true) {
+            proof.add(lookAt(account, urlsOf))
+            if (proof.isOver) break
+            // Between two tries at a change of this device's own MarmotKit waits up to an hour.
+            if (proof.isHeldBack && !isSentAgain) {
+                isSentAgain = true
+                marmot.notifyConnectivityRestored()
+                proof.startAgain(uptime())
+            }
+            val unlisted = proof.unlisted
+            if (unlisted.isNotEmpty()) {
+                waitToConnect()
+                for (relay in unlisted.flatMap(urlsOf::getValue).toSet()) connect(relay, account)
+                proof.connectedAgain(uptime())
+            }
+            val next = uptime() + ANSWER_POLL
+            while (proof.isWaitingForListing && uptime() < next) {
+                delay(LISTING_POLL)
+                proof.list(catchingUp(account))
+            }
+            delay(next - uptime())
+        }
+        proof.proven
+    }
+
+    private suspend fun waitToConnect() = delay(RelayProof.untilConnecting(System.currentTimeMillis()))
+
+    /** The address MarmotKit calls the relay by, or null when it makes no new connection to it. */
+    private suspend fun connect(relay: String, account: Account): String? = try {
+        marmot.reconnectRelay(account.reference, relay).url
+    } catch (error: MarmotKitException) {
+        CallLog.note { "a group's relay was not connected again: $error" }
+        null
+    }
+
+    /** The groups MarmotKit lists as catching up: a relay of theirs has not answered yet. */
+    private suspend fun catchingUp(account: Account): Set<String> =
+        marmot.accountRecoveryStatus(account.reference).catchingUpGroupIdsHex.toSet()
+
+    /** What MarmotKit says now of groups and the relays each has. */
+    private suspend fun lookAt(account: Account, relaysOf: Map<String, Set<String>>): RelayProof.Look {
+        val from = uptime()
+        val isRenewed = answersAtOnce(account)
+        val listed = catchingUp(account)
+        val connected = marmot.accountRelayLiveness(account.reference)
+            .filter { it.status == RelayStatusFfi.CONNECTED }.map { it.url }.toSet()
+        val groups = relaysOf.mapValues { (groupId, relays) ->
+            val group = RelayProof.Group(groupId in listed, connected.containsAll(relays))
+            try {
+                val state = marmot.groupMlsState(account.reference, groupId)
+                // It keeps back what others change while a change of this device's own waits for a
+                // relay, and the roster stays the one from before.
+                val isStable = state.lifecycleState == GroupLifecycleStateFfi.STABLE
+                group.copy(takesChangesIn = !state.convergenceParked && isStable, epoch = state.epoch)
+            } catch (_: MarmotKitException) {
+                group
+            }
+        }
+        return RelayProof.Look(from, uptime(), isRenewed, groups)
+    }
+
+    /**
+     * Whether the account's worker answered at once. What MarmotKit says of the groups is a copy that
+     * the worker renews before it answers, and never while it waits for a relay with a message.
+     */
+    private suspend fun answersAtOnce(account: Account): Boolean {
+        val asked = uptime()
+        return try {
+            marmot.linkedDevices(account.reference)
+            uptime() - asked < WORKER_DELAY
+        } catch (_: MarmotKitException) {
+            false
+        }
+    }
+
+    /** Milliseconds of a clock that nobody sets and that counts a sleep too. */
+    private fun uptime(): Long = SystemClock.elapsedRealtime()
+
     // Accounts
 
     override suspend fun accounts(): List<Account> = mapped {
@@ -174,12 +280,25 @@ class KannuClient private constructor(
                 }
             }
 
-    override suspend fun signOut(account: Account, leaveRooms: suspend () -> Unit): SignOutResult = command {
+    override suspend fun signOut(
+        account: Account, leaveRooms: suspend () -> Unit, endShares: suspend () -> Boolean,
+    ): SignOutResult = command {
         signOutMark.begin()
-        try {
-            leaveRooms()
-        } catch (error: Exception) {
-            CallLog.note { "a room was not left before signing out: $error" }
+        val isSharingUntold = coroutineScope {
+            val ending = async {
+                try {
+                    !endShares()
+                } catch (error: Exception) {
+                    CallLog.note { "the location shares were not ended before signing out: $error" }
+                    true
+                }
+            }
+            try {
+                leaveRooms()
+            } catch (error: Exception) {
+                CallLog.note { "a room was not left before signing out: $error" }
+            }
+            ending.await()
         }
         val members = try {
             chatsWithMembers(account).mapNotNull { (chat, members) -> members?.let { chat.row.groupIdHex to it } }.toMap()
@@ -194,7 +313,7 @@ class KannuClient private constructor(
             if (runCatching { accounts() }.getOrNull().orEmpty().any { it.id == account.id }) signOutMark.clear()
             throw error
         }
-        Mapping.signOut(outcome, members).also(signOutMark::write)
+        Mapping.signOut(outcome, members).copy(isSharingUntold = isSharingUntold).also(signOutMark::write)
     }
 
     override suspend fun unreadSignOut(): SignOutResult? = mapped { signOutMark.read() }
@@ -312,6 +431,13 @@ class KannuClient private constructor(
         }
     }
 
+    override suspend fun roster(groupId: String, account: Account): GroupRoster = mapped {
+        val roster = marmot.groupRoster(account.reference, groupId)
+        // Read after the roster, so that it is never the older of the two.
+        Mapping.roster(
+            roster, isInvitation = marmot.groupDetails(account.reference, groupId).group.pendingConfirmation)
+    }
+
     // Chat list and chat
 
     override fun chats(account: Account): Flow<List<Chat>> = mappedFlow {
@@ -401,13 +527,21 @@ class KannuClient private constructor(
 
     override suspend fun sendGroupEvent(
         kind: Int, content: String, tags: List<List<String>>, groupId: String, account: Account,
-    ) {
+    ): Boolean {
         val summary = command {
             marmot.sendCustomEvent(account.reference, groupId, kind.toULong(), tags, content)
         }
         CallLog.note {
             "MarmotKit took $kind: ${summary.acceptDisposition}, published ${summary.published}"
         }
+        return summary.acceptDisposition == SendAcceptDispositionFfi.PUBLISHED
+    }
+
+    override suspend fun storedGroupEvents(
+        groupId: String, kinds: List<Int>, account: Account,
+    ): List<StoredGroupEvent> = mapped {
+        Mapping.storedGroupEvents(
+            marmot.messages(account.reference, groupId, limit = null, kinds = kinds.map { it.toULong() }))
     }
 
     // Helpers
@@ -437,6 +571,12 @@ class KannuClient private constructor(
         // window with at most 200.
         private const val CHAT_LIST_ROWS = 100u
         private const val CONVERSATION_ROWS = 200u
+
+        // In milliseconds: how often the relays' answer and a listing are looked for, and within what
+        // time the account's worker answers when it waits for no relay.
+        private const val ANSWER_POLL = 100L
+        private const val LISTING_POLL = 5L
+        private const val WORKER_DELAY = 500L
 
         /**
          * Hands MarmotKit the app's context, which its key store needs. Once per process, before

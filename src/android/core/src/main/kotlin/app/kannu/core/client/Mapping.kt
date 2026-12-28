@@ -7,20 +7,26 @@ import app.kannu.core.models.ChatTitle
 import app.kannu.core.models.Conversation
 import app.kannu.core.models.GroupEvent
 import app.kannu.core.models.GroupMessage
+import app.kannu.core.models.GroupRoster
 import app.kannu.core.models.MemberOutcome
 import app.kannu.core.models.SignInProgress
 import app.kannu.core.models.SignOutResult
+import app.kannu.core.models.StoredGroupEvent
 import dev.ipf.marmotkit.AccountSetupReadinessFfi
+import dev.ipf.marmotkit.AppMessageRecordFfi
 import dev.ipf.marmotkit.ChatListWindowSnapshotFfi
 import dev.ipf.marmotkit.ConversationWindowSnapshotFfi
 import dev.ipf.marmotkit.GroupEventKindFfi
+import dev.ipf.marmotkit.GroupLifecycleStateFfi
 import dev.ipf.marmotkit.GroupMemberDetailsFfi
+import dev.ipf.marmotkit.GroupRosterFfi
 import dev.ipf.marmotkit.GroupSystemEventFfi
 import dev.ipf.marmotkit.GroupSystemEventProvenanceFfi
 import dev.ipf.marmotkit.MarmotEventFfi
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.MemberResolutionOutcomeFfi
 import dev.ipf.marmotkit.MemberResolutionStatusFfi
+import dev.ipf.marmotkit.MessageTagFfi
 import dev.ipf.marmotkit.OnboardingActionFfi
 import dev.ipf.marmotkit.OnboardingDeviceDiscoveryFfi
 import dev.ipf.marmotkit.OnboardingIssueFfi
@@ -31,6 +37,7 @@ import dev.ipf.marmotkit.OnboardingStepStateFfi
 import dev.ipf.marmotkit.PresentationTextFfi
 import dev.ipf.marmotkit.PresentedChatRowFfi
 import dev.ipf.marmotkit.SelectedChatPreviewFfi
+import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.marmotkit.TimelineMessageQueryFfi
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.marmotkit.WipeOutcomeFfi
@@ -206,21 +213,40 @@ internal object Mapping {
             kind, event.actorDisplayName, event.subjectDisplayName, event.name)
     }
 
+    fun roster(roster: GroupRosterFfi, isInvitation: Boolean): GroupRoster {
+        // MarmotKit counts an account as a member from the invitation on, and in a disbanded group for good.
+        val isIn = roster.selfMembership == SelfMembershipFfi.MEMBER && !isInvitation
+        val isDisbanded = roster.lifecycleState == GroupLifecycleStateFfi.DISBANDED
+        return GroupRoster(
+            isThisDeviceIn = isIn && !isDisbanded, epoch = roster.epoch,
+            devices = roster.members.associate { it.memberIdHex to it.deviceCount.toInt() }, isDisbanded = isDisbanded)
+    }
+
+    /** MarmotKit gives an own event its epoch once it is published. */
+    fun storedGroupEvents(records: List<AppMessageRecordFfi>): List<StoredGroupEvent> =
+        records.filter { !it.invalidated }.map {
+            StoredGroupEvent(
+                groupMessage(it.messageIdHex, it.sender, it.kind, it.plaintext, it.tags, it.recordedAt),
+                isPublished = it.direction != "sent" || it.sourceEpoch != null)
+        }
+
+    private fun groupMessage(
+        id: String, sender: String, kind: ULong, text: String, tags: List<MessageTagFfi>, recordedAt: ULong,
+    ) = GroupMessage(
+        id, sender,
+        // An event's kind is a 16-bit number in Nostr.
+        kind = kind.coerceAtMost(Int.MAX_VALUE.toULong()).toInt(),
+        content = text, tags = tags.map { it.values }, sentAt = date(recordedAt))
+
     fun groupEvent(event: MarmotEventFfi): GroupEvent? = when (event) {
         is MarmotEventFfi.MessageReceived -> {
             val message = event.received.message
             GroupEvent(
                 event.received.accountIdHex, message.groupIdHex,
                 GroupEvent.Payload.Message(
-                    GroupMessage(
-                        id = message.messageIdHex, senderId = message.sender,
-                        // An event's kind is a 16-bit number in Nostr.
-                        kind = message.kind.coerceAtMost(Int.MAX_VALUE.toULong()).toInt(),
-                        content = message.plaintext, tags = message.tags.map { it.values },
-                        sentAt = date(message.recordedAt),
-                    ),
-                ),
-            )
+                    groupMessage(
+                        message.messageIdHex, message.sender, message.kind, message.plaintext, message.tags,
+                        message.recordedAt)))
         }
         is MarmotEventFfi.GroupJoined ->
             GroupEvent(event.accountIdHex, event.groupIdHex, GroupEvent.Payload.Joined)

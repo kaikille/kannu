@@ -6,6 +6,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import app.kannu.android.views.KannuTheme
+import app.kannu.android.views.MapPictures
 
 /**
  * Shows one screen over the fake chat service with sample data, named by the extra `screen`, so
@@ -20,6 +21,8 @@ class ShotActivity : ComponentActivity() {
             finish()
             return
         }
+        // Whoever serves pictures on this port sees the map with them. No screen asks a public server.
+        MapPictures.server = "http://127.0.0.1:7778"
         enableEdgeToEdge()
         setContent { KannuTheme { screen() } }
     }

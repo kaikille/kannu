@@ -41,7 +41,9 @@ import app.kannu.core.viewmodels.SignOutModel
 import kotlinx.coroutines.launch
 
 @Composable
-fun ProfileView(session: SessionModel, ready: SessionModel.Phase.Ready, onClose: () -> Unit) {
+fun ProfileView(
+    session: SessionModel, ready: SessionModel.Phase.Ready, titleOf: (String) -> String?, onClose: () -> Unit,
+) {
     val account = ready.account
     val context = LocalContext.current
     val command = rememberCommands()
@@ -69,6 +71,8 @@ fun ProfileView(session: SessionModel, ready: SessionModel.Phase.Ready, onClose:
         }
         Footnote(stringResource(R.string.public_key_text))
         session.pendingSetup?.let { Footnote(stringResource(it.text), Modifier.padding(top = 8.dp)) }
+
+        SharesList(ready.locations, titleOf)
 
         SectionTitle(stringResource(R.string.secret_key))
         Footnote(stringResource(R.string.secret_key_text))

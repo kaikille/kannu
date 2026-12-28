@@ -29,7 +29,9 @@ internal class SignOutMark(rootPath: String) {
         SignOutResult(
             groupsNotLeft = count(NOT_LEFT), groupsOfOtherDevice = count(OF_OTHER_DEVICE),
             isKeyPackageLeft = flag(KEY_PACKAGE_LEFT), areDevicesNotReached = flag(DEVICES_NOT_REACHED),
-            isRemoved = flag(REMOVED), areGroupsUnsure = flag(GROUPS_UNSURE))
+            isRemoved = flag(REMOVED), areGroupsUnsure = flag(GROUPS_UNSURE),
+            // A Kannu without the live map did not write it.
+            isSharingUntold = fields[SHARING_UNTOLD]?.jsonPrimitive?.boolean ?: false)
     } catch (error: Exception) {
         if (error !is IOException && error !is SerializationException && error !is IllegalArgumentException &&
             error !is NoSuchElementException
@@ -60,6 +62,7 @@ internal class SignOutMark(rootPath: String) {
             put(DEVICES_NOT_REACHED, result.areDevicesNotReached)
             put(REMOVED, result.isRemoved)
             put(GROUPS_UNSURE, result.areGroupsUnsure)
+            put(SHARING_UNTOLD, result.isSharingUntold)
         }
         file.writeWhole(fields.toString())
     }
@@ -75,5 +78,6 @@ internal class SignOutMark(rootPath: String) {
         const val DEVICES_NOT_REACHED = "areDevicesNotReached"
         const val REMOVED = "isRemoved"
         const val GROUPS_UNSURE = "areGroupsUnsure"
+        const val SHARING_UNTOLD = "isSharingUntold"
     }
 }

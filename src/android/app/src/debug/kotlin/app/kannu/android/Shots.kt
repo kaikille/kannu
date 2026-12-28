@@ -6,6 +6,7 @@ import android.view.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.platform.LocalContext
@@ -15,10 +16,14 @@ import app.kannu.android.views.ConversationView
 import app.kannu.android.views.FullScreen
 import app.kannu.android.views.InviteView
 import app.kannu.android.views.LocalNetworkReason
+import app.kannu.android.views.LocationDenied
+import app.kannu.android.views.LocationMapView
 import app.kannu.android.views.MembersView
 import app.kannu.android.views.NewGroupView
 import app.kannu.android.views.ProfileView
 import app.kannu.android.views.RootView
+import app.kannu.android.views.ShareDuration
+import app.kannu.android.views.ShareReason
 import app.kannu.android.views.SignOutDialog
 import app.kannu.android.views.SoundSettings
 import app.kannu.android.views.VolumeDialog
@@ -30,7 +35,10 @@ import app.kannu.core.calls.CallLinkState
 import app.kannu.core.calls.CallSignal
 import app.kannu.core.calls.CallSound
 import app.kannu.core.calls.ScreenSize
+import app.kannu.core.client.ChatService
 import app.kannu.core.client.KannuError
+import app.kannu.core.location.LocationSource
+import app.kannu.core.location.Position
 import app.kannu.core.models.Account
 import app.kannu.core.models.AccountSetupState
 import app.kannu.core.models.Chat
@@ -49,15 +57,22 @@ import app.kannu.core.models.SignInProgress.StepKind
 import app.kannu.core.models.SignOutResult
 import app.kannu.core.viewmodels.ConnectionModel
 import app.kannu.core.viewmodels.ConversationModel
+import app.kannu.core.viewmodels.LocationMapModel
+import app.kannu.core.viewmodels.LocationSharesModel
 import app.kannu.core.viewmodels.SessionModel
 import app.kannu.core.viewmodels.SignOutModel
 import app.kannu.core.viewmodels.VoiceRoomModel
 import app.kannu.testing.FakeCallEngine
 import app.kannu.testing.FakeChatService
+import app.kannu.testing.FakeGroupHub
+import app.kannu.testing.FakeLocationSource
+import app.kannu.testing.FakePositionRelay
+import app.kannu.testing.fakeLocations
 import app.kannu.testing.testSignIn
 import java.time.Duration
 import java.time.Instant
 import kotlin.time.Duration.Companion.milliseconds
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -125,6 +140,63 @@ private fun signedIn(chats: List<Chat> = app.kannu.android.chats) = FakeChatServ
             GroupMember("noor", "Noor")))
 }
 
+/**
+ * The hiking club over one made-up relay, where [sharers] share. Nobody is really where it says.
+ */
+private class Hikers(vararg sharers: Pair<String, Position>) {
+    // The map counts nobody whose device is not in the group.
+    val service = signedIn().apply {
+        changeRoster("hiking") { copy(devices = groupMembers.getValue("hiking").associate { it.id to 1 }) }
+    }
+    val source = FakeLocationSource(at(60.1699, 24.9384, accuracy = 12))
+    private val hub = FakeGroupHub().apply { add(service, sam.id) }
+    private val relay = FakePositionRelay()
+    private val sharers = sharers.toList()
+
+    fun locations(scope: CoroutineScope, account: Account, service: ChatService): LocationSharesModel {
+        val own = fakeLocations(scope, account, service, source, listOf(relay))
+        scope.launch {
+            // The hub keeps no event, so nothing would tell of a share begun before this phone listens.
+            own.goOn()
+            for ((name, position) in sharers) {
+                val friend = FakeChatService()
+                friend.groupMembers = this@Hikers.service.groupMembers
+                hub.add(friend, name)
+                fakeLocations(
+                    scope, Account(name, name, sam.npub, name), friend, FakeLocationSource(position), listOf(relay),
+                ).start("hiking", if (name == "mia") inAnHour() else null)
+            }
+        }
+        return own
+    }
+}
+
+private fun at(latitude: Double, longitude: Double, accuracy: Long, minutesAgo: Long = 0) =
+    Position(latitude, longitude, accuracy, minutesAgo(minutesAgo).epochSecond)
+
+private fun inAnHour() = Instant.now().epochSecond + 3600
+
+private val friends = arrayOf(
+    "mia" to at(60.1712, 24.9414, accuracy = 25), "leo" to at(60.1650, 24.9690, accuracy = 80, minutesAgo = 12))
+
+@Composable
+private fun OpenMap(hikers: Hikers, script: suspend LocationSharesModel.() -> Unit = {}) {
+    val application = LocalContext.current.applicationContext as KannuApplication
+    val locations = remember { hikers.locations(application.scope, sam, hikers.service) }
+    LaunchedEffect(locations) { locations.script() }
+    LocationMapView(
+        remember { LocationMapModel(sam, "hiking", hikers.service, locations) }, "Hiking club", canShare = true) {}
+}
+
+/** Shares with the hiking club, and with the family too when [isWithFamily]. */
+private suspend fun LocationSharesModel.share(isWithFamily: Boolean = false) {
+    start("hiking", inAnHour())
+    snapshotFlow { own.size }.first { it == 1 }
+    if (!isWithFamily) return
+    start("family", null)
+    snapshotFlow { own.size }.first { it == 2 }
+}
+
 private fun steps(vararg last: SignInProgress.Step) = listOf(
     SignInProgress.Step(StepKind.Profile, Status.Passed, emptyList(), emptyList()),
     SignInProgress.Step(StepKind.Follows, Status.Skipped, emptyList(), emptyList()),
@@ -152,10 +224,11 @@ private val notice = testSignIn(
 @Composable
 private fun Root(
     service: FakeChatService, makeEngine: () -> FakeCallEngine = ::FakeCallEngine,
+    makeLocations: (CoroutineScope, Account, ChatService) -> LocationSharesModel = ::fakeLocations,
     afterLoading: suspend (SessionModel) -> Unit = {},
 ) {
     val application = LocalContext.current.applicationContext as KannuApplication
-    val session = remember { SessionModel(application.scope, makeEngine) { service } }
+    val session = remember { SessionModel(application.scope, makeEngine, makeLocations) { service } }
     LaunchedEffect(session) {
         session.load()
         afterLoading(session)
@@ -271,10 +344,20 @@ private fun rememberConversation(service: FakeChatService): ConversationModel {
 
 @Composable
 private fun OpenChat(
-    service: FakeChatService, isConnectionLost: Boolean = false,
+    service: FakeChatService, isConnectionLost: Boolean = false, hikers: Hikers? = null,
     script: suspend VoiceRoomModel.(RoomScript) -> Unit = {},
 ) = ConversationView(
-    rememberConversation(service), service, rememberRoom(service, script), isConnectionLost) {}
+    rememberConversation(service), service, rememberRoom(service, script), rememberLocations(service, hikers),
+    isConnectionLost) {}
+
+@Composable
+private fun rememberLocations(service: FakeChatService, hikers: Hikers?): LocationSharesModel {
+    val application = LocalContext.current.applicationContext as KannuApplication
+    return remember {
+        (hikers?.locations(application.scope, sam, service) ?: fakeLocations(application.scope, sam, service))
+            .also { it.follow(listOf("hiking")) }
+    }
+}
 
 /** From nowhere, the message field is the last stop. */
 private fun FocusManager.focusTheField() = moveFocus(FocusDirection.Previous)
@@ -292,7 +375,7 @@ private fun SignedIn(
     view: @Composable (SessionModel, SessionModel.Phase.Ready) -> Unit,
 ) {
     val application = LocalContext.current.applicationContext as KannuApplication
-    val session = remember { SessionModel(application.scope, ::FakeCallEngine) { service } }
+    val session = remember { SessionModel(application.scope, ::FakeCallEngine, ::fakeLocations) { service } }
     LaunchedEffect(session) {
         session.load()
         afterLoading(session)
@@ -302,7 +385,9 @@ private fun SignedIn(
 
 @Composable
 private fun Profile(service: FakeChatService, afterLoading: suspend (SessionModel) -> Unit = {}) =
-    SignedIn(service, afterLoading) { session, ready -> ProfileView(session, ready) {} }
+    SignedIn(service, afterLoading) { session, ready ->
+        ProfileView(session, ready, { id -> (chats.find { it.id == id }?.title as? ChatTitle.Named)?.name }) {}
+    }
 
 val shots: Map<String, @Composable () -> Unit> = mapOf(
     "loading" to { Root(FakeChatService().apply { beforeAnswering = { awaitCancellation() } }) },
@@ -423,6 +508,50 @@ val shots: Map<String, @Composable () -> Unit> = mapOf(
     "invite" to { InviteView(sam, "hiking", signedIn()) {} },
     "members" to { MembersView(sam, "hiking", signedIn()) {} },
     "your-key" to { Profile(signedIn()) },
+    "your-key-sharing" to { Profile(signedIn()) { it.locations!!.share(isWithFamily = true) } },
+    "chats-sharing" to { Root(signedIn()) { it.locations!!.share() } },
+    "chats-sharing-paused" to {
+        Root(signedIn()) {
+            it.locations!!.share(isWithFamily = true)
+            it.locations!!.pause()
+        }
+    },
+    "chats-share-ended" to {
+        val service = signedIn()
+        Root(service) {
+            it.locations!!.share()
+            service.sendFailure = KannuError.Other("the relay closed the connection")
+            it.locations!!.stop("hiking")
+        }
+    },
+    "conversation-map-count" to {
+        val hikers = remember { Hikers(*friends) }
+        OpenChat(hikers.service, hikers = hikers)
+    },
+    "map" to { OpenMap(remember { Hikers(*friends) }) },
+    "map-nobody" to { OpenMap(remember { Hikers().apply { source.access = LocationSource.Access.None } }) },
+    "map-sharing" to { OpenMap(remember { Hikers(*friends) }) { share() } },
+    "map-sharing-rough" to {
+        OpenMap(remember { Hikers(*friends).apply { source.access = LocationSource.Access.Rough } }) { share() }
+    },
+    "map-location-off" to {
+        OpenMap(remember { Hikers(*friends).apply { source.isOn = false } }) { share() }
+    },
+    "map-share-waiting" to {
+        OpenMap(remember { Hikers(*friends).apply { service.silentGroups += "hiking" } }) {
+            start("hiking", inAnHour())
+        }
+    },
+    "map-share-paused" to {
+        OpenMap(remember { Hikers(*friends) }) {
+            share()
+            pause()
+        }
+    },
+    "share-reason" to { ShareReason({}, {}) },
+    "share-how-long" to { ShareDuration("Hiking club", {}, {}) },
+    "share-denied" to { LocationDenied(R.string.share_denied) {} },
+    "map-denied" to { LocationDenied(R.string.map_denied) {} },
     "signing-out" to {
         val service = signedIn()
         Root(service) {

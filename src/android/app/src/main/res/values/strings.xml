@@ -21,6 +21,7 @@
     <string name="error_secret_key">That is not a secret key. It starts with nsec1.</string>
     <string name="error_account_exists">This key is already on this device.</string>
     <string name="error_not_ready">Kannu is still catching up. Try again in a moment.</string>
+    <string name="error_no_relay">No relay of this group answers. Try again.</string>
     <string name="error_microphone">Kannu may not use the microphone. Allow it in the app\'s settings, then join again.</string>
     <string name="error_other">Something went wrong: %1$s</string>
 
@@ -156,6 +157,92 @@
     <string name="sound_bluetooth">Bluetooth headset</string>
     <string name="sound_chimes">Sounds when people come and go</string>
 
+    <!-- The live map of a group -->
+    <string name="map">Map</string>
+    <plurals name="map_sharing">
+        <item quantity="one">Map, %1$d member shares their location</item>
+        <item quantity="other">Map, %1$d members share their location</item>
+    </plurals>
+    <string name="map_everyone">Show everyone</string>
+    <string name="map_here">Show where I am</string>
+    <string name="map_server">The map comes from OpenFreeMap\'s server, which sees the area you look at.</string>
+    <string name="map_not_loaded">The map did not load. Kannu goes on trying.</string>
+    <string name="map_nobody">Nobody shares their location with this chat now.</string>
+    <string name="map_no_position">No position has come yet.</string>
+    <string name="map_credit" translatable="false">OpenFreeMap © OpenMapTiles Data from OpenStreetMap</string>
+    <string name="map_credit_address" translatable="false">https://www.openstreetmap.org/copyright</string>
+    <string name="map_you">You</string>
+    <string name="map_directions">Directions</string>
+    <string name="map_denied">Allow the location in the app\'s settings to see yourself on the map. That shares nothing.</string>
+    <string name="map_no_directions">No app on this phone shows directions.</string>
+    <string name="map_accuracy">Within %1$s</string>
+    <string name="metres">%1$s m</string>
+    <string name="kilometres">%1$s km</string>
+    <string name="away">%1$s away</string>
+    <string name="person_not_sharing">Does not share</string>
+    <string name="person_no_position">No position yet</string>
+    <string name="person_silent">No position for a day</string>
+    <string name="age_now">Just now</string>
+    <string name="age_minutes">%1$d min ago</string>
+    <string name="age_hours">%1$d h ago</string>
+    <string name="until_time">until %1$s</string>
+    <string name="until_time_tomorrow">until %1$s tomorrow</string>
+    <string name="until_midnight">until midnight</string>
+    <string name="until_stopped">until you stop</string>
+
+    <!-- This phone\'s own location shares -->
+    <string name="share_heading">Location sharing</string>
+    <string name="share_title">Sharing your location</string>
+    <string name="share_switch">Share my location</string>
+    <string name="share_switch_text">Only with this chat, for as long as you choose.</string>
+    <string name="share_a_chat">a chat</string>
+    <string name="share_line">With %1$s, %2$s</string>
+    <string name="share_line_starting">With %1$s: waiting for the group\'s relay</string>
+    <plurals name="share_with">
+        <item quantity="one">With %1$d chat</item>
+        <item quantity="other">With %1$d chats</item>
+    </plurals>
+    <string name="share_over">The time is over. Your last position is being taken away.</string>
+    <string name="share_starting">Starting to share</string>
+    <string name="share_waiting">Waiting for the group\'s relay</string>
+    <string name="share_give_up">Give up</string>
+    <string name="share_stop">Stop</string>
+    <string name="share_stop_all">Stop all</string>
+    <string name="share_stopping">Stopping</string>
+    <string name="share_failed_no_answer">Could not start sharing. No relay of this group answers. Try again.</string>
+    <string name="share_failed">Could not start sharing. Try again.</string>
+    <string name="share_paused">Sharing your location is paused</string>
+    <string name="share_paused_notice">The others get no new position from you. Open Kannu to go on or to stop.</string>
+    <string name="share_paused_text">The others get no new position from you until you go on.</string>
+    <string name="share_paused_channel">Paused location shares</string>
+    <string name="share_go_on">Go on</string>
+    <string name="share_elsewhere">Another device of yours shares your location with this chat.</string>
+    <string name="share_rough">Kannu gets only a rough position, so the others see only roughly where you are. Allow your precise location in the settings to change that.</string>
+    <string name="share_location_off">Location is switched off on this phone, so the others get no new position from you.</string>
+    <string name="share_location_settings">Location settings</string>
+    <string name="share_no_position">This phone found no position, so the others see an old one or none.</string>
+    <string name="share_no_notifications">Android does not show the notice with the Stop button, since Kannu may send no notifications. Stop sharing here in Kannu.</string>
+    <string name="share_no_answer">No relay of this group answers. The others get no new position until one does.</string>
+    <string name="share_not_taken">No relay has taken your position since %1$s, so the others see an old one.</string>
+    <string name="share_clock">No relay has taken your position since %1$s, so the others see an old one. Look at this phone\'s date and time: a relay said they are wrong.</string>
+    <string name="share_reason_title">Sharing where you are</string>
+    <string name="share_reason_who">Every member of the chat you pick sees your position on their map, also one who is invited later. The relays that carry it cannot read it.</string>
+    <string name="share_reason_closed">It goes on while Kannu is closed and the phone is locked, about every 10 minutes, until the time you choose or until you stop.</string>
+    <string name="share_reason_stop">Stop in Kannu ends it at once. Taking the permission away in Android\'s settings ends it only when Kannu next runs.</string>
+    <string name="share_reason_notifications">Android also asks for notifications. Without them it does not show the notice with the Stop button, and you stop sharing in Kannu.</string>
+    <string name="share_reason_continue">Continue</string>
+    <string name="share_denied_title">Kannu may not use your location</string>
+    <string name="share_denied">Without it there is nothing to share. Allow the location in the app\'s settings, then turn sharing on again.</string>
+    <string name="share_how_long">Share your location with %1$s?</string>
+    <string name="share_how_long_text">Every member sees where you are.</string>
+    <string name="share_an_hour">For 1 hour</string>
+    <string name="share_today">Until the end of the day</string>
+    <string name="share_until_stopped">Until I stop</string>
+    <string name="share_ended_waiting">You no longer share your location with %1$s. Not everyone may have heard of it yet, and Kannu goes on telling them. Your last position can stay readable to the group for up to a day.</string>
+    <string name="share_ended_not_kept">You no longer share your location with %1$s. This phone could not write that down, so sharing may start again if Kannu is closed before there is room. Free up some space and leave Kannu open.</string>
+    <string name="share_ended_elsewhere">Your other device may not have heard of the stop yet, and may go on sharing with %1$s until it does. Kannu goes on trying. Your last position can stay readable to the group for up to a day.</string>
+    <string name="share_ended_elsewhere_not_kept">Your other device may not have heard of the stop yet, and this phone could not write it down. Leave Kannu open, or stop sharing with %1$s on that device.</string>
+
     <!-- Groups and their members -->
     <string name="new_group">New group</string>
     <string name="group_name">Group name</string>
@@ -206,5 +293,6 @@
     <string name="sign_out_unfinished_title">Signing out did not finish</string>
     <string name="sign_out_unfinished_text">It stopped before your key and your messages were deleted from this device. You may have left some of your chats already, and Kannu goes on leaving those it had begun to leave, also if you stay signed in. Do you want to finish signing out?</string>
     <string name="sign_out_stay">Stay signed in</string>
+    <string name="sign_out_sharing_untold">Not every chat may know yet that you no longer share your location. Your last position can stay readable to the group for up to a day.</string>
     <string name="sign_out_not_removed">Some of your data may still be on this device. Remove Kannu to delete it.</string>
 </resources>
