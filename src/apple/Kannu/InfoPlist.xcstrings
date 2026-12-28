@@ -13,6 +13,30 @@
         }
       }
     },
+    "NSLocationAlwaysAndWhenInUseUsageDescription" : {
+      "comment" : "The system shows this when it asks whether Kannu may use the iPhone's location while it is closed.",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "With Always, the members of a group you share your position with see you move also while Kannu is closed. Kannu asks where you are only while you share or have the map open."
+          }
+        }
+      }
+    },
+    "NSLocationWhenInUseUsageDescription" : {
+      "comment" : "The system shows this when it asks whether Kannu may use the iPhone's location.",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Kannu sends your position, encrypted, to the members of a group you choose, for as long as you share it there."
+          }
+        }
+      }
+    },
     "NSMicrophoneUsageDescription" : {
       "comment" : "The system shows this when it asks whether Kannu may use the microphone.",
       "extractionState" : "extracted_with_value",

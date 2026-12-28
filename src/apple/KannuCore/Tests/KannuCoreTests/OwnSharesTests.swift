@@ -86,7 +86,7 @@ private let offline = KannuError.other("offline")
 
     @Test func noShareStartsInASilentGroup() async {
         await alice.service.set(isSilent: true, "group")
-        await #expect(throws: KannuError.other("no relay of the group answered")) {
+        await #expect(throws: KannuError.groupRelaysUnreachable) {
             try await alice.shares.start(in: "group")
         }
         #expect(await alice.sent.isEmpty)

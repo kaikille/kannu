@@ -90,6 +90,8 @@ public enum KannuError: Error, Sendable, Equatable {
     case screenRecordingDenied
     /// No relay took a guest room's event.
     case guestRelaysUnreachable
+    /// No relay of a group answered, so a location share could not start there.
+    case groupRelaysUnreachable
     /// MarmotKit's own description, for errors the app has no wording for.
     case other(String)
 }

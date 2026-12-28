@@ -7,9 +7,9 @@ public enum PositionReach: Sendable { case one, all }
 /// `RelayPositionTransport` is the real one, over Nostr relays; tests use a fake.
 public protocol PositionTransport: Sendable {
     /// Hands the event to every relay side by side and returns once as many took it, after 5
-    /// seconds at most, connecting included. Throws when they did not. A relay that refuses it as
-    /// "duplicate:" or "replaced:" has it or a later one of the same key, and counts as one that
-    /// took it.
+    /// seconds at most, connecting included. Throws when they did not, `PositionDateRefused` when
+    /// one of them named its date. A relay that refuses it as "duplicate:" or "replaced:" has it or
+    /// a later one of the same key, and counts as one that took it.
     func send(_ event: PositionEvent, reach: PositionReach) async throws
     /// Asks the relays for the newest event of each author and for the next ones as they come, in
     /// place of the authors asked for before. Without authors it asks for nothing. Does not wait
@@ -21,6 +21,9 @@ public protocol PositionTransport: Sendable {
     /// A send still waiting fails, and every later one at once.
     func close() async
 }
+
+/// A relay refused a position's event for its `created_at`, so this phone's clock may be wrong.
+struct PositionDateRefused: Error {}
 
 /// Positions over every relay of a list at once. The connections are Kannu's own, apart from
 /// MarmotKit's, and never sign in: a relay's NIP-42 challenge stays unanswered, since an answer
@@ -40,13 +43,15 @@ public actor RelayPositionTransport: PositionTransport {
     /// that has been open for a while may have gone silent.
     private struct Send {
         let tries: [Task<Void, Never>]
-        let answers: AsyncStream<Bool>.Continuation
+        let answers: AsyncStream<Answer>.Continuation
 
         func end() {
             tries.forEach { $0.cancel() }
             answers.finish()
         }
     }
+
+    private enum Answer { case taken, refused, dateRefused }
 
     /// The session, which goes with the last task that uses it: one that was invalidated stops the
     /// app when a task asks it for another connection.
@@ -104,7 +109,7 @@ public actor RelayPositionTransport: PositionTransport {
     public func send(_ event: PositionEvent, reach: PositionReach) async throws {
         guard !isClosed, !relays.isEmpty else { throw Self.unsent }
         let id = UUID()
-        let (stream, answers) = AsyncStream.makeStream(of: Bool.self)
+        let (stream, answers) = AsyncStream.makeStream(of: Answer.self)
         let tries = relays.map { relay in
             Task { [connections] in _ = answers.yield(await Self.hand(event, to: relay, over: connections)) }
         }
@@ -119,11 +124,14 @@ public actor RelayPositionTransport: PositionTransport {
         let needed = reach == .one ? 1 : relays.count
         var taken = 0
         var refused = 0
-        for await isTaken in stream {
-            if isTaken { taken += 1 } else { refused += 1 }
+        var isDateRefused = false
+        for await answer in stream {
+            if answer == .taken { taken += 1 } else { refused += 1 }
+            if answer == .dateRefused { isDateRefused = true }
             if taken == needed { return }
             if relays.count - refused < needed { break }
         }
+        if isDateRefused { throw PositionDateRefused() }
         throw Self.unsent
     }
 
@@ -132,8 +140,8 @@ public actor RelayPositionTransport: PositionTransport {
     private func forget(_ id: UUID) { sends[id] = nil }
 
     /// Whether the relay has the event now.
-    private static func hand(_ event: PositionEvent, to relay: URL, over connections: Connections) async -> Bool {
-        guard let socket = try? await connections.open(to: relay) else { return false }
+    private static func hand(_ event: PositionEvent, to relay: URL, over connections: Connections) async -> Answer {
+        guard let socket = try? await connections.open(to: relay) else { return .refused }
         return await withTaskCancellationHandler {
             defer { socket.cancel(with: .normalClosure, reason: nil) }
             do {
@@ -142,13 +150,13 @@ public actor RelayPositionTransport: PositionTransport {
                     guard case .string(let text) = try await socket.receive(),
                         case .answer(event.id, let isTaken, let reason)? = GuestRelayMessage(text)
                     else { continue }
-                    if isTaken || ["duplicate:", "replaced:"].contains(where: reason.hasPrefix) { return true }
+                    if isTaken || ["duplicate:", "replaced:"].contains(where: reason.hasPrefix) { return .taken }
                     CallLog.note("positions: \(relay.host ?? "relay") refused an event as \(named(reason))")
-                    return false
+                    return reason.contains("created_at") ? .dateRefused : .refused
                 }
             } catch {
                 if !Task.isCancelled { noteDrop(of: relay, error) }
-                return false
+                return .refused
             }
         } onCancel: {
             socket.cancel()

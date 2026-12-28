@@ -10,7 +10,9 @@ The Swift and SwiftUI app for Mac and iPhone. The rules and specs that every app
 - `Kannu/`: the app target, SwiftUI views only, one set for both platforms. Every text a person
   reads is in `Localizable.xcstrings`, and the texts of the system's permission questions in
   `InfoPlist.xcstrings`. `Kannu-macOS.entitlements` is the Mac sandbox, `Kannu-iOS.plist` the
-  Info.plist keys Xcode cannot generate from `project.yml`.
+  Info.plist keys Xcode cannot generate from `project.yml`. The live map's views are the iPhone's
+  alone: `LiveMapView.swift`, `SharingViews.swift` and `MapCanvas.swift`, the one file that imports
+  MapLibre. `MapStyles/` holds the map's two styles and the licences to name with them.
 - `KannuCore/`: a local Swift package with everything that is not a view. `Client/` holds
   `KannuClient`, the one object that talks to MarmotKit, behind the `ChatService` protocol;
   `Calls/` the voice room's events, `WebRTCCallEngine`, the one file that imports WebRTC,
@@ -20,7 +22,10 @@ The Swift and SwiftUI app for Mac and iPhone. The rules and specs that every app
   and when each comes, `SystemAudioDevices` behind
   `AudioDeviceSource` and `SystemTalkKeySource` behind `TalkKeySource`; `GuestRooms/` a guest room's code, keys and events, `GuestRoomCrypto`, the
   one file that imports secp256k1, and `RelayGuestRoomTransport`, which talks to the room's
-  relays, behind `GuestRoomTransport`; `Models/` what the views show; `ViewModels/` one model
+  relays, behind `GuestRoomTransport`; `LiveMap/` the live map's events, `LocationShares` with its rules,
+  `RelayPositionTransport` behind `PositionTransport`, `PositionSender`, which decides when a position
+  goes, and `SystemPhoneLocation`, the one file that imports Core Location, behind `PhoneLocation`;
+  `Models/` what the views show; `ViewModels/` one model
   per screen, `VoiceRoomModel` with the room's rules among them, `GuestRoomModel` with a guest
   room's rules, `GuestRoomsModel` with what a group knows of its guest room and `CallChoicesModel`
   with the person's choices for the sound of calls. Its tests need
@@ -32,7 +37,7 @@ The Swift and SwiftUI app for Mac and iPhone. The rules and specs that every app
   MIT licence, copied from a MarmotKit release. Never edited by hand: `scripts/sync-marmotkit.sh`
   replaces them.
 - `scripts/`: `draw-icon.swift` draws the app icon, `sync-marmotkit.sh` moves to another
-  MarmotKit release.
+  MarmotKit release, `make-map-styles.sh` makes the map's styles from OpenFreeMap's.
 
 ## Building and testing
 

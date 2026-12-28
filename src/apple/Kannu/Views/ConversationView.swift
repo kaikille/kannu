@@ -68,6 +68,9 @@ struct ConversationView: View {
                     .disabled(model.conversation?.canInvite != true)
             }
         }
+        #if os(iOS)
+        .modifier(LiveMapButton(conversation: model, service: service))
+        #endif
         .task { await closing.run { await model.observe() } }
         .task(id: model.draft) { await model.draftChanged() }
         .onChange(of: scenePhase) { _, phase in

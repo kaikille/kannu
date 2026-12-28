@@ -95,6 +95,7 @@ struct ChatsView: View {
                 ContentUnavailableView("Pick a chat", systemImage: "bubble.left")
             }
         }
+        .sharingBar()
         .onChange(of: selection) { session.choices.hasOpenChat = selection != nil }
         .onDisappear { session.choices.hasOpenChat = false }
         .task { await list.observe() }
@@ -126,6 +127,8 @@ struct ChatsView: View {
         } message: { gone in
             Text(gone.text)
         }
+        .environment(session.sharing)
+        .environment(\.chats, list.chats)
         #if os(macOS)
         .dismissalConfirmationDialog("End the guest room?", shouldPresent: guests.leavingEndsRoom) {
             Button("End the room", role: .destructive) {}

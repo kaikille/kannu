@@ -30,6 +30,8 @@ public actor LocationShares {
         public let groupID: String
         public var until: Int?
         public var state = State.running
+        /// When a relay last took a position, in seconds since 1970. Nil before the first.
+        public var sentAt: Int?
     }
 
     /// What became of a position in one group.
@@ -45,6 +47,8 @@ public actor LocationShares {
         case noAnswer
         /// The group could not be read, the position not sent or a new key not handed out.
         case failed
+        /// No relay took it, and one of them refused it for its date.
+        case refusedDate
     }
 
     /// How far a stop came.
@@ -587,9 +591,15 @@ public actor LocationShares {
     /// The shares this device runs now.
     public func own() -> [Own] {
         ownShares.filter { !$0.hasEnded && !isOver($0) }.map {
-            Own(groupID: $0.groupID, until: $0.until, state: unanswered.contains($0.share) ? .noAnswer : .running)
+            let sentAt = ([$0.current].compactMap(\.self) + $0.replaced).map(\.lastSentAt).max() ?? 0
+            return Own(
+                groupID: $0.groupID, until: $0.until, state: unanswered.contains($0.share) ? .noAnswer : .running,
+                sentAt: sentAt > 0 ? sentAt : nil)
         }
     }
+
+    /// Whether something is left of a share that is over, for which the app has to wake once more.
+    public func isOwing() -> Bool { !isSaved || ownShares.contains { $0.hasEnded || isOver($0) } }
 
     /// Ends a share here, which `keep` then writes down.
     private func endNow(_ id: String, owesOff: Bool) {
@@ -635,6 +645,10 @@ public actor LocationShares {
         keep()
         deliver(groupID)
     }
+
+    /// Ends a start that is under way, for a person who gives it up. A share that another device of
+    /// the account runs there goes on.
+    public func giveUpStart(in groupID: String) { endBeforeAccepting(groupID) }
 
     /// Above the highest at of the account's own 4840s in the group, this device's unpublished
     /// ones too, also when its clock is behind.
@@ -731,7 +745,7 @@ public actor LocationShares {
             let isCaughtUp = await catchUp([groupID]).contains(groupID)
             let answeredAt = milliseconds
             guard isWanted(groupID, since: count) else { return }
-            guard isCaughtUp else { throw KannuError.other("no relay of the group answered") }
+            guard isCaughtUp else { throw KannuError.groupRelaysUnreachable }
             let roster = try await look(at: groupID)
             guard roster.isThisDeviceIn else { throw KannuError.notReady }
             for id in ownIDs(in: groupID) {
@@ -923,7 +937,7 @@ public actor LocationShares {
             return outcome
         } catch {
             note("sending a position failed: \(error)")
-            return .failed
+            return error is PositionDateRefused ? .refusedDate : .failed
         }
     }
 

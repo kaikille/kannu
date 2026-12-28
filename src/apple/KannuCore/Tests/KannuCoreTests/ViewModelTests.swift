@@ -116,15 +116,17 @@ import Testing
         return sent.count == 2 && sent[1] == .off(sent[0].share)
     }
 
-    private func session(_ phone: MapDevice, opens: @escaping @Sendable () throws -> Void = {}) -> SessionModel {
-        let shares = phone.shares
+    private func session(
+        _ device: MapDevice, phone: FakePhoneLocation? = nil, opens: @escaping @Sendable () throws -> Void = {}
+    ) -> SessionModel {
+        let shares = device.shares
         return SessionModel(
             makeShares: { account, _ in
                 #expect(account.id == "alice")
                 try opens()
                 return shares
-            }
-        ) { phone.service }
+            }, phone: phone
+        ) { device.service }
     }
 
     @Test func theStartGoesOnWithWhatIsLeftOfTheShares() async throws {
@@ -167,6 +169,68 @@ import Testing
         #expect(model.shares === phone.shares)
         await model.resumeShares()
         #expect(tries.value == 2)
+    }
+
+    @Test func aPhoneCanShareOnceItsSharesAreOpenAndAComputerCannot() async throws {
+        let device = try await MapDevice(MapWorld(), "alice")
+        await device.service.set(accounts: [.test("alice")])
+        let computer = session(device)
+        await computer.load()
+        #expect(await eventually { computer.shares != nil })
+        #expect(computer.sharing == nil)
+
+        let phone = FakePhoneLocation()
+        let model = session(device, phone: phone)
+        // The screen may come before the shares are open.
+        await model.becameActive()
+        await model.load()
+        #expect(await eventually { model.sharing != nil })
+        try await device.shares.start(in: "group")
+        #expect(await eventually { phone.isFollowing })
+        await model.wentToBack()
+        #expect(!phone.isFollowing)
+    }
+
+    @Test func aWakeInTheBackgroundOpensTheSharesAndSends() async throws {
+        let device = try await MapDevice(MapWorld(), "alice")
+        await device.service.set(accounts: [.test("alice")])
+        try await device.shares.start(in: "group")
+        let phone = FakePhoneLocation()
+        phone.place = device.here()
+        let model = session(device, phone: phone)
+        await model.backgroundRefresh()
+        #expect(model.sharing != nil)
+        #expect(await device.world.relay.events.count == 1)
+        #expect(!phone.isFollowing)
+    }
+
+    @Test func aWindowAndAWakeStartTheServiceOnce() async {
+        let made = Locked(0)
+        let model = SessionModel {
+            made.change { $0 += 1 }
+            try await Task.sleep(for: .milliseconds(20))
+            return FakeChatService()
+        }
+        async let first: Void = model.load()
+        async let second: Void = model.load()
+        _ = await (first, second)
+        #expect(made.value == 1)
+    }
+
+    @Test func aStorageThatWasLockedAtTheStartIsOpenedOnTheScreen() async {
+        let made = Locked(0)
+        let model = SessionModel {
+            if made.change({ $0 += 1; return $0 }) == 1 { throw KannuError.other("locked") }
+            return FakeChatService()
+        }
+        await model.load()
+        guard case .unavailable = model.phase else {
+            Issue.record("opened a locked storage")
+            return
+        }
+        await model.becameActive()
+        #expect(model.service != nil)
+        #expect(made.value == 2)
     }
 
     @Test func aDeviceWithNoAccountOpensNoShares() async {

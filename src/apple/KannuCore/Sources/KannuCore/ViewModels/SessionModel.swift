@@ -23,6 +23,8 @@ public final class SessionModel {
     public private(set) var service: (any ChatService)?
     /// The account's shares of the live map. Nil until what the device keeps of them was read.
     public private(set) var shares: LocationShares?
+    /// Sharing from this phone. Nil on a computer, and until `shares` was read.
+    public private(set) var sharing: LocationSharingModel?
     /// The relays guest rooms signal through.
     public let guestRelays: [String]
     /// What the person chose for the sound of their calls.
@@ -35,6 +37,9 @@ public final class SessionModel {
     @ObservationIgnored private let makeService: @Sendable () async throws -> any ChatService
     @ObservationIgnored private let makeShares: MakeShares?
     @ObservationIgnored private var openingShares: Task<LocationShares?, Never>?
+    @ObservationIgnored private let phone: (any PhoneLocation)?
+    @ObservationIgnored private var loading: Task<Void, Never>?
+    @ObservationIgnored private var isInFront = false
     @ObservationIgnored private var setupWatch: Task<Void, Never>?
     @ObservationIgnored private let setupPollInterval: Duration
 
@@ -43,16 +48,26 @@ public final class SessionModel {
         guestRelays: [String] = KannuConfiguration.defaultGuestRelays,
         choices: CallChoicesModel = CallChoicesModel(),
         makeShares: MakeShares? = nil,
+        phone: (any PhoneLocation)? = nil,
         makeService: @escaping @Sendable () async throws -> any ChatService
     ) {
         self.setupPollInterval = setupPollInterval
         self.guestRelays = guestRelays
         self.choices = choices
         self.makeShares = makeShares
+        self.phone = phone
         self.makeService = makeService
     }
 
+    /// Loads once, also when the first window and a wake by the system ask for it together.
     public func load() async {
+        let loading = loading ?? Task { await loadNow() }
+        self.loading = loading
+        await loading.value
+        if self.loading == loading { self.loading = nil }
+    }
+
+    private func loadNow() async {
         guard service == nil else { return }
         do {
             let service = try await makeService()
@@ -79,8 +94,24 @@ public final class SessionModel {
     }
 
     public func becameActive() async {
+        isInFront = true
+        // The system may have started the app while the storage was still locked.
+        if case .unavailable = phase { await load() }
         await service?.connectivityRestored()
         await resumeShares()
+        await sharing?.cameToFront()
+    }
+
+    public func wentToBack() async {
+        isInFront = false
+        await sharing?.wentToBack()
+    }
+
+    /// For the background refresh that the phone asked the system for.
+    public func backgroundRefresh() async {
+        await load()
+        await resumeShares()
+        await sharing?.backgroundRefresh()
     }
 
     /// Goes on with what is left of the account's shares, now that a relay may answer.
@@ -111,6 +142,11 @@ public final class SessionModel {
         if openingShares == opening {
             openingShares = nil
             shares = opened
+            if let opened, let phone {
+                let sharing = LocationSharingModel(shares: opened, phone: phone)
+                self.sharing = sharing
+                if isInFront { Task { await sharing.cameToFront() } }
+            }
         }
         return opened
     }

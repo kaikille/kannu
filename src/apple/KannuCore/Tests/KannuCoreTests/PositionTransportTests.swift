@@ -54,6 +54,16 @@ import Testing
         await #expect(throws: KannuError.self) { try await transport(relay).send(event, reach: .one) }
     }
 
+    @Test func aRefusedDateIsToldApartFromAnyOtherRefusal() async throws {
+        let late = try await relay(false, "invalid: created_at too late")
+        let (refusing, taking) = (try await relay(false, "error: x"), try await relay(true))
+        await #expect(throws: PositionDateRefused.self) {
+            try await transport(late, refusing).send(event, reach: .one)
+        }
+        await #expect(throws: KannuError.self) { try await transport(refusing).send(event, reach: .one) }
+        try await transport(late, taking).send(event, reach: .one)
+    }
+
     @Test func anAnswerToAnotherEventIsNone() async throws {
         let relay = try await LoopbackRelay { _ in [Self.answer(String(repeating: "0", count: 64), true)] }
         await #expect(throws: KannuError.self) {

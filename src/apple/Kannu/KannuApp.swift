@@ -3,7 +3,9 @@ import SwiftUI
 
 @main
 struct KannuApp: App {
-    @State private var session = SessionModel(
+    @State private var session = KannuApp.session
+    /// Also of an app that the system started for a share, which has no window.
+    private static let session = SessionModel(
         guestRelays: KannuConfiguration.guestRelays(testRelay: KannuApp.testRelay), choices: KannuApp.choices,
         makeShares: { account, service in
             try await LocationShares(
@@ -12,13 +14,17 @@ struct KannuApp: App {
                     relays: KannuConfiguration.positionRelays(testRelay: KannuApp.testRelay)),
                 store: KeychainLocationShareStore(
                     keychainService: KannuConfiguration.keychainService(testRelay: KannuApp.testRelay)))
-        }
+        }, phone: KannuApp.phone
     ) {
         try KannuClient(configuration: .standard(testRelay: KannuApp.testRelay))
     }
     @Environment(\.scenePhase) private var scenePhase
     #if os(macOS)
     @NSApplicationDelegateAdaptor private var quitting: Quitting
+    private static let phone: (any PhoneLocation)? = nil
+    #else
+    @UIApplicationDelegateAdaptor private var waking: Waking
+    fileprivate static let phone = SystemPhoneLocation()
     #endif
 
     var body: some Scene {
@@ -31,14 +37,22 @@ struct KannuApp: App {
         .commands { CallCommands(choices: session.choices) }
         #else
         WindowGroup { root }
+            .backgroundTask(.appRefresh(SystemPhoneLocation.refreshTask)) { await KannuApp.session.backgroundRefresh() }
         #endif
     }
+
+    #if os(iOS)
+    fileprivate static func wake() async {
+        await session.load()
+        await session.resumeShares()
+    }
+    #endif
 
     private var root: some View {
         RootView(session: session)
             .onChange(of: scenePhase) { _, phase in
-                guard phase == .active else { return }
-                Task { await session.becameActive() }
+                if phase == .active { Task { await session.becameActive() } }
+                if phase == .background { Task { await session.wentToBack() } }
             }
     }
 
@@ -115,6 +129,18 @@ private final class Quitting: NSObject, NSApplicationDelegate {
         }
         RunLoop.main.add(look, forMode: .modalPanel)
         return .terminateLater
+    }
+}
+#else
+/// Opens the account when the system starts Kannu for a share, where no view does.
+private final class Waking: NSObject, UIApplicationDelegate {
+    func application(
+        _ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]? = nil
+    ) -> Bool {
+        if KannuApp.phone.isSharing {
+            Task { await KannuApp.phone.awake { await KannuApp.wake() } }
+        }
+        return true
     }
 }
 #endif

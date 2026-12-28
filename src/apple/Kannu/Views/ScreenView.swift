@@ -33,6 +33,7 @@ struct SharedScreen: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel(FullScreenText.close)
+            .sharingBar()
             .statusBarHidden()
             .persistentSystemOverlays(.hidden)
         }
