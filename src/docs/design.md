@@ -3359,8 +3359,13 @@ cannot connect directly, store releases, and what [The voice room](#the-voice-ro
   `acceptedPending` or `completionUnknown`. Today it shows the device in the room as if the
   event went out. On 2026-12-08 every event answered `completionUnknown` arrived, 39 to 43
   seconds after its timestamp and once after 176. Not checked: what `acceptedPending` leads
-  to. Also open: whether the 30 seconds of a link should run from the offer's arrival, or be
-  longer, so that a slow relay delays a link without failing it.
+  to.
+- A known fault: over a relay that delivers 40 seconds late no link forms, by the rules every app
+  shares. The device that offers opens its link as it sends the offer and gives it up after 30
+  seconds, before the offer has arrived. It happened over `relay.primal.net` on 2026-12-08, see
+  [What the tests showed](#what-the-tests-showed), and the case `late-relay` of the
+  [network lab](call-tests.md) expects it. Open: whether the 30 seconds should run from the offer's
+  arrival, or be longer, so that a slow relay delays a link without failing it.
 - Not checked: whether the Mac asks for the local network as the iPhone does.
 - How the Linux app reaches other people, such as a Flatpak, and whether such a package ships
   `libmarmot_c.so` beside the app, as the install in [The Linux build](#the-linux-build) does,

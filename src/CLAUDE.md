@@ -49,10 +49,12 @@ session: Claude's reading of the same answer, since the option it took kept publ
   tests showed. When a later test shows something else, the rule or table above it changes too.
 - Which machine builds what is in [Order of work](docs/design.md#order-of-work).
 - A commit's subject says what the change does, as an order: "Keep a guest room's link readable after
-  a theme change". The body says why, what was tested and what was not. Then come the prompts that led
-  to it, as typed, with the number each has in its session and the question it answers. A reply that
-  the prompt needs to make sense follows as `Reply:`, and what is about something else is left out
-  with a note in square brackets. The repository is public, so read them for private things first:
+  a theme change". The body says why, what was tested and what was not. No commit and no pull request
+  credits Claude, neither with a `Co-Authored-By` line nor with "Generated with Claude Code". Then
+  come the prompts that led to it, as typed, with the number each has in its session and the question
+  it answers. A reply that the prompt needs to make sense follows as `Reply:`, and what is about
+  something else is left out with a note in square brackets. The repository is public, so read them
+  for private things first:
 
   ```
   Prompts behind this commit, as given to Claude Code
