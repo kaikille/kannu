@@ -14,6 +14,8 @@ public struct CallDevices: Sendable, Equatable {
 /// What the engine that runs follows as the person changes it.
 struct CallHearing: Equatable {
     var devices = CallDevices()
+    /// Goes up to have the engine try the same devices again.
+    var tries = 0
     /// Whether the microphone is closed and nothing goes out, by a mute or by deafening.
     var isMuted = false
     /// Whether nobody is played, whatever a link's own switch says.

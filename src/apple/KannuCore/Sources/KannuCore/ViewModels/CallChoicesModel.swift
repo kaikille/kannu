@@ -36,6 +36,10 @@ public final class CallChoicesModel {
 
         private var isRead = false
 
+        /// Whether the list has a device that did not open tried again. That stops the sound of the call
+        /// for a moment, so the same list once more does not.
+        fileprivate func isTriedAgain(with list: [AudioDevice]) -> Bool { isRefused && present != list }
+
         fileprivate mutating func settle(_ list: [AudioDevice]) {
             isRead = true
             present = list
@@ -119,6 +123,8 @@ public final class CallChoicesModel {
     public var hasOpenChat = false
     private var kept = Kept()
     private var rooms: Set<Room> = []
+    /// How often a device that did not open was to be tried again.
+    @ObservationIgnored private var tries = 0
 
     @ObservationIgnored private let store: UserDefaults?
     @ObservationIgnored private let keys: (any TalkKeySource)?
@@ -329,13 +335,17 @@ public final class CallChoicesModel {
 
     /// Nil for the system's default.
     public func use(microphone device: AudioDevice?) {
+        if microphone.isRefused { tries += 1 }
         microphone.choose(device)
         change { $0.microphone = device }
+        apply()
     }
 
     public func use(speaker device: AudioDevice?) {
+        if speaker.isRefused { tries += 1 }
         speaker.choose(device)
         change { $0.speaker = device }
+        apply()
     }
 
     /// Goes back to how it all was at first: the volumes name people, and a headset its owner.
@@ -356,6 +366,7 @@ public final class CallChoicesModel {
     }
 
     private func settle(_ list: AudioDeviceList) {
+        if microphone.isTriedAgain(with: list.microphones) || speaker.isTriedAgain(with: list.speakers) { tries += 1 }
         microphone.settle(list.microphones)
         speaker.settle(list.speakers)
         apply()
@@ -379,7 +390,7 @@ public final class CallChoicesModel {
     private func apply() {
         sound.use(
             CallHearing(
-                devices: CallDevices(microphone: microphone.used, speaker: speaker.used),
+                devices: CallDevices(microphone: microphone.used, speaker: speaker.used), tries: tries,
                 isMuted: isMicrophoneClosed, isSilenced: isDeafened,
                 // Without the switch nobody could turn it on again.
                 suppressesNoise: kept.suppressesNoise || !Self.hasNoiseSwitch))

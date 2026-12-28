@@ -226,7 +226,7 @@ public actor WebRTCCallEngine: CallEngine {
         guard factory != nil else { return }
         if now.isMuted != before.isMuted { links.values.forEach(send) }
         if now.isSilenced != before.isSilenced { links.values.forEach(play) }
-        if now.devices != before.devices { use(now.devices) }
+        if now.devices != before.devices || now.tries != before.tries { use(now.devices) }
         if now.suppressesNoise != before.suppressesNoise { processMicrophone() }
     }
 
