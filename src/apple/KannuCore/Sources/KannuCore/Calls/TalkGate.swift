@@ -103,13 +103,12 @@ public final class TalkGate: Sendable {
             // was held or open then is not to go out now.
             if now - readAt > .milliseconds(200) { forget() }
             let loudness = Int(SpeechFinder.loudness(UnsafeBufferPointer(sound)).rounded())
-            // Asked for every sound, so that the floor under it is known when speech is looked for.
-            let isSpeech = finder.isSpeech(UnsafeBufferPointer(sound), rate: rate, goesOn: left > 0)
             let isOpen: Bool
             switch sending {
             case .everything:
                 isOpen = true
             case .speech:
+                let isSpeech = finder.isSpeech(UnsafeBufferPointer(sound), rate: rate, goesOn: left > 0)
                 isOpen = open(for: isSpeech, sound)
             case .loud(let quietest):
                 isOpen = open(for: loudness <= quietest, sound)
