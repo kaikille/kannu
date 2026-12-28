@@ -919,8 +919,12 @@ Finland's part, cut down to what a card needs. Kannu adds no place of its own, a
 mistake mends it in OpenStreetMap. The apps do not read it live, for these reasons:
 
 - OpenStreetMap's own editing API is not for projects that only read [67].
-- The public Overpass servers, which answer questions on the data, discourage apps that only use it
-  [68] [69].
+- Overpass servers answer questions on the data. The main public one, overpass-api.de, strongly
+  discourages apps that only use the data, and names as a problem an app for others than
+  OpenStreetMap's own mappers that has it as its server [68] [69]. That is its own rule: VK Maps'
+  and Private.coffee's public servers invite any project [68]. Asking none of them is Kannu's own
+  choice (Claude, 2026-12-28, not put to a developer): each search would tell such a server what
+  the person looks for and where.
 - The map tiles of OpenFreeMap, which Android, iPhone and Mac load anyway, hold a place's name and
   kind but no opening hours and no phone [56].
 
