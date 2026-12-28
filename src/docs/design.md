@@ -6,8 +6,8 @@ together. Dates are when the decision was made. A decision changes here first, t
 
 ## What it is
 
-Everything with your friends, in one app: encrypted chat, a voice room people drop into, screen
-sharing and a live map of the members. It runs on computer and phone.
+A voice room for playing with friends, with screen sharing, encrypted chat and a live map of the
+members. It runs on computer and phone.
 
 Akira's words:
 
@@ -21,8 +21,15 @@ Akira's words:
   github project namewise". The app is Kannu, the folder and the repository are `kannu`.
 - 2026-12-23: "also one small group dont really add up in the name when we try to be the next
   facebook app with everything built in it". Claude read "the name" as the line under it, until then
-  "One private space for a small group", and wrote the one at the top of this file. A group still
-  holds a few dozen members at most, and a person can be in several.
+  "One private space for a small group", and wrote "Everything with your friends, in one app", which
+  stood until 2026-12-28. A group still holds a few dozen members at most, and a person can be in
+  several.
+- 2026-12-28: "kannun kuvaus on epätarkka. pyritään ensisijaisesti kuvaamaan sitä discordin
+  korvikkeena puhekanavalle yms pelejä varten" (Kannu's description is inaccurate, describe it first
+  of all as a replacement for Discord, for a voice channel and the like, for games), then "no ei nyt
+  tarvii discordia erikseen mainita mutta siis tuollainen äänikanava juttu eniwei ekana" (no need to
+  name Discord, but the voice channel first anyway). Claude wrote the line at the top of this file
+  from that. "Voice room" in it is what the apps call the channel.
 
 ## Decisions
 

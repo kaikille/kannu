@@ -1,9 +1,9 @@
 # Kannu
 
-Everything with your friends, in one app: encrypted chat on Marmot, a voice room, screen sharing and
-a live map. [src/docs/design.md](docs/design.md) holds every decision with its source, and a decision
-changes there first, then in the code. Nine parts of it have files of their own beside it. All of it
-is too long to read whole: before any work here, list the headings with `grep -n '^#' src/docs/*.md`,
+A voice room for playing with friends, with screen sharing, encrypted chat on Marmot and a live map.
+[src/docs/design.md](docs/design.md) holds every decision with its source, and a decision changes
+there first, then in the code. Nine parts of it have files of their own beside it. All of it is too
+long to read whole: before any work here, list the headings with `grep -n '^#' src/docs/*.md`,
 then read Decisions, Order of work and the sections on the part in hand, its bullets under Open
 included. A prompt that hands work here to another session names those sections too, never the whole
 file. GitHub shows a Markdown file of 366 KB and not one of 438 KB (2026-12-23), so a file here

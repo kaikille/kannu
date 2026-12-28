@@ -104,6 +104,9 @@
     "A relay refused." : {
 
     },
+    "A voice room for playing with friends, with screen sharing and encrypted chat. Your identity is a Nostr key that stays on this device." : {
+
+    },
     "Accept" : {
 
     },
@@ -237,9 +240,6 @@
 
     },
     "End the room for everyone" : {
-
-    },
-    "Everything with your friends, in one app. Your identity is a Nostr key that stays on this device." : {
 
     },
     "Find speech automatically" : {
