@@ -428,5 +428,19 @@ TEST(CallChoicesModel, bothRoomsOfTheSessionFollowIt) {
     EXPECT_FALSE(QFile::exists(desk.file));
 }
 
+TEST(CallChoicesModel, aStartWithNoAccountForgetsTheChoices) {
+    Desk desk;
+    auto model = desk.model();
+    model->setVolume("mia", 60);
+    ASSERT_TRUE(eventually([&] { return QFile::exists(desk.file); }));
+    auto service = std::make_shared<test::FakeChatService>();
+    SessionModel session([service] { return service; }, 5ms, {}, {}, nullptr, model.get());
+    session.load();
+    ASSERT_TRUE(eventually([&] { return session.phase() == KannuEnums::Phase::Ready; }));
+    EXPECT_TRUE(model->choices()->state().volumes.empty());
+    settle();
+    EXPECT_FALSE(QFile::exists(desk.file));
+}
+
 }  // namespace
 }  // namespace kannu::models

@@ -128,13 +128,15 @@ What the app keeps:
 - Each account's key in the desktop's keyring through the Secret Service, under the service
   `app.kannu`, or `app.kannu.test` for the test relay. On KDE Plasma, KWallet holds them.
 - `~/.cache/kannu/voice.log`, or `$XDG_CACHE_HOME/kannu/voice.log`, mode 600: what the voice room
-  and Marmot sent and received, written by debug builds only. Signing out leaves it.
+  and Marmot sent and received, written by debug builds only. It names accounts by the first digits
+  of their keys. A debug build empties it at a sign-out, and a release build leaves it as it is.
 - Once the app has the map: `~/.cache/kannu/map`, or `$XDG_CACHE_HOME/kannu/map`, mode 700, the
   map's pictures of the areas looked at, at most 50 MB, and `places` beside it, the file of shops
   and other places, 12.5 MB.
 
-Signing out in the app deletes the account's key, the databases and both of these files. Once the
-app has the map, the map's pictures and the file of places go too.
+Signing out in the app deletes the account's key, the databases and the two files in
+`~/.config/Kannu`. A start that finds no account deletes those two as well, and in a debug build
+empties the log. Once the app has the map, the map's pictures and the file of places go too.
 
 Linux asks no permission for the microphone. Each screen share goes through the desktop's own
 picker.
