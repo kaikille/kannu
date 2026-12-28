@@ -44,6 +44,11 @@ struct OwnLocationShare {
     bool owesOff = false;
 
     bool operator==(const OwnLocationShare&) const = default;
+
+    // What a store of any platform keeps for an account's shares, and reads back. Throws for a
+    // text that json did not write.
+    static std::string json(const std::vector<OwnLocationShare>& shares);
+    static std::vector<OwnLocationShare> fromJson(const std::string& text);
 };
 
 // Where a device keeps the shares it runs, by account. They hold secret keys: a real store is one

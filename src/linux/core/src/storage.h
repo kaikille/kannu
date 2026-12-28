@@ -181,9 +181,6 @@ public:
         const auto fields = json::parse(text);
         if (!fields) return SignOutResult::interrupted();
         SignOutResult result;
-        // A mark of an earlier Kannu has none.
-        if (const auto* unsure = fields->member("areGroupsUnsure"))
-            if (const bool* boolean = unsure->boolean()) result.areGroupsUnsure = *boolean;
         const auto count = [&](const char* name, int& value) {
             const auto* field = fields->member(name);
             const double* number = field ? field->number() : nullptr;
@@ -197,6 +194,9 @@ public:
             if (boolean) value = *boolean;
             return boolean != nullptr;
         };
+        // A mark of an earlier Kannu has neither.
+        flag("areGroupsUnsure", result.areGroupsUnsure);
+        flag("isSharingUntold", result.isSharingUntold);
         const bool isWhole = count("groupsNotLeft", result.groupsNotLeft) &&
                              count("groupsOfOtherDevice", result.groupsOfOtherDevice) &&
                              flag("isKeyPackageLeft", result.isKeyPackageLeft) &&
@@ -219,7 +219,8 @@ public:
                    << ",\"areDevicesNotReached\":" << flag(result.areDevicesNotReached)
                    << ",\"isRemoved\":" << flag(result.isRemoved)
                    << ",\"isInterrupted\":" << flag(result.isInterrupted)
-                   << ",\"areGroupsUnsure\":" << flag(result.areGroupsUnsure) << "}";
+                   << ",\"areGroupsUnsure\":" << flag(result.areGroupsUnsure)
+                   << ",\"isSharingUntold\":" << flag(result.isSharingUntold) << "}";
             stream.close();
             if (!stream) {
                 fs::remove(whole, error);

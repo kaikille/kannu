@@ -420,6 +420,7 @@ TEST_F(SignOutView, eachThingLeftHasItsSentence) {
         {[](auto& result) { result.groupsOfOtherDevice = 1; }, "because another device of yours is in it."},
         {[](auto& result) { result.groupsOfOtherDevice = 2; }, "because another device of yours is in them."},
         {[](auto& result) { result.areGroupsUnsure = true; }, "whether every chat heard"},
+        {[](auto& result) { result.isSharingUntold = true; }, "no longer share your location"},
         {[](auto& result) { result.isKeyPackageLeft = true; }, "A relay may still offer your key"},
         {[](auto& result) { result.areDevicesNotReached = true; }, "could not reach your other"},
         {[](auto& result) { result.isRemoved = false; }, "Some of your data may still be"},
@@ -445,7 +446,8 @@ TEST_F(SignOutView, eachThingLeftHasItsSentence) {
 TEST_F(SignOutView, theButtonIsWholeUnderSentencesHigherThanTheWindow) {
     SignOutResult result;
     result.groupsNotLeft = result.groupsOfOtherDevice = 2;
-    result.areGroupsUnsure = result.isKeyPackageLeft = result.areDevicesNotReached = true;
+    result.areGroupsUnsure = result.isSharingUntold = true;
+    result.isKeyPackageLeft = result.areDevicesNotReached = true;
     result.isRemoved = false;
     service->setSignOutResult(result);
     open({360, 400});

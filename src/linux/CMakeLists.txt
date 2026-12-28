@@ -129,8 +129,12 @@ add_library(kannu_core STATIC
   core/src/guest_signal.cpp
   core/src/json.cpp
   core/src/kannu_client.cpp
+  core/src/location_share_store.cpp
   core/src/location_shares.cpp
   core/src/location_signal.cpp
+  core/src/map_people.cpp
+  core/src/map_picture_store.cpp
+  core/src/map_place.cpp
   core/src/mapping.cpp
   core/src/message_history.cpp
   core/src/message_text.cpp
@@ -155,8 +159,10 @@ target_link_libraries(kannu_testing PUBLIC kannu_core Threads::Threads)
 # needs no Qt.
 option(KANNU_BUILD_APP "Build the view models, the views and the kannu app" ON)
 if(KANNU_BUILD_APP)
-  find_package(Qt6 6.8 REQUIRED COMPONENTS Core DBus Gui Qml Quick QuickControls2 WebSockets
-    Widgets)
+  find_package(Qt6 6.8 REQUIRED COMPONENTS Core DBus Gui Network Qml Quick QuickControls2
+    WebSockets Widgets)
+  find_package(PkgConfig REQUIRED)
+  pkg_check_modules(LIBSECRET REQUIRED IMPORTED_TARGET libsecret-1)
   qt_standard_project_setup(REQUIRES 6.8)
   set(QT_QML_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/qml")
 
@@ -170,9 +176,15 @@ if(KANNU_BUILD_APP)
     models/src/conversation_model.cpp
     models/src/group_models.cpp
     models/src/guest_rooms_model.cpp
+    models/src/keyring_share_store.cpp
+    models/src/location_map_model.cpp
+    models/src/location_shares_model.cpp
+    models/src/map_ground.cpp
+    models/src/map_pictures.cpp
     models/src/microphone_model.cpp
     models/src/portal_talk_key.cpp
     models/src/relay_guest_room_transport.cpp
+    models/src/relay_position_transport.cpp
     models/src/rows.cpp
     models/src/screen_zoom.cpp
     models/src/session_model.cpp
@@ -188,9 +200,15 @@ if(KANNU_BUILD_APP)
     models/include/kannu/models/enums.h
     models/include/kannu/models/group_models.h
     models/include/kannu/models/guest_rooms_model.h
+    models/include/kannu/models/keyring_share_store.h
+    models/include/kannu/models/location_map_model.h
+    models/include/kannu/models/location_shares_model.h
+    models/include/kannu/models/map_ground.h
+    models/include/kannu/models/map_pictures.h
     models/include/kannu/models/microphone_model.h
     models/include/kannu/models/portal_talk_key.h
     models/include/kannu/models/relay_guest_room_transport.h
+    models/include/kannu/models/relay_position_transport.h
     models/include/kannu/models/room_calls.h
     models/include/kannu/models/rows.h
     models/include/kannu/models/screen_zoom.h
@@ -205,7 +223,7 @@ if(KANNU_BUILD_APP)
   target_include_directories(kannu_models PUBLIC models/include
     PRIVATE models/src models/include/kannu/models)
   target_link_libraries(kannu_models PUBLIC kannu_core Qt6::Core Qt6::DBus Qt6::Gui Qt6::Qml
-    Qt6::WebSockets)
+    Qt6::WebSockets PRIVATE Qt6::Network PkgConfig::LIBSECRET)
   target_compile_options(kannu_models PRIVATE -Wall -Wextra)
 
   # The QML views. No logic beyond bindings: every value comes from a view model.
@@ -261,7 +279,12 @@ if(KANNU_BUILD_APP)
       views/GuestRoomBar.qml
       views/GuestRoomControls.qml
       views/LeavingButton.qml
+      views/MapPanel.qml
+      views/PeopleMap.qml
+      views/MapLink.qml
     SOURCES
+      views/src/map_view.h
+      views/src/map_view.cpp
       views/src/message_links.h
       views/src/message_links.cpp
       views/src/screen_view.h
@@ -316,8 +339,12 @@ if(KANNU_BUILD_TESTS)
     core/tests/guest_room_tests.cpp
     core/tests/guest_rooms_tests.cpp
     core/tests/json_tests.cpp
+    core/tests/location_share_store_tests.cpp
     core/tests/location_shares_tests.cpp
     core/tests/location_signal_tests.cpp
+    core/tests/map_people_tests.cpp
+    core/tests/map_picture_store_tests.cpp
+    core/tests/map_place_tests.cpp
     core/tests/mapping_tests.cpp
     core/tests/message_history_tests.cpp
     core/tests/message_text_tests.cpp
@@ -370,9 +397,14 @@ if(KANNU_BUILD_TESTS)
       models/tests/voice_room_tests.cpp
       models/tests/screen_zoom_tests.cpp
       models/tests/portal_talk_key_tests.cpp
-      models/tests/guest_rooms_tests.cpp)
+      models/tests/guest_rooms_tests.cpp
+      models/tests/keyring_share_store_tests.cpp
+      models/tests/location_map_tests.cpp
+      models/tests/map_ground_tests.cpp
+      models/tests/map_pictures_tests.cpp
+      models/tests/relay_position_transport_tests.cpp)
     target_link_libraries(kannu_models_tests PRIVATE kannu_models kannu_testing GTest::gtest
-      Qt6::WebSockets)
+      Qt6::Network Qt6::WebSockets)
     target_include_directories(kannu_models_tests PRIVATE core/tests)
     gtest_discover_tests(kannu_models_tests
       PROPERTIES ENVIRONMENT "${_no_keyring};QT_QPA_PLATFORM=offscreen" TIMEOUT 120)
@@ -386,6 +418,7 @@ if(KANNU_BUILD_TESTS)
       views/tests/connection_line_tests.cpp
       views/tests/conversation_view_tests.cpp
       views/tests/leaving_button_tests.cpp
+      views/tests/map_panel_tests.cpp
       views/tests/microphone_menu_tests.cpp
       views/tests/mute_and_deafen_tests.cpp
       views/tests/narrow_layout_tests.cpp
@@ -401,24 +434,26 @@ if(KANNU_BUILD_TESTS)
       kannu_viewsplugin kannu_testing GTest::gtest Qt6::Quick Qt6::QuickControls2 Qt6::Test
       Qt6::Widgets)
     target_include_directories(kannu_views_tests PRIVATE models/tests)
-    gtest_discover_tests(kannu_views_tests TEST_FILTER "-*Button.*:VoiceRoomBar.*:VolumeControl.*:PushToTalk.*:MicrophoneMenu.*:MuteAndDeafen.*:RoomPeople.*:SignOutView.*:NarrowLayout.*:ConversationView.*:MessageLinksInView.*:ConnectionLine.*:Closing.*:Watching.*"
+    gtest_discover_tests(kannu_views_tests TEST_FILTER "-*Button.*:MapPanel.*:VoiceRoomBar.*:VolumeControl.*:PushToTalk.*:MicrophoneMenu.*:MuteAndDeafen.*:RoomPeople.*:SignOutView.*:NarrowLayout.*:ConversationView.*:MessageLinksInView.*:ConnectionLine.*:Closing.*:Watching.*"
       PROPERTIES ENVIRONMENT "${_no_keyring};QT_QPA_PLATFORM=offscreen" TIMEOUT 120)
     set(_styles Fusion)
     if(EXISTS "${QT6_INSTALL_PREFIX}/${QT6_INSTALL_QML}/org/kde/desktop/qmldir")
       list(APPEND _styles org.kde.desktop)
     endif()
     foreach(_style ${_styles})
-      gtest_discover_tests(kannu_views_tests TEST_FILTER "*Button.*:VoiceRoomBar.*:VolumeControl.*:PushToTalk.*:MicrophoneMenu.*:MuteAndDeafen.*:RoomPeople.*:SignOutView.*:NarrowLayout.*:ConversationView.*:MessageLinksInView.*:ConnectionLine.*:Closing.*:Watching.*"
+      gtest_discover_tests(kannu_views_tests TEST_FILTER "*Button.*:MapPanel.*:VoiceRoomBar.*:VolumeControl.*:PushToTalk.*:MicrophoneMenu.*:MuteAndDeafen.*:RoomPeople.*:SignOutView.*:NarrowLayout.*:ConversationView.*:MessageLinksInView.*:ConnectionLine.*:Closing.*:Watching.*"
         TEST_PREFIX "${_style}/" TEST_LIST "kannu_views_tests_${_style}"
         PROPERTIES ENVIRONMENT
           "${_no_keyring};QT_QPA_PLATFORM=offscreen;QT_QUICK_CONTROLS_STYLE=${_style}"
           TIMEOUT 120)
     endforeach()
 
-    # A guest room through real relays. Skips itself without KANNU_RELAY_TESTS=1.
+    # A guest room, and positions, through real relays. Skip themselves without
+    # KANNU_RELAY_TESTS=1.
     add_executable(kannu_guest_relay_tests
       models/tests/main.cpp
-      models/tests/guest_relay_tests.cpp)
+      models/tests/guest_relay_tests.cpp
+      models/tests/position_relay_tests.cpp)
     target_include_directories(kannu_guest_relay_tests PRIVATE core/tests)
     target_link_libraries(kannu_guest_relay_tests PRIVATE kannu_models kannu_testing GTest::gtest)
     target_compile_definitions(kannu_guest_relay_tests PRIVATE

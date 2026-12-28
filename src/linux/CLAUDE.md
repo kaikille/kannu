@@ -27,40 +27,49 @@ app shares are in [src/CLAUDE.md](../CLAUDE.md).
   `WebRTCCallEngine`, the classes that call `libkannu_webrtc.so` with `PortalScreenSource` behind
   `ScreenSource`, `AudioDevices` with the picked microphone and speaker and the rules for one that
   is gone, `CallChoices` with mute, deafen, the volumes, push to talk, when speech goes out, noise
-  suppression and the sounds, `MicrophoneTest`, which runs an engine linked to itself,
-  `CallLog`, the file that a debug build, and Windows' test version, keep their log in,
-  `message_text.h` with the links in a message's text and the rows that begin a day, `CallSignal`
-  and `VoiceRoom` with the room's rules, `room_link.h` with the rules on a link that a guest room
-  has too, `room_connection.h` with how a call is in one word,
-  `screen_place.h` and `PictureZoom` with where a watched screen is shown and which part of it; a
-  guest room's code, keys and events in `GuestRoom` and `GuestSignal`, its rules in
-  `GuestRoomCall` over `GuestRoomTransport`, and what a group knows of its guest room in
-  `GuestRooms`; the live map's events in `LocationShareNotice` and `PositionEvent`, and its rules
-  in `LocationShares` over `PositionTransport` and `LocationShareStore`; `src/guest_room.cpp` is
-  the one file that includes secp256k1, and `src/mapping.cpp` turns Marmot C's records into the
-  models; `testing/` the fake `ChatService`, the fake `CallEngine`, the fake `GuestRoomTransport`,
-  the fake `PositionTransport`, the fake `LocationShareStore`, the fake `AudioDeviceSource` and
-  `GeneratedScreenSource`, which the tests and the pictures use; `tests/` the GoogleTest tests,
-  `relay_tests.cpp` and `location_relay_tests.cpp` among them, `relay_test_support.h` with what
-  the relay tests share, `call_peer.cpp`, the `kannu-peer` of [src/call-lab](../call-lab/CLAUDE.md),
-  which Windows builds too, and `silent_relay.h`, a proxy on this machine that keeps a connection
-  open and lets nothing back.
+  suppression and the sounds, `MicrophoneTest`, which runs an engine linked to itself, `CallLog`,
+  the file that a debug build, and Windows' test version, keep their log in, `message_text.h` with
+  the links in a message's text and the rows that begin a day, `CallSignal` and `VoiceRoom` with the
+  room's rules, `room_link.h` with the rules on a link that a guest room has too,
+  `room_connection.h` with how a call is in one word, `screen_place.h` and `PictureZoom` with where
+  a watched screen is shown and which part of it; a guest room's code, keys and events in
+  `GuestRoom` and `GuestSignal`, its rules in `GuestRoomCall` over `GuestRoomTransport`, and what a
+  group knows of its guest room in `GuestRooms`; the live map's events in `LocationShareNotice` and
+  `PositionEvent`, and its rules in `LocationShares` over `PositionTransport` and
+  `LocationShareStore`, `LocationSharing`, which makes them where a store that fails can be tried
+  again, `map_people.h` with the members as the map lists them, `MapPlace` with which part of the
+  map is shown and which pictures that takes, and `MapPictureStore` with those kept on the disk;
+  `src/guest_room.cpp` is the one file that includes secp256k1, and `src/mapping.cpp` turns Marmot
+  C's records into the models; `testing/` the fake `ChatService`, the fake `CallEngine`, the fake
+  `GuestRoomTransport`, the fake `PositionTransport`, the fake `LocationShareStore`, the fake
+  `AudioDeviceSource` and `GeneratedScreenSource`, which the tests and the pictures use; `tests/`
+  the GoogleTest tests, `relay_tests.cpp` and `location_relay_tests.cpp` among them,
+  `relay_test_support.h` with what the relay tests share, `call_peer.cpp`, the `kannu-peer` of
+  [src/call-lab](../call-lab/CLAUDE.md), which Windows builds too, and `silent_relay.h`, a proxy on
+  this machine that keeps a connection open and lets nothing back.
 - `models/`: `kannu_models`, the QML module `Kannu.Models`, one QObject view model per screen
   over `ChatService`, giving typed values only, `VoiceRoomModel` with its `ScreenFeed` and
   `GuestRoomsModel` among them, `CallChoicesModel`, which keeps `CallChoices` in a file, its
   `MicrophoneModel` with how loud the microphone is and its test,
   `PortalTalkKey`, which asks the desktop for the push-to-talk key and those that mute and deafen,
-  and `RelayGuestRoomTransport`, which talks to a guest room's relays over Qt WebSockets.
+  and `RelayGuestRoomTransport`, which talks to a guest room's relays over Qt WebSockets. The live
+  map's are `LocationSharesModel`, one for a signed-in account, `LocationMapModel`, one for an open
+  map, with its `MapGround`, `MapPictures`, which fetches the map's pictures,
+  `RelayPositionTransport` and `KeyringShareStore`, which keeps the shares through libsecret.
   `sign_out_models.h` holds the question before signing out, which also checks the key to use in
   its place, and what could not be done, and `room_calls.h` the room calls under way, which
   signing out and closing the app wait for.
   `tests/` holds the model tests, those of the key over a D-Bus daemon of their own,
-  `guest_relay_tests.cpp`, the guest room's relay tests, and `view_shots.cpp`.
+  `guest_relay_tests.cpp`, the guest room's relay tests, `position_relay_tests.cpp`, the live map's,
+  `location_devices.h` with several devices of a group that share and watch over fakes,
+  `picture_server.h`, a server of made-up map pictures on 127.0.0.1, and `view_shots.cpp`.
 - `views/`: `kannu_views`, the QML module `Kannu.Views`. `Texts.qml` holds the words for every
   typed value; `Main.qml` is the window, `ScreenWindow.qml` the one for a watched screen, and
-  `ChatsView.qml` puts the chat list and the chat side by side or, in a narrow window, in turns.
-  Two of its types are C++: `src/screen_view.cpp` is `ScreenView`, which draws a shared screen,
-  and `src/message_links.cpp` is `MessageLinks`, which marks the web addresses in a message.
+  `ChatsView.qml` puts the chat list and the chat side by side or, in a narrow window, in turns, and
+  `MapPanel.qml`, the live map with its `PeopleMap.qml`, beside the chat or in its place.
+  Three of its types are C++: `src/screen_view.cpp` is `ScreenView`, which draws a shared screen,
+  `src/map_view.cpp` is `MapView`, which draws the map's pictures, and `src/message_links.cpp` is
+  `MessageLinks`, which marks the web addresses in a message.
   `tests/` drives the views by keyboard, mouse and touchpad in a window of the offscreen platform,
   `app_window.h` with the whole app over the fake service among them and `rooms_window.h` with its
   rooms over fakes, and ctest runs most in both Fusion and `org.kde.desktop`.
@@ -121,15 +130,17 @@ shares a generated screen there, with engines that use the silent device and loo
 Three more link a host and a guest in a guest room, a host and the guests' page as its guest, and
 two members in a guest room their group was told of; with no `KANNU_TEST_RELAYS` those send the
 room's events to `Configuration::defaultGuestRelays()`. One counts a third account's messages as
-unread for two that never opened the chat. Eight more are the live map's, whose made-up positions go
-to a fake and to no relay. One shares in a group, one asks a quiet group's relay again and again,
-and one ends a share at a new invitation. Four take a member out: while the sender's connection is
-open and silent, while no new one is made, after a change of the sender's own waited for the relay,
-and while the relay's information document comes late. One uses a relay that Marmot refuses to ask
-anew. The last five need `KANNU_TEST_RELAYS` to start with a relay at `ws://127.0.0.1` and are
-skipped without one. Its information document has to state a `max_limit`. One more sends a message to
-a relay that refuses it and is skipped without `KANNU_TEST_REFUSING_RELAY`, below. They run only with
-`KANNU_RELAY_TESTS=1`, and `KANNU_TEST_RELAYS` names other relays, separated by commas:
+unread for two that never opened the chat. One sends made-up positions between three devices through
+the relays it is given, which all have to be on this machine, and is skipped without one. Eight more
+are the live map's, whose made-up positions go to a fake and to no relay. One shares in a group, one
+asks a quiet group's relay again and again, and one ends a share at a new invitation. Four take a
+member out: while the sender's connection is open and silent, while no new one is made, after a
+change of the sender's own waited for the relay, and while the relay's information document comes
+late. One uses a relay that Marmot refuses to ask anew. The last five need `KANNU_TEST_RELAYS` to
+start with a relay at `ws://127.0.0.1` and are skipped without one. Its information document has to
+state a `max_limit`. One more sends a message to a relay that refuses it and is skipped without
+`KANNU_TEST_REFUSING_RELAY`, below. They run only with `KANNU_RELAY_TESTS=1`, and
+`KANNU_TEST_RELAYS` names other relays, separated by commas:
 
 ```bash
 KANNU_RELAY_TESTS=1 ctest --test-dir src/linux/build -R RelayIntegration -V
@@ -215,6 +226,12 @@ chat list and the chat in turns:
 src/linux/build/kannu_view_shots src/linux/build/view-shots 360x640
 ```
 
+A word after the size draws only the screens whose name has it, such as the map's:
+
+```bash
+src/linux/build/kannu_view_shots src/linux/build/view-shots 1200x700 map
+```
+
 The pictures take the colours of `~/.config/kdeglobals`, so they are dark on a dark desktop. For
 the other scheme, run it with `HOME` set to a folder whose `.config/kdeglobals` is a copy of
 `/usr/share/color-schemes/BreezeDark.colors` or `BreezeLight.colors`.
@@ -266,9 +283,9 @@ cmake --build src/linux/build-release && cmake --install src/linux/build-release
   answers, so that the link's making lasts.
 - The views hold no logic beyond bindings and calls into the view models, and every text a person
   reads goes through `qsTr`. Text other people wrote is shown with `textFormat: Text.PlainText`.
-  `ScreenView` is C++ only because QML has no item that draws pictures handed over in memory, and
-  `MessageLinks` only because QML cannot give one stretch of a plain text a look of its own. Neither
-  holds a rule.
+  `ScreenView` and `MapView` are C++ only because QML has no item that draws pictures handed over in
+  memory, and `MessageLinks` only because QML cannot give one stretch of a plain text a look of its
+  own. None of the three holds a rule.
 - Marmot C is pinned in `src/linux/CMakeLists.txt` by version and checksum, both from its
   release. It moves together with MarmotKit, to the same MDK release.
 - `KannuClient::setLog` receives what Marmot answered each group event sent, each group's joins
