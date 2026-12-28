@@ -53,3 +53,18 @@ public protocol PhoneLocation: AnyObject {
     /// Keeps the system from pausing the app while the work goes on, as long as it allows.
     func awake(_ work: @escaping @MainActor () async -> Void) async
 }
+
+/// A computer's, which has no location and shares none.
+@MainActor
+final class NoLocation: PhoneLocation {
+    let access = LocationAccess(permission: .denied)
+    let events = AsyncStream<PhoneEvent> { $0.finish() }
+
+    func askForPermission() async {}
+    func measure(within limit: Duration) async -> Position? { nil }
+    func follow(_ isOn: Bool) {}
+    func watch(_ isOn: Bool) {}
+    func setCircle(around centre: Position?) {}
+    func askForRefresh(at date: Date?) {}
+    func awake(_ work: @escaping @MainActor () async -> Void) async { await work() }
+}

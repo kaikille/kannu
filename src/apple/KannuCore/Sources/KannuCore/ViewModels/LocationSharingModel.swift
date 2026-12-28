@@ -29,7 +29,8 @@ public enum ShareNotice: Hashable, Sendable {
 }
 
 /// The shares of this phone as a person starts, sees and stops them, and the number of those who
-/// share in each chat. It lives as long as the account is on the phone, in the background too.
+/// share in each chat. It lives as long as the account is on the phone, in the background too. A
+/// computer has it for the numbers and to stop what the person's phone shares.
 @MainActor
 @Observable
 public final class LocationSharingModel {
@@ -55,6 +56,8 @@ public final class LocationSharingModel {
     static let retryPause = Duration.seconds(1)
     /// Seconds without a relay that took a position after which the person is told.
     static let oldAfter = 30 * 60
+    /// The pause between a computer's tries to tell of a stop.
+    static let owingPause = Duration.seconds(60)
 
     /// A share that waits for Kannu's own page before the system's question.
     public private(set) var explaining: Request?
@@ -77,13 +80,16 @@ public final class LocationSharingModel {
     @ObservationIgnored private var attempt = 0
     @ObservationIgnored private var watching: Task<Void, Never>?
     @ObservationIgnored private var ticking: Task<Void, Never>?
+    @ObservationIgnored private var retrying: Task<Void, Never>?
 
-    /// `wait` pauses for that long, or until its task is cancelled.
+    /// On a computer `phone` is nil. `wait` pauses for that long, or until its task is cancelled.
     public init(
-        shares: LocationShares, phone: any PhoneLocation, now: @escaping @Sendable () -> Date = { Date() },
+        shares: LocationShares, phone: (any PhoneLocation)?, now: @escaping @Sendable () -> Date = { Date() },
         calendar: Calendar = .autoupdatingCurrent, tick: Duration = .seconds(10),
         wait: @escaping @Sendable (Duration) async -> Void = { try? await Task.sleep(for: $0) }
     ) {
+        let isComputer = phone == nil
+        let phone = phone ?? NoLocation()
         self.shares = shares
         self.phone = phone
         self.now = now
@@ -101,11 +107,20 @@ public final class LocationSharingModel {
                 try? await Task.sleep(for: tick)
             }
         }
+        guard isComputer else { return }
+        // No system wakes it for what is left of a stop.
+        retrying = Task { [weak self] in
+            while !Task.isCancelled {
+                await wait(Self.owingPause)
+                await self?.goOnWithStops()
+            }
+        }
     }
 
     deinit {
         watching?.cancel()
         ticking?.cancel()
+        retrying?.cancel()
     }
 
     private var seconds: Int { Int(now().timeIntervalSince1970) }
@@ -249,6 +264,12 @@ public final class LocationSharingModel {
         case .waiting: if unfinished == nil { unfinished = .waiting }
         case .notKept: unfinished = .notKept
         }
+    }
+
+    private func goOnWithStops() async {
+        guard sender.isOwing else { return }
+        await shares.resume()
+        await refresh()
     }
 
     public func forgetUnfinished() { unfinished = nil }

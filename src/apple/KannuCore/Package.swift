@@ -15,11 +15,14 @@ let marmotKitRelease = "https://github.com/marmot-protocol/mdk/releases/download
 let webRTCVersion = "150.7871.10"
 let webRTCChecksum = "8a521ec9ce843b143310c92260077717d3ddb4df82c21f3d99da92c455b7dd60"
 
-// MapLibre draws the live map on the iPhone. The dynamic framework alone, never the static archive,
-// which would bring a second SQLite beside MarmotKit's encrypted one: src/docs/map.md, "Drawing the
-// map". Only the app's MapCanvas.swift imports it, and nothing links it on the Mac.
-let mapLibreVersion = "7.1.0"
-let mapLibreChecksum = "a1b648c78f3a226fbf3c615da67a1abcafa793f7f66cf9835c51808499647e6b"
+// MapLibre draws the live map, with a release of its own for each platform. The dynamic framework
+// alone, never the static archive, which would bring a second SQLite beside MarmotKit's encrypted
+// one: src/docs/map.md, "Drawing the map". Only the app's MapCanvas.swift imports it.
+let mapLibreReleases = "https://github.com/maplibre/maplibre-native/releases/download"
+let mapLibreVersionIOS = "7.1.0"
+let mapLibreChecksumIOS = "a1b648c78f3a226fbf3c615da67a1abcafa793f7f66cf9835c51808499647e6b"
+let mapLibreVersionMacOS = "7.0.0"
+let mapLibreChecksumMacOS = "0379312ae349e362c2a70a65e69963fc61440c40387b8c98bd06040b013fcd3e"
 
 let package = Package(
     name: "KannuCore",
@@ -29,6 +32,9 @@ let package = Package(
     ],
     products: [
         .library(name: "KannuCore", targets: ["KannuCore"]),
+        // MapLibre for the app alone. The Mac's framework starts only once the app's build has mended
+        // it, see src/apple/scripts/mend-maplibre.sh, so no test and no tool may link it.
+        .library(name: "KannuMapLibre", targets: ["KannuMapLibre"]),
         // One person in a call, without a window, for src/call-lab. No part of the app.
         .executable(name: "kannu-peer", targets: ["KannuPeer"]),
     ],
@@ -55,8 +61,13 @@ let package = Package(
         ),
         .binaryTarget(
             name: "MapLibre",
-            url: "https://github.com/maplibre/maplibre-native/releases/download/ios-v\(mapLibreVersion)/MapLibre.dynamic.xcframework.zip",
-            checksum: mapLibreChecksum
+            url: "\(mapLibreReleases)/ios-v\(mapLibreVersionIOS)/MapLibre.dynamic.xcframework.zip",
+            checksum: mapLibreChecksumIOS
+        ),
+        .binaryTarget(
+            name: "MapLibreMacOS",
+            url: "\(mapLibreReleases)/macos-v\(mapLibreVersionMacOS)/MapLibre.dynamic.xcframework.zip",
+            checksum: mapLibreChecksumMacOS
         ),
         .target(
             name: "MarmotKit",
@@ -75,9 +86,12 @@ let package = Package(
         ),
         .target(
             name: "KannuCore",
+            dependencies: ["MarmotKit", "LiveKitWebRTC", .product(name: "P256K", package: "swift-secp256k1")]),
+        .target(
+            name: "KannuMapLibre",
             dependencies: [
-                "MarmotKit", "LiveKitWebRTC", .product(name: "P256K", package: "swift-secp256k1"),
                 .target(name: "MapLibre", condition: .when(platforms: [.iOS])),
+                .target(name: "MapLibreMacOS", condition: .when(platforms: [.macOS])),
             ]),
         .target(name: "KannuTesting", dependencies: ["MarmotKit"]),
         .executableTarget(name: "KannuPeer", dependencies: ["KannuCore", "KannuTesting"]),

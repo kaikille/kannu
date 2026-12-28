@@ -1,7 +1,7 @@
 #!/bin/sh
 # Makes the live map's two styles in Kannu/MapStyles from OpenFreeMap's Liberty and Dark: without
 # Liberty's layers of places, with every name in the local language, and with Dark's missing icons
-# and faint streets and names mended. The LICENSE beside them names their makers.
+# and faint streets and names mended. map-licenses.txt beside them names their makers.
 # Usage, from the repository root: src/apple/scripts/make-map-styles.sh
 set -eu
 

@@ -23,7 +23,7 @@ public final class SessionModel {
     public private(set) var service: (any ChatService)?
     /// The account's shares of the live map. Nil until what the device keeps of them was read.
     public private(set) var shares: LocationShares?
-    /// Sharing from this phone. Nil on a computer, and until `shares` was read.
+    /// What the person starts, sees and stops of them. Nil until `shares` was read.
     public private(set) var sharing: LocationSharingModel?
     /// The relays guest rooms signal through.
     public let guestRelays: [String]
@@ -43,6 +43,7 @@ public final class SessionModel {
     @ObservationIgnored private var setupWatch: Task<Void, Never>?
     @ObservationIgnored private let setupPollInterval: Duration
 
+    /// A computer gives no `phone` and shares nothing.
     public init(
         setupPollInterval: Duration = .seconds(1),
         guestRelays: [String] = KannuConfiguration.defaultGuestRelays,
@@ -142,7 +143,7 @@ public final class SessionModel {
         if openingShares == opening {
             openingShares = nil
             shares = opened
-            if let opened, let phone {
+            if let opened {
                 let sharing = LocationSharingModel(shares: opened, phone: phone)
                 self.sharing = sharing
                 if isInFront { Task { await sharing.cameToFront() } }

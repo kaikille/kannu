@@ -171,13 +171,13 @@ import Testing
         #expect(tries.value == 2)
     }
 
-    @Test func aPhoneCanShareOnceItsSharesAreOpenAndAComputerCannot() async throws {
+    @Test func aPhoneFollowsItsLocationForAShareAndAComputerHasNone() async throws {
         let device = try await MapDevice(MapWorld(), "alice")
         await device.service.set(accounts: [.test("alice")])
         let computer = session(device)
         await computer.load()
-        #expect(await eventually { computer.shares != nil })
-        #expect(computer.sharing == nil)
+        #expect(await eventually { computer.sharing != nil })
+        #expect(computer.sharing?.sender.access.isAllowed == false)
 
         let phone = FakePhoneLocation()
         let model = session(device, phone: phone)

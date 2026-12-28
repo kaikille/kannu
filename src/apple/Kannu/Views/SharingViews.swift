@@ -16,16 +16,19 @@ extension View {
         self
         #endif
     }
-}
 
-#if os(iOS)
-extension View {
-    /// Makes a button's label at least 44 points each way, the padding of a bordered one counted.
+    /// Makes a button's label on the iPhone at least 44 points each way, the padding of a bordered one
+    /// counted.
     func fingerSized(isBordered: Bool = false) -> some View {
+        #if os(iOS)
         frame(minWidth: isBordered ? 24 : 44, minHeight: isBordered ? 32 : 44).contentShape(.rect)
+        #else
+        self
+        #endif
     }
 }
 
+#if os(iOS)
 private struct SharingBarAtFoot: ViewModifier {
     @Environment(LocationSharingModel.self) private var sharing: LocationSharingModel?
 

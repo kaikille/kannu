@@ -1,4 +1,3 @@
-#if os(iOS)
 import KannuCore
 import SwiftUI
 
@@ -46,6 +45,7 @@ extension Double {
     }
 }
 
+#if os(iOS)
 extension Text {
     static func shareEnd(_ until: Int?) -> Text {
         if let until { Text("Until \(Date.shareEnd(until))") } else { Text("Until you stop") }
@@ -111,6 +111,18 @@ extension LocationSharingModel.Unfinished {
             "Sharing has stopped. Your last position can stay readable to the group for up to a day."
         case .notKept:
             "Sharing has stopped. Kannu could not write that down, so sharing may start again if Kannu is closed before the phone has free space."
+        }
+    }
+}
+#else
+extension LocationSharingModel.Unfinished {
+    /// A computer stops only what a phone runs.
+    var text: LocalizedStringKey {
+        switch self {
+        case .waiting:
+            "Your phone may not have heard of the stop yet, and may go on sharing until it does. Kannu goes on trying. Your last position can stay readable to the group for up to a day."
+        case .notKept:
+            "Your phone may not have heard of the stop yet, and this computer could not save it. Leave Kannu open, or stop sharing on your phone."
         }
     }
 }

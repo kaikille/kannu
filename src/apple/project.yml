@@ -29,6 +29,12 @@ targets:
           - "*.plist"
     dependencies:
       - package: KannuCore
+        products: [KannuCore, KannuMapLibre]
+    postBuildScripts:
+      # MapLibre's release for the Mac does not start as it is.
+      - path: scripts/mend-maplibre.sh
+        name: Mend MapLibre on the Mac
+        basedOnDependencyAnalysis: false
     settings:
       base:
         PRODUCT_NAME: Kannu
@@ -43,14 +49,14 @@ targets:
         INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.social-networking
         INFOPLIST_KEY_NSMicrophoneUsageDescription: Kannu uses the microphone while you are in a voice room, so the others there hear you.
-        # The Mac app has no map yet.
-        "EXCLUDED_SOURCE_FILE_NAMES[sdk=macosx*]": map-light.json map-dark.json map-licenses.txt
         INFOPLIST_KEY_NSLocalNetworkUsageDescription: Kannu connects a call straight to the devices of the others in the voice room, also when they are on your own network.
         # Xcode generates no UIBackgroundModes from a build setting, so the iPhone app adds this
         # file's keys to its generated Info.plist.
         "INFOPLIST_FILE[sdk=iphone*]": Kannu/Kannu-iOS.plist
         "CODE_SIGN_ENTITLEMENTS[sdk=macosx*]": Kannu/Kannu-macOS.entitlements
         ENABLE_HARDENED_RUNTIME: YES
+        # The script above writes into the app and signs what it wrote.
+        "ENABLE_USER_SCRIPT_SANDBOXING[sdk=macosx*]": NO
 schemes:
   Kannu-iOS:
     build:

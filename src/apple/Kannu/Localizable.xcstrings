@@ -183,6 +183,9 @@
     "Close the map" : {
 
     },
+    "Closer" : {
+
+    },
     "connected" : {
 
     },
@@ -283,6 +286,9 @@
 
     },
     "Everything with your friends, in one app. Your identity is a Nostr key that stays on this device." : {
+
+    },
+    "Farther" : {
 
     },
     "Find speech automatically" : {
@@ -490,6 +496,9 @@
 
     },
     "Nobody shares their location with this chat now." : {
+
+    },
+    "Nobody shares their location with this chat now. Sharing starts on a phone." : {
 
     },
     "Noise suppression" : {
@@ -838,6 +847,15 @@
 
     },
     "Your microphone" : {
+
+    },
+    "Your phone may not have heard of the stop yet, and may go on sharing until it does. Kannu goes on trying. Your last position can stay readable to the group for up to a day." : {
+
+    },
+    "Your phone may not have heard of the stop yet, and this computer could not save it. Leave Kannu open, or stop sharing on your phone." : {
+
+    },
+    "Your phone shares your location with this chat." : {
 
     },
     "Your sound does not go out" : {
