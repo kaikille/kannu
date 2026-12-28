@@ -398,10 +398,10 @@ struct TestRoots {
         !relays.isEmpty && relays.allSatisfy(KannuConfiguration.isOnThisDevice)
     }
 
-    func configuration(_ name: String) -> KannuConfiguration {
+    func configuration(_ name: String, relays: [String] = Self.relays) -> KannuConfiguration {
         KannuConfiguration(
-            rootPath: root.appendingPathComponent(name, isDirectory: true).path, relays: Self.relays,
-            inboxRelays: Self.relays, discoveryRelays: Self.relays,
+            rootPath: root.appendingPathComponent(name, isDirectory: true).path, relays: relays,
+            inboxRelays: relays, discoveryRelays: relays,
             allowsLoopbackRelays: Self.relaysAreOnThisDevice)
     }
 

@@ -5,9 +5,9 @@ import Testing
 @testable import KannuCore
 
 /// The live map over a real group and real connections, with places nobody is at. It runs with
-/// KANNU_MAP_TESTS=1 too, on a relay of this device alone, and that relay has to answer Marmot's
-/// NIP-77 comparisons, if only with a refusal: on nostr-rs-relay, which leaves them unanswered,
-/// Marmot lists the group as catching up for minutes and no share starts.
+/// KANNU_MAP_TESTS=1 too, on a relay of this device alone, such as strfry. That relay has to answer
+/// Marmot's NIP-77 comparisons, if only with a refusal: on nostr-rs-relay, which leaves them
+/// unanswered, Marmot lists the group as catching up for minutes and no share starts.
 extension RelayIntegrationTests {
     private static var runsMapTests: Bool {
         TestRoots.relaysAreOnThisDevice && ProcessInfo.processInfo.environment["KANNU_MAP_TESTS"] == "1"
@@ -17,8 +17,14 @@ extension RelayIntegrationTests {
     func aShareReachesTheOtherMemberAndEnds() async throws {
         let roots = try TestRoots()
         defer { roots.remove() }
-        let alice = try KannuClient(configuration: roots.configuration("alice"), secretStore: MemorySecretStore())
-        let bob = try KannuClient(configuration: roots.configuration("bob"), secretStore: MemorySecretStore())
+        var farRelays: [FarRelay] = []
+        for relay in TestRoots.relays { farRelays.append(try await FarRelay(relay)) }
+        defer { withExtendedLifetime(farRelays) {} }
+        let relays = farRelays.map(\.url)
+        let alice = try KannuClient(
+            configuration: roots.configuration("alice", relays: relays), secretStore: MemorySecretStore())
+        let bob = try KannuClient(
+            configuration: roots.configuration("bob", relays: relays), secretStore: MemorySecretStore())
         do {
             try await share(alice: alice, bob: bob)
         } catch {
@@ -71,9 +77,9 @@ extension RelayIntegrationTests {
             do {
                 try await sharing.start(in: groupID)
                 return true
-            } catch KannuError.other(let reason) {
+            } catch KannuError.groupRelaysUnreachable {
                 refusals += 1
-                if refusals == 1 { log.stage("the start was refused: \(reason)") }
+                if refusals == 1 { log.stage("the start got no answer") }
                 return false
             }
         }

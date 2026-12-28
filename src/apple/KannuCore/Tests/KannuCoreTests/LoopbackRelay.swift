@@ -29,14 +29,8 @@ final class LoopbackRelay: Sendable {
         options.autoReplyPing = true
         if speaks { parameters.defaultProtocolStack.applicationProtocols.insert(options, at: 0) }
         listener = try NWListener(using: parameters)
-        let (states, changes) = AsyncStream.makeStream(of: NWListener.State.self)
-        listener.stateUpdateHandler = { changes.yield($0) }
         listener.newConnectionHandler = { [weak self] in self?.welcome($0) }
-        listener.start(queue: queue)
-        for await state in states {
-            if case .ready = state { break }
-            if case .failed(let error) = state { throw error }
-        }
+        try await listener.begin(on: queue)
     }
 
     deinit {
