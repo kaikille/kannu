@@ -10,7 +10,7 @@ end. People outside the group join a guest room's call from the guests' page,
 | Platform | Built with | State |
 | --- | --- | --- |
 | Linux | C++, Qt 6 and QML | chat, the voice room, screen sharing, guest rooms and the map of who shares their location |
-| Mac and iPhone | Swift and SwiftUI | chat, the voice room, screen sharing from the Mac, guest rooms and the map of who shares their location, shared from the iPhone. The map was tried on an iPhone, sharing and the Mac's map not yet |
+| Mac and iPhone | Swift and SwiftUI | chat, the voice room, screen sharing from the Mac, guest rooms and the map of who shares their location, shared from the iPhone. Sharing was tried from an iPhone to the Mac, and not yet while Kannu is closed |
 | Windows | C++ and WinUI 3 | chat, the voice room, screen sharing and guest rooms, tried in a virtual machine: [test installer](https://github.com/kaikille/kannu/releases) |
 | Android | Kotlin and Compose | chat, the voice room and watching a shared screen, tried in an emulator |
 
