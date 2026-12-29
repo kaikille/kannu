@@ -17,7 +17,8 @@ SignOutNotice::SignOutNotice(const SignOutResult& result)
       areDevicesNotReached(result.areDevicesNotReached),
       isRemoved(result.isRemoved),
       isInterrupted(result.isInterrupted),
-      areGroupsUnsure(result.areGroupsUnsure) {}
+      areGroupsUnsure(result.areGroupsUnsure),
+      isSharingUntold(result.isSharingUntold) {}
 
 namespace {
 

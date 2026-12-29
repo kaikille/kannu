@@ -16,6 +16,8 @@
                     <SolidColorBrush x:Key="KannuMessageStrokeBrush" Color="Transparent" />
                     <SolidColorBrush x:Key="KannuPlateBrush" Color="Transparent" />
                     <SolidColorBrush x:Key="KannuLevelGroundBrush" Color="#FF808080" Opacity="0.25" />
+                    <SolidColorBrush x:Key="KannuMapPaperBrush" Color="White" Opacity="0.85" />
+                    <SolidColorBrush x:Key="KannuMapCircleBrush" Color="{ThemeResource SystemAccentColor}" Opacity="0.2" />
                 </ResourceDictionary>
                 <ResourceDictionary x:Key="HighContrast">
                     <SolidColorBrush x:Key="KannuOwnMessageBrush" Color="{ThemeResource SystemColorWindowColor}" />
@@ -24,6 +26,8 @@
                     <!-- As Windows draws behind every text, which a selected row would hide otherwise. -->
                     <SolidColorBrush x:Key="KannuPlateBrush" Color="{ThemeResource SystemColorWindowColor}" />
                     <SolidColorBrush x:Key="KannuLevelGroundBrush" Color="{ThemeResource SystemColorButtonFaceColor}" />
+                    <SolidColorBrush x:Key="KannuMapPaperBrush" Color="{ThemeResource SystemColorWindowColor}" />
+                    <SolidColorBrush x:Key="KannuMapCircleBrush" Color="Transparent" />
                 </ResourceDictionary>
             </ResourceDictionary.ThemeDictionaries>
 
@@ -81,6 +85,32 @@
                 <Setter Property="BorderThickness" Value="1" />
                 <Setter Property="CornerRadius" Value="8" />
                 <Setter Property="Padding" Value="4" />
+            </Style>
+            <!-- What the people stand on where no picture of the map is. Everything on the map is of
+                 the light theme, as the pictures are. -->
+            <Style x:Key="KannuMapStyle" TargetType="Grid">
+                <Setter Property="RequestedTheme" Value="Light" />
+                <Setter Property="Background" Value="#FFF2EFE9" />
+            </Style>
+            <Style x:Key="KannuMapPaperStyle" TargetType="Border">
+                <Setter Property="Background" Value="{ThemeResource KannuMapPaperBrush}" />
+                <Setter Property="CornerRadius" Value="4" />
+                <Setter Property="Padding" Value="6,0,6,1" />
+            </Style>
+            <Style x:Key="KannuMapMarkStyle" TargetType="Ellipse">
+                <Setter Property="Fill" Value="{ThemeResource AccentFillColorDefaultBrush}" />
+                <Setter Property="Stroke" Value="White" />
+                <Setter Property="StrokeThickness" Value="2" />
+            </Style>
+            <Style x:Key="KannuMapCircleStyle" TargetType="Ellipse">
+                <Setter Property="Fill" Value="{ThemeResource KannuMapCircleBrush}" />
+                <Setter Property="Stroke" Value="{ThemeResource AccentFillColorDefaultBrush}" />
+                <Setter Property="StrokeThickness" Value="1" />
+            </Style>
+            <Style x:Key="KannuMapScaleStyle" TargetType="Border">
+                <Setter Property="Background" Value="{ThemeResource TextFillColorPrimaryBrush}" />
+                <Setter Property="BorderBrush" Value="{ThemeResource KannuMapPaperBrush}" />
+                <Setter Property="BorderThickness" Value="1" />
             </Style>
             <Style x:Key="KannuSharingIconStyle" TargetType="FontIcon">
                 <Setter Property="Foreground" Value="{ThemeResource SystemFillColorSuccessBrush}" />

@@ -1,92 +1,16 @@
 #include "kannu/win/relay_guest_room_transport.h"
 
-#include <condition_variable>
 #include <cstdint>
 #include <ctime>
 #include <future>
 #include <map>
-#include <mutex>
 #include <optional>
 #include <set>
-#include <thread>
 
 #include "kannu/models.h"
+#include "loop.h"
 
 namespace kannu::win {
-
-// A thread that runs what it is given, in order and each at its time, until it is stopped.
-class RelayGuestRoomTransport::Loop {
-public:
-    using Clock = std::chrono::steady_clock;
-
-    Loop() : thread_([this] { run(); }) {}
-    ~Loop() { stop(); }
-
-    void post(std::function<void()> work) { after(std::chrono::milliseconds(0), std::move(work)); }
-
-    void after(std::chrono::milliseconds delay, std::function<void()> work) {
-        at(Clock::now() + delay, std::move(work));
-    }
-
-    void at(Clock::time_point time, std::function<void()> work) {
-        {
-            std::lock_guard lock(mutex_);
-            if (isStopped_) return;
-            due_.emplace(time, std::move(work));
-        }
-        wake_.notify_one();
-    }
-
-    // Runs body on the thread and waits for it.
-    void perform(const std::function<void()>& body) {
-        if (std::this_thread::get_id() == thread_.get_id()) return body();
-        const auto done = std::make_shared<std::promise<void>>();
-        post([&body, done] {
-            body();
-            done->set_value();
-        });
-        done->get_future().wait();
-    }
-
-    // Called by the transport alone, once nothing it waits for is left.
-    void stop() {
-        std::multimap<Clock::time_point, std::function<void()>> dropped;
-        {
-            std::lock_guard lock(mutex_);
-            isStopped_ = true;
-            dropped.swap(due_);
-        }
-        wake_.notify_one();
-        if (thread_.joinable()) thread_.join();
-    }
-
-private:
-    void run() {
-        std::unique_lock lock(mutex_);
-        while (!isStopped_) {
-            if (due_.empty()) {
-                wake_.wait(lock);
-                continue;
-            }
-            const auto first = due_.begin()->first;
-            if (first > Clock::now()) {
-                wake_.wait_until(lock, first);
-                continue;
-            }
-            auto work = std::move(due_.extract(due_.begin()).mapped());
-            lock.unlock();
-            work();
-            work = nullptr;
-            lock.lock();
-        }
-    }
-
-    std::mutex mutex_;
-    std::condition_variable wake_;
-    std::multimap<Clock::time_point, std::function<void()>> due_;
-    bool isStopped_ = false;
-    std::thread thread_;
-};
 
 // The transport's state, touched only on the loop's thread.
 class RelayGuestRoomTransport::Worker {

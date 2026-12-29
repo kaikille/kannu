@@ -12,6 +12,11 @@ Page {
     // In a narrow window the list and the chat take turns.
     readonly property bool isNarrow: width < 640
     property bool showsList: true
+    // The chat whose map is open, or empty.
+    property string mapChatId: ""
+    readonly property bool showsMap: mapChatId !== ""
+    // Whether the map takes the chat's place, for want of room beside it.
+    readonly property bool isMapAlone: width < 900
     readonly property ChatListModel list: session.chatList()
     // Whether buttons for mute and deafen are on the screen: in a room, and in a chat, whose voice
     // room can be joined.
@@ -20,6 +25,7 @@ Page {
                                       || (selectedChatId !== "" && !(isNarrow && showsList))
 
     function open(chatId) {
+        if (chatId !== selectedChatId) mapChatId = ""
         selectedChatId = chatId
         showsList = false
     }
@@ -88,7 +94,7 @@ Page {
         }
 
         Page {
-            visible: !page.isNarrow || !page.showsList
+            visible: (!page.isNarrow || !page.showsList) && !(page.showsMap && page.isMapAlone)
             SplitView.fillWidth: true
             SplitView.minimumWidth: 280
 
@@ -118,6 +124,8 @@ Page {
                         model: page.session.conversation(chat.modelData)
                         hasBack: page.isNarrow
                         onBack: page.showList()
+                        isMapOpen: page.mapChatId === chat.modelData
+                        onMapToggled: page.mapChatId = isMapOpen ? "" : chat.modelData
                         // It keeps its place as the window gets narrow.
                         onActiveFocusChanged: if (activeFocus) page.showsList = false
                     }
@@ -130,12 +138,40 @@ Page {
                 opacity: 0.6
             }
         }
+
+        Item {
+            visible: page.showsMap && (!page.isNarrow || !page.showsList)
+            SplitView.fillWidth: page.isMapAlone
+            SplitView.preferredWidth: 360
+            SplitView.minimumWidth: 240
+
+            // One panel and one model per opening, as for the chat.
+            Repeater {
+                model: page.showsMap ? [page.mapChatId] : []
+                delegate: Item {
+                    id: opened
+
+                    required property string modelData
+
+                    anchors.fill: parent
+
+                    MapPanel {
+                        anchors.fill: parent
+                        model: page.session.map(opened.modelData)
+                        hasBack: page.isMapAlone
+                        onClosed: page.mapChatId = ""
+                    }
+                }
+            }
+        }
     }
 
     Shortcut {
+        readonly property bool isOnMap: page.showsMap && page.isMapAlone
+
         sequences: [StandardKey.Back, StandardKey.Cancel]
-        enabled: page.isNarrow && !page.showsList
-        onActivated: page.showList()
+        enabled: (page.isNarrow || isOnMap) && !(page.isNarrow && page.showsList)
+        onActivated: isOnMap ? page.mapChatId = "" : page.showList()
     }
 
     Dialog {

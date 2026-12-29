@@ -122,9 +122,13 @@ add_library(kannu_core STATIC
   ${_core}/src/guest_rooms.cpp
   ${_core}/src/guest_signal.cpp
   ${_core}/src/json.cpp
+  ${_core}/src/location_share_store.cpp
   ${_core}/src/location_shares.cpp
   ${_core}/src/location_signal.cpp
   ${_core}/src/kannu_client.cpp
+  ${_core}/src/map_people.cpp
+  ${_core}/src/map_picture_store.cpp
+  ${_core}/src/map_place.cpp
   ${_core}/src/mapping.cpp
   ${_core}/src/message_history.cpp
   ${_core}/src/message_text.cpp
@@ -146,10 +150,16 @@ add_library(kannu_win_models STATIC
   models/src/audio_devices_model.cpp
   models/src/call_choices_model.cpp
   models/src/chat_models.cpp
+  models/src/credential_share_store.cpp
   models/src/group_models.cpp
   models/src/guest_rooms_model.cpp
+  models/src/location_map_model.cpp
+  models/src/location_shares_model.cpp
+  models/src/map_ground.cpp
+  models/src/map_pictures.cpp
   models/src/microphone_model.cpp
   models/src/relay_guest_room_transport.cpp
+  models/src/relay_position_transport.cpp
   models/src/screen_feed.cpp
   models/src/session_model.cpp
   models/src/sign_in_model.cpp
@@ -157,9 +167,13 @@ add_library(kannu_win_models STATIC
   models/src/talk_keys.cpp
   models/src/view_model.cpp
   models/src/voice_room_model.cpp
+  models/src/wic_picture_decoder.cpp
+  models/src/win_http.cpp
+  models/src/win_http_picture_fetcher.cpp
   models/src/win_http_relay_socket.cpp)
 target_include_directories(kannu_win_models PUBLIC models/include)
-target_link_libraries(kannu_win_models PUBLIC kannu_core PRIVATE winhttp)
+target_link_libraries(kannu_win_models PUBLIC kannu_core
+  PRIVATE winhttp windowscodecs ole32 advapi32)
 target_compile_options(kannu_win_models PRIVATE /W4)
 
 # What the WinUI app in app/ builds on, for its MSBuild project to import: the libraries, the
@@ -204,7 +218,8 @@ set(_app_includes "${CMAKE_CURRENT_SOURCE_DIR}/models/include" "${_core}/include
   "${_linux}/webrtc/include")
 set(_app_libraries "$<TARGET_LINKER_FILE:kannu_win_models>" "$<TARGET_LINKER_FILE:kannu_core>"
   "$<TARGET_LINKER_FILE:secp256k1>" "$<TARGET_LINKER_FILE:kannu_webrtc>"
-  "${KANNU_MARMOT_C_DIR}/lib/marmot_c.lib" bcrypt.lib winhttp.lib)
+  "${KANNU_MARMOT_C_DIR}/lib/marmot_c.lib" bcrypt.lib winhttp.lib
+  windowscodecs.lib ole32.lib advapi32.lib)
 # Kannu.exe loads the Visual C++ runtime, which goes beside it too, so the folder runs on a
 # Windows without the runtime installed.
 set(CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS_SKIP TRUE)
@@ -265,8 +280,12 @@ if(KANNU_BUILD_TESTS)
     ${_tests}/guest_room_tests.cpp
     ${_tests}/guest_rooms_tests.cpp
     ${_tests}/json_tests.cpp
+    ${_tests}/location_share_store_tests.cpp
     ${_tests}/location_shares_tests.cpp
     ${_tests}/location_signal_tests.cpp
+    ${_tests}/map_people_tests.cpp
+    ${_tests}/map_picture_store_tests.cpp
+    ${_tests}/map_place_tests.cpp
     ${_tests}/mapping_tests.cpp
     ${_tests}/message_history_tests.cpp
     ${_tests}/message_text_tests.cpp
@@ -319,13 +338,20 @@ if(KANNU_BUILD_TESTS)
     models/tests/audio_devices_tests.cpp
     models/tests/call_choices_tests.cpp
     models/tests/chat_tests.cpp
+    models/tests/credential_share_store_tests.cpp
     models/tests/group_tests.cpp
     models/tests/guest_rooms_tests.cpp
+    models/tests/location_map_tests.cpp
+    models/tests/map_ground_tests.cpp
+    models/tests/map_pictures_tests.cpp
+    models/tests/relay_position_transport_tests.cpp
     models/tests/relay_transport_tests.cpp
     models/tests/session_tests.cpp
     models/tests/sign_out_tests.cpp
     models/tests/talk_keys_tests.cpp
     models/tests/voice_room_tests.cpp
+    models/tests/wic_picture_decoder_tests.cpp
+    models/tests/win_http_picture_fetcher_tests.cpp
     models/tests/win_http_relay_socket_tests.cpp)
   target_include_directories(kannu_win_model_tests PRIVATE models/tests ${_tests})
   target_link_libraries(kannu_win_model_tests PRIVATE kannu_win_models kannu_testing

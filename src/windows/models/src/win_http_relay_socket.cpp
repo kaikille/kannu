@@ -1,8 +1,5 @@
 #include "kannu/win/win_http_relay_socket.h"
 
-#include <windows.h>
-#include <winhttp.h>
-
 #include <array>
 #include <atomic>
 #include <deque>
@@ -10,56 +7,23 @@
 #include <optional>
 #include <utility>
 
+#include "win_http.h"
+
 namespace kannu::win {
 
 namespace {
 
-constexpr int stepTimeout = 10000;
-// Short enough that a relay whose first address stays silent is reached at its second within the
-// time the transport gives a connection.
-constexpr int connectTimeout = 3000;
 constexpr std::size_t maxMessageSize = 1 << 20;
 
 std::string failure(const char* what, DWORD error) {
     return std::string(what) + " failed with Windows error " + std::to_string(error);
 }
 
-std::wstring wide(const std::string& utf8) {
-    const int size = static_cast<int>(utf8.size());
-    std::wstring text(MultiByteToWideChar(CP_UTF8, 0, utf8.data(), size, nullptr, 0), L'\0');
-    MultiByteToWideChar(CP_UTF8, 0, utf8.data(), size, text.data(), static_cast<int>(text.size()));
-    return text;
-}
-
-struct Address {
-    bool isSecure = false;
-    std::wstring host;
-    INTERNET_PORT port = 0;
-    std::wstring path;
-};
-
-std::optional<Address> read(const std::string& url) {
-    Address address;
-    std::string rest;
-    if (url.starts_with("wss://")) {
-        address.isSecure = true;
-        rest = "https" + url.substr(3);
-    } else if (url.starts_with("ws://")) {
-        rest = "http" + url.substr(2);
-    } else {
-        return std::nullopt;
-    }
-    const std::wstring text = wide(rest);
-    URL_COMPONENTS parts{};
-    parts.dwStructSize = sizeof parts;
-    parts.dwHostNameLength = parts.dwUrlPathLength = parts.dwExtraInfoLength =
-        static_cast<DWORD>(-1);
-    if (!WinHttpCrackUrl(text.c_str(), 0, 0, &parts)) return std::nullopt;
-    address.host.assign(parts.lpszHostName, parts.dwHostNameLength);
-    address.port = parts.nPort;
-    address.path.assign(parts.lpszUrlPath, parts.dwUrlPathLength);
-    address.path.append(parts.lpszExtraInfo, parts.dwExtraInfoLength);
-    return address;
+// Out of a ws:// or wss:// address.
+std::optional<HttpAddress> relayAddress(const std::string& url) {
+    if (url.starts_with("wss://")) return httpAddress("https" + url.substr(3));
+    if (url.starts_with("ws://")) return httpAddress("http" + url.substr(2));
+    return std::nullopt;
 }
 
 class WinHttpRelaySocket final : public RelaySocket,
@@ -97,7 +61,7 @@ private:
                                   DWORD length);
     static void close(const Handles& handles);
 
-    std::string start(const Address& address);
+    std::string start(const HttpAddress& address);
     void upgrade();
     void receive();
     void received(const WINHTTP_WEB_SOCKET_STATUS& status);
@@ -129,45 +93,20 @@ private:
     std::string message_;
 };
 
-// One for the program and never closed, so no socket outlives it.
 HINTERNET WinHttpRelaySocket::session() {
-    static const HINTERNET shared = [] {
-        const HINTERNET made =
-            WinHttpOpen(nullptr, WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_NO_PROXY_NAME,
-                        WINHTTP_NO_PROXY_BYPASS, WINHTTP_FLAG_ASYNC);
-        if (!made) return made;
-        // A connection cancelled in its TLS handshake ends only at the limit on receiving, though
-        // its handle is freed at once. An open WebSocket may stay silent for longer than that.
-        WinHttpSetTimeouts(made, stepTimeout, connectTimeout, stepTimeout, stepTimeout);
-        // Tries IPv4 beside an IPv6 address that does not answer. Windows before 1903 has no such
-        // option and tries one after the other.
-        BOOL isFallbackFast = TRUE;
-        WinHttpSetOption(made, WINHTTP_OPTION_IPV6_FAST_FALLBACK, &isFallbackFast,
-                         sizeof isFallbackFast);
-        // Where Windows knows no TLS 1.3 the call fails, and 1.2 goes alone.
-        DWORD protocols = WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_2 | WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_3;
-        if (!WinHttpSetOption(made, WINHTTP_OPTION_SECURE_PROTOCOLS, &protocols,
-                              sizeof protocols)) {
-            protocols = WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_2;
-            WinHttpSetOption(made, WINHTTP_OPTION_SECURE_PROTOCOLS, &protocols, sizeof protocols);
-        }
-        WinHttpSetStatusCallback(
-            made, onStatus, WINHTTP_CALLBACK_FLAG_ALL_COMPLETIONS | WINHTTP_CALLBACK_FLAG_HANDLES,
-            0);
-        return made;
-    }();
+    static const HINTERNET shared = openHttpSession(nullptr, onStatus);
     return shared;
 }
 
 void WinHttpRelaySocket::open(const std::string& url) {
-    const auto address = read(url);
+    const auto address = relayAddress(url);
     if (!address) return end("not the address of a relay");
     const std::string problem = start(*address);
     if (!problem.empty()) end(problem);
 }
 
 // Sends the request that asks for a WebSocket. Empty when it is on its way.
-std::string WinHttpRelaySocket::start(const Address& address) {
+std::string WinHttpRelaySocket::start(const HttpAddress& address) {
     std::string problem;
     use([&](const Handles&) {
         const auto failed = [&](const char* what) { problem = failure(what, GetLastError()); };
@@ -187,9 +126,7 @@ std::string WinHttpRelaySocket::start(const Address& address) {
         if (!WinHttpSetOption(request, WINHTTP_OPTION_CONTEXT_VALUE, &context, sizeof context))
             return failed("Setting the context");
         keeper.release();
-        DWORD disabled =
-            WINHTTP_DISABLE_COOKIES | WINHTTP_DISABLE_REDIRECTS | WINHTTP_DISABLE_AUTHENTICATION;
-        if (!WinHttpSetOption(request, WINHTTP_OPTION_DISABLE_FEATURE, &disabled, sizeof disabled))
+        if (!turnExtrasOff(request))
             return failed("Turning cookies, redirects and logins off");
         if (!WinHttpSetOption(request, WINHTTP_OPTION_UPGRADE_TO_WEB_SOCKET, nullptr, 0))
             return failed("Asking for a WebSocket");

@@ -3,9 +3,10 @@
 Part of [Kannu's design](design.md), which holds the decisions and the order of work.
 
 Started on 2026-12-16. Chat and the voice room are built since 2026-12-17, a member's side of guest
-rooms since 2026-12-23, see [Guest rooms on Windows](guest-rooms.md#guest-rooms-on-windows), and
+rooms since 2026-12-23, see [Guest rooms on Windows](guest-rooms.md#guest-rooms-on-windows),
 sharing and watching a screen since 2026-12-26, see
-[Screen sharing on Windows](design.md#screen-sharing-on-windows).
+[Screen sharing on Windows](design.md#screen-sharing-on-windows), and the live map since 2026-12-29,
+see [The map on Windows](map.md#the-map-on-windows).
 
 Its toolkit is WinUI 3 in C++, see [Decisions](design.md#decisions), and it is built and tested in a
 container on the CachyOS desktop, see [Order of work](design.md#order-of-work). On rootless Docker

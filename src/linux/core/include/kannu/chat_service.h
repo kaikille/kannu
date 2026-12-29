@@ -54,12 +54,14 @@ public:
     // Leaves the account's chats and removes its key and its messages from this device, which can
     // take minutes. End every subscription first. unreadSignOut says from the first step on that
     // it was interrupted, so an app that ends meanwhile finds that at the next start. Then
-    // leaveRooms runs, on the calling thread, to leave a joined room, and then the chats are left.
-    // What leaveRooms throws stops nothing. An error means that the account is still there; with
-    // leaveRooms not run, nothing was begun. After an answer, close the service: the next one made
-    // on the storage erases what is left of it.
+    // leaveRooms runs, on the calling thread, to leave a joined room, and beside it endShares, to
+    // end the account's location shares, which answers whether every group was told. The chats are
+    // left after both, and what either throws stops nothing. An error means that the account is
+    // still there; with leaveRooms not run, nothing was begun. After an answer, close the service:
+    // the next one made on the storage erases what is left of it.
     virtual SignOutResult signOut(const Account& account,
-                                  const std::function<void()>& leaveRooms = {}) = 0;
+                                  const std::function<void()>& leaveRooms = {},
+                                  const std::function<bool()>& endShares = {}) = 0;
     // What the last sign-out left behind, kept over a restart of the app until it was read. With
     // the account still listed and isRemoved false, that sign-out did not finish.
     virtual std::optional<SignOutResult> unreadSignOut() = 0;

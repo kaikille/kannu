@@ -37,6 +37,11 @@ SessionModel::SessionModel(Dispatcher& dispatcher, ServiceFactory makeService,
 
 SessionModel::~SessionModel() { copiedSecret_->changed.disconnect(copiedChanged_); }
 
+void SessionModel::setMap(SharesFactory makeShares, std::shared_ptr<MapPictures> pictures) {
+    makeShares_ = std::move(makeShares);
+    pictures_ = std::move(pictures);
+}
+
 SessionModel::FirstAccount SessionModel::firstAccount(ChatService& service) {
     FirstAccount first;
     const auto accounts = service.accounts();
@@ -154,6 +159,7 @@ void SessionModel::signOutFor(std::shared_ptr<const std::string> otherKey) {
     // The screens and their models go first, since a group made meanwhile would be neither left
     // nor named.
     setPhase(Phase::signingOut);
+    closeMap();
     after(timing_.signOutPatience, [this, started = ++signOuts_] {
         if (started != signOuts_ || phase_ != Phase::signingOut) return;
         isSignOutSlow_ = true;
@@ -163,13 +169,17 @@ void SessionModel::signOutFor(std::shared_ptr<const std::string> otherKey) {
     // waiting for it while Windows shuts down.
     work(
         [make = makeService_, service = service_, account = *account_, call = roomCalls_->begin(),
-         rooms = rooms()]() mutable {
+         rooms = rooms(),
+         endShares = locations_ ? locations_->endingAll() : nullptr]() mutable {
             // The rooms are left once the next start would know of the sign-out. When one cannot
             // begin, the person stays in the room.
-            const SignOutResult result = service->signOut(account, [&] {
-                std::exchange(rooms, {}).leaving()();
-                call->waitForEarlier();
-            });
+            const SignOutResult result = service->signOut(
+                account,
+                [&] {
+                    std::exchange(rooms, {}).leaving()();
+                    call->waitForEarlier();
+                },
+                endShares);
             close(*service);
             return SignedOut{result, tryOpenStorage(make)};
         },
@@ -177,6 +187,8 @@ void SessionModel::signOutFor(std::shared_ptr<const std::string> otherKey) {
         [this] {
             otherKey_.reset();
             makesKey_ = false;
+            // The shares may have ended for good on the way.
+            makeLocations();
             setPhase(Phase::ready);
         });
 }
@@ -207,10 +219,12 @@ void SessionModel::leaveAccount(SignedOut signedOut) {
     pendingSetup_.reset();
     guestRooms_.reset();
     voiceRoom_.reset();
+    locations_.reset();
     connection_.reset();
     account_.reset();
     service_.reset();
     forgetCalls();
+    if (pictures_) pictures_->forget();
     if (auto* loaded = std::get_if<Loaded>(&signedOut.opened)) return install(std::move(*loaded));
     isLoading_ = true;
     openingFailed(std::get<Error>(signedOut.opened),
@@ -254,18 +268,35 @@ void SessionModel::forgetSignOut() {
 
 void SessionModel::becameActive() {
     if (!service_) return;
+    if (locations_) locations_->resume();
     inBackground([service = service_] { service->connectivityRestored(); }, [] {},
                  [](const Error&) {});
 }
 
 std::shared_ptr<ChatListModel> SessionModel::chatList() {
     if (phase_ != Phase::ready) return nullptr;
-    return std::make_shared<ChatListModel>(dispatcher(), *account_, service_);
+    auto model = std::make_shared<ChatListModel>(dispatcher(), *account_, service_);
+    if (locations_) model->setBeforeAccepting(locations_->endingBeforeAccepting());
+    return model;
 }
 
 std::shared_ptr<ConversationModel> SessionModel::conversation(const std::string& groupId) {
     if (phase_ != Phase::ready || groupId.empty()) return nullptr;
     return std::make_shared<ConversationModel>(dispatcher(), *account_, groupId, service_);
+}
+
+std::shared_ptr<LocationMapModel> SessionModel::map(const std::string& groupId) {
+    if (phase_ != Phase::ready || !locations_ || groupId.empty()) return nullptr;
+    // Before the next one opens, since there is one map at a time.
+    closeMap();
+    auto model = std::make_shared<LocationMapModel>(dispatcher(), *account_, groupId, service_,
+                                                    locations_, pictures_);
+    map_ = model;
+    return model;
+}
+
+void SessionModel::closeMap() {
+    if (const auto map = map_.lock()) map->close();
 }
 
 std::shared_ptr<NewGroupModel> SessionModel::newGroup() {
@@ -311,6 +342,14 @@ bool SessionModel::finish(std::function<void()> done) {
     };
     if (leaveRoom([post = poster(), end] { post(end); })) ++*left;
     if (service_ && service_->writings().finish(end)) ++*left;
+    if (locations_) {
+        closeMap();
+        ++*left;
+        dispatcher().background([close = locations_->closing(), post = poster(), end]() mutable {
+            std::exchange(close, nullptr)();
+            post(end);
+        });
+    }
     return *left > 0;
 }
 
@@ -353,7 +392,10 @@ void SessionModel::endSignIn() {
 
 void SessionModel::show(const FirstAccount& first) {
     // A sign-out that ended with the app may have left them.
-    if (!first.account) forgetCalls();
+    if (!first.account) {
+        forgetCalls();
+        if (pictures_) pictures_->forget();
+    }
     if (first.pending)
         showSignIn(*first.pending);
     else if (first.account)
@@ -389,11 +431,21 @@ void SessionModel::enter(const Account& account) {
         if (callChoices_) guestRooms_->rooms()->room()->setChoices(callChoices_->choices());
         guestRooms_->changed.connect(follow);
     }
+    if (!locations_) makeLocations();
     if (!connection_)
         connection_ =
             std::make_shared<ConnectionModel>(dispatcher(), service_, timing_.connectionLook);
     setPhase(Phase::ready);
     watchSetup();
+}
+
+void SessionModel::makeLocations() {
+    locations_.reset();
+    if (!makeShares_) return;
+    locations_ = std::make_shared<LocationSharesModel>(
+        dispatcher(), [make = makeShares_, account = *account_, service = service_] {
+            return make(account, service);
+        });
 }
 
 void SessionModel::followCall() {

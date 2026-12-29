@@ -73,20 +73,23 @@ void showText(const controls::TextBlock& block, const std::string& text) {
 }
 
 // One chat's messages and the field to write in, as ConversationView.qml on Linux.
-class ConversationView final : public View,
+class ConversationView final : public ChatView,
                                public std::enable_shared_from_this<ConversationView> {
 public:
     ConversationView(std::shared_ptr<SessionModel> session,
                      std::shared_ptr<ConversationModel> model,
-                     std::shared_ptr<WindowSight> window)
-        : session_(std::move(session)), model_(std::move(model)), window_(std::move(window)) {}
+                     std::shared_ptr<WindowSight> window, std::function<void()> switchMap)
+        : session_(std::move(session)), model_(std::move(model)), window_(std::move(window)),
+          switchMap_(std::move(switchMap)) {}
 
     void build();
     xaml::UIElement element() const override { return root_; }
+    void setMap(bool isOpen, bool isAlone) override;
 
 private:
     void buildList();
     void render();
+    void renderMapButton();
     void renderScreen();
     void sizeScreen();
     void syncMessages(const RowChange& change);
@@ -103,11 +106,16 @@ private:
     std::shared_ptr<SessionModel> session_;
     std::shared_ptr<ConversationModel> model_;
     std::shared_ptr<WindowSight> window_;
+    const std::function<void()> switchMap_;
     controls::Grid root_;
     controls::InfoBar error_{nullptr};
     controls::TextBlock noConnection_{nullptr};
     controls::TextBlock copyProblem_{nullptr};
     controls::TextBlock title_{nullptr};
+    controls::Primitives::ToggleButton map_;
+    bool isMapOpen_ = false;
+    // Whether the map has taken the chat's place, where nobody reads the messages.
+    bool isCovered_ = false;
     controls::Button invite_{nullptr};
     controls::ListView messages_;
     // The one inside messages_, once that is on screen.
@@ -136,6 +144,7 @@ private:
     Connection connectionChanged_;
     Connection messagesChanged_;
     Connection windowChanged_;
+    Connection locationsChanged_;
 };
 
 void ConversationView::build() {
@@ -149,16 +158,25 @@ void ConversationView::build() {
     header.ColumnSpacing(8);
     header.ColumnDefinitions().Append(column(1));
     header.ColumnDefinitions().Append(autoColumn());
+    header.ColumnDefinitions().Append(autoColumn());
     title_ = label(L"", L"SubtitleTextBlockStyle");
     title_.TextWrapping(xaml::TextWrapping::NoWrap);
     title_.TextTrimming(xaml::TextTrimming::CharacterEllipsis);
     title_.VerticalAlignment(xaml::VerticalAlignment::Center);
     header.Children().Append(title_);
+    // Not by its click, which a screen reader that turns the button over never makes.
+    const auto turned = weakly(*this, [](ConversationView& self) {
+        if (self.map_.IsChecked().Value() != self.isMapOpen_) self.switchMap_();
+    });
+    map_.Checked(turned);
+    map_.Unchecked(turned);
+    controls::Grid::SetColumn(map_, 1);
+    header.Children().Append(map_);
     invite_ = button(L"Invite");
     invite_.Click(weakly(*this, [](ConversationView& self) {
         showInvite(self.root_.XamlRoot(), self.session_->invite(self.model_->groupId()));
     }));
-    controls::Grid::SetColumn(invite_, 1);
+    controls::Grid::SetColumn(invite_, 2);
     header.Children().Append(invite_);
     root_.Children().Append(header);
 
@@ -243,6 +261,12 @@ void ConversationView::build() {
                                   [weak = weak_from_this()](const RowChange& change) {
                                       if (const auto self = weak.lock()) self->syncMessages(change);
                                   });
+    if (const auto& locations = session_->locations()) {
+        locationsChanged_ =
+            Connection(locations, locations->changed,
+                       weakly(*this, [](ConversationView& self) { self.renderMapButton(); }));
+        locations->follow(model_->groupId());
+    }
     windowChanged_ = Connection(window_, window_->changed,
                                 weakly(*this, [](ConversationView& self) { self.look(); }));
     syncMessages({true});
@@ -321,6 +345,7 @@ void ConversationView::render() {
     showError(error_, *model_);
     const bool loaded = model_->isLoaded();
     title_.Text(loaded ? texts::title(model_->title()) : winrt::hstring());
+    renderMapButton();
     invite_.IsEnabled(model_->canInvite());
     loading_.Visibility(visible(!loaded));
     draft_.IsEnabled(loaded && !model_->isInvitation());
@@ -344,6 +369,26 @@ void ConversationView::render() {
     }
     if (voiceBar_) voiceBar_->setCanJoinRoom(model_->canJoinRoom());
     if (guestBar_) guestBar_->setCanJoinRoom(model_->canJoinRoom());
+}
+
+void ConversationView::renderMapButton() {
+    const auto& locations = session_->locations();
+    map_.Visibility(visible(locations && model_->isLoaded() && !model_->isInvitation()));
+    if (!locations) return;
+    const auto found = locations->counts().find(model_->groupId());
+    const int sharing = found == locations->counts().end() ? 0 : found->second;
+    map_.Content(winrt::box_value(texts::mapButton(sharing)));
+    xaml::Automation::AutomationProperties::SetName(map_, texts::mapButtonName(sharing));
+    map_.IsChecked(isMapOpen_);
+}
+
+void ConversationView::setMap(bool isOpen, bool isAlone) {
+    const bool wasOpen = std::exchange(isMapOpen_, isOpen);
+    const bool wasCovered = std::exchange(isCovered_, isOpen && isAlone);
+    renderMapButton();
+    // What had the keyboard went with the map.
+    if (wasOpen && !isOpen) map_.Focus(xaml::FocusState::Programmatic);
+    if (wasCovered != isCovered_) look();
 }
 
 void ConversationView::renderScreen() {
@@ -579,7 +624,8 @@ bool ConversationView::isStartInSight() const {
 }
 
 void ConversationView::look() {
-    kannu::win::ChatSight sight{.lastRow = {}, .isWindowShown = window_->isShown(),
+    kannu::win::ChatSight sight{.lastRow = {},
+                                .isWindowShown = window_->isShown() && !isCovered_,
                                 .firstRow = {}, .isMoving = isMoving_};
     const bool isAtEnd = isEndInSight();
     // A list that follows and is not at its end yet is on its way there, from the start when it
@@ -604,11 +650,12 @@ void ConversationView::send() {
 
 }  // namespace
 
-std::shared_ptr<View> conversationView(std::shared_ptr<kannu::win::SessionModel> session,
-                                       std::shared_ptr<kannu::win::ConversationModel> model,
-                                       std::shared_ptr<WindowSight> window) {
+std::shared_ptr<ChatView> conversationView(std::shared_ptr<kannu::win::SessionModel> session,
+                                           std::shared_ptr<kannu::win::ConversationModel> model,
+                                           std::shared_ptr<WindowSight> window,
+                                           std::function<void()> switchMap) {
     auto view = std::make_shared<ConversationView>(std::move(session), std::move(model),
-                                                   std::move(window));
+                                                   std::move(window), std::move(switchMap));
     view->build();
     return view;
 }

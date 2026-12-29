@@ -25,6 +25,7 @@ class SignOutNotice {
     Q_PROPERTY(bool isRemoved MEMBER isRemoved)
     Q_PROPERTY(bool isInterrupted MEMBER isInterrupted)
     Q_PROPERTY(bool areGroupsUnsure MEMBER areGroupsUnsure)
+    Q_PROPERTY(bool isSharingUntold MEMBER isSharingUntold)
 
 public:
     SignOutNotice() = default;
@@ -37,6 +38,7 @@ public:
     bool isRemoved = true;
     bool isInterrupted = false;
     bool areGroupsUnsure = false;
+    bool isSharingUntold = false;
 };
 
 // The question before signing out: which chats would stay without an admin, and for a person who

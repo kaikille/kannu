@@ -31,6 +31,28 @@ public:
     virtual void setCanJoinRoom(bool canJoinRoom) = 0;
 };
 
+// An open chat, whose map the view around it shows.
+class ChatView : public View {
+public:
+    // Whether the map is open, and whether it has taken the chat's place.
+    virtual void setMap(bool isOpen, bool isAlone) = 0;
+};
+
+// The map with the people on it.
+class PeopleMap : public View {
+public:
+    // Shows how accurate that person's position is.
+    virtual void setPicked(const std::string& accountId) = 0;
+    // False while there is no map that could take the keyboard.
+    virtual bool focus() = 0;
+};
+
+class MapPanel : public View {
+public:
+    // Whether it has the chat's place, which closing leads back to.
+    virtual void setAlone(bool isAlone) = 0;
+};
+
 // A part of a menu, which follows what it shows while the menu is open.
 class MenuPart : public View {
 public:
@@ -48,9 +70,17 @@ std::shared_ptr<View> unfinishedSignOutView(std::shared_ptr<kannu::win::SessionM
 std::shared_ptr<View> signingOutView(const kannu::win::SessionModel& session);
 std::shared_ptr<View> chatsView(std::shared_ptr<kannu::win::SessionModel> session,
                                 std::shared_ptr<WindowSight> window);
-std::shared_ptr<View> conversationView(std::shared_ptr<kannu::win::SessionModel> session,
-                                       std::shared_ptr<kannu::win::ConversationModel> model,
-                                       std::shared_ptr<WindowSight> window);
+std::shared_ptr<ChatView> conversationView(std::shared_ptr<kannu::win::SessionModel> session,
+                                           std::shared_ptr<kannu::win::ConversationModel> model,
+                                           std::shared_ptr<WindowSight> window,
+                                           std::function<void()> switchMap);
+// Who shares their location with a chat, on the map and in a list, as MapPanel.qml on Linux. The
+// map is closed when it goes.
+std::shared_ptr<MapPanel> mapPanel(std::shared_ptr<kannu::win::LocationMapModel> model,
+                                   bool isAlone, std::function<void()> close);
+// The map itself, as PeopleMap.qml on Linux.
+std::shared_ptr<PeopleMap> peopleMap(std::shared_ptr<kannu::win::LocationMapModel> model,
+                                     std::function<void(const std::string& accountId)> pick);
 // The group's voice room, above its messages, as VoiceRoomBar.qml on Linux. Without guest
 // rooms, guests is empty, and devices where they cannot be picked.
 std::shared_ptr<RoomBar> voiceRoomBar(std::shared_ptr<kannu::win::VoiceRoomModel> voice,

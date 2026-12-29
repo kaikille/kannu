@@ -127,14 +127,21 @@ What the app keeps:
   by the desktop, after a sign-out too.
 - Each account's key in the desktop's keyring through the Secret Service, under the service
   `app.kannu`, or `app.kannu.test` for the test relay. On KDE Plasma, KWallet holds them.
+- Beside it, as "Kannu location sharing": a Stop of the phone's location share that the group has
+  not heard of yet, with the share's id, group and end. There only while one waits.
 - `~/.cache/kannu/voice.log`, or `$XDG_CACHE_HOME/kannu/voice.log`, mode 600: what the voice room
   and Marmot sent and received, written by debug builds only. Signing out leaves it.
-- Once the app has the map: `~/.cache/kannu/map`, or `$XDG_CACHE_HOME/kannu/map`, mode 700, the
-  map's pictures of the areas looked at, at most 50 MB, and `places` beside it, the file of shops
-  and other places, 12.5 MB.
+- `~/.cache/kannu/map`, or `$XDG_CACHE_HOME/kannu/map`, mode 700: the map's pictures of the areas
+  looked at, at most 50 MB. A debug build started with `--test-relay` keeps them in `map-test`
+  beside it.
+- `~/.config/Kannu/map.ini`: that the person has read which server the map's pictures come from,
+  and the address of another one for who set it by hand. There from the first of the two on.
+- Once the app has the map's places: `~/.cache/kannu/places`, the file of shops and other places,
+  12.5 MB.
 
-Signing out in the app deletes the account's key, the databases and both of these files. Once the
-app has the map, the map's pictures and the file of places go too.
+Signing out in the app deletes the account's key, the databases, both of the files in
+`~/.config/Kannu` that the calls use, and the map's pictures. Of `map.ini` it leaves only an address
+set by hand. Once the app has the file of places, that goes too.
 
 Linux asks no permission for the microphone. Each screen share goes through the desktop's own
 picker.
@@ -180,10 +187,14 @@ What the app keeps:
 - `%LOCALAPPDATA%\kannu\marmot.voice.log`: what the voice room and Marmot sent and received, at
   most 2 MB at a start. It names accounts by the first digits of their keys. Signing out empties it.
   The package for the Store keeps none.
-- Once the app has the map: `map` and `places` beside `marmot`, the map's pictures of the areas
-  looked at, at most 50 MB, and the file of shops and other places, 12.5 MB.
+- `%LOCALAPPDATA%\kannu\map`: the map's pictures of the areas looked at, at most 50 MB, or
+  `map-test` for the test relay. Signing out empties it.
+- `%LOCALAPPDATA%\kannu\marmot.map-settings`: whether the person read which server sees the area
+  they look at, once they did. Signing out forgets it.
+- Once the app has them: `places` beside `marmot`, the file of shops and other places, 12.5 MB.
 - Each account's key in Windows' Credential Manager, under the service `app.kannu`, or
-  `app.kannu.test` for the test relay.
+  `app.kannu.test` for the test relay. Beside it, until every group and relay has heard of a
+  location share that was stopped here, that share's id, its group and its end.
 
 Windows asked no permission for the microphone in the tests.
 

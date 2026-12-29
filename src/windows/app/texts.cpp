@@ -4,6 +4,8 @@
 
 #include <appmodel.h>
 
+#include <ctime>
+
 namespace kannu::app::texts {
 
 using kannu::win::AudioDevicesModel;
@@ -498,6 +500,60 @@ hstring pushToTalk(Talking talking, bool isMuted, bool isDeafened,
                    : L"Nobody hears you until you hold " + key + L". The microphone is on.";
 }
 
+hstring onTheMap(const MapPerson& person) {
+    if (person.isOwn) return L"You";
+    return person.name.empty() ? hstring(L"A member") : text(person.name);
+}
+
+namespace {
+
+hstring positionAge(std::int64_t seconds) {
+    if (seconds < 60) return L"Just now";
+    if (seconds < 3600) return to_hstring(seconds / 60) + L" min ago";
+    return to_hstring(seconds / 3600) + L" h ago";
+}
+
+// The time alone for an end within a day.
+hstring end(std::int64_t until) {
+    const auto local = localTime(static_cast<Timestamp>(until));
+    const bool isSoon = until - static_cast<std::int64_t>(std::time(nullptr)) < 24 * 3600;
+    return isSoon ? shortTime(local) : shortDate(local) + L" " + shortTime(local);
+}
+
+}  // namespace
+
+hstring sharedLocation(const MapPerson& person) {
+    if (!person.isSharing) return L"Does not share";
+    const hstring last = person.position   ? positionAge(person.age)
+                         : person.isSilent ? hstring(L"No position for a day")
+                                           : hstring(L"No position yet");
+    return person.until ? last + L", until " + end(*person.until) : last;
+}
+
+hstring stoppedShare(const std::optional<LocationShares::Stopped>& stopped) {
+    if (stopped == LocationShares::Stopped::waiting)
+        return L"Your phone may not have heard of the stop yet, and may go on sharing until it "
+               L"does. Kannu goes on trying. Your last position can stay readable to the group for "
+               L"up to a day.";
+    if (stopped == LocationShares::Stopped::notKept)
+        return L"Your phone may not have heard of the stop yet, and this PC could not save it. "
+               L"Leave Kannu open, or stop sharing on your phone.";
+    return {};
+}
+
+hstring mapButton(int sharing) {
+    return sharing > 0 ? L"Map (" + to_hstring(sharing) + L")" : hstring(L"Map");
+}
+
+hstring mapButtonName(int sharing) {
+    return sharing > 0 ? L"Map, " + to_hstring(sharing) + L" sharing their location"
+                       : hstring(L"Map");
+}
+
+hstring distance(int metres) {
+    return metres < 1000 ? to_hstring(metres) + L" m" : to_hstring(metres / 1000) + L" km";
+}
+
 std::vector<hstring> keyOnClipboard(CopiedKey copied) {
     switch (copied) {
     case CopiedKey::thisAccount:
@@ -551,6 +607,9 @@ std::vector<hstring> signOut(const SignOutResult& result) {
     else if (result.areGroupsUnsure)
         said.push_back(L"Kannu does not know whether every chat heard that you left. Some may "
                        L"still list you as a member.");
+    if (result.isSharingUntold)
+        said.push_back(L"Not every chat may know yet that you no longer share your location. Your "
+                       L"last position can stay readable to the group for up to a day.");
     if (result.isKeyPackageLeft)
         said.push_back(L"A relay may still offer your key for invitations to this device. People "
                        L"can go on inviting you, but this device no longer receives it.");

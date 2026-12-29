@@ -15,6 +15,9 @@
 #include "kannu/win/chat_models.h"
 #include "kannu/win/group_models.h"
 #include "kannu/win/guest_rooms_model.h"
+#include "kannu/win/location_map_model.h"
+#include "kannu/win/location_shares_model.h"
+#include "kannu/win/map_pictures.h"
 #include "kannu/win/room_calls.h"
 #include "kannu/win/sign_in_model.h"
 #include "kannu/win/sign_out_models.h"
@@ -50,6 +53,8 @@ public:
     using EngineFactory = std::function<std::shared_ptr<CallEngine>()>;
     using GuestRoomsFactory = std::function<std::shared_ptr<GuestRooms>(
         const Account&, std::shared_ptr<ChatService>, std::shared_ptr<VoiceRoom>)>;
+    using SharesFactory = std::function<std::unique_ptr<LocationShares>(
+        const Account&, std::shared_ptr<ChatService>)>;
 
     SessionModel(Dispatcher& dispatcher, ServiceFactory makeService,
                  SessionTiming timing = {}, EngineFactory makeEngine = {},
@@ -58,6 +63,9 @@ public:
                  std::shared_ptr<CallChoicesModel> callChoices = {},
                  std::shared_ptr<CallLog> callLog = {});
     ~SessionModel() override;
+
+    // Gives the chats a map. Call before load.
+    void setMap(SharesFactory makeShares, std::shared_ptr<MapPictures> pictures);
 
     Phase phase() const { return phase_; }
     // Whether another Kannu holds the storage, in the loading phase. changed comes with each try.
@@ -112,6 +120,8 @@ public:
     // Marmot when the view lets it go.
     std::shared_ptr<ChatListModel> chatList();
     std::shared_ptr<ConversationModel> conversation(const std::string& groupId);
+    // Empty without setMap too. The map is open from here on, and the one before it is not.
+    std::shared_ptr<LocationMapModel> map(const std::string& groupId);
     std::shared_ptr<NewGroupModel> newGroup();
     std::shared_ptr<InviteModel> invite(const std::string& groupId);
     std::shared_ptr<SignOutModel> signOutQuestion();
@@ -122,6 +132,8 @@ public:
     const std::shared_ptr<VoiceRoomModel>& voiceRoom() const { return voiceRoom_; }
     // The account's guest rooms, as long. Empty without their factory or without an engine.
     const std::shared_ptr<GuestRoomsModel>& guestRooms() const { return guestRooms_; }
+    // Who shares their location with the account's groups, as long. Empty without setMap.
+    const std::shared_ptr<LocationSharesModel>& locations() const { return locations_; }
     // The microphone and the speaker of every room. Empty where they cannot be picked.
     const std::shared_ptr<AudioDevicesModel>& audioDevices() const { return audioDevices_; }
     // The volumes, push to talk and the chimes of every room, empty in a test without them.
@@ -131,8 +143,9 @@ public:
     // for a sign-out to its end. False when there is nothing to wait for. left runs off the app's
     // thread, which may be waiting.
     bool leaveRoom(std::function<void()> left);
-    // Call when the window is closed and no sign-out is under way. Leaves the room as above, stores
-    // the drafts and waits for the messages on their way, then calls done on the app's thread.
+    // Call when the window is closed and no sign-out is under way. Leaves the room as above, closes
+    // the map, stores the drafts and waits for the messages and the ends of shares on their way,
+    // then calls done on the app's thread.
     // False when there is nothing to wait for.
     bool finish(std::function<void()> done);
 
@@ -177,6 +190,8 @@ private:
     void showSignIn(const SignInProgress& progress);
     void enter(const Account& account);
     void followCall();
+    void makeLocations();
+    void closeMap();
     // The picked devices, the choices and the log, each of which names people.
     void forgetCalls();
     void watchSetup();
@@ -208,6 +223,11 @@ private:
     const std::shared_ptr<RoomCalls> roomCalls_ = std::make_shared<RoomCalls>();
     std::shared_ptr<VoiceRoomModel> voiceRoom_;
     std::shared_ptr<GuestRoomsModel> guestRooms_;
+    SharesFactory makeShares_;
+    std::shared_ptr<MapPictures> pictures_;
+    std::shared_ptr<LocationSharesModel> locations_;
+    // The view's, the last one it asked for.
+    std::weak_ptr<LocationMapModel> map_;
     std::shared_ptr<ConnectionModel> connection_;
     // Counts the setup watches started, so a watch that a newer one replaced does nothing.
     int setupWatch_ = 0;
