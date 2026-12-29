@@ -136,10 +136,14 @@ struct MapCanvas {
             settle?(self)
         }
 
-        /// MapLibre makes its credit anew with each source of the style.
+        /// MapLibre makes its credit anew with each source of the style. Hidden, it still brightened
+        /// the map behind it.
         override func didAddSubview(_ subview: NSView) {
             super.didAddSubview(subview)
-            if subview === attributionView { subview.isHidden = true }
+            if subview === attributionView {
+                subview.isHidden = true
+                subview.backgroundFilters = []
+            }
         }
 
         // The keys + and -, of which MapLibre tells its delegate nothing.

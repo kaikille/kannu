@@ -887,15 +887,15 @@ the two relays for positions, which no test asks; the entry in KWallet; a graphi
 
 ### The map on iPhone and Mac
 
-Built on 2026-12-28, by Claude. The iPhone shares and watches, the Mac watches. The map was tried on
-an iPhone on 2026-12-29, and nobody has shared from one or opened the Mac's map yet, see "Not
-checked" below:
+Built on 2026-12-28, by Claude. The iPhone shares and watches, the Mac watches. Both were tried on
+2026-12-29, with a share from the iPhone that the Mac watched. A share while Kannu is closed was not,
+see "Not checked" below:
 
 | Part | What it does |
 | --- | --- |
 | The button | A map in the chat's header, with how many share while anyone does. It is counted from the group's stored events, as on Linux |
 | On the iPhone | The map fills the screen. The members' list is a panel of Kannu's own at its foot, over 40 or 70 percent of the height, and at its side where the screen is low. A system sheet would hide the map there. Its first row is the switch |
-| On the Mac | A panel beside the chat: 40 percent of the width, 360 points at least, and down to 240 where the chat would get less than 280. In less room than those two need it takes the chat's place, and Back or Escape leads back. The chat is then taken away, so that no message behind the map counts as read |
+| On the Mac | A panel beside the chat: 40 percent of the width, 360 points at least, and down to 240 where the chat would get less than 280. In less room than those two need it takes the chat's place, and Back or Escape leads back. The chat is then taken away, so that no message behind the map counts as read. In a chat under about 350 points the buttons of a voice room and of a guest room stand under the room's name |
 | The map | MapLibre draws the ground and nothing else. The people, their names, the circle, the scale and the credit are views of Kannu's own on top. North stays up. On the Mac the buttons and the keys + and - go closer and farther, the arrow keys move it, and 0 and a button show everyone |
 | The people | A list: those who share first, with the age of the position and until when, then the rest. Picking someone on the map or in the list shows how accurate the position is, as a circle, and on the iPhone a button for directions. Only the iPhone gives distances. A screen reader gets the people from the list, and the marks are hidden from it |
 | The bar | On the iPhone, at the foot of every screen, sheet and cover: one row for each share that runs, with Stop, and what a Stop left undone |
@@ -954,10 +954,28 @@ Helsinki:
 - The list ended above the screen's foot, in the middle of a row. That was mended with the framing
   above, and both were seen mended on the same phone.
 
-Not checked: sharing from an iPhone, with the permission questions, every wake of a closed app and
-whether its time is enough, the keys of a share in the keychain, and the battery; on the iPhone the
-light style, VoiceOver, zooming with two fingers, directions, a screen on its side and how a share
-that ends looks on the open map; and on the Mac the whole map on a screen, with its keys.
+Tried the same day on the same iPhone and on Akira's Mac with macOS 27.3, on Akira's yes, by Claude:
+one throwaway account on each, in a group of the two, through relay.primal.net and nos.lol. The
+iPhone shared where it was for 6 minutes, lying still on the cable:
+
+- Turning the switch on asked for how long, then showed Kannu's own page on what sharing means, then
+  the system's question. 8 seconds after "Allow While Using App" the Mac showed the person. The
+  system's second question, on using the location always, came at once after the first.
+- With "Keep Only While Using" the iPhone said that others see the person move only while Kannu is
+  open, with a button to Settings. With Kannu in the background for a minute the Mac showed the last
+  position and its age, and a new one within 25 seconds of coming back.
+- The Mac's map drew OpenFreeMap's ground, with the person, the scale and the credit, and did not
+  crash. The buttons for closer, farther and everyone worked, and so did picking the person in the
+  list, which showed "Accurate to 4 m". A Kannu opened anew on the Mac found the running share.
+- Stop on the iPhone's bar took the person off the Mac's open map within a second.
+- Two flaws of the Mac's were mended and seen mended: "Voice room" broke into four lines beside the
+  map, and a grey bar lay on the map, see [MapLibre on the Mac](#maplibre-on-the-mac).
+
+Not checked: a share with the location allowed always, with every wake of a closed app and whether
+its time is enough, a share while the phone moves, and the battery; the other two lengths of a share
+and its end by itself; on the iPhone the light style, VoiceOver, zooming with two fingers, directions
+and a screen on its side; on the Mac the keys, the map in the chat's place, and Stop for a share that
+the phone runs; and the two lines of a room's name and buttons while the person is in the room.
 
 ### MapLibre on the Mac
 
@@ -982,15 +1000,22 @@ needless.
 Shown on 2026-12-28 without a window: the mended library, signed by Akira's team, loads in a program
 with the hardened runtime, and the released one is refused there. The Mac app builds with it.
 
-Not run, since it opens a window, and Akira is asked first:
+Shown on 2026-12-29 in Kannu itself, see [The map on iPhone and Mac](#the-map-on-iphone-and-mac):
+the map draws in the dark style with people on it. Kannu's whole footprint, by `footprint`, was 116
+MB with the map at rest, and `top` gave 130 MB after its buttons were used. One flaw showed there:
+the view of MapLibre's own credit, which Kannu hides, still brightened the ground behind it, as a
+grey bar at the map's foot. The bar went when the view's `backgroundFilters` were emptied, so Kannu
+empties them.
 
-1. The map of the centre of Helsinki in a bare window, in the light style and the dark one, with one
-   mark that can be clicked.
-2. The memory with `footprint`: the empty window, the map at rest, and after a minute of moving it.
-3. MarmotKit in the same window: the database of an account made there does not begin with `SQLite
-   format 3`. `shared.sqlite3` is never encrypted and proves nothing.
+Not run yet, and Akira is asked before a window opens:
 
-It has held when 1 and 3 work and the map takes under 300 MB more than the empty window, Judgement.
+1. The map in the light style.
+2. The footprint of Kannu without the map, and after a minute of moving it.
+3. That the database of an account made in a Kannu with MapLibre does not begin with `SQLite format
+   3`. `shared.sqlite3` is never encrypted and proves nothing.
+
+It has held when 1 and 3 work and the map takes under 300 MB more than none, Judgement. The whole
+app with the map took less than that.
 If it does not hold, the Mac draws OpenStreetMap's pictures as Linux and Windows do, by the same
 rules, through `MKTileOverlay` [46]. Not checked: whether Apple's map view then still asks Apple
 for the area. If so, a view of Kannu's own draws them. The iPhone stays on MapLibre either way.
