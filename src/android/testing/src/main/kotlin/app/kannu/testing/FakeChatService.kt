@@ -10,12 +10,14 @@ import app.kannu.core.models.GroupCreation
 import app.kannu.core.models.GroupEvent
 import app.kannu.core.models.GroupMember
 import app.kannu.core.models.GroupMessage
+import app.kannu.core.models.GroupRoster
 import app.kannu.core.models.Member
 import app.kannu.core.models.MemberOutcome
 import app.kannu.core.models.OnlyAdminChats
 import app.kannu.core.models.SignInCommand
 import app.kannu.core.models.SignInProgress
 import app.kannu.core.models.SignOutResult
+import app.kannu.core.models.StoredGroupEvent
 import java.time.Instant
 import java.util.UUID
 import kotlinx.coroutines.flow.Flow
@@ -63,6 +65,9 @@ class FakeChatService : ChatService {
     var beforeAnswering: suspend () -> Unit = {}
 
     var beforeSending: suspend () -> Unit = {}
+
+    /** Runs before the group has an event. */
+    var beforeSendingEvent: suspend (SentEvent) -> Unit = {}
     var beforeSigningOut: () -> Unit = {}
     var beforeClosing: suspend () -> Unit = {}
 
@@ -87,6 +92,33 @@ class FakeChatService : ChatService {
     val createdGroups = mutableListOf<Pair<String, List<Member>>>()
     val invited = mutableListOf<List<Member>>()
     val sentEvents = mutableListOf<SentEvent>()
+
+    /** Fails [catchUp] alone, and [roster] alone for one group. */
+    var catchUpFailure: KannuError? = null
+    val rosterFailures = mutableMapOf<String, KannuError>()
+
+    /** Runs inside [catchUp], for what the relays held back, and inside [roster] once it has the answer. */
+    var duringCatchUp: suspend () -> Unit = {}
+    var duringRoster: suspend () -> Unit = {}
+
+    /** The groups each [catchUp] was asked for. */
+    val catchUps = mutableListOf<Set<String>>()
+
+    /** The groups whose relays never answer in [catchUp]. */
+    val silentGroups = mutableSetOf<String>()
+    private val rosters = mutableMapOf<String, GroupRoster>()
+
+    /**
+     * Keeps what [sendGroupEvent] is given from the group until [publishHeld], [dropHeld] or [refuseHeld],
+     * which leaves it among the stored events for good, as MarmotKit does with one it refused.
+     */
+    var holdsBack = false
+    private val storedEvents = mutableListOf<GroupEvent>()
+    private val heldEvents = mutableListOf<GroupEvent>()
+    private val refusedEvents = mutableListOf<GroupEvent>()
+
+    /** Dates what is held back. */
+    var clock: () -> Instant = Instant::now
     var restoredConnectivity = 0
         private set
     var isClosed = false
@@ -102,6 +134,47 @@ class FakeChatService : ChatService {
 
     fun setMembers(groupId: String, vararg ids: String) {
         groupMembers += groupId to ids.map { GroupMember(it, it.replaceFirstChar(Char::uppercase)) }
+        changeRoster(groupId) { copy(devices = ids.associateWith { 1 }) }
+    }
+
+    /** This device is in every group until told otherwise. */
+    fun changeRoster(groupId: String, change: GroupRoster.() -> GroupRoster) {
+        rosters[groupId] = rosterOf(groupId).change()
+    }
+
+    private fun rosterOf(groupId: String) = rosters[groupId] ?: GroupRoster(isThisDeviceIn = true)
+
+    fun setDeviceCount(groupId: String, memberId: String, count: Int) =
+        changeRoster(groupId) { copy(devices = devices + (memberId to count)) }
+
+    /** Without an event, as MarmotKit may leave it. Nothing can be sent to the group from then on. */
+    fun disband(groupId: String) = changeRoster(groupId) { copy(isThisDeviceIn = false, isDisbanded = true) }
+
+    /** Tells of the event, and stores a message too. */
+    fun pushEvent(event: GroupEvent) {
+        if (event.payload is GroupEvent.Payload.Message) storedEvents += event
+        check(groupEvents.tryEmit(event))
+    }
+
+    /** Takes a stored message away, as MarmotKit does once the group went on without it. */
+    fun invalidate(content: String) {
+        storedEvents.removeAll { (it.payload as GroupEvent.Payload.Message).message.content == content }
+    }
+
+    fun publishHeld() {
+        val held = heldEvents.toList()
+        heldEvents.clear()
+        for ((_, groupId, payload) in held) {
+            val message = (payload as GroupEvent.Payload.Message).message
+            hub?.carry(message.kind, message.content, groupId, message.senderId)
+        }
+    }
+
+    fun dropHeld() = heldEvents.clear()
+
+    fun refuseHeld() {
+        refusedEvents += heldEvents
+        heldEvents.clear()
     }
 
     private suspend fun answer() {
@@ -149,10 +222,13 @@ class FakeChatService : ChatService {
         return onlyAdminChats
     }
 
-    override suspend fun signOut(account: Account, leaveRooms: suspend () -> Unit): SignOutResult {
+    override suspend fun signOut(
+        account: Account, leaveRooms: suspend () -> Unit, endShares: suspend () -> Boolean,
+    ): SignOutResult {
         answer()
         unreadSignOut = SignOutResult.interrupted
         leaveRooms()
+        if (!endShares()) signOutResult = signOutResult.copy(isSharingUntold = true)
         beforeSigningOut()
         signedOut += account.id
         storedAccounts -= account
@@ -291,14 +367,48 @@ class FakeChatService : ChatService {
         readMarks += messageId
     }
 
+    override suspend fun catchUp(groupIds: Set<String>, account: Account): Set<String> {
+        catchUps += groupIds
+        answer()
+        catchUpFailure?.let { throw it }
+        duringCatchUp()
+        return groupIds.filterTo(mutableSetOf()) { it !in silentGroups && !rosterOf(it).isDisbanded }
+    }
+
+    override suspend fun roster(groupId: String, account: Account): GroupRoster {
+        answer()
+        rosterFailures[groupId]?.let { throw it }
+        return rosterOf(groupId).also { duringRoster() }
+    }
+
     override suspend fun sendGroupEvent(
         kind: Int, content: String, tags: List<List<String>>, groupId: String, account: Account,
-    ) {
-        answer()
+    ): Boolean {
+        val event = SentEvent(kind, content, groupId)
         beforeSending()
+        beforeSendingEvent(event)
+        answer()
         sendFailure?.let { throw it }
-        sentEvents += SentEvent(kind, content, groupId)
+        if (rosterOf(groupId).isDisbanded) throw KannuError.Other("disbanded")
+        sentEvents += event
+        if (holdsBack) {
+            val message = GroupMessage("held-${sentEvents.size}", account.id, kind, content, emptyList(), clock())
+            heldEvents += GroupEvent(account.id, groupId, GroupEvent.Payload.Message(message))
+            return false
+        }
         hub?.carry(kind, content, groupId, account.id)
+        return true
+    }
+
+    override suspend fun storedGroupEvents(
+        groupId: String, kinds: List<Int>, account: Account,
+    ): List<StoredGroupEvent> {
+        answer()
+        fun from(events: List<GroupEvent>, arePublished: Boolean) =
+            events.filter { it.groupId == groupId && it.accountId == account.id }
+                .map { (it.payload as GroupEvent.Payload.Message).message }
+                .filter { it.kind in kinds }.map { StoredGroupEvent(it, arePublished) }
+        return from(storedEvents, true) + from(heldEvents, false) + from(refusedEvents, false)
     }
 }
 
@@ -317,7 +427,7 @@ class FakeGroupHub(private val now: () -> Instant = Instant::now) {
     fun carry(kind: Int, content: String, groupId: String, senderId: String) {
         val message = GroupMessage(UUID.randomUUID().toString(), senderId, kind, content, emptyList(), now())
         for ((accountId, service) in services) {
-            check(service.groupEvents.tryEmit(GroupEvent(accountId, groupId, GroupEvent.Payload.Message(message))))
+            service.pushEvent(GroupEvent(accountId, groupId, GroupEvent.Payload.Message(message)))
         }
     }
 }

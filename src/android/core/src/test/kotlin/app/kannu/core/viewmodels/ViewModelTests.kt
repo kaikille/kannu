@@ -7,6 +7,7 @@ import app.kannu.core.calls.CallChoices
 import app.kannu.core.calls.CallSignal
 import app.kannu.core.calls.KeptCallChoices
 import app.kannu.core.client.KannuError
+import app.kannu.core.location.LocationShareNotice
 import app.kannu.core.models.AccountSetupState
 import app.kannu.core.models.ChatMessage
 import app.kannu.core.models.ChatTitle
@@ -20,6 +21,8 @@ import app.kannu.core.models.SignInProgress
 import app.kannu.core.models.SignOutResult
 import app.kannu.testing.FakeCallEngine
 import app.kannu.testing.FakeChatService
+import app.kannu.testing.FakeGroupHub
+import app.kannu.testing.fakeLocations
 import app.kannu.testing.testAccount
 import app.kannu.testing.testChat
 import app.kannu.testing.testConversation
@@ -47,7 +50,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SessionModelTests {
-    private fun TestScope.session(service: FakeChatService) = SessionModel(backgroundScope, ::FakeCallEngine) { service }
+    private fun TestScope.session(service: FakeChatService) =
+        SessionModel(backgroundScope, ::FakeCallEngine, ::fakeLocations) { service }
 
     private val SessionModel.readyAccount get() = (phase as SessionModel.Phase.Ready).account.id
 
@@ -58,7 +62,7 @@ class SessionModelTests {
     }
 
     @Test fun aStorageRootAnotherProcessHoldsIsReported() = runTest {
-        val model = SessionModel(backgroundScope, ::FakeCallEngine) { throw KannuError.StorageBusy }
+        val model = SessionModel(backgroundScope, ::FakeCallEngine, ::fakeLocations) { throw KannuError.StorageBusy }
         model.load()
         assertEquals(SessionModel.Phase.Unavailable(KannuError.StorageBusy), model.phase)
     }
@@ -66,7 +70,7 @@ class SessionModelTests {
     /** Opens a service that [breaks] the first time, and none beside one that is still open. */
     private fun TestScope.reopening(breaks: FakeChatService.() -> Unit): SessionModel {
         val opened = mutableListOf<FakeChatService>()
-        return SessionModel(backgroundScope, ::FakeCallEngine) {
+        return SessionModel(backgroundScope, ::FakeCallEngine, ::fakeLocations) {
             if (opened.any { !it.isClosed }) throw KannuError.StorageBusy
             FakeChatService().also {
                 if (opened.isEmpty()) it.breaks()
@@ -160,7 +164,7 @@ class SessionModelTests {
         val service = FakeChatService()
         service.storedAccounts = listOf(testAccount("alice"))
         val engine = FakeCallEngine()
-        val model = SessionModel(backgroundScope, { engine }) { service }
+        val model = SessionModel(backgroundScope, { engine }, ::fakeLocations) { service }
         model.load()
         val voiceRoom = (model.phase as SessionModel.Phase.Ready).voiceRoom
         service.setMembers("group", "alice")
@@ -175,12 +179,80 @@ class SessionModelTests {
         assertNull(voiceRoom.joinedGroupId)
     }
 
+    private fun TestScope.sharing(service: FakeChatService, forget: () -> Unit = {}): SessionModel {
+        service.setMembers("group", "alice", "bob")
+        FakeGroupHub().add(service, "alice")
+        return SessionModel(backgroundScope, ::FakeCallEngine, ::fakeLocations, forget = forget) { service }
+    }
+
+    private fun TestScope.startSharing(model: SessionModel): LocationSharesModel {
+        val locations = (model.phase as SessionModel.Phase.Ready).locations
+        locations.start("group", null)
+        runCurrent()
+        assertEquals(1, locations.own.size)
+        return locations
+    }
+
+    @Test fun signingOutEndsTheLocationSharesFirst() = runTest {
+        val service = FakeChatService()
+        service.storedAccounts = listOf(testAccount("alice"))
+        val model = sharing(service)
+        model.load()
+        startSharing(model)
+        var endedBeforeTheAccount = false
+        service.beforeSigningOut = {
+            endedBeforeTheAccount = service.sentEvents.last().kind == LocationShareNotice.OFF_KIND
+        }
+        model.signOut()
+        assertTrue(endedBeforeTheAccount)
+        assertNull(model.locations)
+        assertNull(model.incompleteSignOut)
+    }
+
+    @Test fun aSignOutSaysWhenAChatWasNotToldThatTheShareEnded() = runTest {
+        val service = FakeChatService()
+        service.storedAccounts = listOf(testAccount("alice"))
+        val model = sharing(service)
+        model.load()
+        startSharing(model)
+        service.sendFailure = KannuError.Other("offline")
+        model.signOut()
+        assertEquals(SignOutResult(isSharingUntold = true), model.incompleteSignOut)
+    }
+
+    @Test fun aSignOutThatDoesNotBeginLeavesTheShares() = runTest {
+        val service = FakeChatService()
+        service.storedAccounts = listOf(testAccount("alice"))
+        val model = sharing(service)
+        model.load()
+        startSharing(model)
+        service.failure = KannuError.StorageNotWritable
+        model.signOut()
+        service.failure = null
+        val locations = (model.phase as SessionModel.Phase.Ready).locations
+        assertEquals(locations, model.locations)
+        locations.start("group", null)
+        runCurrent()
+        assertEquals("a share can be started again", 1, locations.own.size)
+    }
+
+    @Test fun whatIsKeptBesideTheStorageGoesWithTheAccount() = runTest {
+        val service = FakeChatService()
+        service.storedAccounts = listOf(testAccount("alice"))
+        var forgotten = 0
+        val model = sharing(service, forget = { forgotten += 1 })
+        model.load()
+        assertEquals(0, forgotten)
+        model.signOut()
+        assertEquals(1, forgotten)
+    }
+
     /** They name the accounts of the people this one called with. */
     @Test fun theChoicesForCallsEndWithTheAccount() = runTest {
         val service = FakeChatService()
         service.storedAccounts = listOf(testAccount("alice"))
         val choices = KeptCallChoices(backgroundScope)
-        val model = SessionModel(backgroundScope, ::FakeCallEngine, choices) { service }
+        val model = SessionModel(backgroundScope, ::FakeCallEngine, ::fakeLocations, choices) { service }
         choices.change { it.withVolume("bob", 40).withMuted(true) }
         model.load()
         val voiceRoom = (model.phase as SessionModel.Phase.Ready).voiceRoom
@@ -266,7 +338,8 @@ class SessionModelTests {
         val results = listOf(
             SignOutResult(groupsNotLeft = 1), SignOutResult(groupsOfOtherDevice = 1),
             SignOutResult(isKeyPackageLeft = true), SignOutResult(areDevicesNotReached = true),
-            SignOutResult(isRemoved = false), SignOutResult(areGroupsUnsure = true))
+            SignOutResult(isRemoved = false), SignOutResult(areGroupsUnsure = true),
+            SignOutResult(isSharingUntold = true))
         for (result in results) {
             val service = FakeChatService()
             service.storedAccounts = listOf(testAccount("alice"))
@@ -291,7 +364,7 @@ class SessionModelTests {
 
     @Test fun aSignOutOpensTheStorageAgain() = runTest {
         val opened = mutableListOf<FakeChatService>()
-        val model = SessionModel(backgroundScope, ::FakeCallEngine) {
+        val model = SessionModel(backgroundScope, ::FakeCallEngine, ::fakeLocations) {
             if (opened.any { !it.isClosed }) throw KannuError.StorageBusy
             FakeChatService().also {
                 if (opened.isEmpty()) it.storedAccounts = listOf(testAccount("alice"))
@@ -312,7 +385,7 @@ class SessionModelTests {
         services[0].storedAccounts = listOf(testAccount("alice"))
         services[0].signOutResult = SignOutResult(isKeyPackageLeft = true)
         services[0].closeFailure = KannuError.Other("not closed")
-        val model = SessionModel(backgroundScope, ::FakeCallEngine) {
+        val model = SessionModel(backgroundScope, ::FakeCallEngine, ::fakeLocations) {
             services.removeFirstOrNull() ?: throw KannuError.StorageBusy
         }
         model.load()
@@ -323,7 +396,7 @@ class SessionModelTests {
 
     @Test fun comingBackWhileASignOutClosesTheStorageDoesNotOpenIt() = runTest {
         val opened = mutableListOf<FakeChatService>()
-        val model = SessionModel(backgroundScope, ::FakeCallEngine) {
+        val model = SessionModel(backgroundScope, ::FakeCallEngine, ::fakeLocations) {
             if (opened.any { !it.isClosed }) throw KannuError.StorageBusy
             FakeChatService().also {
                 if (opened.isEmpty()) it.storedAccounts = listOf(testAccount("alice"))
@@ -349,7 +422,7 @@ class SessionModelTests {
         second.unreadSignOut = first.signOutResult
         second.signOutResult = SignOutResult(groupsNotLeft = 2)
         val services = mutableListOf<FakeChatService?>(first, null, second, null, null)
-        val model = SessionModel(backgroundScope, ::FakeCallEngine) {
+        val model = SessionModel(backgroundScope, ::FakeCallEngine, ::fakeLocations) {
             services.removeAt(0) ?: throw KannuError.StorageBusy
         }
         model.load()
@@ -371,7 +444,7 @@ class SessionModelTests {
         first.storedAccounts = listOf(testAccount("alice"))
         first.signOutResult = SignOutResult(groupsNotLeft = 1)
         val services = mutableListOf(first, FakeChatService())
-        val model = SessionModel(backgroundScope, ::FakeCallEngine) { services.removeAt(0) }
+        val model = SessionModel(backgroundScope, ::FakeCallEngine, ::fakeLocations) { services.removeAt(0) }
         model.load()
         model.signOut()
         assertEquals(SessionModel.Phase.Welcome, model.phase)
@@ -380,7 +453,7 @@ class SessionModelTests {
 
     @Test fun aCancelledSignInOpensTheStorageAgain() = runTest {
         val opened = mutableListOf<FakeChatService>()
-        val model = SessionModel(backgroundScope, ::FakeCallEngine) {
+        val model = SessionModel(backgroundScope, ::FakeCallEngine, ::fakeLocations) {
             if (opened.any { !it.isClosed }) throw KannuError.StorageBusy
             FakeChatService().also {
                 it.signInResults = listOf(testSignIn(1))
@@ -399,7 +472,7 @@ class SessionModelTests {
         val first = FakeChatService()
         first.signInResults = listOf(testSignIn(1, isReady = true))
         val services = mutableListOf(first)
-        val model = SessionModel(backgroundScope, ::FakeCallEngine) {
+        val model = SessionModel(backgroundScope, ::FakeCallEngine, ::fakeLocations) {
             services.removeFirstOrNull() ?: throw KannuError.AccountUnreadable
         }
         model.load()
@@ -590,6 +663,19 @@ class ChatListModelTests {
         assertEquals(listOf("g1"), service.accepted)
         assertEquals(listOf("g2"), service.declined)
         assertNull(model.answering)
+    }
+
+    /** A share from before the person was taken out must not go on to those who are in the group now. */
+    @Test fun whatHasToEndDoesSoBeforeAnInvitationIsAccepted() = runTest {
+        val service = FakeChatService()
+        val order = mutableListOf<String>()
+        val model = ChatListModel(testAccount("me"), service, beforeAccepting = {
+            order += "$it, accepted: ${service.accepted}"
+        })
+        model.accept(testChat("g1", isInvitation = true))
+        model.decline(testChat("g2", isInvitation = true))
+        assertEquals(listOf("g1, accepted: []"), order)
+        assertEquals(listOf("g1"), service.accepted)
     }
 
     @Test fun aRefusedAnswerIsShown() = runTest {

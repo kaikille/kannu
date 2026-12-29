@@ -8,9 +8,11 @@ test device.
 
 As of 2026-12-26 the chat, the voice room with the first round of
 [Voice as in Discord](design.md#voice-as-in-discord), and watching a shared screen are built, and
-guest rooms are not. The library's 269 unit tests pass. In the emulator, on Android 17, so do its 46
-tests against the real MarmotKit and the real WebRTC: two throwaway accounts chat over a local
-relay, two engines link over loopback, and a screen of generated pictures arrives.
+guest rooms are not. Since 2026-12-28 the live map is too, see
+[The map on Android](map.md#the-map-on-android). The 523 unit tests pass. In the emulator, on
+Android 17, so do the 48 tests against the real MarmotKit and the real WebRTC: throwaway accounts
+chat over a local relay and hand out the keys of a location share, two engines link over loopback,
+and a screen of generated pictures arrives.
 
 The app itself was used by hand there on 2026-12-26, on the test relay, with a second device in the
 same emulator that has a made-up voice. Each saw the other come, mute, unmute and deafen, and the
@@ -32,6 +34,9 @@ no other platform's app has been in a room with it.
 | Build tools | Gradle 9.8.1, Android plugin 9.4.1, Kotlin 2.5.0, Compose BOM 2026.12.00 (Compose UI 1.13.1, Material 3 1.5.0), JDK 21 | The newest that [Kotlin's own table](https://kotlinlang.org/docs/gradle-configure-project.html) calls fully supported together: Kotlin 2.5.0 goes up to Gradle 9.8.1 and the Android plugin 9.4.1. Gradle 9.9.4 and the Android plugin 9.5.3 are newer and past that table |
 | MarmotKit | `marmotkit-android-0.21.0.zip` of the release `marmotkit-v0.21.0`, the version of the Mac's MarmotKit and Linux's Marmot C | One runtime on every platform |
 | WebRTC | `libwebrtc.aar` of `webrtc-sdk/android` release v150.7871.10, with the software codecs and the package name `org.webrtc` | Built from commit `45da21b2e4`, the Mac's, [source 18 of the design](design.md#sources). The release also holds a build without software codecs, which has no VP8 of its own, and one under LiveKit's package name |
+| The map | MapLibre Native 13.8.1, `org.maplibre.gl:android-sdk-opengl`, in the app and not in `core`, with its store and its log set in `MapPictures` | [Drawing the map](map.md#drawing-the-map). Its library is 11.1 MB in the app for arm64-v8a and 11.5 MB for x86_64, read from the APK |
+| The keys of a position's events | `secp256k1-kmp` 0.26.0 of ACINQ, Apache License 2.0, a wrapper of libsecp256k1 | Android's own key classes do not have the curve. Linux and Windows build libsecp256k1 itself. Claude, 2026-12-28, not put to a developer |
+| The relays for positions | OkHttp 4.12.0, Apache License 2.0, for their WebSockets | Android has no WebSocket of its own, MarmotKit has no call that sends an event under another key, and MapLibre brings OkHttp anyway. Claude, 2026-12-28, not put to a developer |
 | Pinned downloads | Gradle fetches both archives from their GitHub releases as dependencies, and `gradle/verification-metadata.xml` holds the SHA-256 of these and of every other file the build downloads. A file with another checksum stops the build. The wrapper checks Gradle itself against the checksum in `gradle-wrapper.properties` | Gradle's own mechanism does what `CMakeLists.txt` does on Linux, for every dependency and with no code of Kannu's |
 | Icons | Google's Material Symbols, as vector drawables under `app/src/main/res/drawable/`, under the Apache License 2.0. `app/src/main/assets/licenses/material-symbols.txt` names the files and holds the licence, and travels inside the app | The system's own style, with no icon library to add |
 | Where it builds | In a container, `src/android/container/`, with the JDK, the Android SDK, the emulator and one system image, Android 17 without Google's services. Android Studio opens `src/android` with the same files | Nothing is installed on Akira's desktop |

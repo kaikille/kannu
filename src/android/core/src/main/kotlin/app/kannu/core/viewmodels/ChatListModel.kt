@@ -15,6 +15,8 @@ class ChatListModel(
     val account: Account,
     private val service: ChatService,
     private val retryInterval: Duration = 1.seconds,
+    /** Runs before an invitation is accepted, with its group. */
+    private val beforeAccepting: suspend (String) -> Unit = {},
 ) {
     var chats: List<Chat> by mutableStateOf(emptyList())
         private set
@@ -55,8 +57,10 @@ class ChatListModel(
         }
     }
 
-    suspend fun accept(invitation: Chat) =
-        answer(invitation) { service.acceptInvitation(invitation.id, account) }
+    suspend fun accept(invitation: Chat) = answer(invitation) {
+        beforeAccepting(invitation.id)
+        service.acceptInvitation(invitation.id, account)
+    }
 
     suspend fun decline(invitation: Chat) =
         answer(invitation) { service.declineInvitation(invitation.id, account) }

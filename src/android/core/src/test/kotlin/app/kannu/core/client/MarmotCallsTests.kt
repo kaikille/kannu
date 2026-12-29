@@ -53,16 +53,19 @@ class MarmotCallsTests {
     }
 
     @Test fun aFlowThatOtherThreadsFillGivesTheNewestValueAndThenItsError() {
-        val values = mutableListOf<Int>()
-        assertThrows(KannuError.StorageBusy::class.java) {
-            runBlocking {
-                mappedChannelFlow {
-                    for (value in 1..100) trySend(value)
-                    throw MarmotKitException.RuntimeBusy()
-                }.collect { values += it }
+        // Often, since the reader and the error race.
+        repeat(1000) {
+            val values = mutableListOf<Int>()
+            assertThrows(KannuError.StorageBusy::class.java) {
+                runBlocking {
+                    mappedChannelFlow {
+                        for (value in 1..100) trySend(value)
+                        throw MarmotKitException.RuntimeBusy()
+                    }.collect { values += it }
+                }
             }
+            assertEquals(100, values.last())
         }
-        assertEquals(100, values.last())
     }
 
     @Test fun aReaderThatStopsIsNoError() = runBlocking {

@@ -86,6 +86,7 @@ private fun IncompleteSignOutDialog(result: SignOutResult, onDismiss: () -> Unit
         if (result.areGroupsUnsure) add(stringResource(R.string.sign_out_groups_unsure))
         if (result.isKeyPackageLeft) add(stringResource(R.string.sign_out_key_left))
         if (result.areDevicesNotReached) add(stringResource(R.string.sign_out_devices_not_reached))
+        if (result.isSharingUntold) add(stringResource(R.string.sign_out_sharing_untold))
         if (!result.isRemoved) add(stringResource(R.string.sign_out_not_removed))
     }
     AlertDialog(

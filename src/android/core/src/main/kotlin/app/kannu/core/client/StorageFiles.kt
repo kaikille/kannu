@@ -80,11 +80,13 @@ internal class StorageFiles(rootPath: String) {
 
 private const val UNFINISHED = ".new"
 
-/** Writes [text] so that the file is there whole or as it was, also when the app is ended meanwhile. */
-internal fun File.writeWhole(text: String) {
+/** Writes the text so that the file is there whole or as it was, also when the app is ended meanwhile. */
+internal fun File.writeWhole(text: String) = writeWhole(text.toByteArray())
+
+internal fun File.writeWhole(bytes: ByteArray) {
     val whole = File(path + UNFINISHED)
     FileOutputStream(whole).use {
-        it.write(text.toByteArray())
+        it.write(bytes)
         it.fd.sync()
     }
     if (!whole.renameTo(this)) throw IOException("$name could not be put in place")

@@ -35,8 +35,11 @@ internal fun <T> mappedFlow(body: suspend FlowCollector<T>.() -> Unit): Flow<T> 
 internal fun <T> mappedChannelFlow(body: suspend ProducerScope<T>.() -> Unit): Flow<T> = channelFlow {
     try {
         body()
+    } catch (error: CancellationException) {
+        throw error
     } catch (error: Exception) {
-        throw kannuError(error)
+        // Thrown here, it would cancel a reader that has yet to take the last value.
+        close(kannuError(error))
     }
 }.conflate().flowOn(Dispatchers.IO)
 

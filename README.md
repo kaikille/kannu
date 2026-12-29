@@ -12,7 +12,7 @@ end. People outside the group join a guest room's call from the guests' page,
 | Linux | C++, Qt 6 and QML | chat, the voice room, screen sharing and guest rooms |
 | Mac and iPhone | Swift and SwiftUI | chat, the voice room, screen sharing from the Mac and guest rooms |
 | Windows | C++ and WinUI 3 | chat, the voice room, screen sharing and guest rooms, tried in a virtual machine: [test installer](https://github.com/kaikille/kannu/releases) |
-| Android | Kotlin and Compose | chat, the voice room and watching a shared screen, tried in an emulator |
+| Android | Kotlin and Compose | chat, the voice room, watching a shared screen and the live map, tried in an emulator |
 
 [Design](src/docs/design.md) and [its web pages](https://kaikille.github.io/kannu/specs/),
 [building](src/CLAUDE.md#layout), [setup](src/docs/development.md) and

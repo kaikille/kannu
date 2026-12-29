@@ -33,3 +33,27 @@ data class GroupMessage(
         const val CHAT_KIND = 9
     }
 }
+
+/** Who is in a group, as one look at what is stored here has it. */
+data class GroupRoster(
+    /**
+     * The account can be there without this device, on another one. False too until the person accepts
+     * the invitation, a new one after a removal as well.
+     */
+    val isThisDeviceIn: Boolean = false,
+    /** Rises with every device that comes or goes, and at other changes of the group's keys. */
+    val epoch: ULong = 0u,
+    /** The accounts with the number of devices of each. */
+    val devices: Map<String, Int> = emptyMap(),
+    /**
+     * An admin ended the group for everyone, which other Marmot apps can. This device is not in it
+     * then, and nothing can be sent to it.
+     */
+    val isDisbanded: Boolean = false,
+)
+
+/**
+ * A group's event as MarmotKit keeps it. [isPublished] is false for one of this device's own that
+ * MarmotKit has not handed to the group yet.
+ */
+data class StoredGroupEvent(val message: GroupMessage, val isPublished: Boolean = true)

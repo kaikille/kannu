@@ -36,20 +36,23 @@ icon)
   ;;
 start)
   # No network but its own loopback, which the relay shares: nothing in the emulator reaches a
-  # public relay or a STUN server.
-  docker run -d --rm --init --name "$emulator" --network none --memory 3g --device /dev/kvm \
+  # public relay or a STUN server. At 3 GB the kernel ended it after 20 minutes of drawing maps, whose
+  # names swiftshader_indirect drew as black blots.
+  docker run -d --rm --init --name "$emulator" --network none --memory 5g --device /dev/kvm \
     -v "$src:/kannu/src:ro" "$image" sh -c '
       echo no | avdmanager create avd -n kannu -d pixel_7 \
         -k "system-images;android-37.2;default;x86_64" > /dev/null &&
       exec emulator -avd kannu -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics \
-        -gpu swiftshader_indirect -memory 2048 -cores 4' > /dev/null
-  docker run -d --rm --init --name "$relay" --network "container:$emulator" \
-    scsibug/nostr-rs-relay > /dev/null
+        -gpu swangle -memory 2048 -cores 4' > /dev/null
+  # The program of the relays Kannu uses. One that leaves a request without an answer would have
+  # MarmotKit ask it nothing for a minute, see "Proof that a relay answered" in src/docs/map.md.
+  docker run -d --rm --init --name "$relay" --network "container:$emulator" --tmpfs /app/strfry-db \
+    -v "$src/linux/core/tests/strfry.conf:/etc/strfry.conf:ro" dockurr/strfry:1.1.3 > /dev/null
   docker exec "$emulator" timeout 300 sh -c '
     adb wait-for-device &&
     until [ "$(adb shell getprop sys.boot_completed)" = 1 ]; do sleep 2; done &&
     until [ "$(adb shell id -u)" = 0 ]; do adb root; sleep 1; adb wait-for-device; done &&
-    adb reverse tcp:7777 tcp:8080' > /dev/null
+    adb reverse tcp:7777 tcp:7777' > /dev/null
   ;;
 shots)
   # Every screen of ShotActivity, light, dark, at the largest font and with the phone on its side,

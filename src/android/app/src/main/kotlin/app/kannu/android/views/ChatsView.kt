@@ -5,11 +5,19 @@ import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Badge
@@ -30,8 +38,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -47,6 +57,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import app.kannu.android.R
 import app.kannu.core.models.Chat
 import app.kannu.core.viewmodels.ChatListModel
+import app.kannu.core.viewmodels.LocationSharesModel
 import app.kannu.core.viewmodels.SessionModel
 import app.kannu.core.viewmodels.VoiceRoomModel
 import java.time.Instant
@@ -59,7 +70,8 @@ fun ChatsView(session: SessionModel, ready: SessionModel.Phase.Ready) {
     val account = ready.account
     val service = ready.service
     val voiceRoom = ready.voiceRoom
-    val list = remember { ChatListModel(account, service) }
+    val locations = ready.locations
+    val list = remember { ChatListModel(account, service, beforeAccepting = locations::endBeforeAccepting) }
     val conversations = ready.conversations
     val connection = ready.connection
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -69,27 +81,38 @@ fun ChatsView(session: SessionModel, ready: SessionModel.Phase.Ready) {
     LaunchedEffect(connection, lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { connection.observe() }
     }
+    LaunchedEffect(locations, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { locations.observe() }
+    }
+    LaunchedEffect(list, locations) {
+        snapshotFlow { list.chats.map { it.id } }.collect(locations::follow)
+    }
+    val resources = LocalResources.current
+    val titleOf = { groupId: String -> list.chats.firstOrNull { it.id == groupId }?.title?.text(resources) }
     BackHandler(openChat != null || screen != null) {
         screen = null
         openChat = null
     }
 
     val chat = openChat
-    when {
-        screen == Screen.NewGroup -> NewGroupView(account, service, onClose = { screen = null }) {
-            screen = null
-            openChat = it
-        }
-        screen == Screen.Profile -> ProfileView(session, ready) { screen = null }
-        chat != null -> key(chat) {
-            ConversationView(remember { conversations.of(chat) }, service, voiceRoom, connection.isLost) {
-                openChat = null
+    UnderSharingBar(locations, titleOf, onOpen = { screen = null; openChat = it }) {
+        when {
+            screen == Screen.NewGroup -> NewGroupView(account, service, onClose = { screen = null }) {
+                screen = null
+                openChat = it
             }
+            screen == Screen.Profile -> ProfileView(session, ready, titleOf) { screen = null }
+            chat != null -> key(chat) {
+                ConversationView(
+                    remember { conversations.of(chat) }, service, voiceRoom, locations, connection.isLost,
+                ) { openChat = null }
+            }
+            else -> ChatList(
+                list, session, voiceRoom, connection.isLost, onOpen = { openChat = it },
+                onProfile = { screen = Screen.Profile }, onNewGroup = { screen = Screen.NewGroup })
         }
-        else -> ChatList(
-            list, session, voiceRoom, connection.isLost, onOpen = { openChat = it },
-            onProfile = { screen = Screen.Profile }, onNewGroup = { screen = Screen.NewGroup })
     }
+    SharingDialogs(locations, titleOf)
     ErrorDialog(list.error) { list.error = null }
     conversations.failed?.let { failed ->
         ErrorDialog(failed.error, failed.conversation?.title?.text ?: stringResource(R.string.app_name)) {
@@ -97,6 +120,18 @@ fun ChatsView(session: SessionModel, ready: SessionModel.Phase.Ready) {
         }
     }
     ErrorDialog(voiceRoom.error) { voiceRoom.error = null }
+}
+
+/** Every screen, below the bar of this phone's own shares while there are any. */
+@Composable
+private fun UnderSharingBar(
+    locations: LocationSharesModel, titleOf: (String) -> String?, onOpen: (String) -> Unit,
+    screen: @Composable () -> Unit,
+) = Column {
+    val isSharing = locations.own.isNotEmpty() || locations.start is LocationSharesModel.Start.Trying
+    val top = WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Top)
+    if (isSharing) SharingBar(locations, titleOf, onOpen)
+    Box(Modifier.weight(1f).then(if (isSharing) Modifier.consumeWindowInsets(top) else Modifier)) { screen() }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

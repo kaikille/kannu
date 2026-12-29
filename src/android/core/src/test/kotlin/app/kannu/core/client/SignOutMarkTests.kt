@@ -22,7 +22,7 @@ class SignOutMarkTests {
         assertEquals(SignOutResult.interrupted, mark.read())
         val result = SignOutResult(
             groupsNotLeft = 2, groupsOfOtherDevice = 1, isKeyPackageLeft = true, areDevicesNotReached = true,
-            isRemoved = false, areGroupsUnsure = true)
+            isRemoved = false, areGroupsUnsure = true, isSharingUntold = true)
         mark.write(result)
         assertEquals(emptyList<String>(), storage.list().orEmpty().toList())
         storage.deleteRecursively()
@@ -32,6 +32,13 @@ class SignOutMarkTests {
         mark.clear()
         assertNull(mark.read())
         assertEquals(listOf("marmot"), folder.root.list().orEmpty().toList())
+    }
+
+    @Test fun aMarkFromBeforeTheLiveMapIsRead() {
+        File("${storage.path}.sign-out").writeText(
+            """{"groupsNotLeft":1,"groupsOfOtherDevice":0,"isKeyPackageLeft":false,""" +
+                """"areDevicesNotReached":false,"isRemoved":true,"areGroupsUnsure":false}""")
+        assertEquals(SignOutResult(groupsNotLeft = 1), SignOutMark(storage.path).read())
     }
 
     @Test fun aMarkCutOffInTheMiddleSaysTheSignOutWasInterrupted() {

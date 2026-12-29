@@ -28,6 +28,7 @@ dependencies {
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.compose.material3)
     implementation(libs.compose.ui)
+    implementation(libs.maplibre)
 
     debugImplementation(project(":testing"))
 }

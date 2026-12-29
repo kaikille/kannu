@@ -149,10 +149,10 @@ class StorageTests {
         val client = open()
         val account = client.createAccount()
         var mark: SignOutResult? = null
-        val result = client.signOut(account) {
+        val result = client.signOut(account, leaveRooms = {
             mark = client.unreadSignOut()
             throw KannuError.Other("a room was not left")
-        }
+        })
         assertEquals(SignOutResult.interrupted, mark)
         assertTrue(result.isRemoved)
         assertEquals(result, client.unreadSignOut())
@@ -167,7 +167,7 @@ class StorageTests {
         assertTrue(File("${configuration.rootPath}.sign-out.new").mkdirs())
 
         var wereRoomsLeft = false
-        val error = runCatching { client.signOut(account) { wereRoomsLeft = true } }.exceptionOrNull()
+        val error = runCatching { client.signOut(account, leaveRooms = { wereRoomsLeft = true }) }.exceptionOrNull()
         assertEquals(KannuError.StorageNotWritable, error)
         assertFalse(wereRoomsLeft)
         assertEquals(listOf(account), client.accounts())

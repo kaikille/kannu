@@ -9,7 +9,8 @@ words, and "Judgement" marks one with no source. It is a spec that every platfor
 as [The voice room](design.md#the-voice-room) is for a group's room. Built on 2026-12-23: the rules
 in `kannu_core`, which Linux and Windows share, behind interfaces for the relays and for where the
 shares are kept. Built and tested on Linux; the Windows build has the files on its list and was not
-run with them. No app shows a map or sends a position yet.
+run with them. Built on 2026-12-28: the Android app, which shares and watches, see
+[The map on Android](#the-map-on-android).
 
 Four choices were open. Doing as Mismeet does [9] settles the first two and part of the others. The
 rest are Claude's:
@@ -811,6 +812,48 @@ archives hold a framework of the same name.
   `MLNOfflineStorage`, whose `resetDatabaseWithCompletionHandler:` does it. There it is
   `Library/Application Support/<bundle identifier>/.mapbox`, and MapLibre's requests leave nothing
   in the system's cache of web requests, by its code at both releases.
+
+### The map on Android
+
+Built on 2026-12-28, by Claude, without [the places](#places-on-the-map) and
+[an area saved on the device](#the-map-on-the-device):
+
+| Part | What it does |
+| --- | --- |
+| The button | A map in the chat's header, with how many share while anyone does. It is counted from the group's stored events, so no relay for positions is asked before the map is open |
+| The map | Fills the screen, with the members in a sheet over its lowest third that is dragged up. It is drawn by MapLibre. The marks, the names, the circle of how accurate a position is, the scale and the credit are drawn by the app over it |
+| Two buttons | One shows everyone. One shows where this phone is, which it measures then and shares with nobody |
+| The own share | The sheet's first row, a switch. Kannu's own page comes before the system's question, once on each phone, and a dialog that names the group and asks for how long comes before every start |
+| A person | Age of the position, distance and until when. A tap shows the accuracy and Directions, which opens a `geo:` address with the position and no name in whichever maps app the phone has |
+| The bar | On every screen of Kannu while a share runs, starts or is paused, with Stop, Give up or Go on. A tap opens the chat. The profile lists every share |
+| While Kannu is closed | `LocationService` holds the location and the notice with Stop, and an alarm sends every 10 minutes, and once more a minute after a send that no relay took. What is left to tell after a Stop is sent by a job that waits for a network, 10 minutes later at the earliest |
+| A share the system ended | Paused, with a notice of its own whose tap opens Kannu, where Go on starts it again. One that ended in the system's Task Manager counts as Stop, from Android 11 on, whose record of it Android 8 to 10 do not have |
+
+- A start that gets no answer from the group's relay tries again by itself, a second after each try,
+  for a minute. The bar and the switch's row say that it waits, with a button that gives up. MarmotKit
+  names a group only some seconds after this phone joined it.
+- Without the permission the switch leads to a dialog that says so and opens the system's settings.
+  A share whose permission was taken away ends at the next alarm or when Kannu opens, since nothing
+  is left that could move it, and the others are told.
+- The two styles come from OpenFreeMap's Liberty and Dark by
+  `src/android/scripts/make-map-styles.sh`, which takes the layers of places out and has names in the
+  local language. They lie in the app.
+- MapLibre's own log is off, since it holds the address of a picture. Its store is emptied at a
+  sign-out, and so is the file of shares.
+- After 10 seconds without a picture the map says that it did not load. The people stay on it.
+
+Tested on 2026-12-28 with made-up positions. The rules, the two fixed examples and the transport
+have unit tests, the transport's against a web server on 127.0.0.1. In the emulator, over strfry
+with 20 ms each way before it, three accounts handed out a share's keys, and someone taken out of
+the group read no later position, in three rounds of three. The positions themselves went to a relay
+in memory there. With a relay that answers at once the share did not start, see
+[Proof that a relay answered](#proof-that-a-relay-answered). The screens were drawn as pictures, in
+light, dark, at the largest font and on their side, with the map from tiles on the same machine, and
+looked at.
+
+Not checked: a real phone, and with it a real position, the alarms of a sleeping phone and what a
+share costs the battery; the two relays for positions and OpenFreeMap's own server, which no test
+asks.
 
 ### The first try on the Mac
 

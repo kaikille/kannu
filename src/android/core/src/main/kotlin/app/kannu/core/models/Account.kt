@@ -35,6 +35,11 @@ data class SignOutResult(
      * MarmotKit's answer, no relay was reached, or MarmotKit could not read its chats.
      */
     val areGroupsUnsure: Boolean = false,
+    /**
+     * True when some chat may not have heard that the account's location share ended, so that the last
+     * position can stay readable there for up to a day.
+     */
+    val isSharingUntold: Boolean = false,
 ) {
     val isComplete: Boolean get() = this == SignOutResult()
 

@@ -32,8 +32,11 @@ import kotlinx.coroutines.withContext
 class SessionModel(
     private val scope: CoroutineScope,
     private val makeEngine: () -> CallEngine,
+    private val makeLocations: (CoroutineScope, Account, ChatService) -> LocationSharesModel,
     private val callChoices: KeptCallChoices = KeptCallChoices(scope),
     private val setupPollInterval: Duration = 1.seconds,
+    /** Deletes what the app keeps of an account beside the storage. It runs when there is no account. */
+    private val forget: () -> Unit = {},
     private val makeService: suspend () -> ChatService,
 ) {
     sealed interface Phase {
@@ -46,6 +49,7 @@ class SessionModel(
         data class Ready(
             val account: Account, val service: ChatService, val voiceRoom: VoiceRoomModel,
             val conversations: ConversationModels, val connection: ConnectionModel,
+            val locations: LocationSharesModel,
         ) : Phase
 
         /** Shown alone: a group made meanwhile would be neither left nor named. */
@@ -57,6 +61,10 @@ class SessionModel(
 
     /** The account's room, also while it signs out, until the device has left it. */
     var voiceRoom: VoiceRoomModel? by mutableStateOf(null)
+        private set
+
+    /** The account's location shares, also while it signs out. */
+    var locations: LocationSharesModel? by mutableStateOf(null)
         private set
 
     /** Null once the account's relay lists and KeyPackage are published. */
@@ -105,8 +113,10 @@ class SessionModel(
             service = opened
         } catch (error: Exception) {
             // An open service holds the storage's lock, and the next try would find it busy.
-            withContext(NonCancellable) { opened?.let { close(it) } }
-            leaveAccount()
+            withContext(NonCancellable) {
+                leaveAccount()
+                opened?.let { close(it) }
+            }
             if (error is CancellationException) throw error
             phase = Phase.Unavailable(KannuError.of(error))
         } finally {
@@ -147,14 +157,17 @@ class SessionModel(
         isSignOutUnfinished = false
         signOutResult = null
         try {
-            signOutResult = service.signOut(ready.account) {
-                // The service calls this on a thread of its own.
-                withContext(scope.coroutineContext.minusKey(Job)) { ready.voiceRoom.leave() }
-            }
+            // The service calls these on a thread of its own.
+            val main = scope.coroutineContext.minusKey(Job)
+            signOutResult = service.signOut(
+                ready.account, leaveRooms = { withContext(main) { ready.voiceRoom.leave() } },
+                endShares = { withContext(main) { ready.locations.endAll() } })
         } catch (error: KannuError) {
             this.error = error
             if (isListed(ready.account, service)) {
-                phase = ready
+                // The shares may have ended for good on the way.
+                ready.locations.close()
+                phase = ready.copy(locations = makeLocations(scope, ready.account, service).also { locations = it })
                 return@work
             }
         }
@@ -166,8 +179,10 @@ class SessionModel(
     }
 
     /** Drops what [enter] set up. */
-    private fun leaveAccount() {
+    private suspend fun leaveAccount() {
         voiceRoom = null
+        locations?.close()
+        locations = null
         roomWatch?.cancel()
         setupWatch?.cancel()
         pendingSetup = null
@@ -206,6 +221,7 @@ class SessionModel(
         if (account == null) {
             // They name accounts, and a new account's calls begin with none of them.
             callChoices.forget()
+            forget()
             phase = Phase.Welcome
             return
         }
@@ -234,8 +250,11 @@ class SessionModel(
         roomWatch?.cancel()
         roomWatch = scope.launch { voiceRoom.observe() }
         this.voiceRoom = voiceRoom
+        val locations = makeLocations(scope, account, service)
+        this.locations = locations
         phase = Phase.Ready(
-            account, service, voiceRoom, ConversationModels(account, service, scope), ConnectionModel(service))
+            account, service, voiceRoom, ConversationModels(account, service, scope), ConnectionModel(service),
+            locations)
         CallLog.note { "signed in as ${account.npub}" }
         setupWatch?.cancel()
         setupWatch = scope.launch { watchSetup(account, service) }
