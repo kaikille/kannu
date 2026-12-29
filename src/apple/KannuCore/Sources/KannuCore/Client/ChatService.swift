@@ -12,6 +12,11 @@ public protocol ChatService: Sendable {
     func connectivityRestored() async
     /// Whether any relay is connected now.
     func isConnected() async -> Bool
+    /// The groups among these whose relays answered in this call, with everything they had to say
+    /// taken in, so that the rosters are as the relays have them. Takes 3 to 11 seconds, and some
+    /// 12 more for each message that the account is sending to a silent relay. Throws when
+    /// MarmotKit cannot tell.
+    func catchUp(_ groupIDs: [String], account: Account) async throws -> Set<String>
 
     func accounts() async throws -> [Account]
     func createAccount() async throws -> Account
@@ -34,6 +39,8 @@ public protocol ChatService: Sendable {
     func declineInvitation(toGroup groupID: String, account: Account) async throws
     /// The accounts in the group now, each once however many devices it has there.
     func members(ofGroup groupID: String, account: Account) async throws -> [GroupMember]
+    /// Who is in the group, as this device has it. `catchUp` says whether that is still so.
+    func roster(ofGroup groupID: String, account: Account) async throws -> GroupRoster
 
     func chats(of account: Account) async throws -> AsyncThrowingStream<[Chat], Error>
     /// When the stream ends by itself, the next one of the same chat still has the older messages read for it.
@@ -54,12 +61,20 @@ public protocol ChatService: Sendable {
     func markRead(messageID: String, inGroup groupID: String, account: Account) async throws
 
     /// Sends an app-defined event to the group, encrypted like any message. The voice room's
-    /// events and location updates go through here.
+    /// events and a location share's go through here. False when MarmotKit holds it back, to send
+    /// it later or to drop it.
+    @discardableResult
     func sendGroupEvent(
         kind: UInt64, content: String, tags: [[String]], toGroup groupID: String, account: Account
-    ) async throws
+    ) async throws -> Bool
     /// Every group event of every account on this device, from the moment of the call.
     func groupEvents() async -> AsyncStream<GroupEvent>
+    /// The group's events of these kinds that this device has stored, the newest last. One the
+    /// group went on without is not among them. One of this device's own that was dropped stays, as
+    /// not published.
+    func storedGroupEvents(
+        inGroup groupID: String, kinds: [UInt64], account: Account
+    ) async throws -> [StoredGroupEvent]
 }
 
 public enum KannuError: Error, Sendable, Equatable {
@@ -75,6 +90,8 @@ public enum KannuError: Error, Sendable, Equatable {
     case screenRecordingDenied
     /// No relay took a guest room's event.
     case guestRelaysUnreachable
+    /// No relay of a group answered, so a location share could not start there.
+    case groupRelaysUnreachable
     /// MarmotKit's own description, for errors the app has no wording for.
     case other(String)
 }

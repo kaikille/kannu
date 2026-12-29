@@ -189,9 +189,34 @@ enum Mapping {
         switch event {
         // It names no member as removed, and the member list goes on naming all of them.
         case .groupStateChanged(_, _, change: "group_disbanded", _): .ended
-        case .epochChanged, .groupStateChanged, .commitRolledBack, .localGroupCopyRestored: .stateChanged
+        case .epochChanged, .groupStateChanged, .commitRolledBack, .localGroupCopyRestored,
+            // A stored event the group went on without, such as a location share's.
+            .appMessageInvalidated:
+            .stateChanged
         case .localGroupCopyTerminated: .ended
         default: nil
+        }
+    }
+
+    static func roster(_ roster: GroupRosterFfi, isInvitation: Bool) -> GroupRoster {
+        // MarmotKit goes on counting the account as a member of a group that was disbanded, and
+        // counts it as one from the invitation on.
+        let isDisbanded = roster.lifecycleState == .disbanded
+        return GroupRoster(
+            isThisDeviceIn: roster.selfMembership == .member && !isInvitation && !isDisbanded, epoch: roster.epoch,
+            devices: Dictionary(
+                roster.members.map { ($0.memberIdHex, Int($0.deviceCount)) }, uniquingKeysWith: { _, last in last }),
+            isDisbanded: isDisbanded)
+    }
+
+    static func storedGroupEvents(_ records: [AppMessageRecordFfi]) -> [StoredGroupEvent] {
+        records.filter { !$0.invalidated }.map {
+            StoredGroupEvent(
+                message: GroupMessage(
+                    id: $0.messageIdHex, senderID: $0.sender, kind: $0.kind, content: $0.plaintext,
+                    tags: $0.tags.map(\.values), sentAt: date($0.recordedAt)),
+                // MarmotKit gives an own event its epoch once it is published.
+                isPublished: $0.direction != "sent" || $0.sourceEpoch != nil)
         }
     }
 
@@ -203,6 +228,8 @@ enum Mapping {
             "group \(groupID.prefix(8)): joined"
         case .groupStateUpdated(_, _, let groupID):
             "group \(groupID.prefix(8)): state updated"
+        case .groupEvent(_, _, let groupID, .appMessageInvalidated(_, let epoch, let reason, _)):
+            "group \(groupID.prefix(8)): went on without an event of epoch \(epoch), \(reason)"
         case .groupEvent(_, _, let groupID, let event):
             "group \(groupID.prefix(8)): \(event)"
         case .accountError(_, _, let message):

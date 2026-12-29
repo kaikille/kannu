@@ -59,7 +59,8 @@ public:
     std::string secretKey(const Account& account) override;
     OnlyAdminChats onlyAdminChats(const Account& account) override;
     SignOutResult signOut(const Account& account,
-                          const std::function<void()>& leaveRooms = {}) override;
+                          const std::function<void()>& leaveRooms = {},
+                          const std::function<bool()>& endShares = {}) override;
     std::optional<SignOutResult> unreadSignOut() override;
     void signOutWasRead() override;
 

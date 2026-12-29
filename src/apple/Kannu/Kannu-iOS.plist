@@ -5,6 +5,16 @@
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>audio</string>
+		<string>location</string>
+		<string>fetch</string>
 	</array>
+	<key>BGTaskSchedulerPermittedIdentifiers</key>
+	<array>
+		<string>app.kannu.ios.location-refresh</string>
+	</array>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Kannu sends your position, encrypted, to the members of a group you choose, for as long as you share it there.</string>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>With Always, the members of a group you share your position with see you move also while Kannu is closed. Kannu asks where you are only while you share or have the map open.</string>
 </dict>
 </plist>

@@ -58,6 +58,7 @@ struct ConversationView: View {
                 composer
             }
         }
+        .modifier(LiveMapButton(conversation: model, service: service))
         .navigationTitle(model.conversation?.title.text ?? Text(verbatim: ""))
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)

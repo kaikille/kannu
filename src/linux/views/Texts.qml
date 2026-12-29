@@ -160,6 +160,45 @@ QtObject {
                                        : qsTr("The others hear what is louder than this.")
     }
 
+    // A member on the map and in the list beside it.
+    function onTheMap(name, isOwn) {
+        return isOwn ? qsTr("You") : name || qsTr("A member")
+    }
+
+    // What the list says of a member's location. age is in seconds, and until is no valid date for
+    // a share that runs until the person stops it.
+    function sharedLocation(isSharing, hasPosition, isSilent, age, until) {
+        if (!isSharing) return qsTr("Does not share")
+        const last = hasPosition ? positionAge(age)
+                                 : isSilent ? qsTr("No position for a day") : qsTr("No position yet")
+        if (isNaN(until)) return last
+        const isSoon = until - new Date() < 24 * 3600 * 1000
+        return qsTr("%1, until %2").arg(last)
+                                   .arg(isSoon ? time(until)
+                                               : until.toLocaleString(Qt.locale(),
+                                                                      Locale.ShortFormat))
+    }
+    function positionAge(age) {
+        if (age < 60) return qsTr("Just now")
+        if (age < 3600) return qsTr("%1 min ago").arg(Math.floor(age / 60))
+        return qsTr("%1 h ago").arg(Math.floor(age / 3600))
+    }
+
+    // How far a stop came. On a computer it ends a share that the person's phone runs.
+    function stoppedShare(stopped) {
+        switch (stopped) {
+        case Kannu.StoppedShare.Waiting:
+            return qsTr("Your phone may not have heard of the stop yet, and may go on sharing until it does. Kannu goes on trying. Your last position can stay readable to the group for up to a day.")
+        case Kannu.StoppedShare.NotKept:
+            return qsTr("Your phone may not have heard of the stop yet, and this computer could not save it. Leave Kannu open, or stop sharing on your phone.")
+        }
+        return ""
+    }
+
+    function distance(metres) {
+        return metres < 1000 ? qsTr("%1 m").arg(metres) : qsTr("%1 km").arg(metres / 1000)
+    }
+
     // Milliseconds in whole tenths of a second.
     function seconds(milliseconds) {
         return qsTr("%1 s").arg((milliseconds / 1000).toLocaleString(Qt.locale(), "f", 1))
@@ -342,6 +381,8 @@ QtObject {
             left.push(qsTr("Signing out was cut short, so Kannu does not know whether you left every chat. Some may still list you as a member."))
         else if (notice.areGroupsUnsure)
             left.push(qsTr("Kannu does not know whether every chat heard that you left. Some may still list you as a member."))
+        if (notice.isSharingUntold)
+            left.push(qsTr("Not every chat may know yet that you no longer share your location. Your last position can stay readable to the group for up to a day."))
         if (notice.isKeyPackageLeft)
             left.push(qsTr("A relay may still offer your key for invitations to this device. People can go on inviting you, but this device no longer receives it."))
         if (notice.areDevicesNotReached)

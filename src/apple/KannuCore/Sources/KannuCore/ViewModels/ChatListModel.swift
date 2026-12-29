@@ -14,11 +14,17 @@ public final class ChatListModel {
 
     @ObservationIgnored private let service: any ChatService
     @ObservationIgnored private let retryInterval: Duration
+    @ObservationIgnored private let willAccept: (_ groupID: String) async -> Void
 
-    public init(account: Account, service: any ChatService, retryInterval: Duration = .seconds(1)) {
+    /// `willAccept` is seen to its end before MarmotKit learns that the person accepted.
+    public init(
+        account: Account, service: any ChatService, retryInterval: Duration = .seconds(1),
+        willAccept: @escaping (_ groupID: String) async -> Void = { _ in }
+    ) {
         self.account = account
         self.service = service
         self.retryInterval = retryInterval
+        self.willAccept = willAccept
     }
 
     /// Follows the account's chat list until the view goes away.
@@ -35,7 +41,10 @@ public final class ChatListModel {
     }
 
     public func accept(_ invitation: Chat) async {
-        await answer(invitation) { try await self.service.acceptInvitation(toGroup: invitation.id, account: self.account) }
+        await answer(invitation) {
+            await self.willAccept(invitation.id)
+            try await self.service.acceptInvitation(toGroup: invitation.id, account: self.account)
+        }
     }
 
     public func decline(_ invitation: Chat) async {

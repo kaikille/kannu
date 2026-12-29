@@ -12,6 +12,8 @@ Page {
     // Whether the chat list is behind this one, and back() returns to it.
     property bool hasBack: false
     readonly property bool hasTurn: hasBack && visible
+    // Whether the chat's map is open.
+    property bool isMapOpen: false
     // Whether a dialog or a menu has the keyboard. The window's KeyboardKeeper hands it on once
     // that closes.
     readonly property bool isBehindPopup: {
@@ -21,6 +23,13 @@ Page {
     }
 
     signal back()
+    // The map is to open, or to close.
+    signal mapToggled()
+
+    // What had the keyboard went with the map.
+    onIsMapOpenChanged: {
+        if (!isMapOpen) Qt.callLater(() => mapButton.forceActiveFocus(Qt.OtherFocusReason))
+    }
 
     // The chat takes the list's place.
     onHasTurnChanged: {
@@ -55,6 +64,21 @@ Page {
                     textFormat: Text.PlainText
                     font.bold: true
                     elide: Text.ElideRight
+                }
+                ToolButton {
+                    id: mapButton
+
+                    readonly property int sharing: page.session.locations?.counts[page.model.groupId]
+                                                   ?? 0
+
+                    visible: page.session.locations !== null && page.model.isLoaded
+                             && !page.model.isInvitation
+                    text: sharing > 0 ? qsTr("Map (%1)").arg(sharing) : qsTr("Map")
+                    icon.name: "mark-location"
+                    checked: page.isMapOpen
+                    Accessible.name: sharing > 0 ? qsTr("Map, %1 sharing their location").arg(sharing)
+                                                 : qsTr("Map")
+                    onClicked: page.mapToggled()
                 }
                 ToolButton {
                     text: qsTr("Invite")
@@ -569,5 +593,8 @@ Page {
         model: page.model
     }
 
-    Component.onCompleted: page.model.observe()
+    Component.onCompleted: {
+        page.model.observe()
+        page.session.locations?.follow(page.model.groupId)
+    }
 }

@@ -12,14 +12,14 @@ struct VoiceRoomBar: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack {
+            RoomLine {
                 Label("Voice room", systemImage: "waveform")
                     .font(.headline)
                 if isHere {
                     SpeakingMark("You are speaking", isOn: voice.isSpeaking)
                     RoomStateText(connection: voice.connection)
                 }
-                Spacer()
+            } buttons: {
                 CallSoundButton(choices: voice.choices)
                 if isHere {
                     VoiceRoomControls(voice: voice)
@@ -144,6 +144,25 @@ private struct ParticipantRow: View {
         case .muted: Label("Muted", systemImage: "mic.slash")
         case .link(let link): Label(link.text, systemImage: link.symbol)
         }
+    }
+}
+
+/// A room's name and its buttons in its chat, on two lines where the map leaves the chat too narrow
+/// for one.
+struct RoomLine<Name: View, Buttons: View>: View {
+    @ViewBuilder let name: Name
+    @ViewBuilder let buttons: Buttons
+    @State private var isNarrow = false
+
+    var body: some View {
+        let line = isNarrow ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout())
+        line {
+            HStack { name }
+            if !isNarrow { Spacer() }
+            HStack { buttons }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .onGeometryChange(for: Bool.self) { $0.size.width < 320 } action: { isNarrow = $0 }
     }
 }
 

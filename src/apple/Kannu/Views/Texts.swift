@@ -19,6 +19,7 @@ extension KannuError {
             "Kannu may not record the screen. Allow it in the system's privacy settings, then share again."
         case .guestRelaysUnreachable:
             "No relay took the guest room's events. Check the connection and try again."
+        case .groupRelaysUnreachable: "No relay of this group answers. Try again."
         case .other(let details): "Something went wrong: \(details)"
         }
     }

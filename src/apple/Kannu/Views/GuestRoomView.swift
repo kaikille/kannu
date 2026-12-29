@@ -12,11 +12,11 @@ struct GuestRoomBar: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack {
+            RoomLine {
                 Label("Guest room", systemImage: "person.2.wave.2")
                     .font(.headline)
                 if isHere { RoomStateText(connection: guests.room.connection) }
-                Spacer()
+            } buttons: {
                 if isHere {
                     GuestRoomControls(guests: guests)
                 } else if guests.open[groupID] != nil {

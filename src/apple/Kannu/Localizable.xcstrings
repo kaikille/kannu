@@ -1,6 +1,9 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "[OpenFreeMap](https://openfreemap.org) [© OpenMapTiles](https://www.openmaptiles.org/) Data from [OpenStreetMap](https://www.openstreetmap.org/copyright)" : {
+
+    },
     "%@ (deafened)" : {
 
     },
@@ -54,6 +57,16 @@
     "%@ was removed." : {
 
     },
+    "%@, until %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@, until %2$@"
+          }
+        }
+      }
+    },
     "%@: %@" : {
       "localizations" : {
         "en" : {
@@ -65,6 +78,12 @@
       }
     },
     "%lld decibels below the loudest" : {
+
+    },
+    "%lld h ago" : {
+
+    },
+    "%lld min ago" : {
 
     },
     "%lld unread messages" : {
@@ -89,6 +108,9 @@
         }
       }
     },
+    "1 hour" : {
+
+    },
     "A guest" : {
 
     },
@@ -107,6 +129,9 @@
     "Accept" : {
 
     },
+    "Accurate to %@" : {
+
+    },
     "Add" : {
 
     },
@@ -114,6 +139,9 @@
 
     },
     "Another copy of Kannu is using the same storage. Close it and try again." : {
+
+    },
+    "Another device of yours shares your location here." : {
 
     },
     "Ask each person for their public key. They find it under Your key." : {
@@ -152,6 +180,12 @@
     "Close full screen" : {
 
     },
+    "Close the map" : {
+
+    },
+    "Closer" : {
+
+    },
     "connected" : {
 
     },
@@ -188,6 +222,12 @@
     "Could not connect" : {
 
     },
+    "Could not start sharing. No relay of this group answers. Try again." : {
+
+    },
+    "Could not start sharing. Try again." : {
+
+    },
     "Create" : {
 
     },
@@ -212,7 +252,13 @@
     "Delete" : {
 
     },
+    "Directions" : {
+
+    },
     "Discard" : {
+
+    },
+    "Does not share" : {
 
     },
     "Done" : {
@@ -242,13 +288,25 @@
     "Everything with your friends, in one app. Your identity is a Nostr key that stays on this device." : {
 
     },
+    "Farther" : {
+
+    },
     "Find speech automatically" : {
 
     },
     "Follow list" : {
 
     },
+    "For how long?" : {
+
+    },
     "Give this key to the people who should be able to invite you. It is safe to share." : {
+
+    },
+    "Give up" : {
+
+    },
+    "Go to my position" : {
 
     },
     "Group name" : {
@@ -290,6 +348,9 @@
     "Invite" : {
 
     },
+    "It goes on while Kannu is closed, if you let Kannu use your location always. After the phone restarts, it may wait until you open Kannu." : {
+
+    },
     "Join" : {
 
     },
@@ -300,6 +361,9 @@
 
     },
     "Joining here leaves the voice room you are in." : {
+
+    },
+    "Just now" : {
 
     },
     "Kannu" : {
@@ -321,6 +385,9 @@
 
     },
     "Kannu may not use the microphone. Allow it in System Settings under Privacy & Security, Microphone, then join again." : {
+
+    },
+    "Kannu may not use your location. Allow it in Settings, then share again." : {
 
     },
     "Kannu publishes nothing for this key before you approve it." : {
@@ -351,6 +418,12 @@
 
     },
     "Make a guest room" : {
+
+    },
+    "Map" : {
+
+    },
+    "Map, %lld sharing their location" : {
 
     },
     "Member of the group" : {
@@ -395,6 +468,21 @@
     "No other sign-in records were found on the relays that answered." : {
 
     },
+    "No position for a day" : {
+
+    },
+    "No position has come yet." : {
+
+    },
+    "No position yet" : {
+
+    },
+    "No relay of this group answers. The others get no new position until one does." : {
+
+    },
+    "No relay of this group answers. Try again." : {
+
+    },
     "No relay took the guest room's events. Check the connection and try again." : {
 
     },
@@ -405,6 +493,12 @@
 
     },
     "Nobody else is here yet." : {
+
+    },
+    "Nobody shares their location with this chat now." : {
+
+    },
+    "Nobody shares their location with this chat now. Sharing starts on a phone." : {
 
     },
     "Noise suppression" : {
@@ -428,6 +522,9 @@
     "OK" : {
 
     },
+    "Only the members of %@ see where you are, from now until sharing ends." : {
+
+    },
     "Open Settings" : {
 
     },
@@ -438,6 +535,18 @@
 
     },
     "Other sign-ins could not be checked." : {
+
+    },
+    "Others see only roughly where you are. For the exact place, turn on Precise Location for Kannu in Settings." : {
+
+    },
+    "Others see you move only while Kannu is open." : {
+
+    },
+    "Others see you move only while Kannu is open. To share while it is closed too, let Kannu use your location always, in Settings." : {
+
+    },
+    "Others see you move only while Kannu is open. To share while it is closed too, turn on Background App Refresh in Settings, for Kannu and for the whole phone. Low Power Mode turns it off too." : {
 
     },
     "People" : {
@@ -506,13 +615,37 @@
     "Sent" : {
 
     },
+    "Share my location" : {
+
+    },
     "Share screen" : {
+
+    },
+    "Share your location" : {
 
     },
     "Sharing a screen" : {
 
     },
+    "Sharing has stopped. Kannu could not write that down, so sharing may start again if Kannu is closed before the phone has free space." : {
+
+    },
+    "Sharing has stopped. Your last position can stay readable to the group for up to a day." : {
+
+    },
+    "Sharing your location with %@" : {
+
+    },
+    "Show everyone" : {
+
+    },
     "Show full screen" : {
+
+    },
+    "Show more of the list" : {
+
+    },
+    "Show more of the map" : {
 
     },
     "Shows while you are in a call with someone, unmuted" : {
@@ -551,7 +684,19 @@
     "Speaking" : {
 
     },
+    "Stop" : {
+
+    },
+    "Stop all" : {
+
+    },
+    "Stop in Kannu ends it at once. Taking the permission away in the phone's settings ends it only when Kannu next runs." : {
+
+    },
     "Stop sharing" : {
+
+    },
+    "Stop sharing your location with %@" : {
 
     },
     "System default" : {
@@ -587,6 +732,18 @@
     "The guest room was ended." : {
 
     },
+    "The map comes from OpenFreeMap's server, which sees the area you look at." : {
+
+    },
+    "The map did not load. Kannu goes on trying." : {
+
+    },
+    "The others have no position of yours. A relay refused it for its time. Check the phone's date and time." : {
+
+    },
+    "The others have no position of yours. No relay has taken one." : {
+
+    },
     "The others hear everything your microphone picks up." : {
 
     },
@@ -600,6 +757,12 @@
 
     },
     "The others hear you." : {
+
+    },
+    "The others see your position of %@. A relay refused a newer one for its time. Check the phone's date and time." : {
+
+    },
+    "The others see your position of %@. No relay has taken a newer one." : {
 
     },
     "They work in every program while you are in a room. In Kannu itself ⇧⌘M mutes and ⇧⌘D deafens." : {
@@ -626,6 +789,18 @@
     "Unnamed group" : {
 
     },
+    "Until %@" : {
+
+    },
+    "Until I stop" : {
+
+    },
+    "Until the end of the day" : {
+
+    },
+    "Until you stop" : {
+
+    },
     "Use Kannu's relays" : {
 
     },
@@ -633,6 +808,9 @@
 
     },
     "Volume of %@" : {
+
+    },
+    "Waiting for the group's relay" : {
 
     },
     "What was found cannot be used." : {
@@ -665,7 +843,19 @@
     "Your key" : {
 
     },
+    "Your location" : {
+
+    },
     "Your microphone" : {
+
+    },
+    "Your phone may not have heard of the stop yet, and may go on sharing until it does. Kannu goes on trying. Your last position can stay readable to the group for up to a day." : {
+
+    },
+    "Your phone may not have heard of the stop yet, and this computer could not save it. Leave Kannu open, or stop sharing on your phone." : {
+
+    },
+    "Your phone shares your location with this chat." : {
 
     },
     "Your sound does not go out" : {

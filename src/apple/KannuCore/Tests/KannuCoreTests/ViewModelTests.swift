@@ -95,6 +95,176 @@ import Testing
         run.cancel()
         #expect(entered)
     }
+
+    // MARK: The live map's shares
+
+    /// Alice's phone, whose app closed before it could tell the group of a share's end, and which
+    /// still cannot until its group can be read.
+    private func phoneThatOwesAnEnd() async throws -> MapDevice {
+        let phone = try await MapDevice(MapWorld(), "alice")
+        try await phone.shares.start(in: "group")
+        await phone.service.set(rosterFailure: .other("no"), ofGroup: "group")
+        await phone.shares.endBeforeAccepting("group")
+        try await phone.restart()
+        #expect(phone.kept.count == 1)
+        await phone.service.set(accounts: [.test("alice")])
+        return phone
+    }
+
+    private func isEndTold(_ phone: MapDevice) async -> Bool {
+        let sent = await phone.sent
+        return sent.count == 2 && sent[1] == .off(sent[0].share)
+    }
+
+    private func session(
+        _ device: MapDevice, phone: FakePhoneLocation? = nil, opens: @escaping @Sendable () throws -> Void = {}
+    ) -> SessionModel {
+        let shares = device.shares
+        return SessionModel(
+            makeShares: { account, _ in
+                #expect(account.id == "alice")
+                try opens()
+                return shares
+            }, phone: phone
+        ) { device.service }
+    }
+
+    @Test func theStartGoesOnWithWhatIsLeftOfTheShares() async throws {
+        let phone = try await phoneThatOwesAnEnd()
+        await phone.service.set(rosterFailure: nil, ofGroup: "group")
+        let model = session(phone)
+        #expect(model.shares == nil)
+        await model.load()
+        #expect(await eventually { await isEndTold(phone) })
+        #expect(model.shares === phone.shares)
+    }
+
+    @Test func aReturnToTheAppOrOfTheNetworkGoesOnWithThemToo() async throws {
+        for returns in [SessionModel.becameActive, SessionModel.resumeShares] {
+            let phone = try await phoneThatOwesAnEnd()
+            let model = session(phone)
+            await model.load()
+            #expect(await eventually { model.shares != nil })
+            await settle()
+            #expect(await phone.sent.count == 1)
+            await phone.service.set(rosterFailure: nil, ofGroup: "group")
+            await returns(model)()
+            #expect(await isEndTold(phone))
+        }
+    }
+
+    @Test func aKeychainThatWasLockedAtTheStartIsReadLater() async throws {
+        let phone = try await phoneThatOwesAnEnd()
+        let tries = Locked(0)
+        let model = session(phone) {
+            tries.change { $0 += 1 }
+            if tries.value == 1 { throw KannuError.other("locked") }
+        }
+        await model.load()
+        #expect(await eventually { tries.value == 1 })
+        await settle()
+        #expect(model.shares == nil)
+        #expect(model.error == nil)
+        await model.becameActive()
+        #expect(model.shares === phone.shares)
+        await model.resumeShares()
+        #expect(tries.value == 2)
+    }
+
+    @Test func aPhoneFollowsItsLocationForAShareAndAComputerHasNone() async throws {
+        let device = try await MapDevice(MapWorld(), "alice")
+        await device.service.set(accounts: [.test("alice")])
+        let computer = session(device)
+        await computer.load()
+        #expect(await eventually { computer.sharing != nil })
+        #expect(computer.sharing?.sender.access.isAllowed == false)
+
+        let phone = FakePhoneLocation()
+        let model = session(device, phone: phone)
+        // The screen may come before the shares are open.
+        await model.becameActive()
+        await model.load()
+        #expect(await eventually { model.sharing != nil })
+        try await device.shares.start(in: "group")
+        #expect(await eventually { phone.isFollowing })
+        await model.wentToBack()
+        #expect(!phone.isFollowing)
+    }
+
+    @Test func aWakeInTheBackgroundOpensTheSharesAndSends() async throws {
+        let device = try await MapDevice(MapWorld(), "alice")
+        await device.service.set(accounts: [.test("alice")])
+        try await device.shares.start(in: "group")
+        let phone = FakePhoneLocation()
+        phone.place = device.here()
+        let model = session(device, phone: phone)
+        await model.backgroundRefresh()
+        #expect(model.sharing != nil)
+        #expect(await device.world.relay.events.count == 1)
+        #expect(!phone.isFollowing)
+    }
+
+    @Test func aWindowAndAWakeStartTheServiceOnce() async {
+        let made = Locked(0)
+        let model = SessionModel {
+            made.change { $0 += 1 }
+            try await Task.sleep(for: .milliseconds(20))
+            return FakeChatService()
+        }
+        async let first: Void = model.load()
+        async let second: Void = model.load()
+        _ = await (first, second)
+        #expect(made.value == 1)
+    }
+
+    @Test func aStorageThatWasLockedAtTheStartIsOpenedOnTheScreen() async {
+        let made = Locked(0)
+        let model = SessionModel {
+            if made.change({ $0 += 1; return $0 }) == 1 { throw KannuError.other("locked") }
+            return FakeChatService()
+        }
+        await model.load()
+        guard case .unavailable = model.phase else {
+            Issue.record("opened a locked storage")
+            return
+        }
+        await model.becameActive()
+        #expect(model.service != nil)
+        #expect(made.value == 2)
+    }
+
+    @Test func aDeviceWithNoAccountOpensNoShares() async {
+        let model = SessionModel(
+            makeShares: { _, _ in
+                Issue.record("opened shares")
+                throw KannuError.notReady
+            }
+        ) { FakeChatService() }
+        await model.load()
+        await model.becameActive()
+        #expect(model.shares == nil)
+    }
+
+    @Test func anAcceptedInvitationEndsAShareFromBeforeIt() async throws {
+        let phone = try await MapDevice(MapWorld(), "alice")
+        await phone.service.set(accounts: [.test("alice")])
+        try await phone.shares.start(in: "group")
+        let model = session(phone)
+        await model.load()
+        let accepted = Locked<[Bool]>([])
+        // The end may have been told already, and then nothing of the share is kept.
+        let list = ChatListModel(account: .test("alice"), service: phone.service) { groupID in
+            await model.endShares(beforeAccepting: groupID)
+            let hasEnded = phone.kept.allSatisfy(\.hasEnded)
+            let isAccepted = await !phone.service.accepted.isEmpty
+            accepted.change { $0 += [hasEnded, isAccepted] }
+        }
+        await list.accept(.test("group", invitation: true))
+        // Written down as ended, and before MarmotKit knew.
+        #expect(accepted.value == [true, false])
+        #expect(await phone.service.accepted == ["group"])
+        #expect(await phone.shares.own().isEmpty)
+    }
 }
 
 @MainActor
@@ -238,6 +408,19 @@ import Testing
         #expect(await service.accepted == ["g1"])
         #expect(await service.declined == ["g2"])
         #expect(model.answering == nil)
+    }
+
+    @Test func onlyAnAcceptedInvitationIsToldOfFirst() async {
+        let service = FakeChatService()
+        let told = Locked<[String]>([])
+        let model = ChatListModel(account: .test("me"), service: service) { groupID in
+            #expect(await service.accepted.isEmpty)
+            told.change { $0.append(groupID) }
+        }
+        await model.decline(.test("g2", invitation: true))
+        await model.accept(.test("g1", invitation: true))
+        #expect(told.value == ["g1"])
+        #expect(await service.accepted == ["g1"])
     }
 
     @Test func aRefusedAnswerIsShown() async {
@@ -991,6 +1174,28 @@ import Testing
         #expect(model.isLost)
         await look([true], service)
         #expect(!model.isLost)
+        observing.cancel()
+    }
+
+    @Test func aReturnIsToldOnceAlsoAfterAShortBreakOrASleep() async {
+        let service = FakeChatService()
+        let clock = TestClock(Date(timeIntervalSince1970: 0))
+        var returns = 0
+        let model = ConnectionModel(
+            service: service, interval: .milliseconds(5), patience: 4, now: { clock.now }, cameBack: { returns += 1 })
+        let observing = Task { await model.observe() }
+        await look([true, true], service)
+        #expect(returns == 0)
+        await look([false], service)
+        #expect(returns == 0)
+        await look([true, true], service)
+        #expect(!model.isLost)
+        #expect(await eventually { returns == 1 })
+        await look([false, false, false, false, false, true], service)
+        #expect(await eventually { returns == 2 })
+        clock.advance(by: 60)
+        await look([true, true, true], service)
+        #expect(returns == 3)
         observing.cancel()
     }
 

@@ -42,6 +42,8 @@ public struct KannuConfiguration: Sendable, Equatable {
         "wss://nostr.mom",
         "wss://raspi5.tailfe8ffc.ts.net",
     ]
+    /// The relays that carry the live map's positions. src/docs/map.md has the test that picked them.
+    public static let defaultPositionRelays = ["wss://relay.primal.net", "wss://nos.lol"]
     /// The page guests join from. A room's link is this, `/#` and the room's code.
     public static let guestPage = "kaikille.github.io/kannu"
 
@@ -82,13 +84,23 @@ public struct KannuConfiguration: Sendable, Equatable {
         guard let testRelay else { return KannuConfiguration(rootPath: canonicalPath(of: root)) }
         return KannuConfiguration(
             rootPath: canonicalPath(of: root), relays: [testRelay], inboxRelays: [testRelay],
-            discoveryRelays: [testRelay], keychainService: keychainService + ".test",
+            discoveryRelays: [testRelay], keychainService: keychainService(testRelay: testRelay),
             allowsLoopbackRelays: isOnThisDevice(testRelay))
     }
 
     /// With a test relay, guest rooms use that relay alone as well.
     public static func guestRelays(testRelay: String? = nil) -> [String] {
         testRelay.map { [$0] } ?? defaultGuestRelays
+    }
+
+    /// With a test relay, positions use that relay alone as well.
+    public static func positionRelays(testRelay: String? = nil) -> [String] {
+        testRelay.map { [$0] } ?? defaultPositionRelays
+    }
+
+    /// With a test relay, the keychain service is one of its own.
+    public static func keychainService(testRelay: String? = nil) -> String {
+        testRelay == nil ? keychainService : keychainService + ".test"
     }
 
     public static func isOnThisDevice(_ relay: String) -> Bool {

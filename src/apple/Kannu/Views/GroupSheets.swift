@@ -45,6 +45,7 @@ struct NewGroupView: View {
             }
         }
         .frame(minWidth: 360, minHeight: 380)
+        .sharingBar()
         .errorAlert($model.error)
     }
 
@@ -88,6 +89,7 @@ struct InviteView: View {
             }
         }
         .frame(minWidth: 360, minHeight: 320)
+        .sharingBar()
         .errorAlert($model.error)
     }
 }
@@ -181,6 +183,9 @@ struct ProfileView: View {
                 } footer: {
                     Text("Give this key to the people who should be able to invite you. It is safe to share.")
                 }
+                #if os(iOS)
+                SharesSection()
+                #endif
                 if let pendingSetup {
                     Section {
                         Text(pendingSetup.text).foregroundStyle(.secondary)
@@ -196,5 +201,6 @@ struct ProfileView: View {
             }
         }
         .frame(minWidth: 360, minHeight: 320)
+        .sharingBar()
     }
 }

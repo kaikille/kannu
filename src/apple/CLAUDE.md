@@ -10,7 +10,11 @@ The Swift and SwiftUI app for Mac and iPhone. The rules and specs that every app
 - `Kannu/`: the app target, SwiftUI views only, one set for both platforms. Every text a person
   reads is in `Localizable.xcstrings`, and the texts of the system's permission questions in
   `InfoPlist.xcstrings`. `Kannu-macOS.entitlements` is the Mac sandbox, `Kannu-iOS.plist` the
-  Info.plist keys Xcode cannot generate from `project.yml`.
+  Info.plist keys Xcode cannot generate from `project.yml`. Of the live map, `LiveMapButton.swift`
+  opens it, `PeopleMap.swift` is the map with the people on it and `MapCanvas.swift` the ground, the
+  one file that imports MapLibre. Around them stand `LiveMapView.swift` and `SharingViews.swift` on
+  the iPhone and `LiveMapPanel.swift` on the Mac. `MapStyles/` holds the map's two styles and the
+  licences to name with them.
 - `KannuCore/`: a local Swift package with everything that is not a view. `Client/` holds
   `KannuClient`, the one object that talks to MarmotKit, behind the `ChatService` protocol;
   `Calls/` the voice room's events, `WebRTCCallEngine`, the one file that imports WebRTC,
@@ -20,7 +24,10 @@ The Swift and SwiftUI app for Mac and iPhone. The rules and specs that every app
   and when each comes, `SystemAudioDevices` behind
   `AudioDeviceSource` and `SystemTalkKeySource` behind `TalkKeySource`; `GuestRooms/` a guest room's code, keys and events, `GuestRoomCrypto`, the
   one file that imports secp256k1, and `RelayGuestRoomTransport`, which talks to the room's
-  relays, behind `GuestRoomTransport`; `Models/` what the views show; `ViewModels/` one model
+  relays, behind `GuestRoomTransport`; `LiveMap/` the live map's events, `LocationShares` with its rules,
+  `RelayPositionTransport` behind `PositionTransport`, `PositionSender`, which decides when a position
+  goes, and `SystemPhoneLocation`, the one file that imports Core Location, behind `PhoneLocation`;
+  `Models/` what the views show; `ViewModels/` one model
   per screen, `VoiceRoomModel` with the room's rules among them, `GuestRoomModel` with a guest
   room's rules, `GuestRoomsModel` with what a group knows of its guest room and `CallChoicesModel`
   with the person's choices for the sound of calls. Its tests need
@@ -28,11 +35,16 @@ The Swift and SwiftUI app for Mac and iPhone. The rules and specs that every app
 - `KannuCore/Sources/KannuPeer/`: `kannu-peer`, one person in a call without a window, for
   [src/call-lab](../call-lab/CLAUDE.md). `KannuCore/Sources/KannuTesting/` holds the
   `MemorySecretStore` that it shares with the tests. Neither is a part of the app.
+- `KannuCore/Sources/KannuMapLibre/`: a product that hands the app MapLibre, one archive for the
+  iPhone and one for the Mac. Only the app links it, so no test loads MapLibre.
 - `KannuCore/Sources/MarmotKit/`: MarmotKit's generated Swift, its privacy manifest and MDK's
   MIT licence, copied from a MarmotKit release. Never edited by hand: `scripts/sync-marmotkit.sh`
   replaces them.
 - `scripts/`: `draw-icon.swift` draws the app icon, `sync-marmotkit.sh` moves to another
-  MarmotKit release.
+  MarmotKit release, `make-map-styles.sh` makes the map's styles from OpenFreeMap's.
+  `mend-maplibre.sh` is a step of every Mac build, since MapLibre's release does not start there as
+  it is: "MapLibre on the Mac" in `src/docs/map.md`. XcodeGen copies it into the project, so
+  generate the project again after an edit of it.
 
 ## Building and testing
 
@@ -172,8 +184,29 @@ KANNU_RELAY_TESTS=1 KANNU_TEST_RELAYS=ws://127.0.0.1:7777 \
   swift test --package-path src/apple/KannuCore --filter ChatRelayTests
 ```
 
-A debug build of either app uses that relay alone when it is started with `-KannuTestRelay`,
-and keeps the accounts it makes there apart from the app's normal ones. In a booted simulator:
+The live map's relay test does not run on that relay, which leaves some of Marmot's requests without
+an answer, so that no location share starts. It needs strfry, the program of Kannu's real relays. A
+share goes from one throwaway account to another, with a place nobody is at:
+
+```bash
+docker run -d --rm --init --name kannu-test-strfry \
+  -p 127.0.0.1:7781:7777 --tmpfs /app/strfry-db \
+  -v "$PWD/src/linux/core/tests/strfry.conf:/etc/strfry.conf:ro" \
+  dockurr/strfry:1.1.3 && sleep 4 && \
+  KANNU_MAP_TESTS=1 KANNU_RELAY_TESTS=1 \
+  KANNU_TEST_RELAYS=ws://127.0.0.1:7781 \
+  swift test --package-path src/apple/KannuCore \
+  --filter RelayIntegrationTests/aShareReachesTheOtherMemberAndEnds
+```
+
+Remove it afterwards:
+
+```bash
+docker rm -f kannu-test-strfry
+```
+
+Started with `-KannuTestRelay`, a debug build of either app uses only the relay named there, and
+keeps the accounts it makes there apart from the app's normal ones. In a booted simulator:
 
 ```bash
 xcrun simctl launch booted app.kannu.ios -KannuTestRelay ws://127.0.0.1:7777
@@ -241,7 +274,7 @@ docker stop kannu-test-relay
   system's screen sharing picker.
 - The first resolve after a clone, and again the first Xcode build, downloads the WebRTC
   framework: 687 MB each, 2.1 GB unpacked, into `src/apple/KannuCore/.build` and
-  `src/apple/build`.
+  `src/apple/build`. MapLibre's two archives are 281 MB more.
 - After a change to a text in a view, build the Mac app and the iPhone app for the simulator, then
   bring the string catalog up to date from both, since it loses the texts of a build left out:
 
@@ -278,6 +311,9 @@ docker stop kannu-test-relay
 - On Mac and iPhone nothing in Kannu links `sqlite3` or a static library that needs it: MarmotKit
   holds an encrypted SQLite under the same names, and a second one can switch the chat database's
   encryption off without an error.
+- MapLibre is pinned in `src/apple/KannuCore/Package.swift` by address and checksum, one archive for
+  each platform. On the Mac its view differs from the iPhone's, which `MapCanvas.swift` says where
+  it matters, so a new release is tried on both.
 - WebRTC is pinned in `src/apple/KannuCore/Package.swift` by version and checksum. To move it, take
   both from the `Package.swift` of the new release of `livekit/webrtc-xcframework`.
 - `swift-secp256k1` is pinned there at exactly 0.25.1, by its tag. It is the package's one

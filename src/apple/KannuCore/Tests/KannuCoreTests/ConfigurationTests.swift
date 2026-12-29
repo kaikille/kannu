@@ -40,6 +40,12 @@ import Testing
         #expect(KannuConfiguration.guestRelays(testRelay: "ws://127.0.0.1:7777") == ["ws://127.0.0.1:7777"])
     }
 
+    /// The spec's list, in "The relays for positions" of src/docs/map.md, the same in every app.
+    @Test func positionsUseTheRelaysOfTheSpec() {
+        #expect(KannuConfiguration.positionRelays() == ["wss://relay.primal.net", "wss://nos.lol"])
+        #expect(KannuConfiguration.positionRelays(testRelay: "ws://127.0.0.1:7777") == ["ws://127.0.0.1:7777"])
+    }
+
     @Test func onlyTheDeviceItselfCountsAsThisDevice() {
         #expect(KannuConfiguration.isOnThisDevice("ws://127.0.0.1:7777"))
         #expect(KannuConfiguration.isOnThisDevice("ws://localhost:7777"))

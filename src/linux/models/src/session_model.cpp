@@ -67,6 +67,11 @@ SessionModel::SessionModel(ServiceFactory makeService,
 
 SessionModel::~SessionModel() = default;
 
+void SessionModel::setMap(SharesFactory makeShares, MapPictures* pictures) {
+    makeShares_ = std::move(makeShares);
+    pictures_ = pictures;
+}
+
 QString SessionModel::accountId() const {
     return account_ ? QString::fromStdString(account_->id) : QString();
 }
@@ -158,12 +163,14 @@ void SessionModel::signOutFor(std::shared_ptr<const std::string> otherKey) {
     // The screens go before their models, since a group made meanwhile would be neither left nor
     // named.
     setPhase(KannuEnums::Phase::SigningOut);
+    if (map_) map_->close();
     const auto drop = [](auto& slot) {
         if (slot) slot->deleteLater();
         slot.clear();
     };
     drop(chatList_);
     drop(conversation_);
+    drop(map_);
     drop(newGroup_);
     drop(invite_);
     drop(signOutQuestion_);
@@ -172,16 +179,22 @@ void SessionModel::signOutFor(std::shared_ptr<const std::string> otherKey) {
 
     work(
         [service = service_, account = *account_, leaveRooms = leavingRooms(),
+         endShares = locations_ ? locations_->endingAll() : nullptr,
          call = roomCalls_->begin()] {
-            return service->signOut(account, [&] {
-                leaveRooms();
-                call->waitForEarlier();
-            });
+            return service->signOut(
+                account,
+                [&] {
+                    leaveRooms();
+                    call->waitForEarlier();
+                },
+                endShares);
         },
         [this](SignOutResult result) { leaveAccount(result); },
         [this] {
             otherKey_.reset();
             makesKey_ = false;
+            // The shares may have ended for good on the way.
+            makeLocations();
             setPhase(KannuEnums::Phase::Ready);
         });
 }
@@ -250,6 +263,11 @@ bool SessionModel::finish() {
             },
             done, [](const Error&) {});
     }
+    if (locations_) {
+        if (map_) map_->close();
+        ++unfinished_;
+        inBackground(this, locations_->closing(), done, [](const Error&) {});
+    }
     if (unfinished_ == 0) return false;
     QTimer::singleShot(closingLimit_, this, [this] {
         if (unfinished_ > 0) emit endWanted();
@@ -267,11 +285,14 @@ void SessionModel::leaveAccount(const SignOutResult& result) {
     voiceRoom_ = nullptr;
     if (guestRooms_) guestRooms_->deleteLater();
     guestRooms_ = nullptr;
+    if (locations_) locations_->deleteLater();
+    locations_ = nullptr;
     if (connection_) connection_->deleteLater();
     connection_ = nullptr;
     followCall();
     if (audioDevices_) audioDevices_->forget();
     if (callChoices_) callChoices_->forget();
+    if (pictures_) pictures_->forget();
     account_.reset();
     emit phaseChanged();
     reopen();
@@ -330,6 +351,7 @@ void SessionModel::forgetSignOut() {
 
 void SessionModel::becameActive() {
     if (!service_) return;
+    if (locations_) locations_->resume();
     inBackground(
         this, [service = service_] { service->connectivityRestored(); }, [] {},
         [](const Error&) {});
@@ -348,13 +370,23 @@ Model* replace(QPointer<Model>& slot, Model* next) {
 
 ChatListModel* SessionModel::chatList() {
     if (phase_ != KannuEnums::Phase::Ready) return nullptr;
-    return replace(chatList_, new ChatListModel(*account_, service_, std::chrono::seconds(1), this));
+    auto* model = new ChatListModel(*account_, service_, std::chrono::seconds(1), this);
+    if (locations_) model->setBeforeAccepting(locations_->endingBeforeAccepting());
+    return replace(chatList_, model);
 }
 
 ConversationModel* SessionModel::conversation(const QString& groupId) {
     if (phase_ != KannuEnums::Phase::Ready || groupId.isEmpty()) return nullptr;
     return replace(conversation_, new ConversationModel(*account_, groupId.toStdString(), service_,
                                                         std::chrono::seconds(1), this));
+}
+
+LocationMapModel* SessionModel::map(const QString& groupId) {
+    if (phase_ != KannuEnums::Phase::Ready || !locations_ || groupId.isEmpty()) return nullptr;
+    // Before the next one opens, since there is one map at a time.
+    if (map_) map_->close();
+    return replace(map_, new LocationMapModel(*account_, groupId.toStdString(), service_,
+                                              locations_, pictures_, this));
 }
 
 NewGroupModel* SessionModel::newGroup() {
@@ -404,6 +436,8 @@ void SessionModel::endSignIn() {
 
 void SessionModel::show(const FirstAccount& first) {
     if (!first.account) {
+        // A sign-out that ended with the app may have left them.
+        if (pictures_) pictures_->forget();
         if (!otherKey_ && !makesKey_) setPhase(KannuEnums::Phase::Welcome);
         return;
     }
@@ -439,9 +473,21 @@ void SessionModel::enter(const Account& account) {
                 &SessionModel::followCall);
         if (callChoices_) guestRooms_->rooms()->room()->setChoices(callChoices_->choices());
     }
+    if (!locations_) makeLocations();
     if (!connection_) connection_ = new ConnectionModel(service_, connectionInterval_, this);
     setPhase(KannuEnums::Phase::Ready);
     watchSetup();
+}
+
+void SessionModel::makeLocations() {
+    if (locations_) locations_->deleteLater();
+    locations_ = nullptr;
+    if (!makeShares_) return;
+    locations_ = new LocationSharesModel(
+        [make = makeShares_, account = *account_, service = service_] {
+            return make(account, service);
+        },
+        std::chrono::seconds(10), this);
 }
 
 void SessionModel::followCall() {
