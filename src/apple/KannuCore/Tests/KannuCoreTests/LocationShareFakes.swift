@@ -178,6 +178,8 @@ final class MapWorld: Sendable {
 
     /// Milliseconds since 1970.
     let now = Locked(MapWorld.start * 1000)
+    /// When the last pause of each length ends, in the same milliseconds.
+    let pauses = Locked<[Duration: Int]>([:])
     let hub: FakeGroupHub
     let relay = FakePositionRelay()
     let secondRelay = FakePositionRelay()

@@ -51,7 +51,6 @@ struct LiveMapView: View {
                     .background(
                         .background, in: .rect(topLeadingRadius: isLow ? 0 : 16, topTrailingRadius: isLow ? 0 : 16)
                     )
-                    .clipped()
                     .shadow(color: .black.opacity(0.15), radius: 6)
                 }
             }

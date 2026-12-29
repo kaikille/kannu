@@ -13,12 +13,19 @@ import Testing
 
     init() async throws { test = try await SharingPhone() }
 
-    /// Moves the clock on a second at a time, as long as a start waits.
+    /// Moves the clock on a second at a time, each once a start has tried and pauses again.
     private func pass(_ seconds: Int) async {
+        await pause()
         for _ in 0..<seconds {
-            await settle()
             world.pass(1)
+            await pause()
         }
+    }
+
+    /// Waits until the start that runs has tried and pauses, or a moment when none runs.
+    private func pause() async {
+        guard model.starting != nil else { return await settle() }
+        #expect(await eventually { model.starting == nil || world.isAwaited(LocationSharingModel.retryPause) })
     }
 
     private func failure() async -> LocationSharingModel.FailedStart.Reason? {
@@ -126,7 +133,7 @@ import Testing
         model.share(with: "group", for: .untilStopped)
         await pass(38)
         #expect(model.starting == "group")
-        #expect(await service.catchUps.count == 38)
+        #expect(await service.catchUps.count == 39)
         #expect(!test.isShared)
         await service.set(isSilent: false, "group")
         await pass(1)

@@ -121,6 +121,10 @@ extension MapWorld {
     /// Pauses until a test has moved the clock that far.
     func wait(_ pause: Duration) async {
         let end = now.value + Int(pause / .milliseconds(1))
+        pauses.change { $0[pause] = end }
         while now.value < end, (try? await Task.sleep(for: .milliseconds(1))) != nil {}
     }
+
+    /// Whether a pause of that length runs.
+    func isAwaited(_ pause: Duration) -> Bool { pauses.value[pause].map { now.value < $0 } ?? false }
 }
