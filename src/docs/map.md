@@ -871,8 +871,13 @@ Through strfry 1.1.3 on the same machine a position went from one device to anot
 took its place, and a stop took it away. The screens were drawn as pictures and looked at, the map
 also with OpenGL on a virtual screen.
 
-Not checked: the app itself with the map, which nobody has started; OpenStreetMap's own server and
-the two relays for positions, which no test asks; the entry in KWallet; a graphics card.
+Looked at on 2026-12-29 in the app itself, on a virtual screen, with a real account in a group with
+three made-up people, whom a program on `kannu_core` ran: over the relays Kannu uses and with
+OpenStreetMap's own server, the map showed all three with the ages of their made-up positions, and
+the mark of one who walked moved.
+
+Not checked: which of the two relays for positions carried them, since no test asks either; the
+entry in KWallet; a graphics card.
 
 ### The first try on the Mac
 
