@@ -153,7 +153,8 @@ OnlyAdminChats FakeChatService::onlyAdminChats(const Account&) {
 }
 
 SignOutResult FakeChatService::signOut(const Account& account,
-                                       const std::function<void()>& leaveRooms) {
+                                       const std::function<void()>& leaveRooms,
+                                       const std::function<bool()>& endShares) {
     std::function<void()> during;
     {
         std::lock_guard lock(mutex_);
@@ -165,6 +166,12 @@ SignOutResult FakeChatService::signOut(const Account& account,
         if (leaveRooms) leaveRooms();
     } catch (const std::exception&) {
     }
+    bool isSharingUntold = false;
+    try {
+        isSharingUntold = endShares && !endShares();
+    } catch (const std::exception&) {
+        isSharingUntold = true;
+    }
     if (during) during();
     std::lock_guard lock(mutex_);
     if (signOutFailure_) {
@@ -173,8 +180,10 @@ SignOutResult FakeChatService::signOut(const Account& account,
     }
     std::erase_if(accounts_, [&](const Account& each) { return each.id == account.id; });
     signedOut_.push_back(account.id);
-    unreadSignOut_ = signOutResult_;
-    return signOutResult_;
+    SignOutResult result = signOutResult_;
+    result.isSharingUntold = result.isSharingUntold || isSharingUntold;
+    unreadSignOut_ = result;
+    return result;
 }
 
 std::optional<SignOutResult> FakeChatService::unreadSignOut() {

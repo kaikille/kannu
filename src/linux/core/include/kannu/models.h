@@ -205,6 +205,9 @@ struct SignOutResult {
     // True when some chat may not have heard that the account left it: no relay answered, or
     // Marmot could not read which chats there are.
     bool areGroupsUnsure = false;
+    // True when some chat may not have heard that the account's location share ended, so that the
+    // last position can stay readable there for up to a day.
+    bool isSharingUntold = false;
 
     bool operator==(const SignOutResult&) const = default;
     bool isComplete() const { return *this == SignOutResult(); }

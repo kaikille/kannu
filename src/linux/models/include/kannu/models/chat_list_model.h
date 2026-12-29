@@ -3,7 +3,10 @@
 #include <QVariantMap>
 
 #include <chrono>
+#include <functional>
 #include <memory>
+#include <string>
+#include <utility>
 
 #include "kannu/chat_service.h"
 #include "kannu/models/rows.h"
@@ -38,6 +41,10 @@ public:
     QString answering() const { return answering_; }
     QVariantMap titles() const { return titles_; }
 
+    // Runs off the app's thread before an invitation is accepted, whether it works or not.
+    void setBeforeAccepting(std::function<void(const std::string& groupId)> before) {
+        beforeAccepting_ = std::move(before);
+    }
     // Follows the account's chat list until the model goes away.
     Q_INVOKABLE void observe();
     Q_INVOKABLE void accept(const QString& groupId);
@@ -55,6 +62,7 @@ private:
     Account account_;
     std::shared_ptr<ChatService> service_;
     std::chrono::milliseconds retryInterval_;
+    std::function<void(const std::string&)> beforeAccepting_;
     std::unique_ptr<Subscription> feed_;
     bool isObserving_ = false;
     ChatRows chats_;

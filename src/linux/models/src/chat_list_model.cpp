@@ -83,11 +83,15 @@ void ChatListModel::answer(const QString& groupId, bool accept) {
     };
     inBackground(
         this,
-        [service = service_, account = account_, id = groupId.toStdString(), accept] {
-            if (accept)
-                service->acceptInvitation(id, account);
-            else
-                service->declineInvitation(id, account);
+        [service = service_, account = account_, id = groupId.toStdString(), accept,
+         before = beforeAccepting_] {
+            if (!accept) return service->declineInvitation(id, account);
+            try {
+                if (before) before(id);
+            } catch (const std::exception&) {
+                // The person's answer goes on.
+            }
+            service->acceptInvitation(id, account);
         },
         done,
         [this, done](const Error& error) {

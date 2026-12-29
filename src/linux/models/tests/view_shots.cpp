@@ -1,8 +1,9 @@
 // Renders each screen of the Linux app over the fake chat service with sample data and saves a
 // PNG of it, so the views can be checked without a display, a keyring or the network:
-//   kannu_view_shots <output folder> [<width>x<height> of the window]
+//   kannu_view_shots <output folder> [<width>x<height> of the window [<part of the names>]]
 #include <atomic>
 #include <chrono>
+#include <cmath>
 #include <cstdio>
 #include <functional>
 #include <memory>
@@ -13,6 +14,8 @@
 #include <QDir>
 #include <QElapsedTimer>
 #include <QIcon>
+#include <QPainter>
+#include <QPainterPath>
 #include <QQmlComponent>
 #include <QQmlEngine>
 #include <QQmlExtensionPlugin>
@@ -20,8 +23,10 @@
 #include <QQuickStyle>
 #include <QQuickView>
 #include <QQuickWindow>
+#include <QSettings>
 #include <QTemporaryDir>
 #include <QThread>
+#include <QThreadPool>
 
 #include "eventually.h"
 #include "fake_audio_device_source.h"
@@ -38,10 +43,14 @@
 #include "kannu/models/call_choices_model.h"
 #include "kannu/models/chat_list_model.h"
 #include "kannu/models/group_models.h"
+#include "kannu/models/location_map_model.h"
+#include "kannu/models/location_shares_model.h"
 #include "kannu/models/screen_zoom.h"
 #include "kannu/models/session_model.h"
 #include "kannu/models/sign_in_model.h"
 #include "kannu/models/sign_out_models.h"
+#include "location_devices.h"
+#include "picture_server.h"
 
 Q_IMPORT_QML_PLUGIN(Kannu_ModelsPlugin)
 Q_IMPORT_QML_PLUGIN(Kannu_ViewsPlugin)
@@ -210,7 +219,8 @@ std::unique_ptr<SessionModel> session(
     std::shared_ptr<test::FakeGuestRelay> relay = std::make_shared<test::FakeGuestRelay>(),
     std::shared_ptr<test::FakeCallEngine> guestEngine = std::make_shared<test::FakeCallEngine>(),
     kannu::models::AudioDevicesModel* devices = nullptr,
-    kannu::models::CallChoicesModel* choices = nullptr) {
+    kannu::models::CallChoicesModel* choices = nullptr,
+    const std::function<void(SessionModel&)>& prepare = {}) {
     if (!engine) engine = std::make_shared<test::FakeCallEngine>();
     auto model = std::make_unique<SessionModel>(
         [service] { return service; }, std::chrono::milliseconds(50), [engine] { return engine; },
@@ -223,6 +233,7 @@ std::unique_ptr<SessionModel> session(
                                                 std::move(voice));
         },
         devices, choices);
+    if (prepare) prepare(*model);
     model->load();
     if (!eventually([&] { return model->phase() == until; }))
         std::fprintf(stderr, "the session never reached phase %d\n", int(until));
@@ -260,13 +271,15 @@ std::string linkTo(FakeChatService& service, const std::string& session) {
 
 class Shots {
 public:
-    Shots(QString folder, QSize size) : folder_(std::move(folder)), size_(size) {}
+    Shots(QString folder, QSize size, QString part)
+        : folder_(std::move(folder)), size_(size), part_(std::move(part)) {}
 
     int failures() const { return failures_; }
 
     // An ApplicationWindow, as Main is.
     void window(const QString& name, const QVariantMap& properties,
                 const std::function<void(QQuickWindow&)>& prepare = {}) {
+        if (!name.contains(part_)) return;
         QQmlComponent component(&engine_);
         component.loadFromModule("Kannu.Views", "Main");
         std::unique_ptr<QObject> object(component.createWithInitialProperties(properties));
@@ -286,6 +299,7 @@ public:
     // A view that is not a window by itself, at the size its dialog gives it in this window.
     void view(const QString& type, const QString& name, const QVariantMap& properties,
               QSize size, const std::function<void(QQuickWindow&)>& prepare = {}) {
+        if (!name.contains(part_)) return;
         QQuickView view(&engine_, nullptr);
         view.setResizeMode(QQuickView::SizeRootObjectToView);
         view.setInitialProperties(properties);
@@ -319,6 +333,7 @@ private:
 
     QString folder_;
     QSize size_;
+    QString part_;
     QQmlEngine engine_;
     int failures_ = 0;
 };
@@ -444,6 +459,100 @@ private:
     int joined_ = 0;
 };
 
+// A made-up land with a shore, woods and streets, which goes on from one picture to the next.
+QByteArray mapPicture(const QByteArray& path) {
+    const auto parts = path.split('/');
+    const int zoom = parts.value(1).toInt(), x = parts.value(2).toInt(),
+              y = parts.value(3).split('.').value(0).toInt();
+    // Of one picture at zoom 13, from the one that the sample's people are in the middle of.
+    const double scale = std::pow(2.0, zoom - 13) * 256;
+    QImage image(256, 256, QImage::Format_RGB32);
+    image.fill(QColor(242, 239, 233));
+    QPainter painter(&image);
+    painter.setRenderHint(QPainter::Antialiasing);
+    painter.translate(-x * 256.0, -y * 256.0);
+    painter.scale(scale, scale);
+    painter.translate(4663, 2371);
+    QPainterPath sea(QPointF(-9, 0.9));
+    for (double at = -9; at < 9; at += 1)
+        sea.cubicTo({at + 0.3, 0.5}, {at + 0.6, 1.4}, {at + 1, 0.9});
+    sea.lineTo(9, 9);
+    sea.lineTo(-9, 9);
+    painter.fillPath(sea, QColor(170, 211, 223));
+    painter.setPen(Qt::NoPen);
+    painter.setBrush(QColor(173, 209, 158));
+    for (int i = -8; i < 8; ++i)
+        painter.drawEllipse(QPointF(i * 1.1, -0.35 + 0.3 * (i % 3)), 0.28, 0.2);
+    for (const auto& [color, width] : {std::pair(QColor(200, 190, 180), 0.05),
+                                       std::pair(QColor(Qt::white), 0.035)}) {
+        painter.setPen(QPen(color, width));
+        for (int i = -16; i < 16; ++i) {
+            painter.drawLine(QPointF(i * 0.5, -9), QPointF(i * 0.5 + 0.2, 0.6));
+            painter.drawLine(QPointF(-9, i * 0.4 - 3), QPointF(9, i * 0.4 - 3.4));
+        }
+    }
+    painter.end();
+    QByteArray bytes;
+    QBuffer buffer(&bytes);
+    buffer.open(QIODevice::WriteOnly);
+    image.save(&buffer, "PNG");
+    return bytes;
+}
+
+// The chats with their map: Mia and Leo share, Sam's phone does when told to.
+struct MapSample {
+    MapSample() {
+        service->setAccounts({sam()});
+        service->setChats(chats());
+        service->setConversation("hiking", hiking());
+        Conversation family{{ChatTitle::Kind::named, "Family", 5}, 5, {}, false, true, true};
+        family.messages = {own("f1", "I'll bring the cake.", 26 * 60, Delivery::sent)};
+        service->setConversation("family", family);
+        QSettings(folder.filePath("map.ini"), QSettings::IniFormat)
+            .setValue("map/pictures", server.address());
+        server.answer = [](const QByteArray& path) {
+            return test::PictureServer::Answer{.body = mapPicture(path)};
+        };
+        const auto computer = people.add(sam().id, {service});
+        mia->start("hiking", {}, people.at(60.1712, 24.9414));
+        auto last = people.at(60.1650, 24.9690);
+        last.accuracy = 160;
+        last.measuredAt -= 12 * 60;
+        leo->start("hiking", QDateTime::currentSecsSinceEpoch() + 3 * 3600, last);
+        pictures = std::make_unique<kannu::models::MapPictures>(folder.filePath("map"),
+                                                                folder.filePath("map.ini"));
+        model = session(service, Phase::Ready, nullptr, std::make_shared<test::FakeGuestRelay>(),
+                        std::make_shared<test::FakeCallEngine>(), nullptr, nullptr,
+                        [&](SessionModel& made) {
+                            made.setMap(
+                                [this, computer](const Account&, std::shared_ptr<ChatService>) {
+                                    return people.make(sam().id, computer);
+                                },
+                                pictures.get());
+                        });
+    }
+    ~MapSample() {
+        model.reset();
+        QThreadPool::globalInstance()->waitForDone();
+    }
+
+    QTemporaryDir folder;
+    test::PictureServer server;
+    test::LocationDevices people{{"hiking", "family"}, {"5a3e", "mia", "leo", "eve"}};
+    std::shared_ptr<FakeChatService> service = std::make_shared<FakeChatService>();
+    const std::unique_ptr<LocationShares> mia = people.phone("mia");
+    const std::unique_ptr<LocationShares> leo = people.phone("leo");
+    const std::unique_ptr<LocationShares> phone = people.phone(sam().id);
+    std::unique_ptr<kannu::models::MapPictures> pictures;
+    std::unique_ptr<SessionModel> model;
+};
+
+void openMap(QQuickWindow& window, const char* chatId = "hiking") {
+    pick(window, chatId);
+    if (auto* view = findView(window, "ChatsView")) view->setProperty("mapChatId", chatId);
+    settle(1500);
+}
+
 const char* const miaSession = "00000000000000b0";
 const char* const leoSession = "00000000000000c0";
 const char* const phoneSession = "00000000000000a9";
@@ -452,9 +561,9 @@ const char* const phoneSession = "00000000000000a9";
 
 int main(int argc, char* argv[]) {
     int width = 960, height = 640;
-    if (argc < 2 || argc > 3 ||
-        (argc == 3 && std::sscanf(argv[2], "%dx%d", &width, &height) != 2)) {
-        std::fprintf(stderr, "usage: kannu_view_shots <output folder> [<width>x<height>]\n");
+    if (argc < 2 || argc > 4 ||
+        (argc > 2 && std::sscanf(argv[2], "%dx%d", &width, &height) != 2)) {
+        std::fprintf(stderr, "usage: kannu_view_shots <output folder> [<width>x<height> [<part of names>]]\n");
         return 2;
     }
     qputenv("QT_QPA_PLATFORM", "offscreen");
@@ -469,7 +578,7 @@ int main(int argc, char* argv[]) {
 
     const QString folder = QString::fromLocal8Bit(argv[1]);
     QDir().mkpath(folder);
-    Shots shots(folder, {width, height});
+    Shots shots(folder, {width, height}, argc > 3 ? argv[3] : "");
     std::printf("style %s, icons %s\n", qPrintable(QQuickStyle::name()),
                 qPrintable(QIcon::themeName()));
 
@@ -511,6 +620,37 @@ int main(int argc, char* argv[]) {
                          focusLink(window.contentItem(), "https://example.com/nuuksio");
                          settle();
                      });
+    }
+    {
+        MapSample sample;
+        const QVariantMap properties{{"session", QVariant::fromValue(sample.model.get())}};
+        shots.window("map-first", properties, [](QQuickWindow& window) { openMap(window); });
+        sample.pictures->explain();
+        shots.window("map-nobody", properties,
+                     [](QQuickWindow& window) { openMap(window, "family"); });
+        sample.phone->start("hiking", {}, sample.people.at(60.1770, 24.9560));
+        shots.window("map-picked", properties, [](QQuickWindow& window) {
+            openMap(window);
+            if (auto* panel = findView(window, "MapPanel"))
+                QMetaObject::invokeMethod(panel, "pick", Q_ARG(QVariant, QString("leo")),
+                                          Q_ARG(QVariant, false));
+        });
+        sample.service->setHoldsBack(true);
+        shots.window("map-stop-waiting", properties, [&](QQuickWindow& window) {
+            openMap(window);
+            if (auto* panel = findView(window, "MapPanel"))
+                panel->property("model").value<kannu::models::LocationMapModel*>()->stop();
+        });
+    }
+    {
+        // A server that gives no pictures.
+        MapSample sample;
+        sample.pictures->explain();
+        sample.server.answer = [](const QByteArray&) {
+            return test::PictureServer::Answer{.status = 503};
+        };
+        shots.window("map-without-pictures", {{"session", QVariant::fromValue(sample.model.get())}},
+                     [](QQuickWindow& window) { openMap(window); });
     }
     {
         // Outside the room, with Mia seen in it.
