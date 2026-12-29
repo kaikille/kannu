@@ -874,10 +874,11 @@ also with OpenGL on a virtual screen.
 Looked at on 2026-12-29 in the app itself, on a virtual screen, with a real account in a group with
 three made-up people, whom a program on `kannu_core` ran: over the relays Kannu uses and with
 OpenStreetMap's own server, the map showed all three with the ages of their made-up positions, and
-the mark of one who walked moved.
+the mark of one who walked moved. Then Akira opened the app on a real desktop: "all three show"
+(2026-12-29).
 
 Not checked: which of the two relays for positions carried them, since no test asks either; the
-entry in KWallet; a graphics card.
+entry in KWallet; whether the graphics card drew the map on that desktop.
 
 ### The first try on the Mac
 
