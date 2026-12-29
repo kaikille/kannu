@@ -887,8 +887,9 @@ the two relays for positions, which no test asks; the entry in KWallet; a graphi
 
 ### The map on iPhone and Mac
 
-Built on 2026-12-28, by Claude. The iPhone shares and watches, the Mac watches. Nobody has started
-either app with it yet, see "Not checked" below:
+Built on 2026-12-28, by Claude. The iPhone shares and watches, the Mac watches. The map was tried on
+an iPhone on 2026-12-29, and nobody has shared from one or opened the Mac's map yet, see "Not
+checked" below:
 
 | Part | What it does |
 | --- | --- |
@@ -923,6 +924,10 @@ And both apps:
 
 - The map opens at least 400 m across, wider around a rough position. A group on both sides of the
   180th meridian is not framed well.
+- The people are framed in the part of the map that nothing lies on: beside the buttons, above the
+  scale and the credit, and under the note on OpenFreeMap's server while that stands there. Claude,
+  2026-12-29, after the first try on an iPhone, where the note hid one person and the credit
+  another's name.
 - "The map did not load" comes after a picture that failed, or after 8 seconds without one.
 - Before there is a place to show, a line of text stands where the map goes, and no picture is
   fetched.
@@ -937,10 +942,22 @@ share, the proof that a relay answered, the transport, when the iPhone sends and
 frames, by unit tests on the Mac. On strfry 1.1.3 on the same Mac, 20 ms away, a share of one
 account reached another one's map and ended there. Both apps were built, unsigned.
 
-Not checked: everything that only a running app shows. That is the map on a screen, with its
-gestures, keys, VoiceOver and dark style; the permission questions; every wake of a closed app and
-whether its time is enough; the keychain; OpenFreeMap and the two relays for positions, which no
-test asks; and the battery.
+Tried on 2026-12-29 on Akira's iPhone 16e with iOS 27.3.1, on Akira's yes, by Claude over the cable,
+with a throwaway account in a group of three made-up people whom the Linux desktop moved around
+Helsinki:
+
+- The invitation came within a minute, and the chat's header said that three share.
+- The map drew OpenFreeMap's ground in the dark style, with the three where they were, through the
+  real relays. They moved while it was open.
+- Picking someone in the list, the circle, "Accurate to 40 m", the button for everyone, a drag with
+  one finger and pulling the list up and down all worked.
+- The list ended above the screen's foot, in the middle of a row. That was mended with the framing
+  above, and both were seen mended on the same phone.
+
+Not checked: sharing from an iPhone, with the permission questions, every wake of a closed app and
+whether its time is enough, the keys of a share in the keychain, and the battery; on the iPhone the
+light style, VoiceOver, zooming with two fingers, directions, a screen on its side and how a share
+that ends looks on the open map; and on the Mac the whole map on a screen, with its keys.
 
 ### MapLibre on the Mac
 

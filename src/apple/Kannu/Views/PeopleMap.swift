@@ -11,6 +11,8 @@ struct PeopleMap: View {
     /// What the list covers once it rests, and what it covers now.
     var covered = EdgeInsets()
     var controls = EdgeInsets()
+    /// What the lines and the buttons on the map take of its edges, nil until they have a size.
+    @State private var overlaid: EdgeInsets?
     @State private var viewport = MapViewport()
     @AppStorage("mapServerExplained") private var isServerExplained = false
 
@@ -21,8 +23,8 @@ struct PeopleMap: View {
         ZStack {
             if isPlaced {
                 MapCanvas(
-                    aim: model.aim, viewport: viewport, covered: covered, wasMoved: { model.wasMoved() },
-                    showEveryone: { model.showEveryone() }
+                    aim: model.aim, viewport: viewport, covered: overlaid.map { covered + $0 },
+                    wasMoved: { model.wasMoved() }, showEveryone: { model.showEveryone() }
                 )
                 .accessibilityHidden(true)
                 .overlay { MarksOnMap(model: model, here: sharing.sender.here, viewport: viewport) }
@@ -36,21 +38,45 @@ struct PeopleMap: View {
                         .padding(8)
                         .background(.regularMaterial, in: .rect(cornerRadius: 8))
                 }
-                Spacer(minLength: 0)
                 if !isPlaced {
+                    Spacer(minLength: 0)
                     emptiness.frame(maxWidth: .infinity)
                     Spacer(minLength: 0)
                 }
                 HStack(alignment: .bottom) {
-                    if isPlaced { MapScaleBar(viewport: viewport) }
-                    Spacer()
+                    if isPlaced {
+                        VStack(alignment: .leading, spacing: 8) {
+                            free
+                            MapScaleBar(viewport: viewport)
+                        }
+                    } else {
+                        Spacer()
+                    }
                     buttons
                 }
                 if isPlaced { credit }
             }
             .padding(8)
+            .coordinateSpace(.named(Self.overlay))
             .padding(controls)
         }
+    }
+
+    private static let overlay = "overlay"
+
+    /// The part of the map that nothing lies on, where the people are framed.
+    private var free: some View {
+        Color.clear
+            .allowsHitTesting(false)
+            .onGeometryChange(for: EdgeInsets?.self) { free in
+                guard let all = free.bounds(of: .named(Self.overlay)) else { return nil }
+                // Whole points, so that the map stays still while a finger pulls the list.
+                return EdgeInsets(
+                    top: (-all.minY).rounded(), leading: 0, bottom: (all.maxY - free.size.height).rounded(),
+                    trailing: (all.maxX - free.size.width).rounded())
+            } action: {
+                overlaid = $0
+            }
     }
 
     @ViewBuilder private var emptiness: some View {
@@ -129,15 +155,24 @@ private struct MapScaleBar: View {
     let viewport: MapViewport
 
     var body: some View {
-        if let scale = viewport.metresPerPoint().flatMap({ MapScale(metresPerPoint: $0, maxWidth: 100) }) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: Double(scale.metres).asDistance).font(.caption2)
-                Rectangle().frame(width: scale.width, height: 3)
-            }
-            .padding(4)
-            .background(.regularMaterial, in: .rect(cornerRadius: 4))
-            .accessibilityHidden(true)
+        let scale = viewport.metresPerPoint().flatMap { MapScale(metresPerPoint: $0, maxWidth: 100) }
+        // Takes its room before there is a scale too, since the people are framed around it.
+        VStack(alignment: .leading, spacing: 2) {
+            Text(verbatim: scale.map { Double($0.metres).asDistance } ?? " ").font(.caption2)
+            Rectangle().frame(width: scale?.width ?? 0, height: 3)
         }
+        .padding(4)
+        .background(.regularMaterial, in: .rect(cornerRadius: 4))
+        .opacity(scale == nil ? 0 : 1)
+        .accessibilityHidden(true)
+    }
+}
+
+extension EdgeInsets {
+    fileprivate static func + (one: EdgeInsets, other: EdgeInsets) -> EdgeInsets {
+        EdgeInsets(
+            top: one.top + other.top, leading: one.leading + other.leading, bottom: one.bottom + other.bottom,
+            trailing: one.trailing + other.trailing)
     }
 }
 
@@ -252,6 +287,7 @@ struct PersonRow: View {
                     #endif
                 }
             }
+            .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
         } else {
             summary
         }

@@ -56,8 +56,8 @@ extension CLLocationCoordinate2D {
 struct MapCanvas {
     let aim: LiveMapModel.Aim
     let viewport: MapViewport
-    /// What lies over the map's edges.
-    let covered: EdgeInsets
+    /// What lies over the map's edges, nil until that is known. The map goes nowhere before.
+    let covered: EdgeInsets?
     let wasMoved: () -> Void
     /// For the Mac's key 0.
     let showEveryone: () -> Void
@@ -169,7 +169,8 @@ struct MapCanvas {
 
         /// Seconds without any picture after which the map says so.
         private static let patience = Duration.seconds(8)
-        private static let margin = 48.0
+        /// From what lies on the map to a person's dot, which has the name under it.
+        private static let margin = 40.0
 
         var canvas: MapCanvas
         var reducesMotion = false
@@ -190,8 +191,8 @@ struct MapCanvas {
 
         func settle(_ view: SettlingMapView) {
             let size = view.bounds.size
-            guard size.width > 0, size.height > 0 else { return }
-            let place = Place(aim: canvas.aim, covered: canvas.covered, size: size)
+            guard size.width > 0, size.height > 0, let covered = canvas.covered else { return }
+            let place = Place(aim: canvas.aim, covered: covered, size: size)
             guard place != shown else { return }
             let isFirst = shown == nil
             shown = place
