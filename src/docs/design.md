@@ -3156,7 +3156,12 @@ keeps [what a page saved](https://developer.mozilla.org/en-US/docs/Web/API/Index
 address apart, so code in either of those pages could have used a member's saved key. A later move
 of the address signs every member out, so it was settled before anyone signs in.
 
-Not set up yet. How, by Claude, 2026-12-31, not put to a developer:
+Akira, 2026-12-31, on publishing it: "go online with the kannu.taitoakaikille.fi", said after Claude
+had listed what comes next as the trial call, then the face cam, with the address still waiting for
+a yes. Claude's reading: this is the yes to setting the address up and to the web version's first
+publish there, which still comes after its tests pass and Akira has tried a call.
+
+Not set up yet, and the page is not built. How, by Claude, 2026-12-31, not put to a developer:
 
 - GitHub Pages serves it from a repository of its own in the organisation, since a repository's
   Pages site has one address and this one's serves the guests' page. Nothing but the web version is
@@ -3164,8 +3169,9 @@ Not set up yet. How, by Claude, 2026-12-31, not put to a developer:
 - GitHub is given the address first and the domain's record at Zoner comes after, since a record
   that points at GitHub with no site behind it lets
   [someone else publish there](https://docs.github.com/en/pages/configuring-a-custom-domain-for-your-github-pages-site/managing-a-custom-domain-for-your-github-pages-site).
-  So the record waits until there is a page to publish. The organisation verifies the domain before
-  that, with a record of its own.
+  So the record waits until there is a page to publish. The organisation has already verified
+  `taitoakaikille.fi`, as GitHub showed on 2026-12-31, and that
+  [covers its immediate subdomains](https://docs.github.com/en/pages/configuring-a-custom-domain-for-your-github-pages-site/verifying-your-custom-domain-for-github-pages).
 - The page works at the root of an address and in a folder, so a test can serve it from anywhere.
 
 ### A browser member in a group
