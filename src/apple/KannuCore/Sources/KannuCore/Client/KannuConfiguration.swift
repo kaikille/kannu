@@ -44,6 +44,9 @@ public struct KannuConfiguration: Sendable, Equatable {
     ]
     /// The page guests join from. A room's link is this, `/#` and the room's code.
     public static let guestPage = "kaikille.github.io/kannu"
+    /// Whether a chat offers its guest room. Hidden until the web version for members is built, see
+    /// src/docs/guest-rooms.md.
+    public static let showsGuestRooms = false
 
     public init(
         rootPath: String,

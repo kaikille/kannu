@@ -231,6 +231,10 @@ Until then the row stays, with these words. Claude, all of them:
   `reinvite_required`, and the app says nothing. At `abandoned` it says "Someone you invited is not
   in the group: the group changed at the same time. Invite them again.", since the event names
   nobody. Claude.
+- Saying nothing at `reinvite_required` may be wrong. In a test on 2026-12-31 two admins on MDK
+  0.21.0 each added someone in the same moment. MDK invited the one whose add lost again after 41
+  seconds, and every member's list then had that person, but no message to or from them arrived, each
+  watched for 25 seconds. The cause was not looked for, and no app was tried.
 - A device that never gets its removal shows the group as before, and nobody is told. Claude.
 
 ## Leaving
@@ -330,7 +334,7 @@ The names are `kannu_core`'s, and `KannuCore` and Android's `core` take the same
 | `MemberChange`, the note | `kind` (`remove`, `makeAdmin`, `removeAdmin`, `leave`), `memberId`, `startedAt`, `step`, `epoch`, `leaveFollows`, `state` (`notConfirmed`, `stuck`, `done`, `notDone` with its reason, `unknown`) |
 | `removeMember`, `setAdmin`, `leaveGroup`, `cancelLeave`, `forgetGroup` | The calls. The first two give a `MemberChange` |
 | `changesNotDone`, `acknowledgeChange`, `departedChats` | What to show at a start, and the list of groups left |
-| `GuestRooms::openRooms(groupId)`, `GuestRooms::endAllWithoutJoining(groupId)` | Steps 1 and 4 of a removal. The second gives the codes of the rooms whose `end` no relay took |
+| `GuestRooms::openRooms(groupId)`, `GuestRooms::endAllWithoutJoining(groupId)` | Steps 1 and 4 of a removal. The second gives the codes of the rooms whose `end` no relay took. The Linux and Windows apps make no `GuestRooms` while [guest rooms are hidden](guest-rooms.md), and need it for this |
 | `SystemEvent` | Gains `actorId` and `subjectId`, and the kinds `adminAdded` and `adminRemoved` |
 | `MembersModel` | The screen's view model in every app; Android has one to build on |
 

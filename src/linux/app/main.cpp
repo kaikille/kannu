@@ -86,6 +86,23 @@ int main(int argc, char* argv[]) {
     kannu::models::MapPictures pictures(cache + (relay.empty() ? "/kannu/map" : "/kannu/map-test"),
                                         settings + "/map.ini");
     const auto log = callLog();
+    const auto makeGuestRooms = [relay, devices = audioDevices.devices()](
+                                    const kannu::Account& account,
+                                    std::shared_ptr<kannu::ChatService> service,
+                                    std::shared_ptr<kannu::VoiceRoom> voice) {
+        const auto relays = kannu::Configuration::standard(relay).guestRelays;
+        // A guest room shares no screen.
+        kannu::WebRTCCallEngine::Options options;
+        options.screen = nullptr;
+        options.audioDevices = devices;
+        auto room = std::make_shared<kannu::GuestRoomCall>(
+            std::make_shared<kannu::WebRTCCallEngine>(options), [relays] {
+                return std::make_shared<kannu::models::RelayGuestRoomTransport>(relays);
+            });
+        return std::make_shared<kannu::GuestRooms>(account, std::move(service), std::move(room),
+                                                   std::move(voice));
+    };
+    using GuestRoomsFactory = kannu::models::SessionModel::GuestRoomsFactory;
     kannu::models::SessionModel session(
         [relay, log] {
             return std::make_shared<kannu::KannuClient>(kannu::Configuration::standard(relay),
@@ -97,21 +114,8 @@ int main(int argc, char* argv[]) {
             options.audioDevices = devices;
             return std::make_shared<kannu::WebRTCCallEngine>(options);
         },
-        [relay, devices = audioDevices.devices()](
-            const kannu::Account& account, std::shared_ptr<kannu::ChatService> service,
-            std::shared_ptr<kannu::VoiceRoom> voice) {
-            const auto relays = kannu::Configuration::standard(relay).guestRelays;
-            // A guest room shares no screen.
-            kannu::WebRTCCallEngine::Options options;
-            options.screen = nullptr;
-            options.audioDevices = devices;
-            auto room = std::make_shared<kannu::GuestRoomCall>(
-                std::make_shared<kannu::WebRTCCallEngine>(options), [relays] {
-                    return std::make_shared<kannu::models::RelayGuestRoomTransport>(relays);
-                });
-            return std::make_shared<kannu::GuestRooms>(account, std::move(service),
-                                                       std::move(room), std::move(voice));
-        },
+        kannu::Configuration::showsGuestRooms ? GuestRoomsFactory(makeGuestRooms)
+                                              : GuestRoomsFactory(),
         &audioDevices, &callChoices, log);
     session.setMap(
         [relay, log](const kannu::Account& account, std::shared_ptr<kannu::ChatService> service) {

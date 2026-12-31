@@ -12,6 +12,18 @@ guest joins from is built since 2026-12-16, see [The guests' page](#the-guests-p
 Pages serves it at `https://kaikille.github.io/kannu/` since the same day. No test has run it
 on the public relays yet. The Android app has no guest rooms.
 
+Since 2026-12-31 the apps are to show nothing of guest rooms until the web version for the group's
+members is built: Akira, "nah guests page comes later hide it from the ui for now. members version
+first", see [The web version](design.md#the-web-version). The Mac, iPhone, Linux and Windows apps
+hide them, each by one setting named `showsGuestRooms`, which Linux and Windows share in
+`kannu_core`. How, which is Claude's: on the Mac and iPhone a chat has no bar for its guest room, the
+only way to make or join one, so nothing else of it comes up either. The Linux and Windows apps make
+no `GuestRooms` at all while the setting is off, so they do not listen for a room that a member's
+older app opens. [Removing someone](members.md#removing-someone), planned and not built, first ends
+the group's open guest rooms through that object, so it needs the object back there, also while
+guest rooms stay hidden. The code, its tests and the page stay, and the page is still served. An app
+from before the change shows and makes guest rooms as it did.
+
 Decided:
 
 - Links are direct, as in the group's room, with no relay server for the sound. Akira,

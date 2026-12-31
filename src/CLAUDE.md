@@ -27,8 +27,8 @@ The answer on the test in Chrome was to "Should the Chrome test need a yes only 
 computer it runs on?". Nobody else says yes to the two publishes in Akira's place, whoever runs the
 session: Claude's reading of the same answer, since the option it took kept publishing Akira's.
 
-- No test opens a window, the microphone, the machine's keyring or a permission question. Each
-  app's own file, see [Layout](#layout), says how its tests keep to that.
+- No test opens a window, the microphone, a camera, the machine's keyring or a permission question.
+  Each app's own file, see [Layout](#layout), says how its tests keep to that.
 - A decision is written with the name of who made it and the day. A developer's is quoted as typed,
   with the question it answers. Claude's own say "Claude", and "not put to a developer" where none
   has seen them. Older ones say "not put to Akira". What was not tried is said too, as "Not
@@ -148,7 +148,10 @@ only once its Read tool opens a file in that folder, and not for a shell command
   platform's own toolkit. No cross-platform UI toolkit, no web view shell. A page that a browser
   runs is allowed, for guest rooms and for a web version of Kannu (Akira, 2026-12-14): HTML, CSS
   and JavaScript written by hand, which no native app shows inside itself.
-- Chat, groups and identity come from MDK's MarmotKit, the same version on every platform. Voice
+- Chat, groups and identity come from MDK's MarmotKit, the same version on every platform. A browser
+  has no MDK, so the web version takes them from Kannu's own copy of `marmot-ts`, see The web version
+  in `src/docs/design.md`, and no app moves to an MDK whose groups that copy cannot join (Claude's
+  reading of Akira's choice, 2026-12-31). Voice
   and screen sharing run device to device on WebRTC, with no call server.
 - No message, call or position that Kannu sends through a relay or straight to another device is
   readable by anyone but the group: messages and call signalling travel inside the Marmot group, a

@@ -6,6 +6,8 @@
 #include <cmath>
 
 #include "gate.h"
+#include "kannu/configuration.h"
+#include "kannu/guest_signal.h"
 #include "rooms_window.h"
 
 namespace kannu {
@@ -42,6 +44,30 @@ protected:
             return read && read->role() == QAccessible::Button &&
                    read->text(QAccessible::Name) == name;
         });
+    }
+    // Everything on the screen that speaks of guest rooms, to the eye or to a screen reader.
+    QStringList ofGuestRooms() const {
+        QStringList found;
+        for (QQuickItem* item : items([](QQuickItem*) { return true; })) {
+            QAccessibleInterface* read = QAccessible::queryAccessibleInterface(item);
+            for (const QString& text :
+                 {textOf(item), read ? read->text(QAccessible::Description) : QString()})
+                if (text.contains("guest", Qt::CaseInsensitive)) found << text;
+        }
+        found.removeDuplicates();
+        return found;
+    }
+    // Another member's older app opens a guest room in the group.
+    void openGuestRoom(const std::string& person, const std::string& group) {
+        const GuestKey key = GuestKey::make();
+        const auto notice = GuestRoomNotice::open(GuestRoom::codeOf(key), key.secretHex());
+        GroupMessage message;
+        message.id = "guest room of " + person;
+        message.senderId = person;
+        message.kind = notice.kind();
+        message.content = notice.content();
+        message.sentAt = static_cast<Timestamp>(QDateTime::currentSecsSinceEpoch());
+        service->pushEvent(GroupEvent{"alice", group, message});
     }
     // Goes down the menu to the choice of that text and takes it.
     void choose(const QString& text) {
@@ -335,6 +361,30 @@ TEST_F(ConversationView, textsThatWereNotSentStayLinesOfTheirOwnInTheField) {
     type("!");
     press(Qt::Key_Return);
     ASSERT_TRUE(eventually([&] { return service->sentTexts() == Texts{"moi\nhei!"}; }));
+}
+
+// First with guest rooms, which shows that what is looked for would be found.
+TEST_F(ConversationView, withoutGuestRoomsAChatShowsNothingOfThem) {
+    QAccessible::setActive(true);
+    for (const bool has : {true, false}) {
+        SCOPED_TRACE(has);
+        hasGuestRooms = has;
+        open();
+        openChat("Family", "family");
+        openGuestRoom("mia", "family");
+        signal("bob", CallSignal::join(), "family");
+        ASSERT_TRUE(shows("Bob"));
+        if (has) {
+            EXPECT_TRUE(shows(Configuration::guestPage));
+        }
+        EXPECT_EQ(!ofGuestRooms().isEmpty(), has) << ofGuestRooms().join(" | ").toStdString();
+        joinRoom("family");
+        EXPECT_TRUE(shows("Voice room: "));
+        EXPECT_EQ(!ofGuestRooms().isEmpty(), has) << ofGuestRooms().join(" | ").toStdString();
+        object.reset();
+        session.reset();
+    }
+    QAccessible::setActive(false);
 }
 
 }  // namespace
