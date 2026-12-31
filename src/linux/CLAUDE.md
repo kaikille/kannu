@@ -43,8 +43,9 @@ app shares are in [src/CLAUDE.md](../CLAUDE.md).
   `GeneratedScreenSource`, which the tests and the pictures use; `tests/` the GoogleTest tests,
   `relay_tests.cpp` and `location_relay_tests.cpp` among them, `relay_test_support.h` with what
   the relay tests share, `call_peer.cpp`, the `kannu-peer` of [src/call-lab](../call-lab/CLAUDE.md),
-  which Windows builds too, and `silent_relay.h`, a proxy on this machine that keeps a connection
-  open and lets nothing back.
+  which Windows builds too, `member_peer.cpp`, the `kannu-member` that the relay tests of
+  [src/web](../web/CLAUDE.md) steer, and `silent_relay.h`, a proxy on this machine that keeps a
+  connection open and lets nothing back.
 - `models/`: `kannu_models`, the QML module `Kannu.Models`, one QObject view model per screen
   over `ChatService`, giving typed values only, `VoiceRoomModel` with its `ScreenFeed` and
   `GuestRoomsModel` among them, `CallChoicesModel`, which keeps `CallChoices` in a file, its

@@ -14,7 +14,7 @@ on the public relays yet. The Android app has no guest rooms.
 
 Since 2026-12-31 the apps are to show nothing of guest rooms until the web version for the group's
 members is built: Akira, "nah guests page comes later hide it from the ui for now. members version
-first", see [The web version](design.md#the-web-version). The Mac, iPhone, Linux and Windows apps
+first", see [The web version](web.md). The Mac, iPhone, Linux and Windows apps
 hide them, each by one setting named `showsGuestRooms`, which Linux and Windows share in
 `kannu_core`. How, which is Claude's: on the Mac and iPhone a chat has no bar for its guest room, the
 only way to make or join one, so nothing else of it comes up either. The Linux and Windows apps make

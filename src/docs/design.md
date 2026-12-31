@@ -1,6 +1,6 @@
 # Design
 
-What Kannu is, what was decided, by whom and from which source. Nine parts have a file of their
+What Kannu is, what was decided, by whom and from which source. Ten parts have a file of their
 own, which their headings here link, since GitHub shows no Markdown file as long as all of them
 together. Dates are when the decision was made. A decision changes here first, then in the code.
 
@@ -36,7 +36,7 @@ Akira's words:
 | Android | Kotlin and Compose, MarmotKit for Android | [2] |
 | Linux | A native app in C++ on Qt 6 with QML, on Marmot C. Akira, 2026-12-08: "i assume qt since ill be using kde", when asked to pick between Qt 6 with QML and GTK 4 | Akira, [3] |
 | Windows | A native app in C++ on WinUI 3, over the Linux app's `kannu_core`. Akira, 2026-12-16: "WinUI 3 in C++", the answer to "Which toolkit should the Windows app use?", whose other options were Qt 6 as on Linux, which the rule native only rules out as written, and WinUI 3 or WPF in C#. Akira, 2026-12-08: "windows native app is also crucial because we play there cs2". Until then no app was planned (Claude, 2026-12-05) | Akira, [39] [40] |
-| Web | A web version of Kannu, run in a browser, beside the native apps. Akira, 2026-12-14: "yes and kannu should also have a web version", the answer to "May guests join a guest room from a plain web page, though Kannu is native only?". The guests' page of [Guest rooms](guest-rooms.md) is its first part. It is Kannu for the group's members in a browser, and it comes before any more work on guest rooms: Akira, 2026-12-31, "members version first", see [The web version](#the-web-version) | Akira |
+| Web | A web version of Kannu, run in a browser, beside the native apps. Akira, 2026-12-14: "yes and kannu should also have a web version", the answer to "May guests join a guest room from a plain web page, though Kannu is native only?". The guests' page of [Guest rooms](guest-rooms.md) is its first part. It is Kannu for the group's members in a browser, and it comes before any more work on guest rooms: Akira, 2026-12-31, "members version first", see [The web version](web.md) | Akira |
 | Voice and screen sharing | WebRTC, device to device: each device in a call connects directly to every other one, with no call server (Akira, 2026-12-05: "livekit server? cant we do that serverless?", then "Yes, go serverless") | [4] [5] [6] |
 | Call encryption | WebRTC's own encryption of each direct link. The two devices exchange the link's certificate fingerprints inside the Marmot group, so only a member can be at the other end | Claude, 2026-12-05 |
 | Call size | About 4 to 6 people: every device uploads to every other one, and a screen share is encoded once per viewer | Claude's judgement, 2026-12-05, not measured |
@@ -51,7 +51,7 @@ Akira's words:
 | Repository | Public, on GitHub as `kaikille/kannu`, in the organisation that GitHub names Taitoa Kaikille ry. Until 2026-12-14 it was `zululima/kannu`, under Akira's own account, and GitHub sends that address on to the new one | Akira, 2026-12-08: "Public now", after asking "why private?"; 2026-12-14: "Yes, move it", when asked "Shall I move the kannu repository to github.com/kaikille and serve the page from it?" |
 | The specs as pages | The files in `src/docs/` are also made into web pages, where a click on a link opens the spec behind it under the text, level by level. The specs alone, with no list of tasks, by the program in `src/spec-pages/`, at `kaikille.github.io/kannu/specs/`. Published since 2026-12-26, and again only with Akira's yes each time | Akira, 2026-12-25: "we should also make a linear alternative as in markdown but you can click the text to go deeper into specs recursively in github pages", and 2026-12-26 the answers "Kannu's specs first", "Specs alone", "Kannu's repository" and "Yes, publish", in words Claude offered |
 | Relay | Akira's own strfry relay on their Raspberry Pi 5, which every member's device reaches through Tailscale Funnel at `wss://raspi5.tailfe8ffc.ts.net`. It stores what a Kannu group needs from the keys on its member list, see [The Pi relay](#the-pi-relay). Not in `defaultRelays` until the relay test passes on it alone | Akira, 2026-12-12: "ill use this relay for kohina" (Kohina is Kannu), then "a, Funnel", when asked how the group's other members reach it |
-| Guest rooms | A temporary voice room that people outside the group join from a browser by a link, with direct links as in the group's room, see [Guest rooms](guest-rooms.md). The apps are to show nothing of them until the web version for members is built: Akira, 2026-12-31, see [The web version](#the-web-version) | Akira, 2026-12-08, below |
+| Guest rooms | A temporary voice room that people outside the group join from a browser by a link, with direct links as in the group's room, see [Guest rooms](guest-rooms.md). The apps are to show nothing of them until the web version for members is built: Akira, 2026-12-31, see [The web version](web.md) | Akira, 2026-12-08, below |
 | The first key | An app started on a device with no account makes a key and opens the chats, with no question. Signing in with another key is a choice inside the app, and that key replaces the one Kannu made, see [The first key](#the-first-key). On Linux and Windows since 2026-12-25 | Akira, 2026-12-25: "kannu should also generate key and sign in by default and only offer changing npub if they so want", then "yes", the answer to "Should your own key replace the one Kannu made, or should Kannu keep both?", which Claude read as the first of the two, the one its question recommended |
 | After signing out | Kannu makes a new key at once and opens the empty chats, see [The first key](#the-first-key). On Linux and Windows since 2026-12-25 | Akira, 2026-12-25: "b", the answer to "After signing out, should Kannu show the start screen (a) or make a new key at once (b)?" |
 | Voice as in Discord | The voice features follow how Discord does them, in four rounds: the basics of a call, screens, the microphone, then Android, the Mac and the iPhone, see [Voice as in Discord](#voice-as-in-discord) | Akira, 2026-12-25: "also kannu should follow how discord is made per at least the voice features"; 2026-12-26: "Call basics first", the answer to "Which part of Discord's voice features should Kannu get first?", which stood for all four rounds in this order. On the Mac the microphone comes before the screens: Lari, 2026-12-26 |
@@ -224,7 +224,7 @@ flowchart LR
 | --- | --- | --- |
 | A member's keychain | The account's secret key: in the Keychain on the Mac; on the iPhone for that device only, so neither iCloud nor a backup moves it to another [38]; in the Secret Service on Linux and in Credential Manager on Windows; on Android in the app's preferences, encrypted by a key in the Android Keystore. Kannu uses no recovery service | That device alone |
 | A member's database | Groups, members and messages, once an app has [the feed](feed.md) its posts, also the first text of an edited or deleted one, once it has [the status](status.md) every status a member set, also an ended one, once it has [money between friends](money.md) every bill, payment and answer, and the voice room's joins, offers and answers, which hold the public address of each device that was in a call. Under `Application Support/Kannu/marmot` on the Mac and iPhone, kept out of backups; under `~/.local/share/kannu/marmot` on Linux; under `%LOCALAPPDATA%\kannu` on Windows; under `no_backup/marmot` in the app's own directory on Android, kept out of backups | That device alone: each database's key is derived from the account's secret key [22]. Whether the call events should stay there is [open](#open) |
-| A member's browser, once [the web version](#the-web-version) is built | The account's secret key, the group's keys and the chat's text, encrypted with a key the page cannot read out, see [A member's key in a browser](#a-members-key-in-a-browser) | The page itself, for whoever uses that browser |
+| A member's browser, once [the web version](web.md) is built | The account's secret key, the group's keys and the chat's text, encrypted with a key the page cannot read out, see [A member's key in a browser](web.md#a-members-key-in-a-browser) | The page itself, for whoever uses that browser |
 | A sharing phone's own store, once an app has [the live map](map.md) | The keys of the shares this phone runs, the group and end of each, the members' device counts, the group's epoch and the time of the last event, and no position. In the iPhone's Keychain for that device only; on Android in a file under `no_backup`, encrypted by a key in the Android Keystore. A computer runs no share. When its Stop for a share of the phone has not reached the group yet, it keeps that share's id, group and end and no key, beside the account's key: in the Keychain on the Mac, for that device only, in the Secret Service on Linux and in Credential Manager on Windows | That device alone |
 | The map's stored pictures, once an app has the map | The areas the person looked at, at most 50 MB: under `~/.cache/kannu/map` on Linux, `%LOCALAPPDATA%\kannu\map` on Windows and in MapLibre's store in the app's own directory on Android, iPhone and Mac | Whoever can read that user's files |
 | The file of places, once an app has it | 12.5 MB of shops and other places from OpenStreetMap, the same for everyone, and nothing of the person: under `~/.cache/kannu/places` on Linux, `%LOCALAPPDATA%\kannu\places` on Windows, `no_backup/places` on Android and `Application Support/Kannu/places` on the Mac and iPhone, kept out of backups | Anyone: the file is public |
@@ -1248,8 +1248,10 @@ costs one.
 
 Each link carries one audio stream each way, and since 2026-12-08 a video section for a screen, see
 [Screen sharing](#screen-sharing). Mute stops the sound, not the link. A muted device
-sends nothing and its microphone is closed until the person unmutes. The guests' page alone sends
-silence and keeps the microphone open. On 2026-12-23, on the CachyOS desktop at a
+sends nothing and its microphone is closed until the person unmutes. In a browser it stays open: the
+guests' page sends silence, and [the web version](web.md) sends nothing with the microphone's sound
+switched off, since a browser may ask the person again for a microphone that is opened anew. On
+2026-12-23, on the CachyOS desktop at a
 load of 32 to 40, the first packet went out 47 to 119 milliseconds after the unmute, 30 times over a
 private PipeWire with made-up devices. The time was not measured on Windows, which shares the code.
 
@@ -3090,164 +3092,9 @@ it is built, is in [call-tests.md](call-tests.md).
 
 ## The web version
 
-Akira, 2026-12-14: "yes and kannu should also have a web version", in the answer that allowed the
-guests' page of [Guest rooms](guest-rooms.md). Nothing of it is built.
-
-What it holds: Kannu itself in a browser for the group's members, with chat, the voice room and
-watching a shared screen, beside the native apps and in place of none. Akira, 2026-12-14: "sure", the
-answer to "Is the web version Kannu for the group's members in a browser, built after the guests'
-page?", put with those parts and with two costs: a second Marmot library, and a member's key kept in
-the browser. It is built on the CachyOS desktop. The guests' page is its first part and is written so
-that it can grow into it.
-
-It comes before any more work on guest rooms: Akira, 2026-12-31, "nah guests page comes later hide it
-from the ui for now. members version first", the answer to "Shall I polish the guests' page, publish
-it and then plan a real test call?", whose other option was to start this version. What is hidden is
-in [guest-rooms.md](guest-rooms.md).
-
-It stands on `marmot-ts`, with the component it lacks added in Kannu's own copy: Akira, 2026-12-31,
-"Yes, extend marmot-ts", the answer to "Shall I start the web version on your desktop with option a,
-on Opus 5.6 at xhigh?". The other two were MDK built for a browser, and `marmot-ts` as it is, in new
-groups alone. Two costs were named: Kannu looks after part of a security library, and a move of the
-native apps to MDK 0.25.0 opens a new gap. So the apps take a newer MDK only once the copy has what
-that version requires of a member. Claude's reading.
-
-What there was to pick from:
-
-- `marmot-ts`, a TypeScript implementation of Marmot in the Marmot project's own GitHub
-  organisation, under the MIT licence [35], with a reference web chat built on it [36]. Its README
-  calls it alpha and not audited. Tried on 2026-12-31, see
-  [A browser member in a group](#a-browser-member-in-a-group).
-- MDK itself, built for a browser. MDK 0.21.0 compiles three of its libraries to WebAssembly in its
-  own checks, the group engine among them, and [its README](https://github.com/marmot-protocol/mdk/blob/marmotkit-v0.21.0/README.md)
-  says that this claims no browser support for storage, the runtime or the bindings. Kannu would
-  write those three. Its releases hold nothing built for a browser [15]. Not tried.
-- A browser runs on Windows too, where the group plays. That a web version would reach Windows
-  before a native app was a reason for it on 2026-12-14 (Claude) and is none since the Windows app.
-
-Where a browser keeps a member's key is in
-[A member's key in a browser](#a-members-key-in-a-browser). Not checked: whether a page can share a
-game's picture as the native apps share a screen.
-
-### Voice first on the web
-
-The page gets the voice room before the chat, and Akira tries a call by ear before anything is
-online: Akira, 2026-12-31, "shouldnt i test how the web version voice feels?", said when Claude's
-plan had the voice room a round after the page. The order is Claude's reading of that and of Akira's
-words of 2026-12-24, "just polish voice before anything else in kannu".
-
-- First sign-in, the list of groups and an invite to accept, then the voice room, then the chat.
-  After them comes [the face cam](#the-face-cam), once Akira has tried a call, then watching a
-  shared screen.
-- A page may use the microphone over https or on localhost, so the trial call runs from the
-  computer of whoever tries it, with nothing published.
-- A page gets key presses only while its window is in front, so push to talk cannot work there
-  during a game as it does in the apps for Linux, Windows and the Mac. What else a browser lacks is
-  written here as it is found.
-
-Not checked: how a call sounds in any browser with a real microphone.
-
-### The web version's address
-
-The web version is to be at `kannu.taitoakaikille.fi`: Akira, 2026-12-31, "Yes, its own address",
-the answer to "Shall the web version get its own address, kannu.taitoakaikille.fi?". The other was a
-folder under `kaikille.github.io/kannu`, where the guests' page and the specs' pages are. A browser
-keeps [what a page saved](https://developer.mozilla.org/en-US/docs/Web/API/IndexedDB_API) for each
-address apart, so code in either of those pages could have used a member's saved key. A later move
-of the address signs every member out, so it was settled before anyone signs in.
-
-Akira, 2026-12-31, on publishing it: "go online with the kannu.taitoakaikille.fi", said after Claude
-had listed what comes next as the trial call, then the face cam, with the address still waiting for
-a yes. Claude's reading: this is the yes to setting the address up and to the web version's first
-publish there, which still comes after its tests pass and Akira has tried a call.
-
-Until the web version is published, the address shows one line that says it is not here yet: Akira,
-2026-12-31, "signed in, create the public repo with the one-line page", the answer to "Signed in at
-Zoner, and shall I create the public repository kannu-web with the one-line page?". It opens
-over https since that day. How, by Claude, 2026-12-31:
-
-- GitHub Pages serves it from a repository of its own in the organisation,
-  [kaikille/kannu-web](https://github.com/kaikille/kannu-web), since a repository's Pages site has
-  one address and this one's serves the guests' page. Nothing but the web version is ever published
-  there, or a page beside it could use the keys again. It is public, since GitHub's free plan serves
-  Pages [from public repositories alone](https://docs.github.com/en/get-started/learning-about-github/githubs-plans).
-- GitHub is given the address first and the domain's record at Zoner comes after, since a record
-  that points at GitHub with no site behind it lets
-  [someone else publish there](https://docs.github.com/en/pages/configuring-a-custom-domain-for-your-github-pages-site/managing-a-custom-domain-for-your-github-pages-site).
-  The record is a CNAME from `kannu` to `kaikille.github.io`. Two and a half minutes after it was
-  there GitHub had asked for no certificate, and it did within seconds of the address being removed
-  and given again,
-  [as its docs advise](https://docs.github.com/en/pages/getting-started-with-github-pages/securing-your-github-pages-site-with-https).
-  The organisation has verified `taitoakaikille.fi`, as GitHub showed on 2026-12-31, and that
-  [covers its immediate subdomains](https://docs.github.com/en/pages/configuring-a-custom-domain-for-your-github-pages-site/verifying-your-custom-domain-for-github-pages).
-- The page works at the root of an address and in a folder, so a test can serve it from anywhere.
-
-### A browser member in a group
-
-A test on 2026-12-31 put accounts of `marmot-ts` 0.10.0 and of MDK 0.21.0 into one group, over a
-relay on the same Mac. `marmot-ts` ran in Node, not in a browser. What it did depends on who made
-the group:
-
-| Who makes the group | A browser member can join |
-| --- | --- |
-| A native app, alone or with members on native apps only | No. MDK refuses the invite |
-| A native app, with the browser member in it from the start | Yes |
-| The browser member | Yes |
-
-- In the two groups that work, chat went both ways, the voice room's events 4810 to 4814 arrived
-  unchanged, an offer of 6499 bytes included, members were added and removed by each side, a
-  `marmot-ts` member that was stopped and started again read the 7 messages it had missed, and 50
-  messages sent by each side at once all arrived.
-- The cause is one component,
-  [`marmot.group.account-devices.v1`](https://github.com/marmot-protocol/marmot/blob/ff51531/app-components/account-devices-v1.md)
-  with the id 0x800d, which lets a member add a second device of their own. MDK requires it in a
-  group once every member's library has it, no setting turns that off, and it is never taken back. `marmot-ts` lacks it. So
-  Kannu's groups so far should all refuse a browser member. None of them was tried.
-- A group that works closes later: 92 seconds after its last `marmot-ts` member was removed, MDK
-  required the component by itself, and the next one was refused. MDK waits up to 15 minutes.
-- With a copy of `marmot-ts` that only claims to have the component, everything above passed in a
-  group that MDK made alone. That is no fix, since the component's rules are missing from it: which
-  commits a member who is no admin may make, and at most 20 devices per account in a group.
-- MDK 0.25.0 widens the gap. A group it makes alone also requires the component 0x8011 and a cipher
-  suite made to withstand quantum computers, and `marmot-ts` has neither. So native apps that moved
-  to 0.25.0 would make groups no `marmot-ts` member can join, until it has both.
-- What a page needs of `marmot-ts` is 270 KB compressed. It runs over https or on localhost, in
-  Chrome 137, Firefox 129 or Safari 17 at the oldest.
-- `marmot-ts` stores a member's group keys and the chat's text in the browser's IndexedDB with no
-  encryption. The account's own key it leaves to the page.
-
-Not checked: a real browser, a real relay, pictures and files, an account with several devices, and
-a voice call itself. The test's code and logs are not in the repository.
-
-### A member's key in a browser
-
-The browser saves the account's key encrypted, and a member signs in once: Akira, 2026-12-31, "Yes,
-save it encrypted", the answer to "Shall the browser save each member's key encrypted, so they sign
-in only once?". The other two were the same behind a passkey at each opening, and a key that is
-typed at each visit and never saved. Akira was told that this does not protect against someone at
-the member's unlocked computer or a malicious browser extension, and that clearing the browser's
-data deletes the key, so each member needs a copy of it elsewhere.
-
-How, by Claude, 2026-12-31, not put to a developer and not built:
-
-- The page makes one AES-GCM key with the browser's own cryptography and marks it as one that cannot
-  be read out. The browser keeps that key in IndexedDB, and beside it the account's key encrypted
-  with it.
-- The same key encrypts everything `marmot-ts` stores: the group's keys, the private halves of the
-  KeyPackages and the chat's text, which it would otherwise leave readable.
-- The browser's cryptography cannot sign with a Nostr key, so the page holds the account's key in
-  its memory while it runs, and any code in the page could read it there. So the page loads no code
-  from another address, and its content security policy says so.
-- Signing out deletes the account's key, the key that opens it and all that was stored.
-- Safari [deletes what a page saved](https://webkit.org/tracking-prevention/) after 7 days of Safari
-  use without a visit, and any browser may when the disk is full. The page asks the browser to keep
-  its data, with `navigator.storage.persist()`. Firefox asks the person, the others
-  [decide by themselves](https://developer.mozilla.org/en-US/docs/Web/API/Storage_API/Storage_quotas_and_eviction_criteria).
-  When the answer is no, the page says that the sign-in may not last. At sign-in it tells the member
-  to keep a copy of the key, as in a password manager.
-
-Not checked: any of this in a real browser, whether Safari's 7 days hold for data it agreed to keep,
-and whether a copy of the browser's whole profile opens on another computer.
+Kannu in a browser for the group's members, with chat and the voice room, beside the native apps, on
+Kannu's own copy of `marmot-ts` [35], which the Marmot project's reference web chat is built on [36].
+All of it, and what of it is built, is in [web.md](web.md).
 
 ## Order of work
 
@@ -3268,7 +3115,7 @@ planned no Windows app.
 Which machine builds what: Akira, 2026-12-14, on the Mac, "also we should only probably build
 kannu ios and mac here and fable since i have max claude at home either way". Claude's reading,
 the same day: the Mac builds the Mac and iPhone apps alone, and the Linux app, the guests' page
-of [Guest rooms](guest-rooms.md) and [the web version](#the-web-version) are built on the CachyOS
+of [Guest rooms](guest-rooms.md) and [the web version](web.md) are built on the CachyOS
 desktop at home. What every platform shares, such as a room's events and rules, is still
 written into this file first, from either machine. So a part is tried on the Mac first only
 where the Apple apps have it.
@@ -3284,7 +3131,7 @@ Windows PC with one.
 
 Voice comes before every other part until it is polished: Akira, 2026-12-24, "just polish voice
 before anything else in kannu. android and mac and iphone are not priority first". The web version
-gets it before the chat, see [Voice first on the web](#voice-first-on-the-web). [The face
+gets it before the chat, see [Voice first on the web](web.md#voice-first-on-the-web). [The face
 cam](#the-face-cam) is next after the web version's voice.
 
 Within a native app, the parts were planned as chat first, then voice, then screen sharing, then the
@@ -3328,9 +3175,10 @@ Sending big files is built after the guest rooms: Akira, 2026-12-10, in another 
 after guest rooms", when asked "Should Kannu build big file sending after the guest rooms?". The
 guest rooms are built once the Linux app has its voice room, see [Guest rooms](guest-rooms.md).
 
-The web version for the group's members is built next, on the CachyOS desktop, before any more work on
-guest rooms: Akira, 2026-12-31, "members version first", see [The web version](#the-web-version).
-That this puts it before big files too is Claude's reading, not put to Akira.
+The web version for the group's members is being built since 2026-12-31, on the CachyOS desktop,
+before any more work on guest rooms: Akira, 2026-12-31, "members version first", see
+[The web version](web.md). That this puts it before big files too is Claude's reading, not put to
+Akira.
 
 The Windows app's order: Akira, 2026-12-16, on the CachyOS desktop, while the Pi relay was being
 made to take guest room events, "also we should probably prioritize making the native client for

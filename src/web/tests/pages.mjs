@@ -1,0 +1,70 @@
+// The page without a page: sessions over marmot-ts, the encrypted store and a relay in the memory of
+// a test, with no network and no microphone.
+import assert from 'node:assert/strict';
+import { IDBFactory } from '../build/marmot-ts/node_modules/fake-indexeddb/build/esm/index.js';
+import { Session } from '../session.js';
+import { FakeEngine } from './fakes.mjs';
+import { until } from './peers.mjs';
+import { MemoryRelay } from './relay.mjs';
+
+const home = 'ws://127.0.0.1:1';
+export const quick = { connectionCheck: 20, looksWithoutRelay: 4, publishAgain: 60, leaving: 4000, takingBack: 1500 };
+
+class Marks extends Map {
+  getItem = (name) => this.get(name) ?? null;
+  setItem = (name, value) => this.set(name, value);
+  removeItem = (name) => this.delete(name);
+}
+
+// A browser: what it keeps outlives each of its pages.
+export class Browser {
+  constructor(t, relay) {
+    Object.assign(this, { t, relay, databases: new IDBFactory(), marks: new Marks(), isAskedToKeep: false });
+    this.pages = [];
+    t.after(() => this.pages.forEach((page) => page.close()));
+  }
+
+  page(options = {}) {
+    const page = new Session({
+      lock: async () => {},
+      marks: this.marks,
+      keeping: { persisted: async () => this.isAskedToKeep, persist: async () => (this.isAskedToKeep = true) },
+      engine: new FakeEngine(),
+      databases: this.databases,
+      settings: {
+        home: [home],
+        lookup: [],
+        allowsLoopback: true,
+        relays: { makeSocket: this.relay.makeSocket, answerTimeout: 300, retryDelays: [20], refusedDelay: 50 },
+      },
+      timing: quick,
+      log: (line) => (page.lines ??= []).push(line),
+      ...options,
+    });
+    page.screens = [];
+    page.onChange = ({ screen }) => page.screens.at(-1) === screen || page.screens.push(screen);
+    this.pages.push(page);
+    return page;
+  }
+
+  async open() {
+    const page = this.page();
+    await page.start();
+    return page;
+  }
+}
+
+export const isDone = (page) => until('the account is published', () => page.state.setup === 'done', 5);
+export const text = (page, group) => page.messages(group).map((one) => one.text);
+
+// Two members of one group, the first its admin.
+export async function pair(t) {
+  const relay = new MemoryRelay();
+  const [one, other] = [new Browser(t, relay), new Browser(t, relay)];
+  const [ann, ben] = [await one.open(), await other.open()];
+  await Promise.all([isDone(ann), isDone(ben)]);
+  const group = await ann.member.create('Friday');
+  assert.equal(await ann.member.invite(group, ben.member.id), 'added');
+  await until('the invitation is there', () => ben.state.invitations.length, 5);
+  return { relay, one, other, ann, ben, group };
+}

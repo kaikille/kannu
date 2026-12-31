@@ -349,6 +349,13 @@ if(KANNU_BUILD_TESTS)
   target_link_libraries(kannu-peer PRIVATE kannu_core)
   target_compile_options(kannu-peer PRIVATE -Wall -Wextra)
 
+  # One member of a group, driven by lines of JSON, for the tests of src/web. No test of ctest's
+  # either.
+  add_executable(kannu-member core/tests/member_peer.cpp)
+  target_include_directories(kannu-member PRIVATE core/src core/tests)
+  target_link_libraries(kannu-member PRIVATE kannu_core marmot_c)
+  target_compile_options(kannu-member PRIVATE -Wall -Wextra)
+
   # Runs only with KANNU_RELAY_TESTS=1; skipped otherwise.
   add_executable(kannu_relay_tests core/tests/location_relay_tests.cpp core/tests/relay_tests.cpp)
   target_include_directories(kannu_relay_tests PRIVATE core/tests)
