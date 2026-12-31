@@ -14,7 +14,7 @@ let iconURL = assets.appendingPathComponent(
 
 let name = "kannu"
 let tagline = "Everything with your friends, in one app"
-let chips = ["Encrypted chat", "Voice room", "Screen sharing", "Guest rooms"]
+let chips = ["Encrypted chat", "Voice room", "Screen sharing"]
 
 let space = CGColorSpace(name: CGColorSpace.sRGB)!
 func color(_ red: CGFloat, _ green: CGFloat, _ blue: CGFloat, _ alpha: CGFloat = 1) -> CGColor {

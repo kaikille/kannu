@@ -1,16 +1,15 @@
 <p align="center">
-  <img src="src/assets/readme-banner.png" width="600" alt="kannu: everything with your friends, in one app, with encrypted chat, a voice room, screen sharing and guest rooms">
+  <img src="src/assets/readme-banner.png" width="600" alt="kannu: everything with your friends, in one app, with encrypted chat, a voice room and screen sharing">
 </p>
 
-Chat and groups run on [Marmot](https://github.com/marmot-protocol/marmot), calls go
-[device to device](src/docs/design.md#relays-and-direct-connections) on WebRTC, encrypted end to
-end. People outside the group join a guest room's call from the guests' page,
-[https://kaikille.github.io/kannu/](https://kaikille.github.io/kannu/).
+Chat and groups run on [Marmot](https://github.com/marmot-protocol/marmot), and calls go
+[device to device](src/docs/design.md#relays-and-direct-connections) on WebRTC, all encrypted end
+to end.
 
 | Platform | Built with | State |
 | --- | --- | --- |
 | Linux | C++, Qt 6 and QML | chat, the voice room, screen sharing and guest rooms |
-| Mac and iPhone | Swift and SwiftUI | chat, the voice room, screen sharing from the Mac and guest rooms |
+| Mac and iPhone | Swift and SwiftUI | chat, the voice room and screen sharing from the Mac |
 | Windows | C++ and WinUI 3 | chat, the voice room, screen sharing and guest rooms, tried in a virtual machine: [test installer](https://github.com/kaikille/kannu/releases) |
 | Android | Kotlin and Compose | chat, the voice room and watching a shared screen, tried in an emulator |
 

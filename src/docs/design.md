@@ -36,7 +36,7 @@ Akira's words:
 | Android | Kotlin and Compose, MarmotKit for Android | [2] |
 | Linux | A native app in C++ on Qt 6 with QML, on Marmot C. Akira, 2026-12-08: "i assume qt since ill be using kde", when asked to pick between Qt 6 with QML and GTK 4 | Akira, [3] |
 | Windows | A native app in C++ on WinUI 3, over the Linux app's `kannu_core`. Akira, 2026-12-16: "WinUI 3 in C++", the answer to "Which toolkit should the Windows app use?", whose other options were Qt 6 as on Linux, which the rule native only rules out as written, and WinUI 3 or WPF in C#. Akira, 2026-12-08: "windows native app is also crucial because we play there cs2". Until then no app was planned (Claude, 2026-12-05) | Akira, [39] [40] |
-| Web | A web version of Kannu, run in a browser, beside the native apps. Akira, 2026-12-14: "yes and kannu should also have a web version", the answer to "May guests join a guest room from a plain web page, though Kannu is native only?". The guests' page of [Guest rooms](guest-rooms.md) is its first part. It is Kannu for the group's members in a browser, built after the guests' page: Akira, 2026-12-14, "sure", see [The web version](#the-web-version) | Akira |
+| Web | A web version of Kannu, run in a browser, beside the native apps. Akira, 2026-12-14: "yes and kannu should also have a web version", the answer to "May guests join a guest room from a plain web page, though Kannu is native only?". The guests' page of [Guest rooms](guest-rooms.md) is its first part. It is Kannu for the group's members in a browser, and it comes before any more work on guest rooms: Akira, 2026-12-31, "members version first", see [The web version](#the-web-version) | Akira |
 | Voice and screen sharing | WebRTC, device to device: each device in a call connects directly to every other one, with no call server (Akira, 2026-12-05: "livekit server? cant we do that serverless?", then "Yes, go serverless") | [4] [5] [6] |
 | Call encryption | WebRTC's own encryption of each direct link. The two devices exchange the link's certificate fingerprints inside the Marmot group, so only a member can be at the other end | Claude, 2026-12-05 |
 | Call size | About 4 to 6 people: every device uploads to every other one, and a screen share is encoded once per viewer | Claude's judgement, 2026-12-05, not measured |
@@ -50,7 +50,7 @@ Akira's words:
 | Repository | Public, on GitHub as `kaikille/kannu`, in the organisation that GitHub names Taitoa Kaikille ry. Until 2026-12-14 it was `zululima/kannu`, under Akira's own account, and GitHub sends that address on to the new one | Akira, 2026-12-08: "Public now", after asking "why private?"; 2026-12-14: "Yes, move it", when asked "Shall I move the kannu repository to github.com/kaikille and serve the page from it?" |
 | The specs as pages | The files in `src/docs/` are also made into web pages, where a click on a link opens the spec behind it under the text, level by level. The specs alone, with no list of tasks, by the program in `src/spec-pages/`, at `kaikille.github.io/kannu/specs/`. Published since 2026-12-26, and again only with Akira's yes each time | Akira, 2026-12-25: "we should also make a linear alternative as in markdown but you can click the text to go deeper into specs recursively in github pages", and 2026-12-26 the answers "Kannu's specs first", "Specs alone", "Kannu's repository" and "Yes, publish", in words Claude offered |
 | Relay | Akira's own strfry relay on their Raspberry Pi 5, which every member's device reaches through Tailscale Funnel at `wss://raspi5.tailfe8ffc.ts.net`. It stores what a Kannu group needs from the keys on its member list, see [The Pi relay](#the-pi-relay). Not in `defaultRelays` until the relay test passes on it alone | Akira, 2026-12-12: "ill use this relay for kohina" (Kohina is Kannu), then "a, Funnel", when asked how the group's other members reach it |
-| Guest rooms | A temporary voice room that people outside the group join from a browser by a link, with direct links as in the group's room, see [Guest rooms](guest-rooms.md) | Akira, 2026-12-08, below |
+| Guest rooms | A temporary voice room that people outside the group join from a browser by a link, with direct links as in the group's room, see [Guest rooms](guest-rooms.md). The apps are to show nothing of them until the web version for members is built: Akira, 2026-12-31, see [The web version](#the-web-version) | Akira, 2026-12-08, below |
 | The first key | An app started on a device with no account makes a key and opens the chats, with no question. Signing in with another key is a choice inside the app, and that key replaces the one Kannu made, see [The first key](#the-first-key). On Linux and Windows since 2026-12-25 | Akira, 2026-12-25: "kannu should also generate key and sign in by default and only offer changing npub if they so want", then "yes", the answer to "Should your own key replace the one Kannu made, or should Kannu keep both?", which Claude read as the first of the two, the one its question recommended |
 | After signing out | Kannu makes a new key at once and opens the empty chats, see [The first key](#the-first-key). On Linux and Windows since 2026-12-25 | Akira, 2026-12-25: "b", the answer to "After signing out, should Kannu show the start screen (a) or make a new key at once (b)?" |
 | Voice as in Discord | The voice features follow how Discord does them, in four rounds: the basics of a call, screens, the microphone, then Android, the Mac and the iPhone, see [Voice as in Discord](#voice-as-in-discord) | Akira, 2026-12-25: "also kannu should follow how discord is made per at least the voice features"; 2026-12-26: "Call basics first", the answer to "Which part of Discord's voice features should Kannu get first?", which stood for all four rounds in this order. On the Mac the microphone comes before the screens: Lari, 2026-12-26 |
@@ -3001,8 +3001,8 @@ iPhone app goes to the background.
 
 ## Guest rooms
 
-A voice room for one match, which strangers join from a web page. All of it, and which apps have it,
-is in [guest-rooms.md](guest-rooms.md).
+A voice room for one match, which strangers join from a web page. All of it, and which apps have it
+or hide it for now, is in [guest-rooms.md](guest-rooms.md).
 
 ## The live map
 
@@ -3035,12 +3035,16 @@ Akira, 2026-12-14: "yes and kannu should also have a web version", in the answer
 guests' page of [Guest rooms](guest-rooms.md). Nothing of it is built.
 
 What it holds: Kannu itself in a browser for the group's members, with chat, the voice room and
-watching a shared screen, beside the native apps and in place of none. It is built on the CachyOS
-desktop after the guests' page, which is its first part and is written so that it can grow into it,
-and it stands in for a Windows app until one exists, which it does since 2026-12-16. Akira,
-2026-12-14: "sure", the answer to "Is the web version Kannu for the group's members in a browser,
-built after the guests' page?", put with those parts and with two costs: a second Marmot library,
-and a member's key kept in the browser.
+watching a shared screen, beside the native apps and in place of none. Akira, 2026-12-14: "sure", the
+answer to "Is the web version Kannu for the group's members in a browser, built after the guests'
+page?", put with those parts and with two costs: a second Marmot library, and a member's key kept in
+the browser. It is built on the CachyOS desktop. The guests' page is its first part and is written so
+that it can grow into it.
+
+It comes before any more work on guest rooms: Akira, 2026-12-31, "nah guests page comes later hide it
+from the ui for now. members version first", the answer to "Shall I polish the guests' page, publish
+it and then plan a real test call?", whose other option was to start this version. What is hidden is
+in [guest-rooms.md](guest-rooms.md).
 
 What it could stand on, read on 2026-12-14 and not tried:
 
@@ -3129,9 +3133,9 @@ Sending big files is built after the guest rooms: Akira, 2026-12-10, in another 
 after guest rooms", when asked "Should Kannu build big file sending after the guest rooms?". The
 guest rooms are built once the Linux app has its voice room, see [Guest rooms](guest-rooms.md).
 
-The web version is built after the guests' page, on the CachyOS desktop: Akira, 2026-12-14,
-"sure", see [The web version](#the-web-version). Whether it comes before or after big files was
-not asked.
+The web version for the group's members is built next, on the CachyOS desktop, before any more work on
+guest rooms: Akira, 2026-12-31, "members version first", see [The web version](#the-web-version).
+That this puts it before big files too is Claude's reading, not put to Akira.
 
 The Windows app's order: Akira, 2026-12-16, on the CachyOS desktop, while the Pi relay was being
 made to take guest room events, "also we should probably prioritize making the native client for
@@ -3155,9 +3159,10 @@ Linux, Windows and Android are built side by side: Akira, 2026-12-23, on the Cac
 same time. go on. its ok to ask questinos about design but do keep working on whole the time
 though". Claude's reading, not put to Akira: this ends the wait of 2026-12-17, "dont build
 anything yet. lets wait for the duns", for building the Windows app, where a member's side of
-guest rooms comes first and screen sharing second, as above. What still waits for the
-association's D-U-N-S number is the Microsoft Store: the account, the name reserved there and the
-first submission. Android starts then too, in the order every platform follows, chat first.
+guest rooms comes first and screen sharing second, as above. The Microsoft Store no longer waits for
+the association's D-U-N-S number, which it has since 2026-12-25. What is left there is the account,
+the name reserved there and the first submission. Android starts then too, in the order every
+platform follows, chat first.
 
 Akira, 2026-12-14, on the Mac, in the same answer: "as soon as this mac/ios thing is finished
 archive. like i said major development happens on desktop since we dont have duns yet". Claude's
@@ -3172,9 +3177,9 @@ Mac, "we should work on the kannu iphone and mac app here now that desktop claud
 on linux, windows and android". Claude's reading, not put to Akira: this ends the wait of
 2026-12-16, "no we wont do kannu here until we have duns cuz macos is not the target group
 really, iphone is", for building the Apple apps, and the second half of those words still
-stands, so the iPhone comes before the Mac wherever the two ask for different work. What still
-waits for the association's D-U-N-S number is its own Apple Developer account and a release
-under its name.
+stands, so the iPhone comes before the Mac wherever the two ask for different work. The
+association has its D-U-N-S number since 2026-12-25. What is left is its own Apple Developer
+account and a release under its name.
 
 ## Round one
 
@@ -3324,9 +3329,10 @@ cannot connect directly, store releases, and what [The voice room](#the-voice-ro
   OpenH264, libvpx, libaom, dav1d, BoringSSL and others, and the FFmpeg part opens with the text
   of the GPL version 2. Since 2026-12-23 the app links nothing of FFmpeg or OpenH264. Not
   checked: the licences of the parts it does link, and what follows for a store release.
-- The Windows app in the Microsoft Store: the association's account in Partner Center, which waits
-  for its entry in the register and its D-U-N-S number, the name reserved there, and the first
-  submission. Until then a Windows player builds the app or takes the test version from GitHub, see
+- The Windows app in the Microsoft Store: the association's account in Partner Center, the name
+  reserved there, and the first submission. The association is in the register since 2026-12-22 and
+  has its D-U-N-S number since 2026-12-25. Until the app is in the Store, a Windows player builds it
+  or takes the test version from GitHub, see
   [How the app reaches people](windows.md#how-the-app-reaches-people).
 - Which relay serves network pairs that cannot connect directly, such as a phone on mobile data
   [4], and how a group names it. Not checked: whether Akira's iPhone on mobile data reaches the
