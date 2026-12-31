@@ -231,6 +231,10 @@ Until then the row stays, with these words. Claude, all of them:
   `reinvite_required`, and the app says nothing. At `abandoned` it says "Someone you invited is not
   in the group: the group changed at the same time. Invite them again.", since the event names
   nobody. Claude.
+- Saying nothing at `reinvite_required` may be wrong. In a test on 2026-12-31 two admins on MDK
+  0.21.0 each added someone in the same moment. MDK invited the one whose add lost again after 41
+  seconds, and every member's list then had that person, but no message to or from them arrived, each
+  watched for 25 seconds. The cause was not looked for, and no app was tried.
 - A device that never gets its removal shows the group as before, and nobody is told. Claude.
 
 ## Leaving

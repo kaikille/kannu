@@ -3046,18 +3046,60 @@ from the ui for now. members version first", the answer to "Shall I polish the g
 it and then plan a real test call?", whose other option was to start this version. What is hidden is
 in [guest-rooms.md](guest-rooms.md).
 
-What it could stand on, read on 2026-12-14 and not tried:
+What it could stand on:
 
 - `marmot-ts`, a TypeScript implementation of Marmot in the Marmot project's own GitHub
-  organisation, under the MIT licence, last pushed on 2026-12-11 [35], with a reference web chat
-  built on it, last pushed on 2026-10-28 [36]. MDK's releases, which the native apps take
-  MarmotKit and Marmot C from, hold nothing built for a browser [15].
+  organisation, under the MIT licence [35], with a reference web chat built on it [36]. Its README
+  calls it alpha and not audited. Tried on 2026-12-31, see
+  [A browser member in a group](#a-browser-member-in-a-group).
+- MDK itself, built for a browser. MDK 0.21.0 compiles three of its libraries to WebAssembly in its
+  own checks, the group engine among them, and [its README](https://github.com/marmot-protocol/mdk/blob/marmotkit-v0.21.0/README.md)
+  says that this claims no browser support for storage, the runtime or the bindings. Kannu would
+  write those three. Its releases hold nothing built
+  for a browser [15]. Not tried.
 - A browser runs on Windows too, where the group plays. That a web version would reach Windows
   before a native app was a reason for it on 2026-12-14 (Claude) and is none since the Windows app.
 
-Not checked: whether an account in `marmot-ts` and one in MDK 0.21.0 can share a group, where a
-browser would keep an account's key, and whether a page can share a game's picture as the
-native apps share a screen.
+Not decided: which of the two it stands on, and where a browser keeps a member's key. Claude
+recommends `marmot-ts` with the missing component added, 2026-12-31, not put to a developer. Not
+checked: whether a page can share a game's picture as the native apps share a screen.
+
+### A browser member in a group
+
+A test on 2026-12-31 put accounts of `marmot-ts` 0.10.0 and of MDK 0.21.0 into one group, over a
+relay on the same Mac. `marmot-ts` ran in Node, not in a browser. What it did depends on who made
+the group:
+
+| Who makes the group | A browser member can join |
+| --- | --- |
+| A native app, alone or with members on native apps only | No. MDK refuses the invite |
+| A native app, with the browser member in it from the start | Yes |
+| The browser member | Yes |
+
+- In the two groups that work, chat went both ways, the voice room's events 4810 to 4814 arrived
+  unchanged, an offer of 6499 bytes included, members were added and removed by each side, a
+  `marmot-ts` member that was stopped and started again read the 7 messages it had missed, and 50
+  messages sent by each side at once all arrived.
+- The cause is one component,
+  [`marmot.group.account-devices.v1`](https://github.com/marmot-protocol/marmot/blob/ff51531/app-components/account-devices-v1.md)
+  with the id 0x800d, which lets a member add a second device of their own. MDK requires it in a group once every member's
+  library has it, no setting turns that off, and it is never taken back. `marmot-ts` lacks it. So
+  Kannu's groups so far should all refuse a browser member. None of them was tried.
+- A group that works closes later: 92 seconds after its last `marmot-ts` member was removed, MDK
+  required the component by itself, and the next one was refused. MDK waits up to 15 minutes.
+- With a copy of `marmot-ts` that only claims to have the component, everything above passed in a
+  group that MDK made alone. That is no fix, since the component's rules are missing from it: which
+  commits a member who is no admin may make, and at most 20 devices per account in a group.
+- MDK 0.25.0 widens the gap. A group it makes alone also requires the component 0x8011 and a cipher
+  suite made to withstand quantum computers, and `marmot-ts` has neither. So native apps that moved
+  to 0.25.0 would make groups no `marmot-ts` member can join, until it has both.
+- What a page needs of `marmot-ts` is 270 KB compressed. It runs over https or on localhost, in
+  Chrome 137, Firefox 129 or Safari 17 at the oldest.
+- `marmot-ts` stores a member's group keys and the chat's text in the browser's IndexedDB with no
+  encryption. The account's own key it leaves to the page.
+
+Not checked: a real browser, a real relay, pictures and files, an account with several devices, and
+a voice call itself. The test's code and logs are not in the repository.
 
 ## Order of work
 
@@ -3230,9 +3272,8 @@ cannot connect directly, store releases, and what [The voice room](#the-voice-ro
   its npub is on the member list, and the relay tests would need the list opened for them. On 2026-12-08 `relay.primal.net` took
   events so slowly that the voice room could not link two devices, see
   [What the tests showed](#what-the-tests-showed).
-- The web version: whether an account in `marmot-ts` and one in the native apps can share a
-  group, where a browser keeps a member's key, and whether it is built before or after big
-  files, see [The web version](#the-web-version).
+- The web version: whether it stands on `marmot-ts` or on MDK built for a browser, and where a
+  browser keeps a member's key, see [The web version](#the-web-version).
 - The name. `kannu.app` belongs to another program named Kannu, a Mac app that shows AI coding
   agents in the MacBook's notch, published by the GitHub organisation YANC-Kannu (the page and
   its download address, read on 2026-12-14) [37]. This Kannu's identifiers `app.kannu.ios`,
