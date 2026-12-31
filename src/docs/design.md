@@ -3161,11 +3161,10 @@ had listed what comes next as the trial call, then the face cam, with the addres
 a yes. Claude's reading: this is the yes to setting the address up and to the web version's first
 publish there, which still comes after its tests pass and Akira has tried a call.
 
-Until the web version is built, the address is to show one line that says it is not here yet: Akira,
+Until the web version is published, the address shows one line that says it is not here yet: Akira,
 2026-12-31, "signed in, create the public repo with the one-line page", the answer to "Signed in at
-Zoner, and shall I create the public repository kannu-web with the one-line page?". The repository
-and the page are there since that day, and GitHub has the address. The record at Zoner is missing,
-so the address does not open yet. How, by Claude, 2026-12-31:
+Zoner, and shall I create the public repository kannu-web with the one-line page?". It opens
+over https since that day. How, by Claude, 2026-12-31:
 
 - GitHub Pages serves it from a repository of its own in the organisation,
   [kaikille/kannu-web](https://github.com/kaikille/kannu-web), since a repository's Pages site has
@@ -3175,8 +3174,11 @@ so the address does not open yet. How, by Claude, 2026-12-31:
 - GitHub is given the address first and the domain's record at Zoner comes after, since a record
   that points at GitHub with no site behind it lets
   [someone else publish there](https://docs.github.com/en/pages/configuring-a-custom-domain-for-your-github-pages-site/managing-a-custom-domain-for-your-github-pages-site).
-  The record is a CNAME from `kannu` to `kaikille.github.io`. The organisation has already verified
-  `taitoakaikille.fi`, as GitHub showed on 2026-12-31, and that
+  The record is a CNAME from `kannu` to `kaikille.github.io`. Two and a half minutes after it was
+  there GitHub had asked for no certificate, and it did within seconds of the address being removed
+  and given again,
+  [as its docs advise](https://docs.github.com/en/pages/getting-started-with-github-pages/securing-your-github-pages-site-with-https).
+  The organisation has verified `taitoakaikille.fi`, as GitHub showed on 2026-12-31, and that
   [covers its immediate subdomains](https://docs.github.com/en/pages/configuring-a-custom-domain-for-your-github-pages-site/verifying-your-custom-domain-for-github-pages).
 - The page works at the root of an address and in a folder, so a test can serve it from anywhere.
 
