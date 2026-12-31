@@ -223,6 +223,7 @@ flowchart LR
 | --- | --- | --- |
 | A member's keychain | The account's secret key: in the Keychain on the Mac; on the iPhone for that device only, so neither iCloud nor a backup moves it to another [38]; in the Secret Service on Linux and in Credential Manager on Windows; on Android in the app's preferences, encrypted by a key in the Android Keystore. Kannu uses no recovery service | That device alone |
 | A member's database | Groups, members and messages, once an app has [the feed](feed.md) its posts, also the first text of an edited or deleted one, once it has [the status](status.md) every status a member set, also an ended one, once it has [money between friends](money.md) every bill, payment and answer, and the voice room's joins, offers and answers, which hold the public address of each device that was in a call. Under `Application Support/Kannu/marmot` on the Mac and iPhone, kept out of backups; under `~/.local/share/kannu/marmot` on Linux; under `%LOCALAPPDATA%\kannu` on Windows; under `no_backup/marmot` in the app's own directory on Android, kept out of backups | That device alone: each database's key is derived from the account's secret key [22]. Whether the call events should stay there is [open](#open) |
+| A member's browser, once [the web version](#the-web-version) is built | The account's secret key, the group's keys and the chat's text, encrypted with a key the page cannot read out, see [A member's key in a browser](#a-members-key-in-a-browser) | The page itself, for whoever uses that browser |
 | A sharing phone's own store, once an app has [the live map](map.md) | The keys of the shares this phone runs, the group and end of each, the members' device counts, the group's epoch and the time of the last event, and no position. In the iPhone's Keychain for that device only; on Android in a file under `no_backup`, encrypted by a key in the Android Keystore. A computer runs no share. When its Stop for a share of the phone has not reached the group yet, it keeps that share's id, group and end and no key, beside the account's key: in the Keychain on the Mac, for that device only, in the Secret Service on Linux and in Credential Manager on Windows | That device alone |
 | The map's stored pictures, once an app has the map | The areas the person looked at, at most 50 MB: under `~/.cache/kannu/map` on Linux, `%LOCALAPPDATA%\kannu\map` on Windows and in MapLibre's store in the app's own directory on Android, iPhone and Mac | Whoever can read that user's files |
 | The file of places, once an app has it | 12.5 MB of shops and other places from OpenStreetMap, the same for everyone, and nothing of the person: under `~/.cache/kannu/places` on Linux, `%LOCALAPPDATA%\kannu\places` on Windows, `no_backup/places` on Android and `Application Support/Kannu/places` on the Mac and iPhone, kept out of backups | Anyone: the file is public |
@@ -3066,8 +3067,9 @@ What there was to pick from:
 - A browser runs on Windows too, where the group plays. That a web version would reach Windows
   before a native app was a reason for it on 2026-12-14 (Claude) and is none since the Windows app.
 
-Not decided: where a browser keeps a member's key. Not checked: whether a page can share a game's
-picture as the native apps share a screen.
+Where a browser keeps a member's key is in
+[A member's key in a browser](#a-members-key-in-a-browser). Not checked: whether a page can share a
+game's picture as the native apps share a screen.
 
 ### A browser member in a group
 
@@ -3105,6 +3107,36 @@ the group:
 
 Not checked: a real browser, a real relay, pictures and files, an account with several devices, and
 a voice call itself. The test's code and logs are not in the repository.
+
+### A member's key in a browser
+
+The browser saves the account's key encrypted, and a member signs in once: Akira, 2026-12-31, "Yes,
+save it encrypted", the answer to "Shall the browser save each member's key encrypted, so they sign
+in only once?". The other two were the same behind a passkey at each opening, and a key that is
+typed at each visit and never saved. Akira was told that this does not protect against someone at
+the member's unlocked computer or a malicious browser extension, and that clearing the browser's
+data deletes the key, so each member needs a copy of it elsewhere.
+
+How, by Claude, 2026-12-31, not put to a developer and not built:
+
+- The page makes one AES-GCM key with the browser's own cryptography and marks it as one that cannot
+  be read out. The browser keeps that key in IndexedDB, and beside it the account's key encrypted
+  with it.
+- The same key encrypts everything `marmot-ts` stores: the group's keys, the private halves of the
+  KeyPackages and the chat's text, which it would otherwise leave readable.
+- The browser's cryptography cannot sign with a Nostr key, so the page holds the account's key in
+  its memory while it runs, and any code in the page could read it there. So the page loads no code
+  from another address, and its content security policy says so.
+- Signing out deletes the account's key, the key that opens it and all that was stored.
+- Safari [deletes what a page saved](https://webkit.org/tracking-prevention/) after 7 days of Safari
+  use without a visit, and any browser may when the disk is full. The page asks the browser to keep
+  its data, with `navigator.storage.persist()`. Firefox asks the person, the others
+  [decide by themselves](https://developer.mozilla.org/en-US/docs/Web/API/Storage_API/Storage_quotas_and_eviction_criteria).
+  When the answer is no, the page says that the sign-in may not last. At sign-in it tells the member
+  to keep a copy of the key, as in a password manager.
+
+Not checked: any of this in a real browser, whether Safari's 7 days hold for data it agreed to keep,
+and whether a copy of the browser's whole profile opens on another computer.
 
 ## Order of work
 
@@ -3277,7 +3309,6 @@ cannot connect directly, store releases, and what [The voice room](#the-voice-ro
   its npub is on the member list, and the relay tests would need the list opened for them. On 2026-12-08 `relay.primal.net` took
   events so slowly that the voice room could not link two devices, see
   [What the tests showed](#what-the-tests-showed).
-- The web version: where a browser keeps a member's key, see [The web version](#the-web-version).
 - The name. `kannu.app` belongs to another program named Kannu, a Mac app that shows AI coding
   agents in the MacBook's notch, published by the GitHub organisation YANC-Kannu (the page and
   its download address, read on 2026-12-14) [37]. This Kannu's identifiers `app.kannu.ios`,
