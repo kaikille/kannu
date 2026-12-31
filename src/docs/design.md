@@ -3071,6 +3071,27 @@ Where a browser keeps a member's key is in
 [A member's key in a browser](#a-members-key-in-a-browser). Not checked: whether a page can share a
 game's picture as the native apps share a screen.
 
+### The web version's address
+
+The web version is to be at `kannu.taitoakaikille.fi`: Akira, 2026-12-31, "Yes, its own address",
+the answer to "Shall the web version get its own address, kannu.taitoakaikille.fi?". The other was a
+folder under `kaikille.github.io/kannu`, where the guests' page and the specs' pages are. A browser
+keeps [what a page saved](https://developer.mozilla.org/en-US/docs/Web/API/IndexedDB_API) for each
+address apart, so code in either of those pages could have used a member's saved key. A later move
+of the address signs every member out, so it was settled before anyone signs in.
+
+Not set up yet. How, by Claude, 2026-12-31, not put to a developer:
+
+- GitHub Pages serves it from a repository of its own in the organisation, since a repository's
+  Pages site has one address and this one's serves the guests' page. Nothing but the web version is
+  ever published there, or a page beside it could use the keys again.
+- GitHub is given the address first and the domain's record at Zoner comes after, since a record
+  that points at GitHub with no site behind it lets
+  [someone else publish there](https://docs.github.com/en/pages/configuring-a-custom-domain-for-your-github-pages-site/managing-a-custom-domain-for-your-github-pages-site).
+  So the record waits until there is a page to publish. The organisation verifies the domain before
+  that, with a record of its own.
+- The page works at the root of an address and in a folder, so a test can serve it from anywhere.
+
 ### A browser member in a group
 
 A test on 2026-12-31 put accounts of `marmot-ts` 0.10.0 and of MDK 0.21.0 into one group, over a
