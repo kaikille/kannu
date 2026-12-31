@@ -45,7 +45,7 @@ void close(ChatService& service) {
 SessionModel::SessionModel(ServiceFactory makeService,
                            std::chrono::milliseconds setupPollInterval, EngineFactory makeEngine,
                            GuestRoomsFactory makeGuestRooms, AudioDevicesModel* audioDevices,
-                           CallChoicesModel* callChoices,
+                           CallChoicesModel* callChoices, std::shared_ptr<CallLog> callLog,
                            std::chrono::milliseconds connectionInterval,
                            std::chrono::milliseconds closingLimit, QObject* parent)
     : ViewModel(parent),
@@ -56,6 +56,7 @@ SessionModel::SessionModel(ServiceFactory makeService,
       closingLimit_(closingLimit),
       audioDevices_(audioDevices),
       callChoices_(callChoices),
+      callLog_(std::move(callLog)),
       copiedSecret_(new CopiedSecret(this)) {
     connect(copiedSecret_, &CopiedSecret::accountIdChanged, this, &SessionModel::copiedKeyChanged);
     connect(copiedSecret_, &CopiedSecret::accountIdChanged, this, &SessionModel::signOutChanged);
@@ -431,6 +432,7 @@ void SessionModel::enter(const Account& account) {
         voiceRoom_ = new VoiceRoomModel(account, service_, makeEngine_(), roomCalls_, this);
         connect(voiceRoom_, &VoiceRoomModel::joinedGroupIdChanged, this, &SessionModel::followCall);
         if (callChoices_) voiceRoom_->room()->setChoices(callChoices_->choices());
+        voiceRoom_->room()->setLog(CallLog::lines(callLog_));
     }
     if (voiceRoom_ && makeGuestRooms_ && !guestRooms_) {
         guestRooms_ = new GuestRoomsModel(makeGuestRooms_(account, service_, voiceRoom_->room()),

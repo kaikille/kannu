@@ -8,9 +8,9 @@ to end.
 
 | Platform | Built with | State |
 | --- | --- | --- |
-| Linux | C++, Qt 6 and QML | chat, the voice room, screen sharing and guest rooms |
+| Linux | C++, Qt 6 and QML | chat, the voice room and screen sharing |
 | Mac and iPhone | Swift and SwiftUI | chat, the voice room and screen sharing from the Mac |
-| Windows | C++ and WinUI 3 | chat, the voice room, screen sharing and guest rooms, tried in a virtual machine: [test installer](https://github.com/kaikille/kannu/releases) |
+| Windows | C++ and WinUI 3 | chat, the voice room and screen sharing, tried in a virtual machine: [test installer](https://github.com/kaikille/kannu/releases) |
 | Android | Kotlin and Compose | chat, the voice room and watching a shared screen, tried in an emulator |
 
 [Design](src/docs/design.md) and [its web pages](https://kaikille.github.io/kannu/specs/),

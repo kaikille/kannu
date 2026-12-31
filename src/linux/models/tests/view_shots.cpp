@@ -31,6 +31,7 @@
 #include "fake_guest_room_transport.h"
 #include "fake_talk_key.h"
 #include "generated_screen_source.h"
+#include "kannu/configuration.h"
 #include "kannu/guest_room_call.h"
 #include "kannu/guest_rooms.h"
 #include "kannu/guest_signal.h"
@@ -203,26 +204,29 @@ void settle(int milliseconds = 400) {
     }
 }
 
-// The guest rooms run on guestEngine, over a relay in memory.
+// The guest rooms run on guestEngine, over a relay in memory. Without a relay there are none.
 std::unique_ptr<SessionModel> session(
     std::shared_ptr<FakeChatService> service, Phase until,
     std::shared_ptr<test::FakeCallEngine> engine = nullptr,
-    std::shared_ptr<test::FakeGuestRelay> relay = std::make_shared<test::FakeGuestRelay>(),
-    std::shared_ptr<test::FakeCallEngine> guestEngine = std::make_shared<test::FakeCallEngine>(),
+    std::shared_ptr<test::FakeGuestRelay> relay = nullptr,
+    std::shared_ptr<test::FakeCallEngine> guestEngine = nullptr,
     kannu::models::AudioDevicesModel* devices = nullptr,
     kannu::models::CallChoicesModel* choices = nullptr) {
     if (!engine) engine = std::make_shared<test::FakeCallEngine>();
-    auto model = std::make_unique<SessionModel>(
-        [service] { return service; }, std::chrono::milliseconds(50), [engine] { return engine; },
-        [relay, guestEngine](const Account& account, std::shared_ptr<ChatService> chats,
-                             std::shared_ptr<VoiceRoom> voice) {
+    SessionModel::GuestRoomsFactory makeGuestRooms;
+    if (relay)
+        makeGuestRooms = [relay, guestEngine](const Account& account,
+                                              std::shared_ptr<ChatService> chats,
+                                              std::shared_ptr<VoiceRoom> voice) {
             auto call = std::make_shared<GuestRoomCall>(guestEngine, [relay] {
                 return std::make_shared<test::FakeGuestRoomTransport>(relay);
             });
             return std::make_shared<GuestRooms>(account, std::move(chats), std::move(call),
                                                 std::move(voice));
-        },
-        devices, choices);
+        };
+    auto model = std::make_unique<SessionModel>(
+        [service] { return service; }, std::chrono::milliseconds(50), [engine] { return engine; },
+        std::move(makeGuestRooms), devices, choices);
     model->load();
     if (!eventually([&] { return model->phase() == until; }))
         std::fprintf(stderr, "the session never reached phase %d\n", int(until));
@@ -385,9 +389,13 @@ const char* const longGroup = "The Saturday morning hiking club of northern Uusi
 const char* const longPerson = "alexandrina Wolfeschlegelsteinhausenbergerdorff of Hamburg";
 const char* const crowd[] = {"mia", longPerson, "leo", "eve", "dan", "kim", "zoe"};
 
-// The hiking club's chats with the voice room's sample devices: Mia and Leo, and Sam's phone.
+const char* const hikingClub = "Hiking club";
+
+// The hiking club's chats with the voice room's sample devices: Mia and Leo, and Sam's phone. With
+// guest rooms where the app has them, and in the pictures of those.
 struct VoiceSample {
-    explicit VoiceSample(const std::string& clubName = "Hiking club") {
+    explicit VoiceSample(const std::string& clubName = hikingClub,
+                         bool hasGuestRooms = Configuration::showsGuestRooms) {
         service->setAccounts({sam()});
         service->setChats(chats(clubName));
         Conversation club = hiking();
@@ -399,7 +407,8 @@ struct VoiceSample {
         std::vector<std::string> members(std::begin(crowd), std::end(crowd));
         members.push_back("5a3e");
         for (const char* group : {"hiking", "family"}) service->setMembers(members, group);
-        model = session(service, Phase::Ready, engine, relay, guestEngine, &devices, &choices);
+        model = session(service, Phase::Ready, engine, hasGuestRooms ? relay : nullptr,
+                        guestEngine, &devices, &choices);
     }
 
     // Turns push to talk on in the room this device is in.
@@ -799,7 +808,7 @@ int main(int argc, char* argv[]) {
     }
     {
         // Sam's guest room in the hiking club, with a visitor whom Sam silenced.
-        VoiceSample sample;
+        VoiceSample sample(hikingClub, true);
         auto* guests = sample.model->guestRooms();
         guests->make("hiking");
         eventually([&] { return guests->joinedGroupId() == "hiking" && !guests->isWorking(); });
@@ -831,7 +840,7 @@ int main(int argc, char* argv[]) {
     }
     {
         // A guest room Mia opened in the hiking club, which Sam is not in.
-        VoiceSample sample;
+        VoiceSample sample(hikingClub, true);
         const GuestKey key = GuestKey::make();
         const GuestRoomNotice opened =
             GuestRoomNotice::open(GuestRoom::codeOf(key), key.secretHex());
@@ -892,7 +901,7 @@ int main(int argc, char* argv[]) {
     }
     {
         // A full guest room of a group with a long name.
-        VoiceSample sample(longGroup);
+        VoiceSample sample(longGroup, true);
         auto* guests = sample.model->guestRooms();
         const QVariantMap properties{{"session", QVariant::fromValue(sample.model.get())}};
         guests->make("hiking");

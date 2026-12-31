@@ -36,17 +36,19 @@ protected:
     }
 
     std::unique_ptr<models::SessionModel> makeSession() override {
-        return std::make_unique<models::SessionModel>(
-            [this] { return service; }, std::chrono::milliseconds(5), [this] { return engine; },
-            [this](const Account& account, std::shared_ptr<ChatService> chats,
-                   std::shared_ptr<VoiceRoom> voice) {
+        models::SessionModel::GuestRoomsFactory makeGuestRooms;
+        if (hasGuestRooms)
+            makeGuestRooms = [this](const Account& account, std::shared_ptr<ChatService> chats,
+                                    std::shared_ptr<VoiceRoom> voice) {
                 auto call = std::make_shared<GuestRoomCall>(guestEngine, [this] {
                     return std::make_shared<FakeGuestRoomTransport>(relay);
                 });
                 return std::make_shared<GuestRooms>(account, std::move(chats), std::move(call),
                                                     std::move(voice));
-            },
-            devices, &choices);
+            };
+        return std::make_unique<models::SessionModel>(
+            [this] { return service; }, std::chrono::milliseconds(5), [this] { return engine; },
+            std::move(makeGuestRooms), devices, &choices);
     }
 
     static ChatMessage message(const std::string& text) {
@@ -146,6 +148,8 @@ protected:
             return guests->participants()->count() == static_cast<int>(names.size());
         }));
     }
+    // Whatever the app has, which Configuration::showsGuestRooms says.
+    bool hasGuestRooms = true;
     // Of a test that has some, which ends the session before them.
     models::AudioDevicesModel* devices = nullptr;
     std::map<std::string, Conversation> conversations;
