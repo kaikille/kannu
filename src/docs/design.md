@@ -3071,6 +3071,23 @@ Where a browser keeps a member's key is in
 [A member's key in a browser](#a-members-key-in-a-browser). Not checked: whether a page can share a
 game's picture as the native apps share a screen.
 
+### Voice first on the web
+
+The page gets the voice room before the chat, and Akira tries a call by ear before anything is
+online: Akira, 2026-12-31, "shouldnt i test how the web version voice feels?", said when Claude's
+plan had the voice room a round after the page. The order is Claude's reading of that and of Akira's
+words of 2026-12-24, "just polish voice before anything else in kannu".
+
+- First sign-in, the list of groups and an invite to accept, then the voice room, then the chat.
+  Watching a shared screen comes after them.
+- A page may use the microphone over https or on localhost, so the trial call runs from the
+  computer of whoever tries it, with nothing published.
+- A page gets key presses only while its window is in front, so push to talk cannot work there
+  during a game as it does in the apps for Linux, Windows and the Mac. What else a browser lacks is
+  written here as it is found.
+
+Not checked: how a call sounds in any browser with a real microphone.
+
 ### The web version's address
 
 The web version is to be at `kannu.taitoakaikille.fi`: Akira, 2026-12-31, "Yes, its own address",
@@ -3192,14 +3209,18 @@ no Windows licence [41]. Visual Studio Community builds in it, free for open-sou
 [42]. The container has no graphics card of its own, so sharing a game's picture is tried on a
 Windows PC with one.
 
-Within a platform: chat first, then voice, then screen sharing, then the map, then the status, then
-the group's feed, first with text alone, then the common part of
-[money between friends](money.md), and the public feed last. The places of the
-status, the two feeds and money are Claude's, 2026-12-23. The status comes before the feed because
-it is smaller and brings what the feed needs too: sending with a token, and a row's state. Its
-offer from a Focus or Do Not Disturb is a step of its own after it. Money follows the feed because
-its payments need the map's proof that a relay answered and the feed's rules on what a row says of
-a send. How far it goes waits for [three answers](money.md#the-open-questions-on-money).
+Voice comes before every other part until it is polished: Akira, 2026-12-24, "just polish voice
+before anything else in kannu. android and mac and iphone are not priority first". The web version
+gets it before the chat, see [Voice first on the web](#voice-first-on-the-web).
+
+Within a native app, the parts were planned as chat first, then voice, then screen sharing, then the
+map, then the status, then the group's feed, first with text alone, then the common part of [money
+between friends](money.md), and the public feed last. The places of the status, the two feeds and
+money are Claude's, 2026-12-23. The status comes before the feed because it is smaller and brings
+what the feed needs too: sending with a token, and a row's state. Its offer from a Focus or Do Not
+Disturb is a step of its own after it. Money follows the feed because its payments need the map's
+proof that a relay answered and the feed's rules on what a row says of a send. How far it goes waits
+for [three answers](money.md#the-open-questions-on-money).
 
 [A group's members](members.md) go in by steps of their own beside these: the list first,
 removing someone and leaving a group last. That too is Claude's, 2026-12-23.
