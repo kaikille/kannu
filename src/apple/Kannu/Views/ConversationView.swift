@@ -46,8 +46,10 @@ struct ConversationView: View {
                     if voice.joinedGroupID == model.groupID, let peer = voice.shownScreen {
                         SharedScreen(voice: voice, peer: peer)
                     }
-                    Divider()
-                    GuestRoomBar(guests: guests, voice: voice, groupID: model.groupID, canJoin: model.canJoinRoom)
+                    if KannuConfiguration.showsGuestRooms {
+                        Divider()
+                        GuestRoomBar(guests: guests, voice: voice, groupID: model.groupID, canJoin: model.canJoinRoom)
+                    }
                 }
             }
         }
