@@ -42,7 +42,7 @@ Akira's words:
 | Call size | About 4 to 6 people: every device uploads to every other one, and a screen share is encoded once per viewer | Claude's judgement, 2026-12-05, not measured |
 | Call setup | An offer and an answer per pair of devices are custom events in the group, each a complete session description with its network candidates and its certificate fingerprint. [The voice room](#the-voice-room) has the events and the rules | Claude, 2026-12-05 |
 | Screen sharing's video format | VP8, for now, with a choice of quality for the person who shares, see [Video format and quality](#video-format-and-quality) | Akira, 2026-12-23: "vp8 for now though there should be option to stream higher quality with the cpu/gpu hit. or even nvidia/amd own codec or just worse quality but better perf", the answer to "Should Kannu keep H.264 for screen sharing while only your group uses it?" |
-| Face cam | A camera picture beside the voice and a shared screen, off until the person turns it on, in a second video section of each link, see [The face cam](#the-face-cam). Not built | Akira, 2026-12-31: "Yes, add face cam". Its rules are Claude's |
+| Face cam | A camera picture beside the voice and a shared screen, off until the person turns it on, in a second video section of each link, see [The face cam](#the-face-cam). Not built | Akira, 2026-12-31: "Yes, add face cam", and "Yes, show them", to faces that show without a click. The other rules are Claude's |
 | Encoding on the graphics card | A choice for the person who shares. AV1 on a card that encodes it, and H.264 through NVENC on an older NVIDIA card such as the RTX 3060, see [Encoding on the graphics card](#encoding-on-the-graphics-card) | Akira, 2026-12-23: "yes av1 but cant rtx 3060 use hevc", then "sorry i meant nvec on rtx 3060". That this means H.264 is Claude's reading: NVENC makes H.264 or HEVC on that card, and few could watch HEVC |
 | Testing calls | One program without a window plays a person in a call. It runs between platforms on one machine, between made-up networks in a container and between two computers over the internet, always started by hand, and people make one real call for each release, see [Testing calls](call-tests.md) | Lari, 2026-12-27: "The goal is to conduct as few as possible real calls and to test the app in deterministic way". How it works is Claude's, approved by Lari that day, not put to Akira |
 | Call signalling | Joining and leaving a group's voice room are custom events in the group. Nothing announces a call and nothing rings | Claude, 2026-12-05 |
@@ -2416,8 +2416,8 @@ and an app of another platform.
 Akira, 2026-12-31: "does face cam also work already", then "Yes, add face cam", the answer to "Shall
 I add a face cam to the plan, right after the web version's voice works?". Nothing of it is built,
 and building starts once Akira has tried a call in the web version and is happy with its voice.
-Akira was told so with the question. Every rule below is Claude's, 2026-12-31, not put to a
-developer.
+Akira was told so with the question. The rules below are Claude's, 2026-12-31. Akira was told the
+main ones that day and was asked about one, which names the answer.
 
 What a person gets:
 
@@ -2427,8 +2427,10 @@ What a person gets:
   so does a camera that is unplugged, with a line that says so.
 - Their own picture is mirrored for themselves alone, and a mark in the room says the camera is on
   for as long as it is.
-- The others' faces show in the room without a click, each with its name. Each can be hidden, for
-  oneself alone. A shared screen keeps the large place, with the faces small beside it.
+- The others' faces show in the room without a click, each with its name: Akira, 2026-12-31, "Yes,
+  show them", the answer to "Should friends' faces show in the voice room by themselves, without a
+  click?". The other option was a click for each, which is lighter during a game. Each can be
+  hidden, for oneself alone. A shared screen keeps the large place, with the faces small beside it.
 - A face and a shared screen can be on at the same time, from the same person too.
 - Kannu keeps no picture of a camera and writes none to a log.
 
