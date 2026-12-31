@@ -3161,15 +3161,21 @@ had listed what comes next as the trial call, then the face cam, with the addres
 a yes. Claude's reading: this is the yes to setting the address up and to the web version's first
 publish there, which still comes after its tests pass and Akira has tried a call.
 
-Not set up yet, and the page is not built. How, by Claude, 2026-12-31, not put to a developer:
+Until the web version is built, the address is to show one line that says it is not here yet: Akira,
+2026-12-31, "signed in, create the public repo with the one-line page", the answer to "Signed in at
+Zoner, and shall I create the public repository kannu-web with the one-line page?". The repository
+and the page are there since that day, and GitHub has the address. The record at Zoner is missing,
+so the address does not open yet. How, by Claude, 2026-12-31:
 
-- GitHub Pages serves it from a repository of its own in the organisation, since a repository's
-  Pages site has one address and this one's serves the guests' page. Nothing but the web version is
-  ever published there, or a page beside it could use the keys again.
+- GitHub Pages serves it from a repository of its own in the organisation,
+  [kaikille/kannu-web](https://github.com/kaikille/kannu-web), since a repository's Pages site has
+  one address and this one's serves the guests' page. Nothing but the web version is ever published
+  there, or a page beside it could use the keys again. It is public, since GitHub's free plan serves
+  Pages [from public repositories alone](https://docs.github.com/en/get-started/learning-about-github/githubs-plans).
 - GitHub is given the address first and the domain's record at Zoner comes after, since a record
   that points at GitHub with no site behind it lets
   [someone else publish there](https://docs.github.com/en/pages/configuring-a-custom-domain-for-your-github-pages-site/managing-a-custom-domain-for-your-github-pages-site).
-  So the record waits until there is a page to publish. The organisation has already verified
+  The record is a CNAME from `kannu` to `kaikille.github.io`. The organisation has already verified
   `taitoakaikille.fi`, as GitHub showed on 2026-12-31, and that
   [covers its immediate subdomains](https://docs.github.com/en/pages/configuring-a-custom-domain-for-your-github-pages-site/verifying-your-custom-domain-for-github-pages).
 - The page works at the root of an address and in a folder, so a test can serve it from anywhere.
