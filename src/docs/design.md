@@ -42,6 +42,7 @@ Akira's words:
 | Call size | About 4 to 6 people: every device uploads to every other one, and a screen share is encoded once per viewer | Claude's judgement, 2026-12-05, not measured |
 | Call setup | An offer and an answer per pair of devices are custom events in the group, each a complete session description with its network candidates and its certificate fingerprint. [The voice room](#the-voice-room) has the events and the rules | Claude, 2026-12-05 |
 | Screen sharing's video format | VP8, for now, with a choice of quality for the person who shares, see [Video format and quality](#video-format-and-quality) | Akira, 2026-12-23: "vp8 for now though there should be option to stream higher quality with the cpu/gpu hit. or even nvidia/amd own codec or just worse quality but better perf", the answer to "Should Kannu keep H.264 for screen sharing while only your group uses it?" |
+| Face cam | A camera picture beside the voice and a shared screen, off until the person turns it on, in a second video section of each link, see [The face cam](#the-face-cam). Not built | Akira, 2026-12-31: "Yes, add face cam". Its rules are Claude's |
 | Encoding on the graphics card | A choice for the person who shares. AV1 on a card that encodes it, and H.264 through NVENC on an older NVIDIA card such as the RTX 3060, see [Encoding on the graphics card](#encoding-on-the-graphics-card) | Akira, 2026-12-23: "yes av1 but cant rtx 3060 use hevc", then "sorry i meant nvec on rtx 3060". That this means H.264 is Claude's reading: NVENC makes H.264 or HEVC on that card, and few could watch HEVC |
 | Testing calls | One program without a window plays a person in a call. It runs between platforms on one machine, between made-up networks in a container and between two computers over the internet, always started by hand, and people make one real call for each release, see [Testing calls](call-tests.md) | Lari, 2026-12-27: "The goal is to conduct as few as possible real calls and to test the app in deterministic way". How it works is Claude's, approved by Lari that day, not put to Akira |
 | Call signalling | Joining and leaving a group's voice room are custom events in the group. Nothing announces a call and nothing rings | Claude, 2026-12-05 |
@@ -1700,11 +1701,11 @@ iPhone](#noise-suppression). Claude had picked the microphone because voice is w
 because the test lets one person try a real microphone alone. If the test holds the rest up, the
 screens go before it. Not put to Akira.
 
-Left out unless Akira asks: camera video, the soundboard, voice filters, the overlay over games, the
-sound of a shared screen, sharing a phone's screen, lowering other programs' sound while people
-speak, and an alert when someone starts sharing. Where Discord's pages say nothing Kannu stays as it
-is: a person alone in a room stays in it, nobody hears a sound at their own coming or going, a lost
-link comes back by itself, and the app says before a join that it leaves another room.
+Left out unless Akira asks: the soundboard, voice filters, the overlay over games, the sound of a
+shared screen, sharing a phone's screen, lowering other programs' sound while people speak, and an
+alert when someone starts sharing. Where Discord's pages say nothing Kannu stays as it is: a person
+alone in a room stays in it, nobody hears a sound at their own coming or going, a lost link comes
+back by itself, and the app says before a join that it leaves another room.
 
 The rules below are those of rounds 1, 2 and 3. Each is Claude's, 2026-12-26, for Linux and Windows,
 which share them. Android has those of round 1 since the same day, apart from the keys. The Mac and
@@ -2410,6 +2411,61 @@ with no window:
 Not tried: a PC with a graphics card, a game, two screens, Windows 10, and a share between Windows
 and an app of another platform.
 
+## The face cam
+
+Akira, 2026-12-31: "does face cam also work already", then "Yes, add face cam", the answer to "Shall
+I add a face cam to the plan, right after the web version's voice works?". Nothing of it is built,
+and building starts once Akira has tried a call in the web version and is happy with its voice.
+Akira was told so with the question. Every rule below is Claude's, 2026-12-31, not put to a
+developer.
+
+What a person gets:
+
+- A camera button beside the microphone's in the voice room, with the choice of camera next to it.
+- **The camera is off at every join** and goes on only by that button. The first time shows the
+  person their own picture and asks before anyone else sees it. Leaving the room turns it off, and
+  so does a camera that is unplugged, with a line that says so.
+- Their own picture is mirrored for themselves alone, and a mark in the room says the camera is on
+  for as long as it is.
+- The others' faces show in the room without a click, each with its name. Each can be hidden, for
+  oneself alone. A shared screen keeps the large place, with the faces small beside it.
+- A face and a shared screen can be on at the same time, from the same person too.
+- Kannu keeps no picture of a camera and writes none to a log.
+
+On a link:
+
+- **The camera gets a second video section**, after the one for the screen, in every offer from the
+  start and open both ways, as the screen's is. So turning it on or off needs no new offer and no
+  event, and it counts as on and off by the pictures that arrive, by the rules of [On a
+  link](#on-a-link).
+- **The first video section stays the screen's.** The engines of today for Linux and Windows, the
+  Mac and the iPhone, and Android each take the first video section of an offer for the screen and
+  leave any other alone, as read in their code. So a new app's offer should give an app of today its
+  voice and its screen as before.
+- **A device sends its camera only where the other side's section is open both ways.** An app of
+  today is expected to answer the second section as one it only receives on, which is WebRTC's own
+  way with a section an app does nothing about, and would decode a face nobody sees. A link whose
+  offer has one video section carries no camera, and the app says whose Kannu is too old to show it.
+- The formats are those of [Which format goes which way](#which-format-goes-which-way), VP8 first. A
+  camera is encoded once for all links where a shared screen is.
+- **The voice comes first.** On a poor connection the faces get smaller or stop before the voice
+  suffers, and a shared screen comes before the faces. The size, the picture rate and the bitrate
+  are measured before they are set: in a room of six each device sends its face five times.
+
+Tests send made-up pictures. No test opens a camera or brings up the question for permission.
+
+The order, after Akira's trial call: first the rules on a link in the engine of Linux and Windows
+and in the web version, run against each app of today, since a wrong step there costs the voice of
+those who have not updated. Then the button and the faces in those three, then Android, then the Mac
+and the iPhone, as [Order of work](#order-of-work) has the platforms.
+
+Left out unless Akira asks: a blurred or changed background, a virtual background, filters and
+recording.
+
+Not checked: what an app of today does with an offer of two video sections when run, how much larger
+the offer gets, what a phone's system does to the camera when Kannu is not in front, and what the
+faces cost a computer while a game runs.
+
 ## The Linux app
 
 Started on 2026-12-08 with its library, `kannu_core` under `src/linux/`, which chats through Marmot
@@ -3079,7 +3135,8 @@ plan had the voice room a round after the page. The order is Claude's reading of
 words of 2026-12-24, "just polish voice before anything else in kannu".
 
 - First sign-in, the list of groups and an invite to accept, then the voice room, then the chat.
-  Watching a shared screen comes after them.
+  After them comes [the face cam](#the-face-cam), once Akira has tried a call, then watching a
+  shared screen.
 - A page may use the microphone over https or on localhost, so the trial call runs from the
   computer of whoever tries it, with nothing published.
 - A page gets key presses only while its window is in front, so push to talk cannot work there
@@ -3211,7 +3268,8 @@ Windows PC with one.
 
 Voice comes before every other part until it is polished: Akira, 2026-12-24, "just polish voice
 before anything else in kannu. android and mac and iphone are not priority first". The web version
-gets it before the chat, see [Voice first on the web](#voice-first-on-the-web).
+gets it before the chat, see [Voice first on the web](#voice-first-on-the-web). [The face
+cam](#the-face-cam) is next after the web version's voice.
 
 Within a native app, the parts were planned as chat first, then voice, then screen sharing, then the
 map, then the status, then the group's feed, first with text alone, then the common part of [money

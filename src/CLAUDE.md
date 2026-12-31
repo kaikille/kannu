@@ -27,8 +27,8 @@ The answer on the test in Chrome was to "Should the Chrome test need a yes only 
 computer it runs on?". Nobody else says yes to the two publishes in Akira's place, whoever runs the
 session: Claude's reading of the same answer, since the option it took kept publishing Akira's.
 
-- No test opens a window, the microphone, the machine's keyring or a permission question. Each
-  app's own file, see [Layout](#layout), says how its tests keep to that.
+- No test opens a window, the microphone, a camera, the machine's keyring or a permission question.
+  Each app's own file, see [Layout](#layout), says how its tests keep to that.
 - A decision is written with the name of who made it and the day. A developer's is quoted as typed,
   with the question it answers. Claude's own say "Claude", and "not put to a developer" where none
   has seen them. Older ones say "not put to Akira". What was not tried is said too, as "Not
