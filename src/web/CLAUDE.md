@@ -18,12 +18,20 @@ showed. The rules and specs that every app shares are in [src/CLAUDE.md](../CLAU
 - `signal.js` and `room.js`: the voice room's events and rules. `watches.js`: how long each link is
   quiet and who speaks. `choices.js`: mute, deafen, the volumes and the microphone. `engine.js`: the
   browser's WebRTC, the one file that touches a microphone.
+- `index.html`, `page.css` and `main.js`: the page, its content security policy and its start.
+  `view.js` draws the session's state and hands on what the person does, `dom.js` makes the elements,
+  with text only ever as text, and `texts.js` holds the page's words. `icon.png` and
+  `touch-icon.png`: the app's icon. `serve.mjs`: the page on localhost.
 - `text.js`: links and days in a chat. `session.js`: all of these as one state for the page, with
   signing in and out.
-- `tests/`: `*.test.mjs` run in Node alone and `*.relay.test.mjs` over a relay. `fakes.mjs` holds the
-  fake engine, `relay.mjs` a relay in memory, `pages.mjs` a browser in memory with its sessions,
-  `peers.mjs` a member of the web version and one of the apps, `crafter.mjs` a member who breaks the
-  rules, and `store.conformance.ts` runs `marmot-ts`'s own tests of a database on the store.
+- `tests/`: `*.test.mjs` run in Node alone, `*.relay.test.mjs` over a relay and
+  `*.browser.test.mjs` in a browser. `fakes.mjs` holds the fake engine, `relay.mjs` a relay in
+  memory, `pages.mjs` a browser in memory with its sessions, `document.mjs` as much of a browser's
+  page as `view.js` needs, `peers.mjs` a member of the web version and one of the apps,
+  `crafter.mjs` a member who breaks the rules, and `store.conformance.ts` runs `marmot-ts`'s own
+  tests of a database on the store. `browsers.mjs` drives Chrome and Firefox, `closed-off.sh` runs
+  them with no way out, `voice.mjs` holds what their tests share, a call between a page and an app
+  among it, and `gate.mjs` a relay that can drop.
 
 `build/` is build output and not in Git.
 
@@ -73,6 +81,30 @@ cmake --build src/linux/build --target kannu-member && \
 
 ```bash
 docker rm -f kannu-test-relay
+```
+
+The page in a browser, beside a member of the apps, with the relay above running. Each run needs a
+yes, see [src/CLAUDE.md](../CLAUDE.md#working-here), and none runs while a game does. The browser is
+headless, with a profile of its own that is deleted, a microphone it makes up itself, a sound server of
+its own that plays nowhere and no way to anything but this computer. It needs bubblewrap, iproute2,
+PipeWire, WirePlumber and socat. For Firefox, name its program in place of Chrome's,
+`/usr/lib/firefox/firefox`:
+
+```bash
+KANNU_TEST_RELAY=ws://127.0.0.1:7777 \
+  KANNU_TEST_BROWSER=/usr/bin/google-chrome-stable \
+  src/web/tests/closed-off.sh node --test \
+  src/web/tests/page.browser.test.mjs
+```
+
+`voice.browser.test.mjs` is the voice room the same way, and `background.browser.test.mjs` 10 minutes
+of it with the page behind another, or as many as `KANNU_TEST_MINUTES` says. With
+`KANNU_TEST_PICTURES=<folder>` the first two save pictures of the page there.
+
+To try the page by hand, this serves it at an address that it prints, on this computer alone:
+
+```bash
+node src/web/serve.mjs
 ```
 
 `KANNU_TEST_LOG=1` prints both sides' logs, and `KANNU_MEMBER` names another `kannu-member`.

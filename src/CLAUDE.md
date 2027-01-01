@@ -20,6 +20,7 @@ together", then "consider that in future some other developers might join"). Wha
 | Publishing the guests' page, `src/guest-page/publish.sh`, which changes what every guest gets | Akira's, before each publish |
 | Publishing the specs' pages, `src/spec-pages/publish.sh`, which changes what others see | Akira's, before each publish |
 | The guests' page test in Chrome, with `KANNU_PAGE_BROWSER` | That of the person whose computer it runs on, before the run: Akira, 2026-12-26, "Yes, their own yes" |
+| The web version's tests in a browser, with `KANNU_TEST_BROWSER` | That of the person whose computer it runs on, before the run: Claude's reading of the line above. Akira gave it on 2026-12-31 for one job on the CachyOS desktop, in Chrome and Firefox |
 | Starting an app, which opens a window and in a voice room the microphone | Only when asked to |
 | Giving out a Windows test installer | None once its tests in Windows have passed: Akira, 2026-12-24, "yes always". A trial installer is never given out |
 

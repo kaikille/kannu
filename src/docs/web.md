@@ -3,9 +3,10 @@
 Part of [Kannu's design](design.md), which holds the decisions and the order of work.
 
 Akira, 2026-12-14: "yes and kannu should also have a web version", in the answer that allowed the
-guests' page of [Guest rooms](guest-rooms.md). Its core is built, in
+guests' page of [Guest rooms](guest-rooms.md). It is built, in
 `src/web/`: Kannu's copy of `marmot-ts`, the relays, groups, invitations, chat, the voice room's rules
-and the encrypted store under them. No page shows any of it yet.
+and the encrypted store under them, and the page that shows them, see
+[What the page shows](#what-the-page-shows). It is not online yet, and Akira has not tried it.
 
 What it holds: Kannu itself in a browser for the group's members, with chat, the voice room and
 watching a shared screen, beside the native apps and in place of none. Akira, 2026-12-14: "sure", the
@@ -133,6 +134,227 @@ What stays so:
 - A key that is in one of Kannu's apps already and signs in to the web version as well is a second
   device of that account. Adding one to a group is not built in any Kannu app, so such a member is
   in none of their groups in the browser until an admin invites them there.
+
+## What the page shows
+
+By Claude, 2026-12-31, not put to a developer. The rules are the apps', from
+[The first key](design.md#the-first-key), [Signing out](design.md#signing-out),
+[The voice room](design.md#the-voice-room) and [The chat](design.md#the-chat), with the words of the
+Linux app. This section holds what a browser changes.
+
+The page is one of these at a time:
+
+| What it shows | When |
+| --- | --- |
+| "Opening" | Until the store is open |
+| "Kannu is open in another tab" | Another tab of the browser has it. One tab at a time holds the store, and this one goes on by itself once the other is closed |
+| That the store does not open, with what to do | The browser gives the page no database, or something in it was changed. See below |
+| "Kannu stopped", with a button that loads the page again | A fault of the page's own while it opened. The store stays as it is |
+| The welcome, with "Create a new key" and "Sign in with an existing key" | In the cases the apps have it for: a start after a sign-out, and a key that could not be made. At the first visit the page makes a key and opens the chats, as the apps do |
+| The chats: the list with the invitations above it, and one chat beside it, or in a narrow window in turns | An account is there |
+| "Signing out", and nothing else of the account | From the yes until all of it is done |
+| What signing out could not do | After it, until it is read, also when the page was closed before |
+
+**Signing in.** The first visit makes a key and signs in with it, by Akira's words of 2026-12-25 on
+the first key. So whoever opens the address publishes an account, a visitor who only looks too.
+Who has a key in an app finds "Use another key" under "Your key", beside "Sign out", as in the apps.
+
+- While the person has not said that they saved the key, a box above the chats says that this
+  browser may hold the only copy of it, that the browser keeps it encrypted, that clearing the
+  browser's data deletes it, and that a copy belongs in a password manager. It leads to "Your key",
+  and goes with "I have a copy". After a sign-in with a key typed here it is not shown, since the
+  person had one.
+- The secret key is in the page's elements only while it is shown, and nothing of the account is
+  once a sign-out began.
+- Where the browser has not promised to keep the page's data, a line says that it may delete the
+  sign-in by itself, as Safari may after 7 days without a visit, with the button "Ask the browser to
+  keep it". That is `navigator.storage.persist()`. Firefox then puts a question to the person, so
+  the page asks after a press alone. The sign-in with another key asks too.
+- A key that is in an app too is a second device of the account here. It sees none of the account's
+  groups until an admin of each invites it from an app, and the page says so where the list is empty.
+  That takes an admin other than the person: the apps refuse one's own key in an invitation. So
+  someone who is a group's only admin cannot bring their own browser into it yet.
+- For a key typed in, the page first looks for the account's own lists of relays, and where one is
+  missing it asks before it publishes Kannu's.
+
+**When a relay does not answer.** What this browser has is shown at once, before any relay answers.
+
+- With no relay connected for four looks in a row, 5 seconds apart, one line above the chats says
+  "No connection to a relay. Messages do not go out or come in." In a narrow window it stands above
+  an open chat too. It goes at the first look that finds one. Before the person let the page publish
+  the lists of a key typed in, no relay is asked for anything, and the line stays away. The page
+  connects again by itself, after 1, 2, 5, 10 and then every 30 seconds, and at once when the browser
+  says the network is back or the page comes to the front.
+- While the account's KeyPackage is not on a relay, and that takes longer than 3 seconds, the page says
+  "Publishing your account to the relays. Others can invite you once this is done." It tries again
+  every 30 seconds.
+- Join is off in the voice room of a group this browser is not in, and a join that no relay takes
+  ends with the reason and no room.
+
+**When a message does not go out.** It stays in the chat, reads "Not sent", and has Send again, Copy
+and Delete. This is less than the apps do, which put a text back into the field when the send fails
+before it is stored: here a message is always stored first.
+
+- What goes out is written down before it goes. A message whose fate the page never learned, since
+  it was closed meanwhile, reads "Not sent" at the next start.
+- A message is marked as on its way before the chat has it, so one that was cut off in between never
+  reads as sent.
+- Send again sends the same event, with the same id and time. Whoever had it already sees it once,
+  see [What the test against MDK showed](#what-the-test-against-mdk-showed).
+- An invitation that cannot be accepted stays, with the reason.
+
+**When the store cannot be opened.** The page never signs in without it, and never writes over what
+it cannot read.
+
+- With no database, as in some private windows or with storage blocked, it says so: "This browser
+  does not let Kannu keep your key. A private window or a setting that blocks site data can do
+  that."
+- With something changed or missing in it, it says that what this browser kept does not open, that
+  the chats are still on the others' devices, and offers one button, which deletes it all after a
+  question and leads to the welcome.
+- When the browser deletes the store while the page runs, the page stops and says so. A write that
+  fails, as on a full disk, fails what asked for it: a message reads "Not sent".
+
+**Signing out** follows the apps' rules. The mark that a sign-out began lies in `localStorage`, the
+one thing outside the store, and names no account.
+
+- Two presses count as one: while a sign-in, a sign-out or a start over goes on, the next one does
+  nothing.
+- A sign-out whose mark cannot be written does not begin, and the page shows why.
+
+**What counts as read.** The rules are the apps': the end of the chat on the screen, the page in
+front and visible. The page's mark is the newest message by time and then by id. A sender whose clock
+runs ahead dates a message after now, and a mark there would pass over what others write until then.
+So the mark stays at or before the browser's own time, and the page notes by id which messages dated
+after it were read.
+
+**Who talks while something else is shown.** In a wide window the room's name, its state and the
+buttons for mute, deafen and leave stand under the list. In a narrow one they stand under whatever is
+shown, but for the room's own chat, which has them at its top.
+
+**Names.** A person's name comes from their public profile, the display name before the name, as in
+MDK. For one without, MDK shows a made-up name such as "Quiet Badger", and the page the first and
+last characters of the npub.
+
+**Text from others** is only ever put in as text, never as HTML: names, chat titles, messages and
+what a relay answers. An address in a message is a link by the rules of The chat, opens in a new tab
+and tells the site it leads to nothing of where it was. Control characters and marks that turn the
+direction of text are taken out of names and titles.
+
+What the page lacks beside the apps:
+
+- Lines about the group in a chat, such as "Sam added Alex".
+- Making a group, inviting to one and removing from one: the core has them, the page shows none.
+- Setting a name.
+- Push to talk, the test of the microphone and picking a speaker, see
+  [What a browser cannot do in the voice room](#what-a-browser-cannot-do-in-the-voice-room).
+- Watching or sharing a screen, which is the round after this one, and nothing on the page says
+  that someone shares one.
+- A notice of a message while the page is closed or behind.
+- The place of a late message: the page sorts by the time in the message alone, the apps by the
+  group's epoch first.
+
+### What the page showed in a browser
+
+On the CachyOS desktop, 2027-01-01, in Chrome 159.0.8154.112 and Firefox 162.0.2, both without a
+window, with throwaway accounts over strfry in Docker and `kannu-member` as the other member. No
+connection to anything but the desktop itself was possible, see `src/web/tests/closed-off.sh`. In the
+first three runs a program could still ask the desktop's own name service for an address, which is
+closed since. The 14 tests of `page.browser.test.mjs` passed in each of four runs in each browser, the
+last one after the page's last change.
+
+| What was tried | What it showed |
+| --- | --- |
+| The first visit, an invitation from the app's side, texts both ways | A key is made, the chats open, and each side reads the other |
+| A group's name and a text with a script and a picture that carries one | Shown as they were written. Nothing ran |
+| Code, pictures, a frame, a form and requests to other addresses, and HTML put in as HTML | The policy refused all 11 |
+| A reload, and the browser closed and opened again | Still signed in, with the chats and a draft that was not sent |
+| What lies in IndexedDB, and every file of the browser's profile, while it is open and after it closed | Neither the key, a name, a text nor the draft can be read, as UTF-8 or UTF-16. The key that opens the store cannot be read out |
+| 10,000 rows opened | 162 to 329 ms in Chrome, 146 to 228 ms in Firefox |
+| The page in a second tab | It waits and goes on by itself once the first is closed |
+| The page in a frame of another page | It does not start |
+| No relay | The page says so and shows the chats it has. What is written then reads "Not sent" and goes out with "Send again" once the relay is back |
+| Signing out | The app's side sees the browser gone from the group, and the page starts with a new key |
+| A key the person already has | It signs them in, and one that is none is refused with the reason |
+
+What these runs found and the tests in Node had not: no message went out, since the page called the
+browser's timers in a way only Node allows, and a note that came and went within a tenth of a second
+at each start moved the chats from under the pointer. Signing out could say that data was left behind,
+since the browser was still ending the page's last write. And their pictures showed a list of
+microphones that began with an empty line, and an open chat in a narrow window that did not say that no
+relay answers. All are mended, and the tests in Node now refuse such a call too.
+
+Where the two browsers differ:
+
+- Asked to keep the page's data, Chrome answered no by itself. Firefox asks the person, and the yes
+  was the test's own.
+- Chrome calls a frame that the policy refused loaded, with nothing in it, and says nothing of a form
+  it did not send. Firefox names both as refused.
+
+### What the voice room showed in a browser
+
+The same day, computer and browsers. At one end was the page with the microphone that the browser
+makes up, a beep twice a second in Chrome and a steady tone in Firefox. At the other was `kannu-member`
+with the apps' call engine, over a link inside the one computer. No sound was played, and no game ran.
+The 10 tests of `voice.browser.test.mjs` passed in both browsers. The times are those of four runs in
+Chrome and two in Firefox:
+
+| What was tried | Chrome | Firefox |
+| --- | --- | --- |
+| From a press of Join until the link stood | 534 to 536 ms | 411 to 520 ms |
+| Packets of sound each way | 50 a second, none lost | The same |
+| How long the page holds the sound that arrives, so that late packets still count | About 30 to 35 ms | 21 to 50 ms |
+| From a sound in the page to the same at the app, 40 times a run | 24 to 37 ms in the middle, 69 ms at most | Not measured: a steady tone has no start to time |
+| From an unmute at the app to the sound in the page, 10 times a run | 34 to 45 ms in the middle, 53 ms at most | 33 and 34 ms in the middle, 55 ms at most |
+| From a press of Unmute on the page to the sound at the app | 127 to 469 ms, of which up to half a second is the wait for the next beep | 30 to 77 ms |
+| Muted, and deafened | No packet goes out while muted, none is played while deafened, and the app shows each | The same |
+| A person's volume at 200 percent | Twice as loud, by the page's own gain | The same |
+| Noise suppression off, and another microphone | The page opens the microphone anew and asks for just that. The sound goes on | The same, but the made-up microphone reports neither on nor off |
+| The app leaves and comes back, then the page | The sound is back each time | The same |
+| 25 seconds without the relay | The sound goes on with nothing lost, and the room is whole after it | The same |
+| The page is closed | The app shows it as connecting again after 5 to 7.6 seconds | After 5.1 seconds |
+| Two pages and an app in one room | Each page gets 50 packets a second from each of the others | 50 to 55 |
+| 10 minutes behind another tab, in which the app leaves and comes back 10 times | 50 packets a second each way, none lost, and the link back in 519 to 639 ms | The same, in 518 to 559 ms |
+
+In the 10 minutes, which `background.browser.test.mjs` runs, the browsers did not slow the hidden page
+down: a timer of a second came at most 6 ms late, but for 613 ms once in Chrome's first minute. The
+page held the sound for 22 to 39 ms in 8 of the 10 minutes, and for 84 to 107 ms in the other two, when
+the computer was busier. Not checked: a minimised window, a locked screen, and an hour.
+
+- These times are of the browsers and the engine alone. A real microphone, a speaker and the way
+  between two homes add theirs.
+- Firefox puts the page's own addresses into an offer only as made-up names, and Chrome as they are,
+  though both had opened a microphone. Not checked: whether Firefox does so with a real microphone too.
+  If so, two people in one home may connect in a roundabout way, or not at all.
+- Firefox made no link on a computer with no route to any network, and starts no sound on one with no
+  speaker at all, so the tests give it both. Chrome needs neither.
+
+## What a browser cannot do in the voice room
+
+By Claude, 2026-12-31, not put to a developer. The rules of [The voice room](design.md#the-voice-room)
+hold on the page: joining and leaving, who is in the room and who speaks, mute, deafen, a volume for
+each person, the choice of microphone, the switch for noise suppression and the sounds when people
+come and go. What the page lacks or does in another way:
+
+| In the apps for Linux, Windows and the Mac | On the page |
+| --- | --- |
+| Push to talk with a key that works while a game is the window in front | None. A page gets a key only while it is in front, so a key would fail just when it is needed |
+| Mute and deafen with a key from anywhere | With Ctrl+Shift+M and Ctrl+Shift+D while the page is in front, in a room or with a chat open |
+| Sound goes out only while the person speaks, 60 ms late, with silence between | Everything the microphone records goes out while it is on. A speech detector of the page's own would have to hold the sound back in the page. Not tried |
+| A mute closes the microphone | A mute stops the packets. The microphone stays open with its sound switched off until the person leaves, so the browser's mark for it stays too. Opening it again could ask the person again: Firefox does [once 50 seconds have passed](https://www.mozilla.org/en-US/firefox/88.0/releasenotes/) unless the person had it remember the yes |
+| A test of the microphone and a choice of speaker | None. The sound goes to the speaker the browser uses |
+| A device that quits says so to the room | A closed page has no time to: a `leave` is tried and not sure to arrive. The others see the link lost, as with an app that lost its network |
+| The echo canceller, noise suppression and gain control of WebRTC, with Kannu's own settings | The browser's own, the three asked for by name. Where the browser runs on a system that has them, it may use the system's |
+
+- Joining muted asks for no microphone. The browser then hides the device's local address behind a
+  made-up name, as it does for [any page without the microphone](https://datatracker.ietf.org/doc/html/draft-ietf-mmusic-mdns-ice-candidates),
+  so two people in one home may connect in a roundabout way or not at all until one unmutes and
+  joins again. Not tried between two homes or in one.
+- Noise suppression and the microphone change by opening the microphone anew, with a gap in the sound.
+- A page says that nobody's screen is shown: every link has the video section the apps expect, with
+  VP8 alone, and nothing goes out or is shown on it.
+- Louder than 100 percent goes through a gain of the page's own, since a player in a page plays at
+  most as loud as the sound is.
 
 ## The copy of marmot-ts
 
@@ -318,8 +540,9 @@ typed at each visit and never saved. Akira was told that this does not protect a
 the member's unlocked computer or a malicious browser extension, and that clearing the browser's
 data deletes the key, so each member needs a copy of it elsewhere.
 
-How, by Claude, 2026-12-31, not put to a developer. It is built in `src/web/store.js` and tested in
-Node with an IndexedDB that lies in memory:
+How, by Claude, 2026-12-31, not put to a developer. It is built in `src/web/store.js`, tested in Node
+with an IndexedDB that lies in memory, and in Chrome and Firefox, see
+[What the page showed in a browser](#what-the-page-showed-in-a-browser):
 
 - The page makes one AES-GCM key of 256 bits with the browser's own cryptography and marks it as one
   that cannot be read out. The browser keeps that key in IndexedDB.
@@ -337,8 +560,8 @@ Node with an IndexedDB that lies in memory:
   an encryption later, so nothing can be encrypted inside one of them, as the plan had been. The page
   opens every row at its start instead and holds them all in memory. A change is encrypted and on the
   disk before the page counts it as made, and one that touches several rows is written whole or not
-  at all. So a start takes longer the longer the chats are: in Node, 10,000 rows of 400 characters
-  opened in 144 ms.
+  at all. So a start takes longer the longer the chats are: 10,000 rows of 400 characters opened in
+  about a quarter of a second in Chrome and Firefox.
 - One tab at a time has the store, since two would each work on a copy of their own.
 - With a row that was changed, that does not open or that is there twice, or with the key gone while
   rows are there, the page opens nothing and says so. It never writes over what it cannot read.
@@ -351,11 +574,11 @@ Node with an IndexedDB that lies in memory:
   When the answer is no, the page says that the sign-in may not last. At sign-in it tells the member
   to keep a copy of the key, as in a password manager.
 
-What its tests show, on 2026-12-31: `store.test.mjs`, 12 tests, and `marmot-ts`'s own 34 tests of what
+What its tests show, on 2027-01-01: `store.test.mjs`, 13 tests, and `marmot-ts`'s own 34 tests of what
 it asks of a database, all of which pass. Nothing on the disk reads as the account's key, a group's
 key, a name or a chat's text, a restart opens all of it, a changed byte, a shortened row and two
 swapped rows are refused, signing out leaves no database, a write that the disk refuses is not shown
 as kept, and a value written many times at once stands there once.
 
-Not checked: any of this in a real browser, whether Safari's 7 days hold for data it agreed to keep,
-and whether a copy of the browser's whole profile opens on another computer.
+Not checked: any of this in Safari, whether its 7 days hold for data it agreed to keep, and whether a
+copy of the browser's whole profile opens on another computer.

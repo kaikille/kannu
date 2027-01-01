@@ -138,6 +138,20 @@ test('signing out leaves nothing', async () => {
   assert.deepEqual([again.value('account'), await again.marmot.groups.list()], [undefined, []]);
 });
 
+test('a connection that closes late holds a deletion up, and one that stays open fails it', async () => {
+  const { databases, store } = await filled();
+  store.close();
+  const open = () =>
+    new Promise((resolve) => (databases.open('kannu-web', 1).onsuccess = ({ target }) => resolve(target.result)));
+  const late = await open();
+  late.onversionchange = () => setTimeout(() => late.close(), 50);
+  await Store.erase({ databases, patience: 2000 });
+  assert.deepEqual(await databases.databases(), []);
+  const stays = await open();
+  await assert.rejects(Store.erase({ databases, patience: 50 }), { name: 'StoreError', why: 'unavailable' });
+  stays.close();
+});
+
 test('a group that was dropped leaves no row', async () => {
   const { databases, store } = await filled();
   const database = await store.marmot.groups.open(group);

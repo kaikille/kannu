@@ -13,8 +13,8 @@ const isRead = (one, mark) => !isAfter(one, mark) || Boolean(mark?.ahead?.includ
 
 export class Chats {
   // `store` keeps the page's own values, `onChange` gets the id of each group whose chat changed.
-  constructor({ member, store, onChange = () => {}, log = () => {}, after = setTimeout, stop = clearTimeout }) {
-    Object.assign(this, { member, store, onChange, log, after, stop });
+  constructor({ member, store, onChange = () => {}, log = () => {} }) {
+    Object.assign(this, { member, store, onChange, log });
     // By group, its messages by id.
     this.messages = new Map();
     // By group and sender, the ids that sender deleted, also of messages that come later.
@@ -110,13 +110,13 @@ export class Chats {
   setDraft(group, text) {
     const { [group]: _, ...others } = this.drafts;
     this.drafts = text ? { ...others, [group]: text } : others;
-    this.stop(this.saving);
-    this.saving = this.after(() => this.flush().catch((error) => this.log(`a draft was not kept: ${error.message}`)), DRAFT_AFTER);
+    clearTimeout(this.saving);
+    this.saving = setTimeout(() => this.flush().catch((error) => this.log(`a draft was not kept: ${error.message}`)), DRAFT_AFTER);
   }
 
   async flush() {
     if (this.saving === null) return;
-    this.stop(this.saving);
+    clearTimeout(this.saving);
     this.saving = null;
     await this.save('drafts', this.drafts);
     for (const { id } of this.member.groups()) this.onChange(id);

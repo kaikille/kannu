@@ -277,7 +277,7 @@ export class Store {
     return { name: 'AES-GCM', iv, additionalData: new TextEncoder().encode(`${FORMAT} ${id}`) };
   }
 
-  // Deletes all of it, the key that opens it included. It fails while another page has it open.
+  // Deletes all of it, the key that opens it included. It fails when another page keeps it open.
   async erase() {
     this.close();
     this.ids.clear();
@@ -285,12 +285,17 @@ export class Store {
     await Store.erase({ databases: this.databases, name: this.name });
   }
 
-  static async erase({ databases = globalThis.indexedDB, name = DATABASE } = {}) {
+  // A closed connection goes only once its last work is done, so one still there gets a while.
+  static async erase({ databases = globalThis.indexedDB, name = DATABASE, patience = 5000 } = {}) {
+    let timer;
     await new Promise((resolve, reject) => {
       const deleting = databases.deleteDatabase(name);
       deleting.onsuccess = () => resolve();
       deleting.onerror = () => reject(new StoreError('unavailable', 'the store was not deleted'));
-      deleting.onblocked = () => reject(new StoreError('unavailable', 'another page has the store open'));
-    });
+      deleting.onblocked = () => {
+        const fail = () => reject(new StoreError('unavailable', 'another page has the store open'));
+        timer = setTimeout(fail, patience);
+      };
+    }).finally(() => clearTimeout(timer));
   }
 }

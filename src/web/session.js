@@ -22,6 +22,8 @@ export const TIMING = {
   // With no relay at this many looks in a row the page says so.
   connectionCheck: 5000,
   looksWithoutRelay: 4,
+  // A note that comes and goes at once would move the chats from under a finger.
+  publishingShows: 3000,
   publishAgain: 30000,
   // The longest that signing out waits for the groups, and then for the KeyPackage.
   leaving: 60000,
@@ -61,8 +63,9 @@ export class Session {
       // Why it is broken: unavailable, damaged, lost or failed.
       why: null,
       account: null,
-      // Whether the account can be invited: publishing, asking or done.
-      setup: 'publishing',
+      // Whether the account can be invited: starting, publishing when that takes a while, asking or
+      // done.
+      setup: 'starting',
       isConnected: true,
       isKept: true,
       chats: [],
@@ -208,7 +211,10 @@ export class Session {
   // Opens the account's chats.
   async enter(account) {
     await this.load(account);
-    this.set({ choices: this.choices.state, setup: 'publishing', isConnected: true });
+    this.set({ choices: this.choices.state, setup: 'starting', isConnected: true });
+    this.later(this.timing.publishingShows, () => {
+      if (this.state.setup === 'starting') this.set({ setup: 'publishing' });
+    });
     this.showAll();
     this.set({ screen: 'chats', notice: null });
     this.showInvitations();
@@ -501,7 +507,7 @@ export class Session {
       left.isDataLeft = true;
     }
     this.writeMark({ left });
-    this.set({ account: null, chats: [], invitations: [], room: null, choices: null, errors: [], setup: 'publishing' });
+    this.set({ account: null, chats: [], invitations: [], room: null, choices: null, errors: [], setup: 'starting' });
     if (hasLeft(left)) this.set({ screen: 'notice', notice: left });
     else await this.proceed();
   }

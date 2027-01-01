@@ -7,8 +7,17 @@ import { FakeEngine } from './fakes.mjs';
 import { until } from './peers.mjs';
 import { MemoryRelay } from './relay.mjs';
 
+// As a browser's own do, these refuse to be called as a method of anything but the window.
+for (const name of ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval']) {
+  const real = globalThis[name];
+  globalThis[name] = function (...given) {
+    if (this !== undefined && this !== globalThis) throw new TypeError(`'${name}' called on another object`);
+    return real(...given);
+  };
+}
+
 const home = 'ws://127.0.0.1:1';
-export const quick = { connectionCheck: 20, looksWithoutRelay: 4, publishAgain: 60, leaving: 4000, takingBack: 1500 };
+export const quick = { connectionCheck: 20, looksWithoutRelay: 4, publishingShows: 40, publishAgain: 60, leaving: 4000, takingBack: 1500 };
 
 class Marks extends Map {
   getItem = (name) => this.get(name) ?? null;

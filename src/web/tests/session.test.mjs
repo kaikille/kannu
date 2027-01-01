@@ -132,9 +132,9 @@ test('with no relay it opens, says so after four looks and goes on by itself', a
   ann.close();
   relay.down();
   const page = await one.open();
-  assert.deepEqual([page.state.screen, page.state.isConnected, page.state.setup], ['chats', true, 'publishing']);
+  assert.deepEqual([page.state.screen, page.state.isConnected, page.state.setup], ['chats', true, 'starting']);
   assert.deepEqual(text(page, group), ['kept']);
-  await until('it says so', () => !page.state.isConnected, 5);
+  await until('it says so', () => !page.state.isConnected && page.state.setup === 'publishing', 5);
   relay.up();
   await until('it is back', () => page.state.isConnected && page.state.setup === 'done', 5);
   await page.chats.send(group, 'again');

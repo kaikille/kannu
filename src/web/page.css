@@ -1,0 +1,601 @@
+/* The colours are the guests' page's. */
+:root {
+  color-scheme: light dark;
+  --text: #1d1d1f;
+  --muted: #5f6368;
+  --line: #d2d2d7;
+  --accent: #2f6f4f;
+  --alert: #b3261e;
+  --back: #fbfbfd;
+  --side: #f2f2f5;
+  --own: #e3efe8;
+  font: 16px/1.45 system-ui, sans-serif;
+  color: var(--text);
+  background: var(--back);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --text: #f2f2f7;
+    --muted: #a1a1a6;
+    --line: #3a3a3c;
+    --accent: #6fcf97;
+    --alert: #ff8a80;
+    --back: #1c1c1e;
+    --side: #242426;
+    --own: #26382e;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+body {
+  margin: 0;
+}
+
+h1,
+h2,
+p,
+ul,
+ol {
+  margin: 0;
+  padding: 0;
+}
+
+ul,
+ol {
+  list-style: none;
+}
+
+h1 {
+  font-size: 1.25rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+h2 {
+  font-size: 1rem;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  padding: 0.45rem 0.9rem;
+  border: 1px solid transparent;
+  border-radius: 0.5rem;
+  background: var(--accent);
+  color: var(--back);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+button.second {
+  background: transparent;
+  border-color: var(--line);
+  color: var(--text);
+}
+
+button.danger {
+  background: var(--alert);
+}
+
+button.plain {
+  padding: 0;
+  background: none;
+  color: var(--accent);
+}
+
+button:disabled,
+button[aria-disabled] {
+  opacity: 0.5;
+  cursor: default;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+input:not([type='range'], [type='checkbox']),
+select,
+textarea {
+  width: 100%;
+  padding: 0.45rem 0.7rem;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  background: var(--back);
+}
+
+input[type='range'],
+input[type='checkbox'] {
+  accent-color: var(--accent);
+}
+
+a {
+  color: var(--accent);
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.detail,
+.quiet,
+.time {
+  color: var(--muted);
+}
+
+.name {
+  font-weight: 600;
+}
+
+/* What fills the page while no chats are shown */
+
+.cover {
+  display: grid;
+  place-items: center;
+  min-height: 100dvh;
+  padding: 1.5rem;
+}
+
+.box {
+  display: grid;
+  gap: 1rem;
+  justify-items: start;
+  max-width: 32rem;
+}
+
+.box h1 {
+  white-space: normal;
+}
+
+.choices {
+  display: grid;
+  gap: 0.75rem;
+  justify-items: start;
+  width: 100%;
+}
+
+.key-form {
+  display: grid;
+  gap: 0.75rem;
+  width: 100%;
+}
+
+.wrong {
+  color: var(--alert);
+}
+
+dialog {
+  max-width: min(32rem, 100% - 2rem);
+  padding: 1.25rem;
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  background: var(--back);
+  color: var(--text);
+}
+
+dialog::backdrop {
+  background: rgb(0 0 0 / 45%);
+}
+
+dialog[open] {
+  display: grid;
+  gap: 1rem;
+}
+
+dialog h1 {
+  white-space: normal;
+}
+
+dialog ul {
+  padding-left: 1.25rem;
+  list-style: disc;
+}
+
+/* The chats */
+
+.home {
+  display: grid;
+  grid-template: 'list content' 1fr 'call content' auto / minmax(16rem, 22rem) 1fr;
+  height: 100dvh;
+}
+
+header {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 3.5rem;
+  padding: 0.5rem 1rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  grid-area: list;
+  min-width: 0;
+  min-height: 0;
+  border-right: 1px solid var(--line);
+  background: var(--side);
+}
+
+.call {
+  grid-area: call;
+  min-width: 0;
+  border-right: 1px solid var(--line);
+  background: var(--side);
+}
+
+.list header {
+  justify-content: space-between;
+}
+
+.scrolled {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.note,
+.invitation {
+  display: grid;
+  gap: 0.5rem;
+  justify-items: start;
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid var(--line);
+  font-size: 0.925rem;
+}
+
+.note {
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+}
+
+.invitations h2 {
+  padding: 0.75rem 1rem 0;
+}
+
+.none {
+  display: grid;
+  gap: 0.25rem;
+  padding: 1rem;
+  color: var(--muted);
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.1rem 0.5rem;
+  width: 100%;
+  padding: 0.6rem 1rem;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--text);
+  text-align: left;
+}
+
+.row:hover {
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+}
+
+.row[aria-current] {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+.row:focus-visible {
+  outline-offset: -2px;
+}
+
+.row .name,
+.row .preview,
+.row .people {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.row .time {
+  font-size: 0.85rem;
+}
+
+.row .preview {
+  color: var(--muted);
+}
+
+.row .people {
+  grid-column: 1 / -1;
+  color: var(--accent);
+  font-size: 0.9rem;
+}
+
+.count {
+  align-self: center;
+  justify-self: end;
+  min-width: 1.4rem;
+  padding: 0 0.4rem;
+  border-radius: 0.7rem;
+  background: var(--accent);
+  color: var(--back);
+  font-size: 0.85rem;
+  text-align: center;
+}
+
+.call-box {
+  display: grid;
+  gap: 0.4rem;
+  justify-items: start;
+  padding: 0.75rem 1rem;
+  border-top: 1px solid var(--line);
+}
+
+.call-name {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 600;
+}
+
+.mute.is-closed {
+  background: var(--alert);
+}
+
+.mute.is-speaking {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 45%, transparent);
+}
+
+.content {
+  grid-area: content;
+  min-width: 0;
+  min-height: 0;
+}
+
+.content > .quiet {
+  display: grid;
+  place-items: center;
+  height: 100%;
+}
+
+.chat,
+.key-pane {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.back,
+.lost {
+  display: none;
+}
+
+/* The voice room of a chat */
+
+.room {
+  display: grid;
+  gap: 0.6rem;
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid var(--line);
+  background: var(--side);
+}
+
+.room-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+}
+
+ul.people {
+  display: grid;
+  gap: 0.25rem;
+  max-height: 30dvh;
+  overflow-y: auto;
+}
+
+ul.people li {
+  display: grid;
+  grid-template-columns: minmax(6rem, 14rem) minmax(7rem, 1fr) minmax(5rem, 10rem) 4rem;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.15rem 0.5rem;
+  border-left: 3px solid transparent;
+}
+
+ul.people li.is-speaking {
+  border-color: var(--accent);
+}
+
+ul.people .name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+ul.people input {
+  width: 100%;
+  margin: 0;
+}
+
+.percent {
+  font-size: 0.9rem;
+  text-align: right;
+}
+
+.sound summary {
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.sound label {
+  display: grid;
+  gap: 0.25rem;
+  max-width: 24rem;
+  margin-top: 0.5rem;
+}
+
+.sound .tick {
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+/* The messages */
+
+.messages {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  padding: 0.75rem 1rem;
+  overflow-y: auto;
+}
+
+.day {
+  margin: 0.75rem 0 0.25rem;
+  color: var(--muted);
+  font-size: 0.9rem;
+  text-align: center;
+}
+
+.message {
+  width: fit-content;
+  max-width: min(40rem, 85%);
+  margin-top: 0.2rem;
+}
+
+.message.own {
+  margin-left: auto;
+}
+
+.message .by {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  margin-top: 0.6rem;
+}
+
+.message.own .by {
+  justify-content: flex-end;
+}
+
+.message .time {
+  font-size: 0.85rem;
+}
+
+.message .text {
+  width: fit-content;
+  padding: 0.35rem 0.7rem;
+  border-radius: 0.7rem;
+  background: var(--side);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.message.own .text {
+  margin-left: auto;
+  background: var(--own);
+}
+
+.message .gone {
+  color: var(--muted);
+  font-style: italic;
+}
+
+.delivery {
+  color: var(--muted);
+  font-size: 0.85rem;
+  text-align: right;
+}
+
+.delivery.failed {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.75rem;
+  color: var(--alert);
+}
+
+.composer {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: end;
+  gap: 0.5rem;
+  padding: 0.75rem 1rem;
+  border-top: 1px solid var(--line);
+}
+
+.composer textarea {
+  display: block;
+  resize: none;
+}
+
+/* The key */
+
+.key-pane .scrolled {
+  display: grid;
+  align-content: start;
+  gap: 0.6rem;
+  justify-items: start;
+  padding: 1rem;
+}
+
+.key-pane .scrolled > * {
+  max-width: 44rem;
+}
+
+.key-pane h2:not(:first-child) {
+  margin-top: 0.75rem;
+}
+
+.key-pane .last {
+  margin-top: 1.25rem;
+}
+
+/* A narrow window shows the list and what stands beside it in turns. */
+
+@media (width < 45rem) {
+  .home {
+    grid-template: 'list' 1fr 'call' auto / 1fr;
+  }
+
+  .content {
+    grid-area: list;
+  }
+
+  .list,
+  .call {
+    border-right: 0;
+  }
+
+  .home.is-in-room .call {
+    display: none;
+  }
+
+  .home:not(.is-open) .content,
+  .home.is-open .list {
+    display: none;
+  }
+
+  .back,
+  .lost {
+    display: block;
+  }
+
+  ul.people li {
+    grid-template-columns: 1fr auto;
+    gap: 0.1rem 0.75rem;
+  }
+}
