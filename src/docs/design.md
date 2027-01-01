@@ -3175,8 +3175,8 @@ Sending big files is built after the guest rooms: Akira, 2026-12-10, in another 
 after guest rooms", when asked "Should Kannu build big file sending after the guest rooms?". The
 guest rooms are built once the Linux app has its voice room, see [Guest rooms](guest-rooms.md).
 
-The web version for the group's members is being built since 2026-12-31, on the CachyOS desktop,
-before any more work on guest rooms: Akira, 2026-12-31, "members version first", see
+The web version for the group's members is built on the CachyOS desktop since 2026-12-31, and online
+since 2027-01-01, before any more work on guest rooms: Akira, 2026-12-31, "members version first", see
 [The web version](web.md). That this puts it before big files too is Claude's reading, not put to
 Akira.
 

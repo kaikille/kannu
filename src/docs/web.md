@@ -6,7 +6,9 @@ Akira, 2026-12-14: "yes and kannu should also have a web version", in the answer
 guests' page of [Guest rooms](guest-rooms.md). It is built, in
 `src/web/`: Kannu's copy of `marmot-ts`, the relays, groups, invitations, chat, the voice room's rules
 and the encrypted store under them, and the page that shows them, see
-[What the page shows](#what-the-page-shows). It is not online yet, and Akira has not tried it.
+[What the page shows](#what-the-page-shows). It is online at
+[https://kannu.taitoakaikille.fi](https://kannu.taitoakaikille.fi) since 2027-01-01, and Akira has not
+tried it yet.
 
 What it holds: Kannu itself in a browser for the group's members, with chat, the voice room and
 watching a shared screen, beside the native apps and in place of none. Akira, 2026-12-14: "sure", the
@@ -48,16 +50,18 @@ game's picture as the native apps share a screen.
 
 ## Voice first on the web
 
-The page gets the voice room before the chat, and Akira tries a call by ear before anything is
-online: Akira, 2026-12-31, "shouldnt i test how the web version voice feels?", said when Claude's
-plan had the voice room a round after the page. The order is Claude's reading of that and of Akira's
-words of 2026-12-24, "just polish voice before anything else in kannu".
+The page gets the voice room before the chat, and Akira tries a call by ear: Akira, 2026-12-31,
+"shouldnt i test how the web version voice feels?", said when Claude's plan had the voice room a
+round after the page. The order is Claude's reading of that and of Akira's words of 2026-12-24, "just
+polish voice before anything else in kannu".
 
 - First sign-in, the list of groups and an invite to accept, then the voice room, then the chat.
   After them comes [the face cam](design.md#the-face-cam), once Akira has tried a call, then watching a
   shared screen.
-- A page may use the microphone over https or on localhost, so the trial call runs from the
-  computer of whoever tries it, with nothing published.
+- The trial call is at the page's own address: Akira, 2027-01-01, "what. why not just the
+  kannu.taitoakaikille.fi", said after Claude gave steps for a call from localhost. That the call
+  comes before anything is online was Claude's order, not a developer's, and is dropped.
+- A page may use the microphone over https, as at that address, or on localhost.
 - A page gets key presses only while its window is in front, so push to talk cannot work there
   during a game as it does in the apps for Linux, Windows and the Mac. What else a browser lacks is
   written here as it is found.
@@ -66,7 +70,7 @@ Not checked: how a call sounds in any browser with a real microphone.
 
 ## The web version's address
 
-The web version is to be at `kannu.taitoakaikille.fi`: Akira, 2026-12-31, "Yes, its own address",
+The web version is at `kannu.taitoakaikille.fi`: Akira, 2026-12-31, "Yes, its own address",
 the answer to "Shall the web version get its own address, kannu.taitoakaikille.fi?". The other was a
 folder under `kaikille.github.io/kannu`, where the guests' page and the specs' pages are. A browser
 keeps [what a page saved](https://developer.mozilla.org/en-US/docs/Web/API/IndexedDB_API) for each
@@ -76,12 +80,14 @@ of the address signs every member out, so it was settled before anyone signs in.
 Akira, 2026-12-31, on publishing it: "go online with the kannu.taitoakaikille.fi", said after Claude
 had listed what comes next as the trial call, then the face cam, with the address still waiting for
 a yes. Claude's reading: this is the yes to setting the address up and to the web version's first
-publish there, which still comes after its tests pass and Akira has tried a call.
+publish there. That was made on 2027-01-01, once the tests had passed, after Akira's words under
+[Voice first on the web](#voice-first-on-the-web). Each later publish needs a yes of its own, see
+[src/CLAUDE.md](../CLAUDE.md#working-here).
 
-Until the web version is published, the address shows one line that says it is not here yet: Akira,
-2026-12-31, "signed in, create the public repo with the one-line page", the answer to "Signed in at
-Zoner, and shall I create the public repository kannu-web with the one-line page?". It opens
-over https since that day. How, by Claude, 2026-12-31:
+Until then the address showed one line that said the web version was not here yet: Akira, 2026-12-31,
+"signed in, create the public repo with the one-line page", the answer to "Signed in at Zoner, and
+shall I create the public repository kannu-web with the one-line page?". It opens over https since
+that day. How, by Claude, 2026-12-31:
 
 - GitHub Pages serves it from a repository of its own in the organisation,
   [kaikille/kannu-web](https://github.com/kaikille/kannu-web), since a repository's Pages site has
@@ -98,6 +104,12 @@ over https since that day. How, by Claude, 2026-12-31:
   The organisation has verified `taitoakaikille.fi`, as GitHub showed on 2026-12-31, and that
   [covers its immediate subdomains](https://docs.github.com/en/pages/configuring-a-custom-domain-for-your-github-pages-site/verifying-your-custom-domain-for-github-pages).
 - The page works at the root of an address and in a folder, so a test can serve it from anywhere.
+- `src/web/publish.mjs` publishes the page as a pushed commit has it. The commit it makes in
+  `kannu-web` links that one, so whoever gets the page can find its source, as the AGPL asks. By
+  Claude, 2027-01-01.
+- GitHub lets a browser keep each file for 10 minutes. So for that long after a publish a browser that
+  had the page open shortly before can show the older page or mix files of both. Loading the page
+  again after that is enough. Claude, from the `max-age=600` the address answers with. Not tried.
 
 ## A browser member in a group
 

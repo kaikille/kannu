@@ -1,4 +1,4 @@
-// Serves the page on this computer alone, for a try before anything is online:
+// Serves the page on this computer alone, for a try before it is published:
 //
 //   node src/web/serve.mjs
 //

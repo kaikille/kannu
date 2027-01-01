@@ -21,7 +21,8 @@ showed. The rules and specs that every app shares are in [src/CLAUDE.md](../CLAU
 - `index.html`, `page.css` and `main.js`: the page, its content security policy and its start.
   `view.js` draws the session's state and hands on what the person does, `dom.js` makes the elements,
   with text only ever as text, and `texts.js` holds the page's words. `icon.png` and
-  `touch-icon.png`: the app's icon. `serve.mjs`: the page on localhost.
+  `touch-icon.png`: the app's icon. `serve.mjs`: the page on localhost. `publish.mjs`: the page to its
+  address.
 - `text.js`: links and days in a chat. `session.js`: all of these as one state for the page, with
   signing in and out.
 - `tests/`: `*.test.mjs` run in Node alone, `*.relay.test.mjs` over a relay and
@@ -114,3 +115,17 @@ node src/web/serve.mjs
   for a member's devices and in `commits.relay.test.mjs` for what MLS asks of any commit: one that one
   side takes and the other refuses splits a group.
 - No log holds a key, a name or a message's text.
+
+## Publishing
+
+This puts the page, as the last commit has it, at
+[https://kannu.taitoakaikille.fi](https://kannu.taitoakaikille.fi), where every member who opens it
+next gets it. It needs Akira's yes before each run, see [src/CLAUDE.md](../CLAUDE.md#working-here).
+It refuses a page with changes that are not committed and a commit that is not pushed:
+
+```bash
+node src/web/publish.mjs
+```
+
+It pushes to [kaikille/kannu-web](https://github.com/kaikille/kannu-web), which GitHub serves after a
+run of its own there. The change is out once that run has finished.
