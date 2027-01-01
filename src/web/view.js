@@ -2,6 +2,8 @@
 // chat or a call: those are in session.js and in what it uses.
 import { MAX_VOLUME, NORMAL_VOLUME } from './choices.js';
 import { change, fill, make } from './dom.js';
+import { icon } from './icons.js';
+import { shortKey } from './names.js';
 import { dayStarts, messageParts } from './text.js';
 import * as words from './texts.js';
 
@@ -13,17 +15,35 @@ const NEAR_END = 40;
 const NEAR_START = 200;
 // One person's messages this close together stand under one name.
 const TOGETHER = 300;
+// How many colours page.css has for pictures, and how long a button says that it copied.
+const HUES = 8;
+const COPIED = 2000;
 
 const button = (text, press, properties = {}) =>
   make('button', { type: 'button', onclick: press, ...properties }, text);
 const text = (tag, value, properties = {}) => make(tag, properties, value);
 const buttons = (...all) => make('div', { className: 'buttons' }, ...all);
+const iconButton = (name, label, press, properties = {}) => {
+  const given = { type: 'button', title: label, 'aria-label': label, onclick: press, ...properties };
+  return make('button', { ...given, className: `icon-button ${given.className ?? ''}` }, icon(name));
+};
+// An account and a group have a picture made here, since the page loads none: the first letter of the
+// name on a colour that the id picks.
+const hue = (id) => `hue-${parseInt(id.slice(-2), 16) % HUES}`;
+const picture = (id, name, className = '') =>
+  make(
+    'span',
+    { className: `picture ${hue(id)} ${className}`, 'aria-hidden': 'true' },
+    words.initial(name),
+  );
+const field = (value, label) =>
+  make('input', { type: 'text', readOnly: true, autocomplete: 'off', value, 'aria-label': label });
 
 export class View {
   constructor({ session, root, dialogs }) {
     Object.assign(this, { session, root, dialogs });
     this.screen = null;
-    // What stands beside the list: a chat's id, 'key' or null for nothing.
+    // What stands beside the list: a chat's id, 'settings' or null for nothing.
     this.open = null;
     this.isSecretShown = false;
     this.shown = SHOWN;
@@ -50,14 +70,15 @@ export class View {
     if (this.screen !== screen) {
       this.screen = screen;
       this.closeDialog();
+      this.card.hidePopover();
     }
     if (isHome) this.drawHome(state);
     else {
       this.open = this.input = this.drawn = null;
       this.isSecretShown = false;
       // Hidden is not gone: the key and the chats would still stand in the page's elements.
-      for (const part of [this.content, this.notices, this.invitations, this.chats, this.call])
-        fill(part, []);
+      const { content, notices, invitations, chats, call, me, card } = this;
+      for (const part of [content, notices, invitations, chats, call, me, card]) fill(part, []);
       fill(this.cover, [
         { key: screen, value: { why, notice }, make: () => this.makeCover(state) },
       ]);
@@ -111,12 +132,12 @@ export class View {
     const place = make('div', { className: 'choices' });
     const choose = () =>
       place.replaceChildren(
-        button(TEXTS.createKey, async ({ currentTarget: pressed }) => {
+        button(TEXTS.createAccount, async ({ currentTarget: pressed }) => {
           pressed.disabled = true;
           await session.createKey();
           pressed.disabled = false;
         }),
-        button(TEXTS.useExistingKey, type, { className: 'second' }),
+        button(TEXTS.useRecoveryKey, type, { className: 'second' }),
       );
     const signIn = async (typed) => {
       if (!(await session.useKey(typed))) return TEXTS.notAKey;
@@ -124,7 +145,7 @@ export class View {
       return null;
     };
     const type = () => {
-      place.replaceChildren(this.makeKeyForm(TEXTS.secretKeyField, TEXTS.signIn, signIn, choose));
+      place.replaceChildren(this.makeKeyForm(TEXTS.recoveryKeyField, TEXTS.signIn, signIn, choose));
       place.querySelector('input').focus();
     };
     choose();
@@ -160,92 +181,146 @@ export class View {
     this.notices = make('div', { className: 'notices' });
     this.invitations = make('div', { className: 'invitations' });
     this.chats = make('ul', { className: 'chats' });
-    this.call = make('div', { className: 'call' });
     this.list = make(
       'nav',
       { className: 'list', 'aria-label': TEXTS.chats },
-      make(
-        'header',
-        {},
-        text('h1', TEXTS.chats),
-        button(TEXTS.yourKey, () => this.show('key'), { className: 'second' }),
-      ),
-      make('div', { className: 'scrolled' }, this.notices, this.invitations, this.chats),
+      make('header', {}, text('h1', TEXTS.chats)),
+      make('div', { className: 'scrolled' }, this.invitations, this.chats),
+    );
+    this.call = make('div', { className: 'call' });
+    this.me = make('section', { className: 'me', 'aria-label': TEXTS.account });
+    this.card = make('div', {
+      className: 'card',
+      popover: 'auto',
+      role: 'dialog',
+      'aria-label': TEXTS.account,
+    });
+    this.foot = make(
+      'div',
+      { className: 'foot' },
+      make('div', { className: 'foot-box' }, this.call, this.me),
+      this.card,
     );
     this.content = make('main', { className: 'content' });
-    this.home.append(this.list, this.call, this.content);
+    this.home.append(this.notices, this.list, this.foot, this.content);
   }
 
-  // Opens a chat, the key or nothing beside the list.
+  // Opens a chat, the settings or nothing beside the list.
   show(open) {
+    const before = this.open;
     this.session.chats?.flush().catch((error) => this.session.log(`a draft: ${error.message}`));
     this.open = open;
     this.shown = SHOWN;
     this.isSecretShown = false;
     this.drawn = null;
     this.draw(this.session.state);
-    if (open === null) this.list.querySelector('button').focus();
+    if (open === null)
+      [...this.home.querySelectorAll('[data-focus]')]
+        .find((one) => one.dataset.focus === before)
+        ?.focus();
+    else if (open === 'settings') this.content.querySelector('.back').focus();
     // On a phone a field with the focus would bring its keyboard up over the messages.
     else if (matchMedia('(min-width: 45rem)').matches) this.input?.focus();
   }
 
   drawHome(state) {
     const chat = state.chats.find((one) => one.id === this.open);
-    if (this.open !== 'key' && !chat) this.open = null;
-    this.home.classList.toggle('is-open', this.open !== null);
-    this.home.classList.toggle('is-in-room', chat !== undefined && chat.id === state.room.group);
+    if (this.open !== 'settings' && !chat) this.open = null;
+    const { classList } = this.home;
+    classList.toggle('is-open', this.open !== null);
+    classList.toggle('is-empty', !state.chats.length);
+    classList.toggle('has-call', state.room.group !== null);
+    classList.toggle('is-in-room', chat !== undefined && chat.id === state.room.group);
     this.drawNotices(state);
     this.drawInvitations(state);
     this.drawChats(state);
     this.drawCall(state);
+    this.drawMe(state);
     if (!chat) this.input = null;
     fill(this.content, [this.paneOf(chat, state)]);
     if (chat) this.drawChat(chat, state);
   }
 
-  paneOf(chat, { account }) {
+  paneOf(chat, { account, chats, isKept, isKeepRefused }) {
     if (chat) return { key: chat.id, make: () => this.makeChat(chat) };
-    if (this.open === 'key')
+    if (this.open === 'settings')
       return {
-        key: 'key',
-        value: [account.npub, account.name, this.isSecretShown],
-        make: () => this.makeKeyPane(account),
+        key: 'settings',
+        value: [account, isKept, isKeepRefused, this.isSecretShown],
+        make: () => this.makeSettings(account, { isKept, isKeepRefused }),
       };
-    return { key: 'none', make: () => text('p', TEXTS.pickAChat, { className: 'quiet' }) };
+    if (chats.length)
+      return { key: 'none', make: () => text('p', TEXTS.pickAChat, { className: 'quiet' }) };
+    return { key: 'start', value: account, make: () => this.makeStart(account) };
   }
 
-  drawNotices({ isConnected, setup, account, isKept }) {
+  // What someone without a chat sees in the place of one.
+  makeStart({ npub, isMade }) {
+    return make(
+      'section',
+      { className: 'start' },
+      text('h1', TEXTS.startTitle),
+      text('p', TEXTS.startHint),
+      this.makeKannuId(npub),
+      !isMade && text('p', TEXTS.secondDevice, { className: 'detail' }),
+    );
+  }
+
+  makeKannuId(npub) {
+    return make(
+      'div',
+      { className: 'copied' },
+      field(npub, TEXTS.kannuId),
+      this.makeCopy(TEXTS.copyKannuId, npub),
+    );
+  }
+
+  // A button that copies and then says so for a while.
+  makeCopy(label, value, properties = {}, ...before) {
+    const said = make('span', { 'aria-live': 'polite' }, label);
+    const press = async () => {
+      try {
+        await navigator.clipboard.writeText(value);
+        change(said, {}, TEXTS.copied);
+        setTimeout(() => change(said, {}, label), COPIED);
+      } catch (error) {
+        this.session.fail(error);
+      }
+    };
+    return make('button', { type: 'button', onclick: press, ...properties }, ...before, said);
+  }
+
+  // One line over the whole page at a time, the most pressing one.
+  drawNotices(state) {
+    fill(this.notices, [this.noticeOf(state)]);
+  }
+
+  noticeOf({ isConnected, setup, account, isKept, isKeepRefused, chats }) {
     const { session } = this;
-    const note = (key, ...content) => ({
+    const note = (key, said, press, action) => ({
       key,
-      make: () => make('div', { className: 'note', role: 'status' }, ...content),
+      make: () =>
+        make(
+          'div',
+          { className: `note ${key}`, role: 'status' },
+          text('p', said),
+          press && button(action, press),
+        ),
     });
-    fill(this.notices, [
-      !isConnected && note('connection', text('p', TEXTS.noConnection)),
-      isConnected && setup === 'publishing' && note('publishing', text('p', TEXTS.publishing)),
-      setup === 'asking' &&
-        note(
-          'asking',
-          text('p', TEXTS.askToPublish),
-          button(TEXTS.publishList, () => session.publish(true)),
-        ),
-      !account.isSaved &&
-        note(
-          'save',
-          text('strong', TEXTS.saveKeyTitle),
-          text('p', TEXTS.saveKey),
-          buttons(
-            button(TEXTS.yourKey, () => this.show('key')),
-            button(TEXTS.haveACopy, () => session.hasSavedKey(), { className: 'second' }),
-          ),
-        ),
-      !isKept &&
-        note(
-          'keep',
-          text('p', TEXTS.mayNotLast),
-          button(TEXTS.askToKeep, () => session.askToKeep(), { className: 'second' }),
-        ),
-    ]);
+    if (!isConnected) return note('connection', TEXTS.noConnection);
+    if (setup === 'asking')
+      return note('asking', TEXTS.askToPublish, () => session.publish(true), TEXTS.publishList);
+    if (setup === 'publishing') return note('publishing', TEXTS.publishing);
+    // Whoever has no chat has nothing to lose yet, and the settings say both themselves.
+    if (!chats.length || this.open === 'settings') return null;
+    const save = () => {
+      this.show('settings');
+      this.content.querySelector('.save').focus();
+    };
+    if (!account.isSaved) return note('save', TEXTS.notSaved, save, TEXTS.saveNow);
+    if (!isKept && !isKeepRefused)
+      return note('keep', TEXTS.mayNotLast, () => session.askToKeep(), TEXTS.askToKeep);
+    return null;
   }
 
   drawInvitations({ invitations }) {
@@ -280,8 +355,13 @@ export class View {
     return make(
       'div',
       { className: 'invitation' },
-      text('span', words.title({ name }), { className: 'name' }),
-      text('span', words.invitedBy(from), { className: 'detail' }),
+      picture(id, words.title({ name }), 'group'),
+      make(
+        'div',
+        {},
+        text('p', words.title({ name }), { className: 'name' }),
+        text('p', words.invitedBy(from), { className: 'detail' }),
+      ),
       buttons(...answers),
     );
   }
@@ -301,8 +381,7 @@ export class View {
       };
       return { key: chat.id, value, make: () => this.makeRow(chat.id, value) };
     };
-    const none = () =>
-      make('li', { className: 'none' }, text('strong', TEXTS.noChats), text('p', TEXTS.noChatsHint));
+    const none = () => make('li', { className: 'none' }, TEXTS.noChats);
     fill(this.chats, chats.length ? chats.map(rowOf) : [{ key: 'none', make: none }]);
   }
 
@@ -321,6 +400,7 @@ export class View {
       make(
         'button',
         properties,
+        picture(id, name, 'group'),
         text('span', name, { className: 'name' }),
         text('span', time, { className: 'time' }),
         text('span', preview, { className: 'preview' }),
@@ -341,6 +421,87 @@ export class View {
     ]);
   }
 
+  // The person in the corner: their picture, which opens a card on the account, and beside it the
+  // microphone, the sound and the settings.
+  drawMe({ account, choices, room, isConnected }) {
+    const { session } = this;
+    const { isMuted, isDeafened } = choices;
+    const isClosed = isMuted || isDeafened;
+    const { id, name } = account;
+    const row = (key, value, make) => ({ key, value, make });
+    const toggle = (key, [shown, label, keys], isOff, press) =>
+      row(key, isOff, () =>
+        iconButton(shown, label, press, {
+          className: isOff ? 'is-closed' : '',
+          title: words.withKeys(label, keys),
+          'data-focus': key,
+        }),
+      );
+    this.me.classList.toggle('is-speaking', room.isSpeaking && !isClosed);
+    fill(this.me, [
+      row('account', [id, name, isConnected], () => this.makeWho(account, isConnected)),
+      toggle(
+        'own-mute',
+        isClosed
+          ? ['microphoneOff', TEXTS.unmute, 'Ctrl+Shift+M']
+          : ['microphone', TEXTS.mute, 'Ctrl+Shift+M'],
+        isClosed,
+        () => session.choices.switchMute(),
+      ),
+      toggle(
+        'own-deafen',
+        isDeafened
+          ? ['headphonesOff', TEXTS.undeafen, 'Ctrl+Shift+D']
+          : ['headphones', TEXTS.deafen, 'Ctrl+Shift+D'],
+        isDeafened,
+        () => session.choices.switchDeafen(),
+      ),
+      row('settings', null, () =>
+        iconButton('settings', TEXTS.settings, () => this.show('settings'), {
+          'data-focus': 'settings',
+        }),
+      ),
+    ]);
+    fill(this.card, [row('card', account, () => this.makeCard(account))]);
+  }
+
+  makeWho({ id, name }, isConnected) {
+    return make(
+      'button',
+      {
+        type: 'button',
+        className: 'who',
+        title: TEXTS.account,
+        popoverTargetElement: this.card,
+        'data-focus': 'account',
+      },
+      make('span', { className: `seen ${isConnected ? 'is-online' : ''}` }, picture(id, name)),
+      text('span', name, { className: 'name' }),
+      text('span', isConnected ? TEXTS.online : TEXTS.offline, { className: 'detail' }),
+    );
+  }
+
+  makeCard({ id, npub, name }) {
+    const leave = () => {
+      this.card.hidePopover();
+      this.askForOtherAccount();
+    };
+    return make(
+      'div',
+      {},
+      make('div', { className: `banner ${hue(id)}` }),
+      picture(id, name, 'large'),
+      text('p', name, { className: 'name' }),
+      text('p', shortKey(id), { className: 'detail' }),
+      make(
+        'div',
+        { className: 'menu' },
+        this.makeCopy(TEXTS.copyKannuId, npub, {}, icon('copy')),
+        make('button', { type: 'button', onclick: leave }, icon('switch'), TEXTS.switchAccount),
+      ),
+    );
+  }
+
   callOf({ connection, isSpeaking, isMuted, isDeafened }, name) {
     return { name, connection, isSpeaking, isMuted, isDeafened };
   }
@@ -349,9 +510,13 @@ export class View {
     return make(
       'section',
       { className: 'call-box', 'aria-label': TEXTS.voiceRoom },
+      make('p', { className: 'call-state', role: 'status' }),
       button('', () => this.show(group), { className: 'plain call-name', title: TEXTS.showChat }),
-      make('p', { className: 'detail call-state', role: 'status' }),
-      this.makeControls(),
+      iconButton('leave', TEXTS.leave, () => {
+        this.session.room.leave();
+        // This button goes with the room, and its focus stays in the corner.
+        this.me.querySelector('button').focus();
+      }),
     );
   }
 
@@ -374,12 +539,13 @@ export class View {
       return found && change(found, properties, value);
     };
     const isClosed = isMuted || isDeafened;
-    const mute = isClosed ? TEXTS.unmute : TEXTS.mute;
     part('call-name', {}, name);
     part('call-state', {}, words.inState(words.connection(connection)));
-    part('mute', { title: words.withKeys(mute, 'Ctrl+Shift+M') }, mute);
-    node.querySelector('.mute').classList.toggle('is-closed', isClosed);
-    node.querySelector('.mute').classList.toggle('is-speaking', isSpeaking && !isClosed);
+    node.querySelector('.call-state').classList.toggle('is-connected', connection === 'connected');
+    const mute = isClosed ? TEXTS.unmute : TEXTS.mute;
+    const button = part('mute', { title: words.withKeys(mute, 'Ctrl+Shift+M') }, mute);
+    button?.classList.toggle('is-closed', isClosed);
+    button?.classList.toggle('is-speaking', isSpeaking && !isClosed);
     part(
       'deafen',
       { title: isDeafened ? TEXTS.undeafenHint : TEXTS.deafenHint },
@@ -392,8 +558,6 @@ export class View {
   makeChat({ id }) {
     const { chats } = this.session;
     this.heading = make('h1');
-    // In a narrow window the chat covers the list, which says it otherwise.
-    this.lost = text('p', TEXTS.noConnection, { className: 'note lost', role: 'status', hidden: true });
     this.roomBar = make('section', { className: 'room', 'aria-label': TEXTS.voiceRoom });
     this.messages = make('ol', {
       className: 'messages',
@@ -430,16 +594,14 @@ export class View {
         button(TEXTS.back, () => this.show(null), { className: 'second back' }),
         this.heading,
       ),
-      this.lost,
       this.roomBar,
       this.messages,
       make('div', { className: 'composer' }, this.input, this.sendButton),
     );
   }
 
-  drawChat(chat, { chats, room, choices, isConnected }) {
+  drawChat(chat, { chats, room, choices }) {
     change(this.heading, {}, words.title(chat));
-    this.lost.hidden = isConnected;
     this.drawRoom(chat, room, choices);
     change(this.input, {
       disabled: !chat.isIn,
@@ -488,7 +650,7 @@ export class View {
     this.read();
   }
 
-  makeMessage(group, { id, name, text: written, isOwn, isDeleted, delivery, sentAt }, isNext) {
+  makeMessage(group, { id, sender, name, text: written, isOwn, isDeleted, delivery, sentAt }, isNext) {
     const parts = () =>
       messageParts(written).map((part) =>
         part.address ? make('a', { link: part.address }, part.text) : part.text,
@@ -502,7 +664,8 @@ export class View {
       );
     return make(
       'li',
-      { className: `message${isOwn ? ' own' : ''}` },
+      { className: 'message' },
+      !isNext && picture(sender, name),
       !isNext && by(),
       isDeleted
         ? text('p', TEXTS.deleted, { className: 'text gone' })
@@ -643,19 +806,31 @@ export class View {
   }
 
   drawPeople(list, { participants, isSpeaking, isMuted, isDeafened }) {
+    const { account } = this.session.state;
     const you = {
       name: TEXTS.you,
       state: isDeafened ? TEXTS.deafened : isMuted ? TEXTS.muted : '',
       isSpeaking: isSpeaking && !isDeafened && !isMuted,
     };
-    const row = () =>
-      make('li', {}, make('span', { className: 'name' }), make('span', { className: 'detail' }));
+    const row = (id, name) =>
+      make(
+        'li',
+        {},
+        picture(id, name),
+        make('span', { className: 'name' }),
+        make('span', { className: 'detail' }),
+      );
     fill(list, [
-      { key: 'you', value: you, make: row, update: (node) => this.drawPerson(node, you) },
+      {
+        key: 'you',
+        value: you,
+        make: () => row(account.id, account.name),
+        update: (node) => this.drawPerson(node, you),
+      },
       ...participants.map((one) => {
         const { key, volume, isSpeaking } = one;
         const value = { name: words.person(one), state: words.link(one), isSpeaking, volume };
-        const build = () => this.withVolume(row(), one.account);
+        const build = () => this.withVolume(row(one.account, one.name), one.account);
         return { key, value, make: build, update: (node) => this.drawPerson(node, value) };
       }),
     ]);
@@ -738,24 +913,66 @@ export class View {
     const { ctrlKey, shiftKey, altKey, metaKey, code } = event;
     if (this.screen !== 'chats' || !ctrlKey || !shiftKey || altKey || metaKey) return;
     if (code !== 'KeyM' && code !== 'KeyD') return;
-    // In a room, and in a chat, where the voice room's buttons show it.
-    const { room } = this.session.state;
-    if (room.group === null && (this.open === null || this.open === 'key')) return;
     event.preventDefault();
     if (event.repeat) return;
     if (code === 'KeyM') this.session.choices.switchMute();
     else this.session.choices.switchDeafen();
   }
 
-  // The key, and signing out
+  // The settings, and signing out
 
-  makeKeyPane({ npub, name }) {
+  makeSettings({ id, npub, name, isNamed, isSaved }, { isKept, isKeepRefused }) {
     const { session } = this;
+    const part = (heading, ...content) =>
+      make('section', { className: 'part' }, text('h2', heading), ...content);
+    const hint = (said) => text('p', said, { className: 'detail' });
+    return make(
+      'div',
+      { className: 'settings' },
+      make(
+        'header',
+        {},
+        button(TEXTS.back, () => this.show(null), { className: 'second back' }),
+        text('h1', TEXTS.settings),
+      ),
+      make(
+        'div',
+        { className: 'scrolled' },
+        make(
+          'section',
+          { className: 'part person' },
+          picture(id, name, 'large'),
+          text('h2', name),
+          !isNamed && hint(TEXTS.madeUpName),
+        ),
+        part(TEXTS.kannuId, hint(TEXTS.kannuIdHint), this.makeKannuId(npub)),
+        part(TEXTS.recoveryKey, hint(TEXTS.recoveryKeyHint), ...this.makeRecoveryKey(isSaved)),
+        !isKept &&
+          part(
+            TEXTS.staySigned,
+            hint(isKeepRefused ? TEXTS.keepRefused : TEXTS.mayNotLast),
+            !isKeepRefused &&
+              button(TEXTS.askToKeep, () => session.askToKeep(), { className: 'second' }),
+          ),
+        part(
+          TEXTS.leaving,
+          hint(TEXTS.leavingHint),
+          buttons(
+            button(TEXTS.switchAccount, () => this.askForOtherAccount(), { className: 'second' }),
+            button(TEXTS.signOut, () => this.askToSignOut(), { className: 'danger' }),
+          ),
+        ),
+      ),
+    );
+  }
+
+  makeRecoveryKey(isSaved) {
+    const { session, isSecretShown } = this;
     const said = make('p', { className: 'detail', role: 'status', hidden: true });
-    const copy = async (value, then) => {
+    const copy = async () => {
       try {
-        await navigator.clipboard.writeText(value);
-        change(said, { hidden: false }, then);
+        await navigator.clipboard.writeText(session.secretKey());
+        change(said, { hidden: false }, TEXTS.recoveryCopied);
       } catch (error) {
         session.fail(error);
       }
@@ -764,46 +981,19 @@ export class View {
       this.isSecretShown = isShown;
       this.draw(session.state);
     };
-    const field = (value, label) =>
-      make('input', { type: 'text', readOnly: true, autocomplete: 'off', value, 'aria-label': label });
-    const secret = () => [
-      field(session.secretKey(), TEXTS.secretKey),
+    return [
+      isSecretShown && field(session.secretKey(), TEXTS.recoveryKey),
       buttons(
-        button(TEXTS.copySecretKey, () => copy(session.secretKey(), TEXTS.secretCopied)),
-        button(TEXTS.hide, () => showSecret(false), { className: 'second' }),
-      ),
-    ];
-    return make(
-      'div',
-      { className: 'key-pane' },
-      make(
-        'header',
-        {},
-        button(TEXTS.back, () => this.show(null), { className: 'second back' }),
-        text('h1', TEXTS.yourKey),
-      ),
-      make(
-        'div',
-        { className: 'scrolled' },
-        ...(name ? [text('h2', TEXTS.name), text('p', name)] : []),
-        text('h2', TEXTS.publicKey),
-        field(npub, TEXTS.publicKey),
-        text('p', TEXTS.publicKeyHint, { className: 'detail' }),
-        button(TEXTS.copyPublicKey, () => copy(npub, TEXTS.copied)),
-        text('h2', TEXTS.secretKey),
-        text('p', TEXTS.secretKeyHint, { className: 'detail' }),
-        ...(this.isSecretShown
-          ? secret()
-          : [button(TEXTS.showSecretKey, () => showSecret(true), { className: 'second' })]),
-        said,
-        make(
-          'div',
-          { className: 'buttons last' },
-          button(TEXTS.useAnotherKey, () => this.askForOtherKey(), { className: 'second' }),
-          button(TEXTS.signOut, () => this.askToSignOut(), { className: 'danger' }),
+        button(TEXTS.copyRecoveryKey, copy, { className: 'save' }),
+        button(
+          isSecretShown ? TEXTS.hide : TEXTS.showRecoveryKey,
+          () => showSecret(!isSecretShown),
+          { className: 'second', 'data-focus': 'recovery-key' },
         ),
+        !isSaved && button(TEXTS.savedIt, () => session.hasSavedKey(), { className: 'second' }),
       ),
-    );
+      said,
+    ];
   }
 
   // The groups that a sign-out would leave without an admin.
@@ -820,7 +1010,7 @@ export class View {
     this.ask(TEXTS.signOutQuestion, content, yes);
   }
 
-  askForOtherKey() {
+  askForOtherAccount() {
     const { session } = this;
     const take = (typed) => {
       const { secretKey, problem } = session.otherKey(typed);
@@ -830,8 +1020,8 @@ export class View {
       return null;
     };
     const back = () => this.closeDialog();
-    const form = this.makeKeyForm(TEXTS.otherSecretKey, TEXTS.useThisKey, take, back);
-    this.ask(TEXTS.useAnotherKey, [text('p', TEXTS.otherKeyBody), ...this.groupsLeftAlone(), form]);
+    const form = this.makeKeyForm(TEXTS.otherRecoveryKey, TEXTS.switchAccount, take, back);
+    this.ask(TEXTS.switchAccount, [text('p', TEXTS.switchBody), ...this.groupsLeftAlone(), form]);
   }
 
   askToStartOver() {

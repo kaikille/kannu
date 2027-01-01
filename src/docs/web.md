@@ -7,8 +7,9 @@ guests' page of [Guest rooms](guest-rooms.md). It is built, in
 `src/web/`: Kannu's copy of `marmot-ts`, the relays, groups, invitations, chat, the voice room's rules
 and the encrypted store under them, and the page that shows them, see
 [What the page shows](#what-the-page-shows). It is online at
-[https://kannu.taitoakaikille.fi](https://kannu.taitoakaikille.fi) since 2027-01-01, and Akira has not
-tried it yet.
+[https://kannu.taitoakaikille.fi](https://kannu.taitoakaikille.fi) since 2027-01-01. Akira opened it
+that day and asked for another look, see [The look, from Discord](#the-look-from-discord). No call was
+tried there yet.
 
 What it holds: Kannu itself in a browser for the group's members, with chat, the voice room and
 watching a shared screen, beside the native apps and in place of none. Akira, 2026-12-14: "sure", the
@@ -152,7 +153,8 @@ What stays so:
 By Claude, 2026-12-31, not put to a developer. The rules are the apps', from
 [The first key](design.md#the-first-key), [Signing out](design.md#signing-out),
 [The voice room](design.md#the-voice-room) and [The chat](design.md#the-chat), with the words of the
-Linux app. This section holds what a browser changes.
+Linux app but for the account's two keys, see [The look, from Discord](#the-look-from-discord). This
+section holds what a browser changes.
 
 The page is one of these at a time:
 
@@ -162,28 +164,32 @@ The page is one of these at a time:
 | "Kannu is open in another tab" | Another tab of the browser has it. One tab at a time holds the store, and this one goes on by itself once the other is closed |
 | That the store does not open, with what to do | The browser gives the page no database, or something in it was changed. See below |
 | "Kannu stopped", with a button that loads the page again | A fault of the page's own while it opened. The store stays as it is |
-| The welcome, with "Create a new key" and "Sign in with an existing key" | In the cases the apps have it for: a start after a sign-out, and a key that could not be made. At the first visit the page makes a key and opens the chats, as the apps do |
-| The chats: the list with the invitations above it, and one chat beside it, or in a narrow window in turns | An account is there |
+| The welcome, with "Create a new account" and "Sign in with a recovery key" | In the cases the apps have it for: a start after a sign-out, and a key that could not be made. At the first visit the page makes a key and opens the chats, as the apps do |
+| The chats: the list with the invitations above it and the person's corner under it, and beside them one chat, the settings or, for someone with no chats yet, how to get into one. In a narrow window the two sides take turns | An account is there |
 | "Signing out", and nothing else of the account | From the yes until all of it is done |
 | What signing out could not do | After it, until it is read, also when the page was closed before |
 
 **Signing in.** The first visit makes a key and signs in with it, by Akira's words of 2026-12-25 on
 the first key. So whoever opens the address publishes an account, a visitor who only looks too.
-Who has a key in an app finds "Use another key" under "Your key", beside "Sign out", as in the apps.
+Who has a key in an app finds "Switch account" on the card behind their picture, and in the settings
+beside "Sign out".
 
-- While the person has not said that they saved the key, a box above the chats says that this
-  browser may hold the only copy of it, that the browser keeps it encrypted, that clearing the
-  browser's data deletes it, and that a copy belongs in a password manager. It leads to "Your key",
-  and goes with "I have a copy". After a sign-in with a key typed here it is not shown, since the
-  person had one.
+- While the person has not said that they saved the recovery key, a line over the page says "Save your
+  recovery key, or you may lose this account." Its button opens the settings at that key, which say that
+  it is the only way back once the browser's data is cleared and that it belongs somewhere like a
+  password manager. The line goes with "I have saved it" there. It comes once there is a chat, since
+  before that nothing is lost with the account. After a sign-in with a key typed here it is not shown,
+  since the person had one.
 - The secret key is in the page's elements only while it is shown, and nothing of the account is
   once a sign-out began.
-- Where the browser has not promised to keep the page's data, a line says that it may delete the
-  sign-in by itself, as Safari may after 7 days without a visit, with the button "Ask the browser to
-  keep it". That is `navigator.storage.persist()`. Firefox then puts a question to the person, so
-  the page asks after a press alone. The sign-in with another key asks too.
+- Where the browser has not promised to keep the page's data, the next line says that it may sign the
+  person out by itself, as Safari may after 7 days without a visit, with the button "Keep me signed
+  in". That is `navigator.storage.persist()`. Firefox then puts a question to the person, so the page
+  asks after a press alone. The sign-in with another key asks too. After a no the line stays away until
+  the page is opened again, and the settings still offer it.
 - A key that is in an app too is a second device of the account here. It sees none of the account's
-  groups until an admin of each invites it from an app, and the page says so where the list is empty.
+  groups until an admin of each invites it from an app, and the page says so to someone who typed
+  their key in and has no chats here.
   That takes an admin other than the person: the apps refuse one's own key in an invitation. So
   someone who is a group's only admin cannot bring their own browser into it yet.
 - For a key typed in, the page first looks for the account's own lists of relays, and where one is
@@ -191,15 +197,17 @@ Who has a key in an app finds "Use another key" under "Your key", beside "Sign o
 
 **When a relay does not answer.** What this browser has is shown at once, before any relay answers.
 
-- With no relay connected for four looks in a row, 5 seconds apart, one line above the chats says
-  "No connection to a relay. Messages do not go out or come in." In a narrow window it stands above
-  an open chat too. It goes at the first look that finds one. Before the person let the page publish
+- With no relay connected for four looks in a row, 5 seconds apart, one line over the whole page says
+  "No connection to a relay. Messages do not go out or come in.", and the person's corner says
+  "Offline". Both go at the first look that finds one. Before the person let the page publish
   the lists of a key typed in, no relay is asked for anything, and the line stays away. The page
   connects again by itself, after 1, 2, 5, 10 and then every 30 seconds, and at once when the browser
   says the network is back or the page comes to the front.
 - While the account's KeyPackage is not on a relay, and that takes longer than 3 seconds, the page says
-  "Publishing your account to the relays. Others can invite you once this is done." It tries again
-  every 30 seconds.
+  "Getting your account ready. Others can invite you once this is done." It tries again every 30
+  seconds.
+- One such line stands there at a time: that no relay answers comes first, then the question before
+  the lists are published, then that line, then the recovery key and last staying signed in.
 - Join is off in the voice room of a group this browser is not in, and a join that no relay takes
   ends with the reason and no room.
 
@@ -219,7 +227,7 @@ before it is stored: here a message is always stored first.
 it cannot read.
 
 - With no database, as in some private windows or with storage blocked, it says so: "This browser
-  does not let Kannu keep your key. A private window or a setting that blocks site data can do
+  does not let Kannu keep you signed in. A private window, or a setting that blocks site data, can do
   that."
 - With something changed or missing in it, it says that what this browser kept does not open, that
   the chats are still on the others' devices, and offers one button, which deletes it all after a
@@ -240,13 +248,15 @@ runs ahead dates a message after now, and a mark there would pass over what othe
 So the mark stays at or before the browser's own time, and the page notes by id which messages dated
 after it were read.
 
-**Who talks while something else is shown.** In a wide window the room's name, its state and the
-buttons for mute, deafen and leave stand under the list. In a narrow one they stand under whatever is
-shown, but for the room's own chat, which has them at its top.
+**Who talks while something else is shown.** The corner under the list holds the person's picture and
+name with the buttons for mute, deafen and the settings, and over them, while in a room, its state, its
+name and a button that leaves it. In a narrow window the corner is under the list, and while in a room
+under whatever else is shown, but for the room's own chat, which has the same buttons at its top.
 
 **Names.** A person's name comes from their public profile, the display name before the name, as in
-MDK. For one without, MDK shows a made-up name such as "Quiet Badger", and the page the first and
-last characters of the npub.
+MDK. For one without, the page makes up the name that MDK does, such as "Quiet Badger", from MDK's own
+two lists of words and the same bytes of the account's id, so a person has one name here and in the
+apps.
 
 **Text from others** is only ever put in as text, never as HTML: names, chat titles, messages and
 what a relay answers. An address in a message is a link by the rules of The chat, opens in a new tab
@@ -257,7 +267,7 @@ What the page lacks beside the apps:
 
 - Lines about the group in a chat, such as "Sam added Alex".
 - Making a group, inviting to one and removing from one: the core has them, the page shows none.
-- Setting a name.
+- Setting a name, which the settings say. No app has it yet.
 - Push to talk, the test of the microphone and picking a speaker, see
   [What a browser cannot do in the voice room](#what-a-browser-cannot-do-in-the-voice-room).
 - Watching or sharing a screen, which is the round after this one, and nothing on the page says
@@ -266,18 +276,53 @@ What the page lacks beside the apps:
 - The place of a late message: the page sorts by the time in the message alone, the apps by the
   group's epoch first.
 
+### The look, from Discord
+
+Akira, 2027-01-01, with a picture of the page as it first went online: "this shouldnt look like this.
+your key is a bad wording for newbies. just use profile picture like discord does in left corner. ill
+open discord for you so you can take design notes", then the address of a test server there. Before
+that, 2026-12-25: "also kannu should follow how discord is made per at least the voice features".
+
+What was read from Discord in Chrome that day, dark, at 1424 x 691, its layout alone:
+
+| Part | There | On the page |
+| --- | --- | --- |
+| The corner at the bottom left | A box 58 px high and 8 px from the edges, with a round picture of 32 px, a dot for the state, the name over the state, and buttons of 32 px for mute, deafen and the settings. What is off is red | The same, 58 px high. The name is 14 px and not 16, so that a made-up name fits |
+| A click on the picture | A card 300 px wide right above it: a band of colour, a picture of 80 px over its edge, the name, the user name, then rows such as switching accounts and copying the ID. It closes with Escape or a click elsewhere | The same, with "Copy Kannu ID" and "Switch account" |
+| The list | 303 px wide, rows of 32 px | 272 to 320 px. Rows of a chat are higher, since they hold its picture and its newest message |
+| Messages | All from the left, with a round picture of 40 px, the name and the time over the text, and the date in a thin line | The same, with no bubbles |
+| The field for a message | A box 8 px from the edges | The same, with a Send button |
+| A voice room | Its state, its name and a button to leave, over the person in the same box | The same |
+
+What follows is Claude's, 2027-01-01, not put to a developer:
+
+- The public key is called "Kannu ID" and the secret key "Recovery key", with a line under each that
+  says what it is for and what the Kannu app calls it. Nothing on the page says "your key". The apps
+  still do.
+- A picture is the first letter of the name on one of eight colours that the account's or the group's
+  id picks. White on each of them has a contrast of at least 4.9 to 1. No profile's own picture is
+  loaded, as in the apps: its address would tell a server who looks at whom.
+- Someone with no chats sees in their place what to do: send the Kannu ID to a friend with the Kannu app,
+  with the button that copies it.
+- The settings open beside the list and not over the page, and hold the person, the Kannu ID, the
+  recovery key, staying signed in and leaving for another account.
+- There is no strip of servers, no "Edit profile", no choice of a state and no badges, since Kannu has
+  none of them. The green and the red are the guests' page's.
+
 ### What the page showed in a browser
 
 On the CachyOS desktop, 2027-01-01, in Chrome 159.0.8154.112 and Firefox 162.0.2, both without a
 window, with throwaway accounts over strfry in Docker and `kannu-member` as the other member. No
 connection to anything but the desktop itself was possible, see `src/web/tests/closed-off.sh`. In the
 first three runs a program could still ask the desktop's own name service for an address, which is
-closed since. The 14 tests of `page.browser.test.mjs` passed in each of four runs in each browser, the
-last one after the page's last change.
+closed since. The 14 tests of `page.browser.test.mjs` passed in each of four runs in each browser, and
+in each run after the page got [its look from Discord](#the-look-from-discord), the last one after the
+page's last change.
 
 | What was tried | What it showed |
 | --- | --- |
 | The first visit, an invitation from the app's side, texts both ways | A key is made, the chats open, and each side reads the other |
+| A click on the picture in the corner, and a second one | The card on the account opens right above it and closes |
 | A group's name and a text with a script and a picture that carries one | Shown as they were written. Nothing ran |
 | Code, pictures, a frame, a form and requests to other addresses, and HTML put in as HTML | The policy refused all 11 |
 | A reload, and the browser closed and opened again | Still signed in, with the chats and a draft that was not sent |
@@ -308,16 +353,16 @@ Where the two browsers differ:
 The same day, computer and browsers. At one end was the page with the microphone that the browser
 makes up, a beep twice a second in Chrome and a steady tone in Firefox. At the other was `kannu-member`
 with the apps' call engine, over a link inside the one computer. No sound was played, and no game ran.
-The 10 tests of `voice.browser.test.mjs` passed in both browsers. The times are those of four runs in
-Chrome and two in Firefox:
+The 10 tests of `voice.browser.test.mjs` passed in both browsers. The times are those of five runs in
+Chrome and three in Firefox, the last of each after the page got its look from Discord:
 
 | What was tried | Chrome | Firefox |
 | --- | --- | --- |
-| From a press of Join until the link stood | 534 to 536 ms | 411 to 520 ms |
+| From a press of Join until the link stood | 531 to 536 ms | 411 to 520 ms |
 | Packets of sound each way | 50 a second, none lost | The same |
 | How long the page holds the sound that arrives, so that late packets still count | About 30 to 35 ms | 21 to 50 ms |
-| From a sound in the page to the same at the app, 40 times a run | 24 to 37 ms in the middle, 69 ms at most | Not measured: a steady tone has no start to time |
-| From an unmute at the app to the sound in the page, 10 times a run | 34 to 45 ms in the middle, 53 ms at most | 33 and 34 ms in the middle, 55 ms at most |
+| From a sound in the page to the same at the app, 40 times a run | 24 to 37 ms in the middle, 71 ms at most | Not measured: a steady tone has no start to time |
+| From an unmute at the app to the sound in the page, 10 times a run | 34 to 45 ms in the middle, 53 ms at most | 27 to 34 ms in the middle, 55 ms at most |
 | From a press of Unmute on the page to the sound at the app | 127 to 469 ms, of which up to half a second is the wait for the next beep | 30 to 77 ms |
 | Muted, and deafened | No packet goes out while muted, none is played while deafened, and the app shows each | The same |
 | A person's volume at 200 percent | Twice as loud, by the page's own gain | The same |
@@ -331,7 +376,9 @@ Chrome and two in Firefox:
 In the 10 minutes, which `background.browser.test.mjs` runs, the browsers did not slow the hidden page
 down: a timer of a second came at most 6 ms late, but for 613 ms once in Chrome's first minute. The
 page held the sound for 22 to 39 ms in 8 of the 10 minutes, and for 84 to 107 ms in the other two, when
-the computer was busier. Not checked: a minimised window, a locked screen, and an hour.
+the computer was busier. With the look from Discord it ran for 1 minute in each browser, with nothing
+lost and Chrome's first timer 797 ms late at most. Not checked: a minimised window, a locked screen,
+and an hour.
 
 - These times are of the browsers and the engine alone. A real microphone, a speaker and the way
   between two homes add theirs.
@@ -351,7 +398,7 @@ come and go. What the page lacks or does in another way:
 | In the apps for Linux, Windows and the Mac | On the page |
 | --- | --- |
 | Push to talk with a key that works while a game is the window in front | None. A page gets a key only while it is in front, so a key would fail just when it is needed |
-| Mute and deafen with a key from anywhere | With Ctrl+Shift+M and Ctrl+Shift+D while the page is in front, in a room or with a chat open |
+| Mute and deafen with a key from anywhere | With Ctrl+Shift+M and Ctrl+Shift+D while the page is in front, whatever is open on it |
 | Sound goes out only while the person speaks, 60 ms late, with silence between | Everything the microphone records goes out while it is on. A speech detector of the page's own would have to hold the sound back in the page. Not tried |
 | A mute closes the microphone | A mute stops the packets. The microphone stays open with its sound switched off until the person leaves, so the browser's mark for it stays too. Opening it again could ask the person again: Firefox does [once 50 seconds have passed](https://www.mozilla.org/en-US/firefox/88.0/releasenotes/) unless the person had it remember the yes |
 | A test of the microphone and a choice of speaker | None. The sound goes to the speaker the browser uses |

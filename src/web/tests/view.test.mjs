@@ -2,6 +2,7 @@
 // document.mjs: which screen is up, what a press does, and what stays in the page's elements.
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { shortKey } from '../names.js';
 import { MARK } from '../session.js';
 import { TEXTS } from '../texts.js';
 import { View } from '../view.js';
@@ -49,8 +50,11 @@ test('the first visit draws the chats, and a start with a mute that was kept doe
   assert.equal(page.session.state.screen, 'chats');
   assert.deepEqual([page.view.cover.hidden, page.view.home.hidden], [true, false]);
   assert.match(page.root.everything, new RegExp(TEXTS.noChats));
-  // Both the advice to keep a copy and the words on a sign-in that may not last.
-  assert.ok(page.button(TEXTS.haveACopy) && page.button(TEXTS.askToKeep));
+  // The way to a first chat and nothing else: no advice on an account with nothing in it yet.
+  const { npub } = page.session.state.account;
+  assert.equal(page.view.content.querySelector('input').value, npub);
+  assert.ok(page.button(TEXTS.copyKannuId));
+  assert.ok(!page.button(TEXTS.saveNow) && !page.button(TEXTS.askToKeep));
   await isDone(page.session);
   page.session.choices.switchMute();
   await page.session.store.setValue('after', 1);
@@ -74,12 +78,12 @@ test('each screen without an account leads on, and a second press does no harm',
   const { store } = page.session;
   const { setValue } = store;
   store.setValue = async () => { throw new Error('the disk is full'); };
-  await page.press(TEXTS.createKey);
+  await page.press(TEXTS.createAccount);
   assert.equal(page.session.state.screen, 'welcome');
   assert.match(page.dialogs.everything, /the disk is full/);
   await page.press(TEXTS.ok);
   store.setValue = setValue;
-  await page.press(TEXTS.createKey);
+  await page.press(TEXTS.createAccount);
   assert.equal(page.session.state.screen, 'chats');
   page.session.close();
   browser.marks.setItem(MARK, JSON.stringify({ left: { isInterrupted: true } }));
@@ -93,15 +97,15 @@ test('after signing out nothing of the account stands in the page, hidden or not
   const { ann, page, group } = await together(t);
   await ann.chats.send(group, 'the secret of the chat');
   await until('it is there', () => /the secret of the chat/.test(page.root.everything), 5);
-  await page.press(TEXTS.yourKey);
-  await page.press(TEXTS.showSecretKey);
+  await page.press(TEXTS.settings);
+  await page.press(TEXTS.showRecoveryKey);
   const secret = page.session.secretKey();
-  const { npub } = page.session.state.account;
+  const { npub, name } = page.session.state.account;
   assert.ok(page.root.everything.includes(secret));
   page.view.askToSignOut();
   const leaving = page.press(TEXTS.signOut);
   const look = () => {
-    for (const gone of [secret, npub, 'the secret of the chat', 'Friday'])
+    for (const gone of [secret, npub, name, 'the secret of the chat', 'Friday'])
       assert.ok(!document.body.everything.includes(gone), gone);
   };
   await until('it leaves', () => page.session.state.screen === 'signingOut', 5);
@@ -126,20 +130,70 @@ test('an invitation opens its chat, but not over one that was opened meanwhile',
   assert.equal(ben.state.chats.length, 2);
 });
 
-test('the keys for mute and deafen count in a chat and in a room alone', async (t) => {
+test('mute and deafen are in the corner, and their keys count, whatever is open', async (t) => {
   const { page, group } = await together(t);
-  const isMuted = () => page.session.choices.state.isMuted;
-  page.view.show(null);
-  assert.deepEqual([pressKeys('KeyM'), isMuted()], [false, false]);
-  page.view.show('key');
-  assert.deepEqual([pressKeys('KeyM'), isMuted()], [false, false]);
-  page.view.show(group);
-  assert.deepEqual([pressKeys('KeyM'), isMuted()], [true, true]);
-  await page.press(TEXTS.join);
-  page.view.show('key');
-  assert.deepEqual([pressKeys('KeyM'), isMuted()], [true, false]);
-  assert.deepEqual([pressKeys('KeyD'), page.session.choices.state.isDeafened], [true, true]);
+  const { choices } = page.session;
+  const { me } = page.view;
+  for (const open of [null, 'settings', group]) {
+    page.view.show(open);
+    assert.deepEqual([pressKeys('KeyM'), choices.state.isMuted], [true, true]);
+    await me.button(TEXTS.unmute).press();
+    assert.equal(choices.state.isMuted, false);
+    // The button was made anew with its new name, and the next press belongs to it.
+    assert.equal(document.activeElement, me.button(TEXTS.mute));
+  }
+  assert.deepEqual([pressKeys('KeyD'), choices.state.isDeafened], [true, true]);
+  // Deafened, the microphone is off too.
+  assert.ok(me.button(TEXTS.undeafen) && me.button(TEXTS.unmute));
   assert.equal(pressKeys('KeyA'), false);
+  page.session.set({ screen: 'signingOut' });
+  assert.equal(pressKeys('KeyD'), false);
+});
+
+test('the picture in the corner opens a card on the account', async (t) => {
+  const page = await opened(new Browser(t, new MemoryRelay()));
+  await isDone(page.session);
+  const { me, card } = page.view;
+  const { id, npub, name } = page.session.state.account;
+  assert.match(name, /^[A-Z][a-z]+ [A-Z][a-z]+$/);
+  const who = me.querySelector('button');
+  assert.match(who.textContent, new RegExp(`${name}${TEXTS.online}$`));
+  const hue = (node) => node.querySelector('.picture').className.match(/hue-\d/)[0];
+  assert.equal(hue(who), `hue-${parseInt(id.slice(-2), 16) % 8}`);
+  assert.equal(page.button(TEXTS.switchAccount), undefined);
+  await who.press();
+  assert.ok(card.textContent.includes(name) && card.textContent.includes(shortKey(id)));
+  assert.equal(hue(card), hue(who));
+  let copied;
+  navigator.clipboard = { writeText: async (text) => (copied = text) };
+  await card.button(TEXTS.copyKannuId).press();
+  assert.deepEqual([copied, Boolean(card.button(TEXTS.copied))], [npub, true]);
+  await card.button(TEXTS.switchAccount).press();
+  assert.equal(card.isOpen, false);
+  assert.ok(page.dialogs.everything.includes(TEXTS.switchBody));
+});
+
+test('with a chat comes one piece of advice at a time, until each is settled', async (t) => {
+  const { page } = await together(t);
+  const { session, view } = page;
+  const advice = () => view.notices.children.map((one) => one.button(TEXTS.saveNow)?.textContent ?? one.textContent);
+  assert.deepEqual(advice(), [TEXTS.saveNow]);
+  await page.press(TEXTS.saveNow);
+  assert.deepEqual([view.open, advice()], ['settings', []]);
+  assert.equal(document.activeElement, view.content.button(TEXTS.copyRecoveryKey));
+  await page.press(TEXTS.savedIt);
+  assert.equal(page.button(TEXTS.savedIt), undefined);
+  await page.press(TEXTS.back);
+  assert.equal(document.activeElement, view.me.button(TEXTS.settings));
+  // A browser that says no is not asked again at every look.
+  session.askToKeep = async () => session.set({ isKept: false, isKeepRefused: true });
+  await page.press(TEXTS.askToKeep);
+  assert.deepEqual(advice(), []);
+  await page.press(TEXTS.settings);
+  assert.ok(view.content.textContent.includes(TEXTS.keepRefused));
+  session.set({ isConnected: false });
+  assert.deepEqual(advice(), [TEXTS.noConnection]);
+  assert.ok(view.me.textContent.includes(TEXTS.offline));
 });
 
 test('joining and leaving keep the focus where the next press belongs', async (t) => {
@@ -151,6 +205,10 @@ test('joining and leaving keep the focus where the next press belongs', async (t
   await page.view.roomBar.button(TEXTS.leave).press();
   assert.equal(focused(), TEXTS.join);
   assert.ok(!page.view.home.classList.contains('is-in-room'));
+  await page.press(TEXTS.join);
+  await page.view.call.button(TEXTS.leave).press();
+  assert.equal(document.activeElement, page.view.me.querySelector('button'));
+  assert.equal(page.view.call.textContent, '');
 });
 
 test('the picker of a microphone starts at the system default and goes back to it', async (t) => {

@@ -14,15 +14,16 @@ showed. The rules and specs that every app shares are in [src/CLAUDE.md](../CLAU
   the browser keeps, encrypted, and what `marmot-ts` gets as its database. `relays.js`: the
   connections to the relays.
 - `member.js`: the account in its groups over `marmot-ts`: its KeyPackage, invitations, events in and
-  out, leaving. `chats.js`: the messages, drafts and read marks. `names.js`: what people are called.
+  out, leaving. `chats.js`: the messages, drafts and read marks. `names.js`: what people are called,
+  and `pseudonyms.js` the name that someone without one gets, as in the apps.
 - `signal.js` and `room.js`: the voice room's events and rules. `watches.js`: how long each link is
   quiet and who speaks. `choices.js`: mute, deafen, the volumes and the microphone. `engine.js`: the
   browser's WebRTC, the one file that touches a microphone.
 - `index.html`, `page.css` and `main.js`: the page, its content security policy and its start.
   `view.js` draws the session's state and hands on what the person does, `dom.js` makes the elements,
-  with text only ever as text, and `texts.js` holds the page's words. `icon.png` and
-  `touch-icon.png`: the app's icon. `serve.mjs`: the page on localhost. `publish.mjs`: the page to its
-  address.
+  with text only ever as text, `icons.js` the pictures on the buttons, and `texts.js` holds the
+  page's words. `icon.png` and `touch-icon.png`: the app's icon. `serve.mjs`: the page on localhost.
+  `publish.mjs`: the page to its address.
 - `text.js`: links and days in a chat. `session.js`: all of these as one state for the page, with
   signing in and out.
 - `tests/`: `*.test.mjs` run in Node alone, `*.relay.test.mjs` over a relay and

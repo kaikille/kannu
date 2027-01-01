@@ -41,10 +41,10 @@ const picture = async (name) => {
 };
 
 async function readKeys() {
-  await page.press(TEXTS.yourKey);
-  const npub = await until('the public key is shown', () => value(TEXTS.publicKey));
-  await page.press(TEXTS.showSecretKey);
-  const nsec = await until('the secret key is shown', () => value(TEXTS.secretKey));
+  await page.press(TEXTS.settings);
+  const npub = await until('the Kannu ID is shown', () => value(TEXTS.kannuId));
+  await page.press(TEXTS.showRecoveryKey);
+  const nsec = await until('the recovery key is shown', () => value(TEXTS.recoveryKey));
   return { npub, nsec };
 }
 
@@ -75,16 +75,27 @@ after(async () => {
   gate?.close();
 });
 
-test('the first visit makes a key and opens the chats', options, async () => {
-  await page.sees(TEXTS.noChats);
-  await page.sees(TEXTS.saveKeyTitle);
+test('the first visit makes an account and opens the chats', options, async () => {
+  await page.sees(TEXTS.startHint);
+  await page.sees(TEXTS.online);
   await picture('first-visit');
+  const isCardOpen = () => page.run(() => document.querySelector('.card').matches(':popover-open'));
+  const pressPicture = async () => page.click(await page.run(() => {
+    const { x, y } = document.querySelector('.who .picture').getBoundingClientRect();
+    return { x: x + 10, y: y + 10 };
+  }));
+  await pressPicture();
+  await until('the card is open', isCardOpen);
+  await page.sees(TEXTS.copyKannuId);
+  await picture('card');
+  await pressPicture();
+  await until('the card is closed', async () => !(await isCardOpen()));
   const { npub, nsec } = await readKeys();
   assert.match(npub, /^npub1[a-z0-9]{58}$/);
   keepKey('the key', nsec);
-  await picture('your-key');
+  await picture('settings');
   await page.press(TEXTS.hide);
-  await until('the secret key is gone', async () => (await value(TEXTS.secretKey)) === null);
+  await until('the recovery key is gone', async () => (await value(TEXTS.recoveryKey)) === null);
   page.npub = npub;
   page.id = signerOf(readSecretKey(nsec)).id;
 });
@@ -93,7 +104,7 @@ test('an invitation from an app is accepted, and both sides read each other', op
   group = await host.do('create', { name: GROUP });
   await until('the host can invite the page', async () => (await host.do('invite', { group, member: page.npub })) === 'added', 60);
   await page.sees(TEXTS.invitations);
-  // A narrow window shows the key in the place of the list until the page starts again.
+  // A narrow window shows the settings in the place of the list until the page starts again.
   await page.reload();
   await page.sees(TEXTS.invitations);
   await picture('invitation');
@@ -194,8 +205,8 @@ test('a reload keeps the person signed in, with their chats', options, async () 
   await page.sees(GROUP);
   await picture('chats');
   assert.equal(await page.run(() => window.seenByTest.violations.length), 0);
-  await page.press(TEXTS.yourKey);
-  assert.equal(await until('the public key is shown', () => value(TEXTS.publicKey)), page.npub);
+  await page.press(TEXTS.settings);
+  assert.equal(await until('the Kannu ID is shown', () => value(TEXTS.kannuId)), page.npub);
   await host.do('send', { group, text: 'and after the reload' });
   await page.sees('and after the reload');
 });
@@ -340,9 +351,9 @@ function readable(folder, wanted) {
 test('the browser is closed and opened again, and its files hold nothing readable', options, async () => {
   await page.press(GROUP);
   await page.type(DRAFT);
-  await page.press(TEXTS.yourKey);
-  await page.press(TEXTS.showSecretKey);
-  await until('the secret key is shown', () => value(TEXTS.secretKey));
+  await page.press(TEXTS.settings);
+  await page.press(TEXTS.showRecoveryKey);
+  await until('the recovery key is shown', () => value(TEXTS.recoveryKey));
   // The browser writes down what its tabs show, with the text of their fields, every 15 seconds.
   await wait(20000);
   assert.deepEqual(faults(page), []);
@@ -381,12 +392,12 @@ test('without a relay the page says so and opens the chats it has', options, asy
 });
 
 test('signing out leaves the group and nothing behind', options, async () => {
-  await page.press(TEXTS.yourKey);
+  await page.press(TEXTS.settings);
   await page.press(TEXTS.signOut);
   await page.sees(TEXTS.signOutQuestion);
   await picture('sign-out');
   await page.press(TEXTS.cancel);
-  assert.equal(await value(TEXTS.publicKey), page.npub);
+  assert.equal(await value(TEXTS.kannuId), page.npub);
   await page.press(TEXTS.signOut);
   await until('the question is up', () => page.run(() => document.querySelector('dialog[open]') !== null));
   const place = await page.run((wanted) => {
@@ -406,16 +417,15 @@ test('signing out leaves the group and nothing behind', options, async () => {
 
 test('a key the person already has signs them in', options, async () => {
   const key = generateSecretKey();
-  await page.press(TEXTS.useAnotherKey);
-  await page.sees(TEXTS.otherKeyBody);
+  await page.press(TEXTS.switchAccount);
+  await page.sees(TEXTS.switchBody);
   await page.type('nsec1thisisnone\n');
   await page.sees(TEXTS.notAKey);
-  await picture('another-key');
+  await picture('another-account');
   await page.run(() => (document.querySelector('dialog input').value = ''));
   await page.type(`${nsecOf(key)}\n`);
   await page.sees(TEXTS.noChats, 90);
-  await page.press(TEXTS.yourKey);
-  await until('the page has the other key', async () => (await value(TEXTS.publicKey)) === signerOf(key).npub);
+  await until('the page has the other key', async () => (await value(TEXTS.kannuId)) === signerOf(key).npub);
   assert.deepEqual(faults(page), []);
   assert.deepEqual(await page.run(() => window.seenByTest.violations), []);
 });

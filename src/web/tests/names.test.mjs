@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { generateSecretKey, signerOf } from '../keys.js';
 import { Names, nameIn, shortKey, shownName } from '../names.js';
+import { pseudonym } from '../pseudonyms.js';
 
 const account = signerOf(generateSecretKey()).id;
 const store = (values = {}) => ({ values, value: (name) => values[name], setValue: async (name, value) => (values[name] = value) });
@@ -30,7 +31,7 @@ test('a name is asked for once, kept, and asked for again after hours', async ()
   const kept = store();
   let changes = 0;
   const names = new Names({ relays, home: [], store: kept, now: () => now, onChange: () => (changes += 1) });
-  assert.equal(names.of(account), shortKey(account));
+  assert.equal(names.of(account), pseudonym(account));
   assert.match(shortKey(account), /^npub1.{5}\.\.\..{4}$/);
   await names.want([account]);
   await names.want([account]);
@@ -57,9 +58,21 @@ test('a relay that does not answer changes no name and is asked again', async ()
   await names.want([account]);
   assert.equal(names.of(account), 'Sam');
   assert.deepEqual(lines, ['a name was not found out: no answer']);
-  // Someone who took their name away is shown by their key.
+  // Someone who took their name away is shown by the one made from their key.
   relays.newest = async () => ({ content: '{}' });
   names.asked.clear();
   await names.want([account]);
-  assert.equal(names.of(account), shortKey(account));
+  assert.equal(names.of(account), pseudonym(account));
+});
+
+test('someone without a name has the one that the apps show', () => {
+  // The values that MDK's own tests hold it to.
+  for (const [id, name] of [
+    ['aa4fc8665f5696e33db7e1a572e3b0f5b3d615837b0f362dcb1c8068b098c7b4', 'Loyal Crane'],
+    ['0'.repeat(64), 'Solar Mallard'],
+    ['bb'.repeat(32), 'Wise Grouse'],
+  ])
+    assert.equal(pseudonym(id), name);
+  const all = Array.from({ length: 4096 }, (_, i) => pseudonym(i.toString(16).padStart(64, '0')));
+  assert.equal(new Set(all).size, 3663);
 });

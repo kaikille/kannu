@@ -1,5 +1,6 @@
-// Every word a person reads on the page, the Linux app's where it has them. session.js gives
-// values, and only here do they become words.
+// Every word a person reads on the page, the Linux app's where it has them, but for the account's
+// two keys, which the page calls the Kannu ID and the recovery key. session.js gives values, and only
+// here do they become words.
 export const TEXTS = {
   opening: 'Opening',
   elsewhereTitle: 'Kannu is open in another tab',
@@ -7,49 +8,50 @@ export const TEXTS = {
     'One tab at a time can have your chats. This one goes on by itself once the other is closed.',
   brokenTitle: 'Kannu could not open its storage',
   unavailable:
-    'This browser does not let Kannu keep your key. A private window, or a setting that blocks site data, can do that.',
+    'This browser does not let Kannu keep you signed in. A private window, or a setting that blocks site data, can do that.',
   damaged:
-    'What this browser kept for Kannu does not open: something in it was changed or is missing. Your chats are still on the devices of the others in them. To go on here, delete it and sign in again with your key.',
+    'What this browser kept for Kannu does not open: something in it was changed or is missing. Your chats are still on the devices of the others in them. To go on here, delete it and sign in again with your recovery key.',
   failedTitle: 'Kannu stopped',
-  failed: 'Something went wrong in Kannu itself. Load the page again. Your key and your chats stay in this browser.',
+  failed: 'Something went wrong in Kannu itself. Load the page again. Your account and your chats stay in this browser.',
   lost: 'The browser deleted what it kept for Kannu while this page was open, or closed it. Load the page again.',
   startOver: 'Delete it and start over',
   startOverQuestion: 'Delete what this browser kept?',
   startOverBody:
-    'It holds your secret key, which may be the only copy. Without a copy nobody can sign in with that key again.',
+    'It may hold the only copy of your recovery key. Without a copy nobody can sign in to that account again.',
   reload: 'Load the page again',
 
-  welcome:
-    'Everything with your friends, in one app. Your identity is a Nostr key that stays on this device.',
-  createKey: 'Create a new key',
-  useExistingKey: 'Sign in with an existing key',
-  secretKeyField: 'Secret key (nsec1...)',
+  welcome: 'Everything with your friends, in one app.',
+  createAccount: 'Create a new account',
+  useRecoveryKey: 'Sign in with a recovery key',
+  recoveryKeyField: 'Recovery key (nsec1...)',
   signIn: 'Sign in',
   back: 'Back',
-  notAKey: 'That is not a secret key. It starts with nsec1.',
-  isOwn: 'This key is already on this device.',
+  notAKey: 'That is not a recovery key. It starts with nsec1.',
+  isOwn: 'This is the account you are signed in to.',
 
   chats: 'Chats',
   pickAChat: 'Pick a chat',
   noChats: 'No chats yet',
-  noChatsHint:
-    'Give someone your public key so they can invite you. With a key you use in an app too, this browser is a new device of yours: in each group, an admin other than you has to invite it from an app.',
+  startTitle: 'Your chats show up here',
+  startHint: 'Send your Kannu ID to a friend who has the Kannu app, and they can invite you.',
+  secondDevice:
+    'If you use this account in an app too, this browser counts as a new device of yours. In each group, an admin other than you has to invite it from an app.',
   invitations: 'Invitations',
   accept: 'Accept',
   decline: 'Decline',
   noConnection: 'No connection to a relay. Messages do not go out or come in.',
   publishing:
-    'Publishing your account to the relays. Others can invite you once this is done.',
+    'Getting your account ready. Others can invite you once this is done.',
   askToPublish:
-    'The relays hold no list of relays for this key, and without one nobody can invite you here. Kannu publishes nothing for this key before you approve it.',
-  publishList: 'Publish this list',
-  saveKeyTitle: 'Save your key',
-  saveKey:
-    "This browser may have the only copy of your key. It keeps it encrypted, but clearing the browser's data deletes it. Save a copy, such as in a password manager.",
-  haveACopy: 'I have a copy',
-  mayNotLast:
-    'The browser may delete your sign-in by itself, such as after a week without a visit.',
-  askToKeep: 'Ask the browser to keep it',
+    'Nobody can invite you here yet: this account has no public list of its relays, the servers that carry its messages. Kannu publishes one only if you agree.',
+  publishList: 'Publish the list',
+  notSaved: 'Save your recovery key, or you may lose this account.',
+  saveNow: 'Save it now',
+  savedIt: 'I have saved it',
+  mayNotLast: 'This browser may sign you out by itself, such as after a week without a visit.',
+  askToKeep: 'Keep me signed in',
+  keepRefused:
+    'The browser did not agree to keep you signed in. With your recovery key saved, you can always sign in again.',
 
   message: 'Message',
   messages: 'Messages',
@@ -90,40 +92,45 @@ export const TEXTS = {
   onlyYou: 'Only you hear the difference.',
   backToNormal: 'Back to 100 %',
 
-  yourKey: 'Your key',
-  name: 'Name',
-  publicKey: 'Public key',
-  publicKeyHint:
-    'Give this key to the people who should be able to invite you. It is safe to share.',
-  copyPublicKey: 'Copy public key',
-  secretKey: 'Secret key',
-  secretKeyHint:
-    'Whoever has this key can read your chats and write in your name. Kannu keeps the only copy unless you save one, such as in a password manager.',
-  showSecretKey: 'Show secret key',
-  copySecretKey: 'Copy secret key',
+  account: 'Your account',
+  online: 'Online',
+  offline: 'Offline',
+  settings: 'Settings',
+  madeUpName: 'Kannu picked this name for you. You cannot choose your own yet.',
+  kannuId: 'Kannu ID',
+  kannuIdHint:
+    'Friends invite you with it, and it is safe to share. The Kannu app calls it a public key.',
+  copyKannuId: 'Copy Kannu ID',
+  recoveryKey: 'Recovery key',
+  recoveryKeyHint:
+    "The only way back into your account if this browser's data is cleared. Save it, such as in a password manager, and show it to nobody: whoever has it can read your chats and write in your name. The Kannu app calls it a secret key.",
+  showRecoveryKey: 'Show recovery key',
+  copyRecoveryKey: 'Copy recovery key',
   hide: 'Hide',
-  secretCopied:
+  recoveryCopied:
     'Copied. Paste it somewhere safe before you close Kannu, then copy something else.',
-  useAnotherKey: 'Use another key',
+  staySigned: 'Staying signed in',
+  leaving: 'Another account',
+  leavingHint: 'This browser has one account at a time. Before you leave this one, save its recovery key.',
+  switchAccount: 'Switch account',
   signOut: 'Sign out',
 
   cancel: 'Cancel',
   ok: 'OK',
   signOutQuestion: 'Sign out of this browser?',
   signOutBody:
-    'This browser leaves your chats and loses your messages and your secret key, which may be the only copy. Then Kannu makes a new key. To come back you need a saved copy of the key it has now and a new invitation to each chat. The others may still see you in a chat afterwards.',
-  otherKeyBody:
-    'Kannu has one key at a time. This browser leaves your chats and loses your messages and the key it has now, which may be the only copy. Then it signs in with the other key. To come back to these chats you need a saved copy of the key it has now and a new invitation to each chat. The others may still see you in a chat afterwards.',
+    'This browser leaves your chats and loses your messages and your recovery key, which may be the only copy. Then Kannu makes a new account. To come back you need a saved copy of the recovery key and a new invitation to each chat. The others may still see you in a chat afterwards.',
+  switchBody:
+    'This browser leaves your chats and loses your messages and the recovery key of the account it has now, which may be the only copy. Then it signs in with the other account. To come back to these chats you need a saved copy of that recovery key and a new invitation to each chat. The others may still see you in a chat afterwards.',
   onlyAdmin:
     'You are the only admin of these chats, so this browser cannot leave them. Their members still see you there, and nobody can invite or remove people in them any more, unless another device of yours is there too:',
-  otherSecretKey: 'The other secret key (nsec1...)',
-  useThisKey: 'Use this key',
+  otherRecoveryKey: "The other account's recovery key (nsec1...)",
   signingOut: 'Signing out',
   signingOutBody: 'This can take a few minutes. Keep this page open until it is done.',
   signedOut: 'Signed out',
   unfinishedTitle: 'Signing out did not finish',
   unfinished:
-    'It stopped before your key and your messages were deleted from this browser. You may have left some of your chats already. Do you want to finish signing out?',
+    'It stopped before your account and your messages were deleted from this browser. You may have left some of your chats already. Do you want to finish signing out?',
   staySignedIn: 'Stay signed in',
 
   refusedMicrophone:
@@ -134,6 +141,9 @@ export const TEXTS = {
 
 export const title = ({ name, memberCount }) =>
   name || (memberCount > 0 ? `Group of ${memberCount}` : 'Unnamed group');
+// What stands in a picture: the first letter or digit of a name.
+export const initial = (name) =>
+  (name.match(/[\p{L}\p{N}]/u)?.[0] ?? Array.from(name)[0] ?? '').toUpperCase();
 export const invitedBy = (from) => `From ${from}`;
 export const unread = (name, count) => `${name}, ${count} unread`;
 export const volumeOf = (name) => `Volume of ${name}`;
@@ -204,7 +214,7 @@ export function leftBehind({ groups = 0, isInterrupted, isKeyPackageLeft, isData
     );
   if (isKeyPackageLeft)
     left.push(
-      'A relay may still offer your key for invitations to this browser. People can go on inviting you, but this browser no longer receives it.',
+      'A relay may still offer this browser for invitations. People can go on inviting you, but this browser no longer receives it.',
     );
   if (isDataLeft)
     left.push(

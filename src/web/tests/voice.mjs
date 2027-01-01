@@ -30,9 +30,8 @@ export async function startCall(name) {
   call.enter = async (isApart) => {
     const page = await browser.page(address, { isApart });
     await page.sees(TEXTS.noChats);
-    await page.press(TEXTS.yourKey);
-    const npub = await until('the public key is shown', () =>
-      page.run((label) => document.querySelector(`[aria-label="${label}"]`)?.value, TEXTS.publicKey),
+    const npub = await until('the Kannu ID is shown', () =>
+      page.run((label) => document.querySelector(`[aria-label="${label}"]`)?.value, TEXTS.kannuId),
     );
     await until('the host can invite the page', async () => (await host.do('invite', { group, member: npub })) === 'added', 60);
     await page.press(TEXTS.accept, 60);

@@ -253,7 +253,9 @@ server's, see [VPNs](#vpns).
 
 A person who opens Kannu for the first time gets a key without being asked, and one who has a key of
 their own can use it instead. The rules below are Claude's, 2026-12-25, from Akira's answers in
-[Decisions](#decisions). Linux and Windows follow them. Android, the Mac and the iPhone do not yet:
+[Decisions](#decisions). Linux and Windows follow them, and so does the web version, which says
+"Switch account" and "Recovery key" where they say "Use another key" and "Your key", see
+[The look, from Discord](web.md#the-look-from-discord). Android, the Mac and the iPhone do not yet:
 they ask at the first start.
 
 - An app that finds no account makes a key, signs in with it and opens the chats, which say that the

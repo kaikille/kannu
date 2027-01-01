@@ -68,6 +68,8 @@ export class Session {
       setup: 'starting',
       isConnected: true,
       isKept: true,
+      // Whether the browser said no to keeping it since the page was opened.
+      isKeepRefused: false,
       chats: [],
       invitations: [],
       room: null,
@@ -317,7 +319,7 @@ export class Session {
 
   async askToKeep() {
     this.isKept = Boolean(await this.keeping?.persist?.().catch(() => false));
-    this.set({ isKept: this.isKept });
+    this.set({ isKept: this.isKept, isKeepRefused: !this.isKept });
   }
 
   // The key as text, only for a press that asked to see it.
@@ -342,10 +344,12 @@ export class Session {
   showAll() {
     if (!this.member) return;
     const { id, signer } = this.member;
-    const { isSaved } = this.store.value('account');
+    const { isSaved, isMade } = this.store.value('account');
     const people = this.member.groups().flatMap((group) => group.members);
     this.names.want([...new Set([id, ...people])]).catch((error) => this.log(`names: ${error.message}`));
-    this.set({ account: { id, npub: signer.npub, name: this.names.known[id] ?? '', isSaved }, isKept: this.isKept });
+    const isNamed = Boolean(this.names.known[id]);
+    const account = { id, npub: signer.npub, name: this.names.of(id), isNamed, isMade, isSaved };
+    this.set({ account, isKept: this.isKept });
     this.showChats();
     this.showRoom();
   }

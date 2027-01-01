@@ -139,6 +139,14 @@ export class Element extends Part {
     this.isOpen = true;
   }
 
+  showPopover() {
+    this.isOpen = true;
+  }
+
+  hidePopover() {
+    this.isOpen = false;
+  }
+
   close() {
     if (!this.isOpen) return;
     this.isOpen = false;
@@ -154,14 +162,18 @@ export class Element extends Part {
   press() {
     if (this.disabled) return undefined;
     this.focus();
+    const { popoverTargetElement: opened } = this;
+    if (opened?.isOpen) opened.hidePopover();
+    else opened?.showPopover();
     return this.fire('click');
   }
 
-  // For a test: the button with this text, if one is shown.
+  // For a test: the button with this text, or with an icon that this names, if one is shown.
   button(text) {
-    if (this.hidden) return undefined;
+    if (this.hidden || (this.popover && !this.isOpen)) return undefined;
     for (const one of this.children) {
-      if (one.tag === 'button' && one.textContent === text && !one.hidden) return one;
+      const name = one.textContent || one.attributes.get('aria-label');
+      if (one.tag === 'button' && name === text && !one.hidden) return one;
       const inside = one.button(text);
       if (inside) return inside;
     }
@@ -218,6 +230,7 @@ globalThis.document = {
   visibilityState: 'visible',
   hasFocus: () => true,
   createElement: (tag) => new (KINDS[tag] ?? Element)(tag),
+  createElementNS: (_, tag) => new Element(tag),
   addEventListener: listen,
 };
 document.body = new Element('body');

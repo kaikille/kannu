@@ -2,6 +2,7 @@
 // relays, kept so that a start shows names before a relay answers.
 import { nip19 } from './build/marmot.js';
 import { KIND } from './member.js';
+import { pseudonym } from './pseudonyms.js';
 
 const LONGEST = 60;
 const ASK_AGAIN_AFTER = 6 * 3600 * 1000;
@@ -24,7 +25,7 @@ export function nameIn(content) {
   }
 }
 
-// Stands for an account that gives no name.
+// The account's public key, short enough to stand under a name.
 export function shortKey(account) {
   const npub = nip19.npubEncode(account);
   return `${npub.slice(0, 10)}...${npub.slice(-4)}`;
@@ -38,7 +39,7 @@ export class Names {
   }
 
   of(account) {
-    return this.known[account] || shortKey(account);
+    return this.known[account] || pseudonym(account);
   }
 
   // Asks for the names of those not asked for lately.
