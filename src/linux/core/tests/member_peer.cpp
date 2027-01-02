@@ -105,6 +105,7 @@ public:
             {"event", &MemberPeer::sendEvent},
             {"events", &MemberPeer::events},
             {"roster", &MemberPeer::roster},
+            {"names", &MemberPeer::names},
             {"remove", &MemberPeer::remove},
             {"promote", &MemberPeer::promote},
             {"rename", &MemberPeer::rename},
@@ -293,6 +294,15 @@ private:
                        std::to_string(count);
         return "{\"isIn\":" + said(roster.isThisDeviceIn) +
                ",\"epoch\":" + std::to_string(roster.epoch) + ",\"devices\":" + devices + "}}";
+    }
+
+    // What the app calls each account in the group.
+    std::string names(const Request& request) {
+        std::string names = "{";
+        for (const auto& member : client_->members(request.text("group"), account_))
+            names += (names.size() > 1 ? "," : "") + json::quoted(member.id) + ":" +
+                     json::quoted(member.displayName);
+        return names + "}";
     }
 
     std::string remove(const Request& request) {

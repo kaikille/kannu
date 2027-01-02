@@ -2,10 +2,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { generateSecretKey, signerOf } from '../keys.js';
-import { Names, nameIn, shortKey, shownName } from '../names.js';
+import { LONGEST, Names, cleanName, isTooLong, nameIn, shortKey, shownName } from '../names.js';
 import { pseudonym } from '../pseudonyms.js';
 
 const account = signerOf(generateSecretKey()).id;
+const profile = (content, at = 1) => ({ pubkey: account, content, created_at: at });
 const store = (values = {}) => ({ values, value: (name) => values[name], setValue: async (name, value) => (values[name] = value) });
 
 test('a name is shown without what hides in it or turns the text around it', () => {
@@ -16,6 +17,9 @@ test('a name is shown without what hides in it or turns the text around it', () 
   assert.equal(shownName('👩‍🚀'), '👩‍🚀');
   assert.equal(shownName('🐾'.repeat(61)), `${'🐾'.repeat(60)}...`);
   for (const none of [undefined, null, 5, {}, ['Sam']]) assert.equal(shownName(none), '');
+  // A name that is typed is cleaned the same way and refused, not cut, when it is too long.
+  assert.equal(cleanName(' \u202eSam\n'), 'Sam');
+  assert.deepEqual([LONGEST, LONGEST + 1].map((count) => isTooLong('🐾'.repeat(count))), [false, true]);
 });
 
 test('the display name comes before the name, and what is no profile gives none', () => {
@@ -27,7 +31,7 @@ test('the display name comes before the name, and what is no profile gives none'
 test('a name is asked for once, kept, and asked for again after hours', async () => {
   let now = 0;
   const asked = [];
-  const relays = { newest: async (_, id) => (asked.push(id), { content: `{"name":"Sam ${asked.length}"}` }) };
+  const relays = { newest: async (_, id) => (asked.push(id), profile(`{"name":"Sam ${asked.length}"}`, asked.length)) };
   const kept = store();
   let changes = 0;
   const names = new Names({ relays, home: [], store: kept, now: () => now, onChange: () => (changes += 1) });
@@ -51,7 +55,7 @@ test('a relay that does not answer changes no name and is asked again', async ()
     },
   };
   const lines = [];
-  const kept = store({ names: { [account]: 'Sam' } });
+  const kept = store({ names: { [account]: { name: 'Sam', at: 1 } } });
   const names = new Names({ relays, home: [], store: kept, log: (line) => lines.push(line) });
   await names.want([account]);
   isDown = false;
@@ -59,10 +63,24 @@ test('a relay that does not answer changes no name and is asked again', async ()
   assert.equal(names.of(account), 'Sam');
   assert.deepEqual(lines, ['a name was not found out: no answer']);
   // Someone who took their name away is shown by the one made from their key.
-  relays.newest = async () => ({ content: '{}' });
+  relays.newest = async () => profile('{}', 2);
   names.asked.clear();
   await names.want([account]);
-  assert.equal(names.of(account), pseudonym(account));
+  assert.deepEqual([names.of(account), names.chosen(account)], [pseudonym(account), '']);
+});
+
+test('an older profile never takes the place of a newer one', async () => {
+  let answer;
+  const relays = { newest: () => new Promise((resolve) => (answer = resolve)) };
+  const names = new Names({ relays, home: [], store: store() });
+  // The question is on its way while the person takes another name.
+  const asking = names.want([account]);
+  await names.take([profile('{"name":"Alex"}', 2)]);
+  answer(profile('{"name":"Sam"}', 1));
+  await asking;
+  assert.equal(names.of(account), 'Alex');
+  await names.take([profile('{"name":"Robin"}', 3)]);
+  assert.equal(names.of(account), 'Robin');
 });
 
 test('someone without a name has the one that the apps show', () => {

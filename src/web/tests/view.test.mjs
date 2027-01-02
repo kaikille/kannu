@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { shortKey } from '../names.js';
 import { MARK } from '../session.js';
-import { TEXTS } from '../texts.js';
+import { TEXTS, nameProblem } from '../texts.js';
 import { View } from '../view.js';
 import { listeners, pressKeys } from './document.mjs';
 import { Browser, isDone, pair, quick, text } from './pages.mjs';
@@ -162,6 +162,10 @@ test('the picture in the corner opens a card on the account', async (t) => {
   assert.equal(hue(who), `hue-${parseInt(id.slice(-2), 16) % 8}`);
   assert.equal(page.button(TEXTS.switchAccount), undefined);
   await who.press();
+  await card.button(TEXTS.changeName).press();
+  assert.deepEqual([card.isOpen, page.view.open], [false, 'settings']);
+  assert.equal(document.activeElement, page.view.content.querySelector('.name-form').querySelector('input'));
+  await who.press();
   assert.ok(card.textContent.includes(name) && card.textContent.includes(shortKey(id)));
   assert.equal(hue(card), hue(who));
   let copied;
@@ -171,6 +175,47 @@ test('the picture in the corner opens a card on the account', async (t) => {
   await card.button(TEXTS.switchAccount).press();
   assert.equal(card.isOpen, false);
   assert.ok(page.dialogs.everything.includes(TEXTS.switchBody));
+});
+
+test('a name is typed in the settings, and what is typed stays until it is saved', async (t) => {
+  const relay = new MemoryRelay();
+  const page = await opened(new Browser(t, relay));
+  await isDone(page.session);
+  const { view, session } = page;
+  const madeUp = session.state.account.name;
+  await page.press(TEXTS.settings);
+  const form = view.content.querySelector('.name-form');
+  const input = form.querySelector('input');
+  const isSaid = (words) => form.children.some((one) => !one.hidden && one.textContent === words);
+  const heading = () => view.content.querySelector('.person').querySelector('h2').textContent;
+  assert.deepEqual([heading(), input.value, input.placeholder], [madeUp, '', madeUp]);
+  input.value = 'x'.repeat(61);
+  await form.fire('submit');
+  assert.ok(isSaid(nameProblem('tooLong')));
+  input.value = ' Sam ';
+  relay.refused.add(0);
+  await form.fire('submit');
+  assert.ok(isSaid(nameProblem('notPublished')) && !isSaid(nameProblem('tooLong')));
+  // Whatever else is drawn anew, the field is the same one.
+  await page.press(TEXTS.showRecoveryKey);
+  await session.hasSavedKey();
+  assert.equal(view.content.querySelector('.name-form'), form);
+  assert.deepEqual([input.value, heading()], [' Sam ', madeUp]);
+  relay.refused.clear();
+  const saving = form.fire('submit');
+  assert.ok(form.button(TEXTS.saving));
+  // A second press meanwhile does nothing.
+  await form.fire('submit');
+  assert.ok(form.button(TEXTS.saving));
+  await saving;
+  assert.ok(form.button(TEXTS.save) && isSaid(TEXTS.nameSaved) && !isSaid(nameProblem('notPublished')));
+  assert.equal(relay.events.filter((event) => event.kind === 0).length, 1);
+  assert.deepEqual([heading(), input.value, input.placeholder], ['Sam', 'Sam', '']);
+  assert.ok(view.me.textContent.includes('Sam'));
+  assert.ok(view.content.querySelector('.person').querySelector('.detail').hidden);
+  // A name from another device comes into a field that nobody typed in.
+  await session.names.take([{ pubkey: session.member.id, created_at: 4e9, content: '{"name":"Alex"}' }]);
+  assert.deepEqual([heading(), input.value], ['Alex', 'Alex']);
 });
 
 test('with a chat comes one piece of advice at a time, until each is settled', async (t) => {

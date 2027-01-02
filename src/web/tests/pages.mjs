@@ -16,7 +16,7 @@ for (const name of ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'
   };
 }
 
-const home = 'ws://127.0.0.1:1';
+export const home = 'ws://127.0.0.1:1';
 export const quick = { connectionCheck: 20, looksWithoutRelay: 4, publishingShows: 40, publishAgain: 60, leaving: 4000, takingBack: 1500 };
 
 class Marks extends Map {

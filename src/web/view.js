@@ -239,16 +239,12 @@ export class View {
     if (!chat) this.input = null;
     fill(this.content, [this.paneOf(chat, state)]);
     if (chat) this.drawChat(chat, state);
+    if (this.open === 'settings') this.drawSettings(state);
   }
 
-  paneOf(chat, { account, chats, isKept, isKeepRefused }) {
+  paneOf(chat, { account, chats }) {
     if (chat) return { key: chat.id, make: () => this.makeChat(chat) };
-    if (this.open === 'settings')
-      return {
-        key: 'settings',
-        value: [account, isKept, isKeepRefused, this.isSecretShown],
-        make: () => this.makeSettings(account, { isKept, isKeepRefused }),
-      };
+    if (this.open === 'settings') return { key: 'settings', make: () => this.makeSettings() };
     if (chats.length)
       return { key: 'none', make: () => text('p', TEXTS.pickAChat, { className: 'quiet' }) };
     return { key: 'start', value: account, make: () => this.makeStart(account) };
@@ -482,6 +478,11 @@ export class View {
   }
 
   makeCard({ id, npub, name }) {
+    const rename = () => {
+      this.card.hidePopover();
+      this.show('settings');
+      this.content.querySelector('.name-form').querySelector('input').focus();
+    };
     const leave = () => {
       this.card.hidePopover();
       this.askForOtherAccount();
@@ -496,6 +497,7 @@ export class View {
       make(
         'div',
         { className: 'menu' },
+        make('button', { type: 'button', onclick: rename }, icon('edit'), TEXTS.changeName),
         this.makeCopy(TEXTS.copyKannuId, npub, {}, icon('copy')),
         make('button', { type: 'button', onclick: leave }, icon('switch'), TEXTS.switchAccount),
       ),
@@ -921,11 +923,7 @@ export class View {
 
   // The settings, and signing out
 
-  makeSettings({ id, npub, name, isNamed, isSaved }, { isKept, isKeepRefused }) {
-    const { session } = this;
-    const part = (heading, ...content) =>
-      make('section', { className: 'part' }, text('h2', heading), ...content);
-    const hint = (said) => text('p', said, { className: 'detail' });
+  makeSettings() {
     return make(
       'div',
       { className: 'settings' },
@@ -935,35 +933,107 @@ export class View {
         button(TEXTS.back, () => this.show(null), { className: 'second back' }),
         text('h1', TEXTS.settings),
       ),
-      make(
-        'div',
-        { className: 'scrolled' },
-        make(
-          'section',
-          { className: 'part person' },
-          picture(id, name, 'large'),
-          text('h2', name),
-          !isNamed && hint(TEXTS.madeUpName),
-        ),
-        part(TEXTS.kannuId, hint(TEXTS.kannuIdHint), this.makeKannuId(npub)),
-        part(TEXTS.recoveryKey, hint(TEXTS.recoveryKeyHint), ...this.makeRecoveryKey(isSaved)),
-        !isKept &&
-          part(
-            TEXTS.staySigned,
-            hint(isKeepRefused ? TEXTS.keepRefused : TEXTS.mayNotLast),
-            !isKeepRefused &&
-              button(TEXTS.askToKeep, () => session.askToKeep(), { className: 'second' }),
-          ),
-        part(
-          TEXTS.leaving,
-          hint(TEXTS.leavingHint),
-          buttons(
-            button(TEXTS.switchAccount, () => this.askForOtherAccount(), { className: 'second' }),
-            button(TEXTS.signOut, () => this.askToSignOut(), { className: 'danger' }),
-          ),
-        ),
-      ),
+      make('div', { className: 'scrolled' }),
     );
+  }
+
+  drawSettings({ account, isKept, isKeepRefused }) {
+    const { session, isSecretShown } = this;
+    const { id, npub, name, isNamed, isSaved } = account;
+    const hint = (said) => text('p', said, { className: 'detail' });
+    const part = (key, value, heading, content) => ({
+      key,
+      value,
+      make: () => make('section', { className: 'part' }, text('h2', heading), ...content()),
+    });
+    fill(this.content.querySelector('.scrolled'), [
+      {
+        key: 'person',
+        value: [name, isNamed],
+        make: () => this.makeProfile(id, name),
+        update: (node) => this.drawProfile(node, account),
+      },
+      part('kannu-id', npub, TEXTS.kannuId, () => [
+        hint(TEXTS.kannuIdHint),
+        this.makeKannuId(npub),
+      ]),
+      part('recovery-key', [isSaved, isSecretShown], TEXTS.recoveryKey, () => [
+        hint(TEXTS.recoveryKeyHint),
+        ...this.makeRecoveryKey(isSaved),
+      ]),
+      !isKept &&
+        part('keep', isKeepRefused, TEXTS.staySigned, () => [
+          hint(isKeepRefused ? TEXTS.keepRefused : TEXTS.mayNotLast),
+          !isKeepRefused &&
+            button(TEXTS.askToKeep, () => session.askToKeep(), { className: 'second' }),
+        ]),
+      part('leaving', null, TEXTS.leaving, () => [
+        hint(TEXTS.leavingHint),
+        buttons(
+          button(TEXTS.switchAccount, () => this.askForOtherAccount(), { className: 'second' }),
+          button(TEXTS.signOut, () => this.askToSignOut(), { className: 'danger' }),
+        ),
+      ]),
+    ]);
+  }
+
+  makeProfile(id, name) {
+    this.nameDrawn = '';
+    return make(
+      'section',
+      { className: 'part person' },
+      picture(id, name, 'large'),
+      text('h2', name),
+      text('p', TEXTS.madeUpName, { className: 'detail' }),
+      this.makeNameForm(),
+    );
+  }
+
+  makeNameForm() {
+    const input = make('input', { type: 'text', autocomplete: 'off', spellcheck: false });
+    const submit = make('button', { type: 'submit' }, TEXTS.save);
+    const wrong = make('p', { className: 'wrong', role: 'alert', hidden: true });
+    const saved = make('p', { className: 'detail', role: 'status', hidden: true });
+    const say = (isSaving, problem = null, isSaved = false) => {
+      // Disabled, the button would lose its focus.
+      const isDisabled = isSaving ? 'true' : null;
+      change(submit, { 'aria-disabled': isDisabled }, isSaving ? TEXTS.saving : TEXTS.save);
+      change(wrong, { hidden: !problem }, problem ? words.nameProblem(problem) : '');
+      change(saved, { hidden: !isSaved }, isSaved ? TEXTS.nameSaved : '');
+    };
+    let isSaving = false;
+    const onsubmit = async (event) => {
+      event.preventDefault();
+      if (isSaving) return;
+      isSaving = true;
+      say(true);
+      const typed = input.value;
+      const problem = await this.session.rename(typed);
+      isSaving = false;
+      say(false, problem, !problem);
+      if (!problem && input.value === typed) change(input, { value: this.nameDrawn });
+    };
+    return make(
+      'form',
+      { className: 'name-form', onsubmit },
+      make('label', {}, TEXTS.name, input),
+      submit,
+      text('p', TEXTS.nameHint, { className: 'detail' }),
+      wrong,
+      saved,
+    );
+  }
+
+  drawProfile(node, { name, isNamed }) {
+    change(node.querySelector('.picture'), {}, words.initial(name));
+    change(node.querySelector('h2'), {}, name);
+    change(node.querySelector('.detail'), { hidden: isNamed });
+    const input = node.querySelector('input');
+    const chosen = isNamed ? name : '';
+    // What was typed and not saved yet stays.
+    if (input.value === this.nameDrawn) change(input, { value: chosen });
+    change(input, { placeholder: isNamed ? '' : name });
+    this.nameDrawn = chosen;
   }
 
   makeRecoveryKey(isSaved) {

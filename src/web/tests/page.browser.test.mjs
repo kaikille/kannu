@@ -19,6 +19,7 @@ const LINKS = 'see https://example.com/a?b=1 and http://example.org';
 const WORDS = 'the boat leaves at nine';
 const REPLY = 'I bring the coffee';
 const DRAFT = 'never sent this one';
+const NAME = 'Robin of the river';
 
 let server;
 let origin;
@@ -39,6 +40,11 @@ const picture = async (name) => {
   await page.picture(path.join(pictures, `${name}-${kind}-wide.png`));
   await page.picture(path.join(pictures, `${name}-${kind}-phone.png`), 390, 844);
 };
+
+const pressPicture = async () => page.click(await page.run(() => {
+  const { x, y } = document.querySelector('.who .picture').getBoundingClientRect();
+  return { x: x + 10, y: y + 10 };
+}));
 
 async function readKeys() {
   await page.press(TEXTS.settings);
@@ -80,10 +86,6 @@ test('the first visit makes an account and opens the chats', options, async () =
   await page.sees(TEXTS.online);
   await picture('first-visit');
   const isCardOpen = () => page.run(() => document.querySelector('.card').matches(':popover-open'));
-  const pressPicture = async () => page.click(await page.run(() => {
-    const { x, y } = document.querySelector('.who .picture').getBoundingClientRect();
-    return { x: x + 10, y: y + 10 };
-  }));
   await pressPicture();
   await until('the card is open', isCardOpen);
   await page.sees(TEXTS.copyKannuId);
@@ -209,6 +211,21 @@ test('a reload keeps the person signed in, with their chats', options, async () 
   assert.equal(await until('the Kannu ID is shown', () => value(TEXTS.kannuId)), page.npub);
   await host.do('send', { group, text: 'and after the reload' });
   await page.sees('and after the reload');
+});
+
+test('a name that is picked in the settings shows here and in the app', options, async () => {
+  const names = () => page.run(() => ['.person h2', '.who .name'].map((one) => document.querySelector(one).innerText));
+  const [madeUp] = await names();
+  assert.equal((await host.do('names', { group }))[page.id], madeUp);
+  await pressPicture();
+  await page.press(TEXTS.changeName);
+  // The field has the focus.
+  await page.type(`${NAME}\n`);
+  await page.sees(TEXTS.nameSaved);
+  assert.deepEqual(await names(), [NAME, NAME]);
+  await until('the app shows the name', async () => (await host.do('names', { group }))[page.id] === NAME);
+  keep('the own name', NAME);
+  await picture('name');
 });
 
 test('what the browser keeps is unreadable, and its lock cannot be read out', options, async () => {

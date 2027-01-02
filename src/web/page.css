@@ -629,6 +629,7 @@ ul.people li.is-speaking .picture {
 }
 
 .card .name {
+  overflow-wrap: anywhere;
   margin-top: 0.25rem;
   font-size: 1.25rem;
   font-weight: 700;
@@ -947,7 +948,31 @@ ul.people input {
 
 .person h2 {
   align-self: end;
+  overflow-wrap: anywhere;
   font-size: 1.25rem;
+}
+
+.name-form {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 0.5rem;
+  width: 100%;
+}
+
+.name-form label {
+  display: grid;
+  gap: 0.25rem;
+  font-weight: 600;
+}
+
+.name-form input {
+  font-weight: 400;
+}
+
+.name-form p {
+  grid-column: 1 / -1;
 }
 
 /* A finger needs more room than a mouse. */

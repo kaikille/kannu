@@ -259,6 +259,27 @@ MDK. For one without, the page makes up the name that MDK does, such as "Quiet B
 two lists of words and the same bytes of the account's id, so a person has one name here and in the
 apps.
 
+A person gives themselves a name in the settings, which the card on their picture leads to. Akira,
+2027-01-02: "sure. also i can create a voice channel. lets do that next", the answer to "Shall I build
+choosing your own name on the web page next?". No app has it yet. How it works is Claude's, 2027-01-02,
+not put to a developer:
+
+- The name goes into the public profile, a Nostr event of kind 0, as both its `name` and its
+  `display_name`, as MDK writes the two. The page says beside the field that anyone can look it up.
+- Another Nostr app may have put more there, such as a text or a picture, and a new profile replaces
+  the old one whole. So the page first reads the newest one, keeps all else in it, its tags too, and
+  dates the new one after it. Where none of the relays that the account writes to answers, the page
+  changes nothing and says that the name was not saved.
+- It goes to those relays and to the page's own, where the others' pages look.
+- An empty field takes the name away, and the one that Kannu makes up is back.
+- A name is cleaned as others' names are, and one of more than 60 characters is refused.
+- The apps of the others show a new name at once. A page that is open asks for names again after 6
+  hours, or when it is loaded, and the settings say that it can take a few hours.
+- An older profile never takes the place of a newer one that the page has seen, such as from a relay
+  that missed the change.
+- Tested in Node and beside the apps' library over a relay. Not run yet: the same in a browser, with
+  the test that `page.browser.test.mjs` has for it.
+
 **Text from others** is only ever put in as text, never as HTML: names, chat titles, messages and
 what a relay answers. An address in a message is a link by the rules of The chat, opens in a new tab
 and tells the site it leads to nothing of where it was. Control characters and marks that turn the
@@ -268,7 +289,6 @@ What the page lacks beside the apps:
 
 - Lines about the group in a chat, such as "Sam added Alex".
 - Making a group, inviting to one and removing from one: the core has them, the page shows none.
-- Setting a name, which the settings say. No app has it yet.
 - Push to talk, the test of the microphone and picking a speaker, see
   [What a browser cannot do in the voice room](#what-a-browser-cannot-do-in-the-voice-room).
 - Watching or sharing a screen, which is the round after this one, and nothing on the page says
@@ -289,7 +309,7 @@ What was read from Discord in Chrome that day, dark, at 1424 x 691, its layout a
 | Part | There | On the page |
 | --- | --- | --- |
 | The corner at the bottom left | A box 58 px high and 8 px from the edges, with a round picture of 32 px, a dot for the state, the name over the state, and buttons of 32 px for mute, deafen and the settings. What is off is red | The same, 58 px high. The name is 14 px and not 16, so that a made-up name fits |
-| A click on the picture | A card 300 px wide right above it: a band of colour, a picture of 80 px over its edge, the name, the user name, then rows such as switching accounts and copying the ID. It closes with Escape or a click elsewhere | The same, with "Copy Kannu ID" and "Switch account" |
+| A click on the picture | A card 300 px wide right above it: a band of colour, a picture of 80 px over its edge, the name, the user name, then rows such as switching accounts and copying the ID. It closes with Escape or a click elsewhere | The same, with "Change name", "Copy Kannu ID" and "Switch account" |
 | The list | 303 px wide, rows of 32 px | 272 to 320 px. Rows of a chat are higher, since they hold its picture and its newest message |
 | Messages | All from the left, with a round picture of 40 px, the name and the time over the text, and the date in a thin line | The same, with no bubbles |
 | The field for a message | A box 8 px from the edges | The same, with a Send button |
@@ -307,8 +327,10 @@ What follows is Claude's, 2027-01-01, not put to a developer:
   with the button that copies it.
 - The settings open beside the list and not over the page, and hold the person, the Kannu ID, the
   recovery key, staying signed in and leaving for another account.
-- There is no strip of servers, no "Edit profile", no choice of a state and no badges, since Kannu has
-  none of them. The green and the red are the guests' page's.
+- There is no strip of servers, no choice of a state and no badges, since Kannu has none of them. In
+  the place of "Edit profile" stands "Change name", since 2027-01-02, as the name is all there is to
+  edit: a picture waits for a decision on who learns that it was looked at. The green and the red are
+  the guests' page's.
 
 ### What the page showed in a browser
 
@@ -569,7 +591,7 @@ passes when both take the commit or both refuse it, and end at the same epoch wi
 
 | File in `src/web/tests/` | Tests | What they show |
 | --- | --- | --- |
-| `apps.relay.test.mjs` | 9 | The browser member joins a group the apps made alone. Chat both ways, the voice room's events 4810 to 4814 both ways with an offer of over 30 KB, members added and removed by each side, each side stopped and started again and given what was said meanwhile, 50 messages from each side at once that arrive once each |
+| `apps.relay.test.mjs` | 10 | The browser member joins a group the apps made alone. Chat both ways, a name picked on the page and taken away again that the app shows, the voice room's events 4810 to 4814 both ways with an offer of over 30 KB, members added and removed by each side, each side stopped and started again and given what was said meanwhile, 50 messages from each side at once that arrive once each |
 | `rules.relay.test.mjs` | 6 | 43 commits, each taken by both or refused by both: by a member who is no admin, by an admin, and in a group without the component |
 | `commits.relay.test.mjs` | 10 | 62 commits on [what MLS asks of one](#what-mls-asks-of-a-commit): 41 that both refuse, 20 that both take, and a KeyPackage past its end, which the page alone takes |
 | `races.relay.test.mjs` | 9 | Which of two commits made at once stands, in both orders of arrival, and who may invite |

@@ -2,10 +2,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { generateSecretKey, nsecOf, signerOf } from '../keys.js';
+import { Member } from '../member.js';
 import { MARK } from '../session.js';
 import { Store } from '../store.js';
 import { FakeEngine } from './fakes.mjs';
-import { Browser, isDone, pair, quick, text } from './pages.mjs';
+import { Browser, home, isDone, pair, quick, text } from './pages.mjs';
 import { until, wait } from './peers.mjs';
 import { MemoryRelay } from './relay.mjs';
 
@@ -164,6 +165,89 @@ test('a key typed in keeps its own lists, and without them the person is asked f
   page.close();
   relay.events = [];
   await isDone(await browser.open());
+});
+
+test('a name goes into the newest profile with all else in it kept, and the others see it', async (t) => {
+  const { relay, ann, ben, other } = await pair(t);
+  await ben.accept(ben.state.invitations[0].id);
+  const { id } = ben.member;
+  const madeUp = ben.state.account.name;
+  const profiles = () => relay.events.filter((event) => event.kind === 0 && event.pubkey === id);
+  // From another Nostr app, whose clock runs ahead.
+  const ahead = Math.floor(Date.now() / 1000) + 900;
+  const content = JSON.stringify({ name: 'ben1', about: 'Hello', picture: 'https://example.com/a.png', x: [1] });
+  await ben.member.publishOwn({ kind: 0, created_at: ahead, content, tags: [['i', 'github:ben', 'proof']] }, [home]);
+  assert.equal(await ben.rename(' Ben\n the \u202eSecond '), null);
+  assert.deepEqual([ben.state.account.name, ben.state.account.isNamed], ['Ben the Second', true]);
+  const [profile, ...more] = profiles();
+  assert.deepEqual([more.length, profile.created_at, profile.tags], [0, ahead + 1, [['i', 'github:ben', 'proof']]]);
+  assert.deepEqual(JSON.parse(profile.content), {
+    about: 'Hello', picture: 'https://example.com/a.png', x: [1],
+    name: 'Ben the Second', display_name: 'Ben the Second',
+  });
+  // The same name again is nothing new to tell.
+  assert.equal(await ben.rename('Ben the Second'), null);
+  assert.equal(profiles()[0].id, profile.id);
+  await until('both are in', () => ann.state.chats[0]?.memberCount === 2, 5);
+  ann.names.asked.clear();
+  await ann.names.want([id]);
+  assert.equal(ann.names.of(id), 'Ben the Second');
+  // A start without a relay has it too.
+  ben.close();
+  relay.down();
+  const again = await other.open();
+  assert.equal(again.state.account.name, 'Ben the Second');
+  relay.up();
+  await isDone(again);
+  assert.equal(await again.rename(' '), null);
+  assert.deepEqual([again.state.account.name, again.state.account.isNamed], [madeUp, false]);
+  assert.deepEqual(JSON.parse(profiles()[0].content), { about: 'Hello', picture: 'https://example.com/a.png', x: [1] });
+});
+
+test('a name that is too long, or that no relay took, changes nothing', async (t) => {
+  const relay = new MemoryRelay();
+  const page = await new Browser(t, relay).open();
+  await isDone(page);
+  const { name } = page.state.account;
+  const count = relay.events.length;
+  assert.equal(await page.rename('a'.repeat(61)), 'tooLong');
+  relay.refused.add(0);
+  assert.equal(await page.rename('Sam'), 'notPublished');
+  relay.refused.clear();
+  // Without an answer there may be a profile that the new one would write over.
+  relay.answers = false;
+  assert.equal(await page.rename('Sam'), 'notPublished');
+  relay.answers = true;
+  assert.deepEqual([page.state.account.name, relay.events.length], [name, count]);
+  assert.ok(!page.lines.some((line) => line.includes('Sam')));
+  // What is no profile is written over.
+  await page.member.publishOwn({ kind: 0, content: '[1]' }, [home]);
+  assert.equal(await page.rename('Sam'), null);
+  assert.deepEqual(JSON.parse(relay.events.at(-1).content), { name: 'Sam', display_name: 'Sam' });
+});
+
+test('a profile is looked for and put where the account writes, and at home', async () => {
+  const signer = signerOf(generateSecretKey());
+  const own = 'wss://own.example';
+  const asked = [];
+  let sentTo;
+  const list = { kind: 10002, pubkey: signer.id, created_at: 1, content: '', tags: [['r', `${own}/`, 'write'], ['r', `${home}/`, 'write']] };
+  const relays = {
+    allowsLoopback: true,
+    requestFrom: async (relay) => asked.push(relay),
+    newest: async (kind, _, from) => (asked.push(...from), kind === 10002 ? list : null),
+    publish: async (to) => ((sentTo = to), { [own]: { ok: true } }),
+  };
+  const member = Object.assign(Object.create(Member.prototype), { signer, id: signer.id, relays, home: [home], now: Date.now });
+  const { content } = await member.rename('Sam');
+  assert.deepEqual([JSON.parse(content).name, sentTo], ['Sam', [own, home]]);
+  assert.ok(asked.includes(own));
+  // Without a word from the account's own relay, what it holds is not known.
+  list.tags.pop();
+  relays.requestFrom = async (relay) => {
+    if (relay === own) throw new Error('no answer');
+  };
+  await assert.rejects(member.rename('Alex'));
 });
 
 test('signing out leaves the groups, takes the KeyPackage back, deletes all and makes a new key', async (t) => {

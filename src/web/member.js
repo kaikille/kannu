@@ -13,10 +13,20 @@ import {
   getNip65Relays,
   selectCurrentKeyPackages,
 } from './build/marmot.js';
-import { relaysNamed } from './relays.js';
+import { relayAddress, relaysNamed } from './relays.js';
 
 export const KIND = { profile: 0, deletion: 5, chat: 9, relays: 10002, inbox: 10050, keyPackage: 30443 };
 const CLIENT_NAME = 'kannu-web';
+
+// The fields of a profile, none where it is missing or is no profile.
+function fieldsOf(profile) {
+  try {
+    const fields = JSON.parse(profile.content);
+    return fields && typeof fields === 'object' && !Array.isArray(fields) ? fields : {};
+  } catch {
+    return {};
+  }
+}
 
 export class Member {
   // `home` are the relays a new account names for itself. `slot` is 64 random hex digits of this
@@ -68,7 +78,7 @@ export class Member {
     if (!relayList) missing.push(createNip65RelayListEvent({ pubkey: this.id, relays: this.home }));
     if (!inboxList) missing.push(createInboxRelayListEvent({ pubkey: this.id, relays: this.home }));
     for (const template of missing) await this.publishOwn(template, this.home);
-    const own = relayList ? this.usable(getNip65Relays(relayList, 'write')) : this.home;
+    const own = this.writtenTo(relayList);
     await this.client.keyPackages.ensurePublished({ relays: own, client: CLIENT_NAME });
     const inbox = inboxList ? relaysNamed(inboxList, 'relay', this.relays.allowsLoopback) : this.home;
     this.inbox?.unsubscribe();
@@ -76,15 +86,43 @@ export class Member {
     return true;
   }
 
-  usable(relays) {
+  // Gives the account this name, or takes its name away when it is empty, and resolves to its new
+  // profile. The new one replaces the old one whole, so all else that the old one says is kept.
+  async rename(name) {
+    const own = this.writtenTo(await this.listOf(KIND.relays));
+    const old = await this.listOf(KIND.profile, own);
+    const { name: _, display_name: __, ...kept } = fieldsOf(old);
+    const profile = {
+      kind: KIND.profile,
+      // Relays keep the later of two, and the old one can be from a clock that runs ahead.
+      created_at: Math.max(Math.floor(this.now() / 1000), (old?.created_at ?? 0) + 1),
+      content: JSON.stringify(name ? { ...kept, name, display_name: name } : kept),
+      tags: old?.tags ?? [],
+    };
+    return this.publishOwn(profile, this.andHome(own));
+  }
+
+  // The relays that this relay list, or none, says the account writes to.
+  writtenTo(list) {
+    const relays = list ? this.inOneSpelling(getNip65Relays(list, 'write')) : [];
     return relays.length ? relays : this.home;
   }
 
-  // The account's newest event of a kind. A relay of the account's own has to have answered, or a
-  // list that only it holds would be written over.
-  async listOf(kind) {
-    await Promise.any(this.home.map((relay) => this.relays.requestFrom(relay, [{ ids: [this.id], limit: 1 }])));
-    return this.relays.newest(kind, this.id, this.home);
+  andHome(relays) {
+    return this.inOneSpelling([...relays, ...this.home]);
+  }
+
+  // Each relay that the page connects to once: a list can name one with a slash at its end.
+  inOneSpelling(relays) {
+    const { allowsLoopback } = this.relays;
+    return [...new Set(relays.map((one) => relayAddress(one, allowsLoopback)).filter(Boolean))];
+  }
+
+  // The account's newest event of a kind. One of `own`, the account's relays for it, has to have
+  // answered, or one that only they hold would be written over.
+  async listOf(kind, own = this.home) {
+    await Promise.any(own.map((relay) => this.relays.requestFrom(relay, [{ ids: [this.id], limit: 1 }])));
+    return this.relays.newest(kind, this.id, this.andHome(own));
   }
 
   async publishOwn(template, relays) {
@@ -185,7 +223,7 @@ export class Member {
   // published none, or needsAppUpdate when none of them fits the group.
   async invite(groupId, account) {
     const list = await this.relays.newest(KIND.relays, account, this.home);
-    const theirs = list ? this.usable(getNip65Relays(list, 'write')) : this.home;
+    const theirs = this.writtenTo(list);
     const found = await this.relays.request(theirs, [
       { kinds: [KIND.keyPackage], authors: [account] },
       { kinds: [KIND.deletion], authors: [account] },

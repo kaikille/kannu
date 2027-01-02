@@ -2,6 +2,7 @@
 // It runs only with KANNU_TEST_RELAY; src/web/CLAUDE.md has the commands.
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
+import { pseudonym } from '../pseudonyms.js';
 import { AppMember, WebMember, bringIn, relay, until } from './peers.mjs';
 
 const options = { skip: relay ? false : 'KANNU_TEST_RELAY names no relay' };
@@ -46,6 +47,16 @@ test('chat goes both ways', options, async () => {
   await hears(web, 'hello from the app');
   await web.member.sendText(group, 'hello from the page');
   await hears(host, 'hello from the page');
+});
+
+test('the app shows the name that a person gives themselves on the page', options, async () => {
+  const shows = (name) =>
+    until(`the app shows ${name}`, async () => (await host.do('names', { group }))[web.id] === name);
+  await shows('web');
+  await web.member.rename('Robin');
+  await shows('Robin');
+  await web.member.rename('');
+  await shows(pseudonym(web.id));
 });
 
 test('the events of the voice room pass both ways, an offer of 30 KB too', options, async () => {

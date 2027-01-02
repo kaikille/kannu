@@ -5,7 +5,7 @@ import { Chats } from './chats.js';
 import { Choices } from './choices.js';
 import { generateSecretKey, nsecOf, readSecretKey, signerOf } from './keys.js';
 import { Member } from './member.js';
-import { Names, shownName } from './names.js';
+import { Names, cleanName, isTooLong, shownName } from './names.js';
 import { Relays } from './relays.js';
 import { VoiceRoom } from './room.js';
 import { ROOM_KINDS } from './signal.js';
@@ -332,6 +332,24 @@ export class Session {
     this.showAll();
   }
 
+  // Gives the account the name that was typed, or none. Resolves to what is wrong, tooLong or
+  // notPublished, or to null.
+  async rename(typed) {
+    const name = cleanName(typed);
+    const { member, names } = this;
+    if (name === names.chosen(member.id)) return null;
+    if (isTooLong(name)) return 'tooLong';
+    let profile;
+    try {
+      profile = await member.rename(name);
+    } catch (error) {
+      this.log(`the name was not published: ${error.message}`);
+      return 'notPublished';
+    }
+    if (this.member === member) await names.take([profile]).catch((error) => this.fail(error, 'keep'));
+    return null;
+  }
+
   // What is shown
 
   groupChanged(id) {
@@ -347,7 +365,7 @@ export class Session {
     const { isSaved, isMade } = this.store.value('account');
     const people = this.member.groups().flatMap((group) => group.members);
     this.names.want([...new Set([id, ...people])]).catch((error) => this.log(`names: ${error.message}`));
-    const isNamed = Boolean(this.names.known[id]);
+    const isNamed = Boolean(this.names.chosen(id));
     const account = { id, npub: signer.npub, name: this.names.of(id), isNamed, isMade, isSaved };
     this.set({ account, isKept: this.isKept });
     this.showChats();
