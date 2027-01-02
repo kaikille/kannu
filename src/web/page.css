@@ -453,7 +453,8 @@ header .icon-button {
   margin-right: 0.25rem;
 }
 
-.row:hover {
+.row:hover,
+.voice:hover {
   background: color-mix(in srgb, var(--text) 6%, transparent);
 }
 
@@ -461,7 +462,8 @@ header .icon-button {
   background: color-mix(in srgb, var(--text) 12%, transparent);
 }
 
-.row:focus-visible {
+.row:focus-visible,
+.voice:focus-visible {
   outline-offset: -2px;
 }
 
@@ -493,10 +495,35 @@ header .icon-button {
   grid-row: 1 / span 2;
 }
 
-/* Who is in a chat's voice room, one on a line under it */
+/* A chat's voice room on a line under it, and who is in it, one on a line under that. Its name and
+   their pictures start where the chat's name does. */
+.voice {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.375rem;
+  width: 100%;
+  min-height: 2rem;
+  padding: 0.125rem 0.5rem 0.125rem 2.125rem;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 0.9375rem;
+  text-align: left;
+}
+
+.voice:hover,
+.voice.is-here {
+  color: var(--text);
+}
+
+.voice .detail {
+  font-size: 0.8125rem;
+}
+
 .inside {
   display: grid;
-  padding: 0.125rem 0.5rem 0.25rem 2.75rem;
+  padding: 0.125rem 0.5rem 0.25rem 3.75rem;
 }
 
 .inside li {
@@ -994,7 +1021,8 @@ header .icon-button {
   margin-top: 0.5rem;
 }
 
-.sound .tick {
+label.tick {
+  display: grid;
   grid-template-columns: auto 1fr;
   align-items: center;
   gap: 0.5rem;
@@ -1207,10 +1235,11 @@ header .icon-button {
 }
 
 /* A narrow window shows the list and what stands beside it in turns. In a wide one the corner says
-   how the call is, so the open room does not. */
+   how the call is, so the open room does not, and the list has the way into a room. */
 
 @media (width >= 45rem) {
-  .room .call-state {
+  .room .call-state,
+  .room.is-away {
     display: none;
   }
 }

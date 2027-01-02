@@ -195,7 +195,7 @@ export class Session {
   }
 
   async signIn(secretKey, { isMade }) {
-    const account = { secretKey, slot: randomSlot(), isMade, isSaved: !isMade };
+    const account = { secretKey, slot: randomSlot(), isMade };
     try {
       await this.store.setValue('account', account);
       this.writeMark(null);
@@ -327,11 +327,6 @@ export class Session {
     return nsecOf(this.store.value('account').secretKey);
   }
 
-  async hasSavedKey() {
-    await this.store.setValue('account', { ...this.store.value('account'), isSaved: true });
-    this.showAll();
-  }
-
   // Gives the account the name that was typed, or none. Resolves to what is wrong, tooLong or
   // notPublished, or to null.
   async rename(typed) {
@@ -362,11 +357,11 @@ export class Session {
   showAll() {
     if (!this.member) return;
     const { id, signer } = this.member;
-    const { isSaved, isMade } = this.store.value('account');
+    const { isMade } = this.store.value('account');
     const people = this.member.groups().flatMap((group) => group.members);
     this.names.want([...new Set([id, ...people])]).catch((error) => this.log(`names: ${error.message}`));
     const isNamed = Boolean(this.names.chosen(id));
-    const account = { id, npub: signer.npub, name: this.names.of(id), isNamed, isMade, isSaved };
+    const account = { id, npub: signer.npub, name: this.names.of(id), isNamed, isMade };
     this.set({ account, isKept: this.isKept });
     this.showChats();
     this.showRoom();
@@ -600,7 +595,7 @@ export class Session {
   // The page goes: what is written is kept and the room is told, as far as the browser lets it.
   leavePage() {
     this.hide();
-    if (this.room?.state.group) this.room.leave();
+    if (this.room?.state.group) this.room.leave({ isHeard: false });
   }
 
   close() {

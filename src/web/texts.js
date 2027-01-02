@@ -57,9 +57,6 @@ export const TEXTS = {
   askToPublish:
     'Nobody can invite you here yet: this account has no public list of its relays, the servers that carry its messages. Kannu publishes one only if you agree.',
   publishList: 'Publish the list',
-  notSaved: 'Save your recovery key, or you may lose this account.',
-  saveNow: 'Save it now',
-  savedIt: 'I have saved it',
   mayNotLast: 'This browser may sign you out by itself, such as after a week without a visit.',
   askToKeep: 'Keep me signed in',
   keepRefused:
@@ -84,7 +81,13 @@ export const TEXTS = {
   joining: 'Joining',
   leave: 'Leave',
   showChat: 'Show the chat',
-  leavesOther: 'Joining here leaves the voice room you are in.',
+  joinVoiceRoom: 'Join the voice room',
+  showVoiceRoom: 'Show the voice room',
+  switchQuestion: 'Switch voice rooms?',
+  switchRoom: 'Switch',
+  notAgain: "Don't ask again",
+  switchesAtOnce: 'You switch from one voice room to another without a question.',
+  askAgain: 'Ask me again',
   nobodyElse: 'Nobody else is here yet.',
   mute: 'Mute',
   unmute: 'Unmute',
@@ -101,7 +104,7 @@ export const TEXTS = {
   systemDefault: 'System default',
   notConnected: 'The one you picked (not connected)',
   noiseSuppression: 'Noise suppression',
-  chimes: 'Sounds when people come and go',
+  chimes: 'Sounds when you or others come and go',
   onlyYou: 'Only you hear the difference.',
   backToNormal: 'Back to 100 %',
 
@@ -172,6 +175,10 @@ export const changeVolumeOf = (name) => `Change the volume of ${name}`;
 export const percent = (value) => `${value} %`;
 export const withKeys = (text, keys) => `${text} (${keys})`;
 export const inState = (state) => `${TEXTS.voiceRoom}: ${state}`;
+
+export const voiceRoomOf = (name) => `${TEXTS.voiceRoom}, ${name}`;
+export const switchBody = (from, to) =>
+  `You are in the voice room of ${from}. Do you want to switch to the one of ${to}?`;
 
 // What the list of chats shows of one.
 export function preview({ draft, last }) {

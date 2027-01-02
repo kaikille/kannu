@@ -661,15 +661,39 @@ test('whoever says they are deafened is shown so, by the newest of what they say
   assert.equal(device.rows[0].isDeafened, false);
 });
 
-test('a sound says who comes and who goes', async () => {
-  const { clock, engine, from } = await linked();
-  assert.deepEqual(engine.played, ['came']);
+test('a sound says who comes and who goes, this person too', async () => {
+  const { clock, engine, from, room } = await joined();
+  const played = () => engine.played.splice(0);
+  assert.deepEqual(played(), ['came']);
+  await from(higher, s1, join);
+  engine.last.onState('connected');
+  assert.deepEqual(played(), ['came']);
   await clock.advance(2000);
   await from(higher, s1, leave);
-  assert.deepEqual(engine.played, ['came', 'went']);
+  assert.deepEqual(played(), ['went']);
+  // A change of rooms is one coming, and only a leave is a going.
+  await room.join('h');
+  assert.deepEqual(played(), ['came']);
+  await room.leave();
+  assert.deepEqual(played(), ['went']);
+  await room.leave();
+  assert.deepEqual(played(), []);
+  await room.join('g');
+  await room.leave({ isHeard: false });
+  assert.deepEqual(played(), ['came']);
 });
 
-test('no sound for who was there, for the own going, while deafened or switched off', async () => {
+test('no sound for a join that fails at the microphone', async () => {
+  const groups = new FakeGroups({ g: everyone });
+  const { room, engine } = deviceIn(groups, new Clock());
+  engine.start = async () => {
+    throw new DOMException('no', 'NotAllowedError');
+  };
+  await assert.rejects(room.join('g'));
+  assert.deepEqual(engine.played, []);
+});
+
+test('no sound for who was there, while deafened or switched off', async () => {
   const clock = new Clock();
   const groups = new FakeGroups({ g: everyone });
   const { room, engine, from, choices } = deviceIn(groups, clock);
@@ -677,8 +701,9 @@ test('no sound for who was there, for the own going, while deafened or switched 
   await room.join('g');
   await from(higher, s1, join);
   engine.last.onState('connected');
+  assert.deepEqual(engine.played.splice(0), ['came']);
   await room.leave();
-  assert.deepEqual(engine.played, []);
+  engine.played = [];
   const silent = [{ isDeafened: true }, { isDeafened: false, hasChimes: false }];
   for (const [i, change] of silent.entries()) {
     choices.change(change);

@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
-import { TEXTS, changeVolumeOf, connection, inState, invited, peopleInRoom, percent, volumeOf } from '../texts.js';
+import { TEXTS, changeVolumeOf, connection, inState, invited, percent, switchBody, voiceRoomOf, volumeOf } from '../texts.js';
 import {
   HEARD, beginnings, countsOf, delays, faults, gate, isFirefox, isOff, kannuIdOf, middle, rates, startCall, until, wait,
 } from './voice.mjs';
@@ -11,6 +11,7 @@ import {
 const options = { skip: isOff ? 'KANNU_TEST_BROWSER or KANNU_TEST_RELAY is not set' : false };
 const pictures = process.env.KANNU_TEST_PICTURES;
 const CONNECTED = inState(connection('connected'));
+const ROOM = voiceRoomOf('Voice');
 let call;
 let page;
 // What the page calls the app's member, whose library gives an account a name of its own making.
@@ -42,15 +43,13 @@ after(() => call?.end());
 
 test('the page joins the room an app is in, and sound goes both ways', options, async () => {
   await call.host.do('room-join', { group: call.group });
-  const seen = peopleInRoom([]);
-  await page.sees(seen);
-  app = (await page.text()).split('\n').find((one) => one.startsWith(seen)).slice(seen.length);
+  app = await until('the list says who is in the room', () => page.run(() => document.querySelector('.inside .name')?.textContent));
   assert.match(app, /^\p{L}+( \p{L}+)+$/u);
   await picture('room-seen');
   const pressed = Date.now();
-  await page.press(TEXTS.join);
+  await page.press(ROOM);
   await connected();
-  say('connected after a press of Join, in ms', Date.now() - pressed);
+  say('connected after the press, in ms', Date.now() - pressed);
   await wait(3000);
   const found = await rates(call, page);
   say('over 10 seconds', found);
@@ -253,8 +252,48 @@ test('the app leaves and comes back, and so does the page', options, async () =>
   await until('the app is alone', async () => (await call.room()).people.length === 0);
   const live = await page.run(() => window.seenByTest.streams.flatMap((one) => one.getTracks()).filter((one) => one.readyState === 'live').length);
   assert.equal(live, 0, 'a microphone is still open');
+  await page.press(ROOM);
+  await connected();
+  assert.ok(bothWays(await rates(call, page, 5)));
+});
+
+test('another voice room is joined after a question, and the chat that is open stays', options, async () => {
+  const other = voiceRoomOf('Saturday');
+  const isAlone = () => until('the app is alone', async () => (await call.room()).people.length === 0);
+  await page.press(TEXTS.newGroup);
+  await page.type('Saturday\n');
+  await page.press(other);
+  await page.sees(switchBody('Voice', 'Saturday'));
+  await picture('room-switch');
+  await page.press(TEXTS.cancel);
+  assert.ok(bothWays(await rates(call, page, 5)));
+  await page.press(other);
+  await page.press(TEXTS.switchRoom);
+  await isAlone();
+  await page.sees(TEXTS.nobodyElse);
+  await page.press(ROOM);
+  await page.press(TEXTS.switchRoom);
+  await connected();
+  const open = () => page.run(() => document.querySelector('.content h1').textContent);
+  assert.equal(await open(), 'Saturday');
+  await picture('room-beside-another-chat');
+  await page.press(ROOM);
+  await until('the room is open', async () => (await open()) === 'Voice');
+});
+
+test('a narrow window opens the room first, with Join and Mute', options, async () => {
+  await page.press(TEXTS.leave);
+  await page.resize(390, 844);
+  await page.press(TEXTS.back);
+  await picture('list-with-voice-rooms');
+  await page.resize(390, 844);
+  await page.press(ROOM);
+  await page.press(TEXTS.mute);
+  await page.press(TEXTS.unmute);
+  assert.equal((await call.room()).people.length, 0);
   await page.press(TEXTS.join);
   await connected();
+  await page.resize(1440, 730);
   assert.ok(bothWays(await rates(call, page, 5)));
 });
 
@@ -281,14 +320,13 @@ test('a page that is closed goes out of the room', options, async () => {
   say('the app lost the page after, in ms', Date.now() - closed);
   say('what the app shows then', (await call.room()).people);
   await page.go(call.address);
-  await page.press('Voice');
-  await page.press(TEXTS.join);
+  await page.press(ROOM);
   await connected(60);
 });
 
 test('two pages and an app in one room', options, async () => {
   const second = await call.enter(true);
-  await second.press(TEXTS.join);
+  await second.press(ROOM);
   await until('each has two links', async () => {
     const { people } = await call.room();
     const links = await Promise.all([countsOf(page), countsOf(second)]);
@@ -310,7 +348,7 @@ test('two people with nothing but the page: one makes a group, invites the other
   const maker = await call.browser.page(call.address, { isApart: true });
   await maker.press(TEXTS.newGroup);
   await maker.type('Friday\n');
-  await maker.press(TEXTS.join);
+  await maker.press(voiceRoomOf('Friday'));
   await maker.sees(TEXTS.nobodyElse);
   // The friend's page comes up in front of the maker's, and Firefox gives the microphone to a page in
   // front alone, so each joins while it is there.
@@ -325,7 +363,7 @@ test('two people with nothing but the page: one makes a group, invites the other
   }, 60);
   await maker.press(TEXTS.close);
   await friend.press(TEXTS.accept, 60);
-  await friend.press(TEXTS.join);
+  await friend.press(voiceRoomOf('Friday'));
   const pages = [maker, friend];
   await until('they are connected', async () => (await Promise.all(pages.map((one) => one.text()))).every((one) => one.includes(CONNECTED)), 60);
   const received = async () => (await Promise.all(pages.map(countsOf))).map(([link]) => link.received);

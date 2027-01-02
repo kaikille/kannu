@@ -12,7 +12,8 @@ that day and asked for another look, see [The look, from Discord](#the-look-from
 online since 2027-01-02, on Akira's "yes" to "Shall I publish the new look to kannu.taitoakaikille.fi
 now?". A name of one's own and the tiles of the voice room followed the same day, on "Yes, publish it" to
 "Shall I publish your own name and the new voice room to kannu.taitoakaikille.fi now?". No call was tried
-there yet.
+there yet. New group, Invite and [a join with one click](#joining-a-voice-room-as-in-discord) came after
+that and are not online.
 
 What it holds: Kannu itself in a browser for the group's members, with chat, the voice room and
 watching a shared screen, beside the native apps and in place of none. Akira, 2026-12-14: "sure", the
@@ -177,19 +178,18 @@ the first key. So whoever opens the address publishes an account, a visitor who 
 Who has a key in an app finds "Switch account" on the card behind their picture, and in the settings
 beside "Sign out".
 
-- While the person has not said that they saved the recovery key, a line over the page says "Save your
-  recovery key, or you may lose this account." Its button opens the settings at that key, which say that
-  it is the only way back once the browser's data is cleared and that it belongs somewhere like a
-  password manager. The line goes with "I have saved it" there. It comes once there is a chat, since
-  before that nothing is lost with the account. After a sign-in with a key typed here it is not shown,
-  since the person had one.
+- No line over the page asks the person to save the recovery key. One did until 2027-01-02, with the
+  button "Save it now". Akira, while trying the page: "dont mention the save it now thingy". The
+  settings have the key, and say that it is the only way back once the browser's data is cleared and
+  that it belongs somewhere like a password manager.
 - The secret key is in the page's elements only while it is shown, and nothing of the account is
   once a sign-out began.
-- Where the browser has not promised to keep the page's data, the next line says that it may sign the
+- Where the browser has not promised to keep the page's data, the settings say that it may sign the
   person out by itself, as Safari may after 7 days without a visit, with the button "Keep me signed
   in". That is `navigator.storage.persist()`. Firefox then puts a question to the person, so the page
-  asks after a press alone. The sign-in with another key asks too. After a no the line stays away until
-  the page is opened again, and the settings still offer it.
+  asks after a press alone. The sign-in with another key asks too. This had a line over the page too,
+  which would have come up in the place of the one on the recovery key. It went with that one: Claude's
+  reading of Akira's words, 2027-01-02.
 - A key that is in an app too is a second device of the account here. It sees none of the account's
   groups until an admin of each invites it from an app, and the page says so to someone who typed
   their key in and has no chats here.
@@ -210,9 +210,9 @@ beside "Sign out".
   "Getting your account ready. Others can invite you once this is done." It tries again every 30
   seconds.
 - One such line stands there at a time: that no relay answers comes first, then the question before
-  the lists are published, then that line, then the recovery key and last staying signed in.
-- Join is off in the voice room of a group this browser is not in, and a join that no relay takes
-  ends with the reason and no room.
+  the lists are published, and last that line.
+- A group this browser is not in has no voice room in the list, and in a narrow window its Join is
+  off. A join that no relay takes ends with the reason and no room.
 
 **When a message does not go out.** It stays in the chat, reads "Not sent", and has Send again, Copy
 and Delete. This is less than the apps do, which put a text back into the field when the send fails
@@ -354,7 +354,8 @@ What was read from Discord in Chrome that day, dark, at 1424 x 691, its layout a
 | Who is in a voice room, in the list | A row of 32 px for each under the channel, set in, with a round picture of 24 px, the name at 14 px and marks of 16 px for a microphone and a sound that are off. While one is in it, the time since the join | The same rows under the chat, with one mark and no time |
 | The open voice room | A tile of 16 to 9 for each person, up to 512 px wide, 8 px apart with corners of 8 px, a round picture of 80 px in the middle and at the bottom left a label of 32 px with the mark. The name joins it while the pointer is over the room | Tiles of that shape, 240 px wide at most, with a picture of 64 px and the name always on the label |
 | Its buttons | In the middle under the tiles, 50 px high: the microphone and the camera, each with an arrow to its settings, sharing, activities and sounds, and a red one to leave, 66 px wide. They fade out while the pointer rests | In the same place, 44 px high: mute, deafen, the microphone and sounds, and a red one to leave, 64 px wide. They stay |
-| A voice room before a join | Its name, who is in it and one button | The same, in one line over the messages |
+| A voice room in the list | A row of 32 px with a speaker and the channel's name, whether anyone is in it or not | The same, under the chat it belongs to, called "Voice room" |
+| A voice room before a join | On a phone a button to join and one to mute | The same in a narrow window, in one line over the messages. In a wide one the list alone |
 
 What follows is Claude's, 2027-01-01, not put to a developer:
 
@@ -390,6 +391,37 @@ Claude's, 2027-01-02, not put to a developer:
 - In a wide window the corner alone says how the call is. In a narrow one, where the room's own chat hides the
   corner, the room says it.
 - There is no button for a camera, a screen, activities or sounds to play, since the page has none of them.
+
+### Joining a voice room, as in Discord
+
+Akira, 2027-01-02, while trying the page: "also the joining of voice should work just like in
+discord". Until then a voice room had a Join button over the messages of its chat, so a join took
+opening the chat first.
+
+What Discord does was read on that day in three places: its help pages, the visit to a voice channel
+named under [The look, from Discord](#the-look-from-discord), and the code that discord.com gives every
+browser.
+
+| What the person does | Discord | The page |
+| --- | --- | --- |
+| A click on a voice channel in the list | Joins at once. What is open beside the list stays open | The same, on the row "Voice room" under a chat. With nothing open beside the list, the chat opens |
+| A click on the channel one is in | Opens it, with its tiles | The same: opens the chat, with the tiles over its messages |
+| A click on another channel while in one | Asks "You sure?", with the other channel's name, Cancel, Confirm and the tick "Don't ask again" | The same question in Kannu's words, with Cancel, Switch and that tick. "Ask me again" in the settings takes the tick back |
+| On a phone, a tap on a channel | Opens it without joining: a button joins, and one beside it mutes first | The same in a narrow window: the chat opens, with both buttons in the line over its messages |
+| The sound at one's own join and leave | The sound of one who comes as the connecting begins, and one of its own at the leave | The two sounds of [people who come and go](design.md#voice-as-in-discord), once the browser is in the room and when the person leaves. Their switch and deafening turn these off too |
+
+What follows is Claude's, 2027-01-02, not put to a developer:
+
+- The row is there for every group this browser is in. While a join waits, for the microphone or for
+  the browser's question on it, the row says "Joining".
+- The focus stays on the row at a join, unless a chat opens with it, and comes back to the row from the
+  button that leaves. In a narrow window it goes from Join to Mute and back.
+- The tick holds in this browser until a sign-out, like the choices on the sound.
+- A switch plays the sound of the join alone. Which sounds Discord plays there was not heard.
+
+Not compared: the phone's sheet, which was read from a help page alone, what Discord does on a second
+click while it still connects, and the sounds by ear. Not run: this way of joining in a browser. The
+tests in Node pass, and those for the browsers are written.
 
 ### What the page showed in a browser
 

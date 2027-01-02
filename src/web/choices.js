@@ -1,5 +1,5 @@
-// What the person chose for the sound of their calls in this browser, for every call and between
-// calls, as CallChoices has it in the apps. Kept until a sign-out by whoever is given each change.
+// What the person chose for their calls in this browser, for every call and between calls, as
+// CallChoices has it in the apps. Kept until a sign-out by whoever is given each change.
 export const NORMAL_VOLUME = 100;
 export const MAX_VOLUME = 200;
 
@@ -14,6 +14,8 @@ const first = () => ({
   suppressesNoise: true,
   // The microphone they picked, by the browser's name for it, or null for the browser's own pick.
   microphone: null,
+  // Whether the page asks before a join that leaves another voice room.
+  asksBeforeSwitch: true,
 });
 
 const within = (percent) => Math.round(Math.min(Math.max(percent, 0), MAX_VOLUME));

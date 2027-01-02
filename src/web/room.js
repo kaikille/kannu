@@ -114,6 +114,7 @@ export class VoiceRoom {
       });
       if (turn !== this.turn) return;
       const stay = this.enter(group);
+      this.play('came');
       try {
         await this.send(stay, { type: 'join' });
       } catch (error) {
@@ -165,7 +166,9 @@ export class VoiceRoom {
     return stay;
   }
 
-  leave() {
+  // `isHeard` is false when nobody is there to hear the sound of it, as when the page goes.
+  leave({ isHeard = true } = {}) {
+    if (this.stay && isHeard) this.play('went');
     this.turn += 1;
     this.joining = null;
     return this.depart();

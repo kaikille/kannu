@@ -15,17 +15,16 @@ test('the first visit makes a key, opens the chats and publishes the account', a
   const browser = new Browser(t, relay);
   const page = await browser.open();
   assert.equal(page.state.screen, 'chats');
-  assert.deepEqual([page.state.account.isSaved, page.state.isKept], [false, false]);
+  assert.equal(page.state.isKept, false);
   await isDone(page);
   const kinds = relay.events.map((event) => event.kind).sort();
   assert.deepEqual(kinds, [10002, 10050, 30443]);
   assert.ok(relay.events.every((event) => event.pubkey === page.state.account.id));
-  await page.hasSavedKey();
   await page.askToKeep();
   page.close();
   const again = await browser.open();
   assert.equal(again.state.account.id, relay.events[0].pubkey);
-  assert.deepEqual([again.state.account.isSaved, again.state.isKept], [true, true]);
+  assert.equal(again.state.isKept, true);
   // The same browser's KeyPackage stands, so nothing new was published.
   await isDone(again);
   assert.equal(relay.events.length, 3);
@@ -243,7 +242,6 @@ test('a key typed in keeps its own lists, and without them the person is asked f
   assert.deepEqual(page.otherKey(page.secretKey()), { problem: 'isOwn' });
   await page.signOut(secretKey);
   assert.equal(page.state.account.npub, signerOf(key).npub);
-  assert.equal(page.state.account.isSaved, true);
   await until('it asks', () => page.state.setup === 'asking', 5);
   assert.deepEqual(relay.events.filter((event) => event.pubkey === signerOf(key).id), []);
   // Nothing is asked of a relay meanwhile, which is no missing connection.

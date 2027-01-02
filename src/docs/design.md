@@ -1238,7 +1238,8 @@ The sound when people come and go:
   already, or a link that comes back.
 - One goes when their leave arrives or the group removed them, after a link to them had connected.
   A lost link alone makes no sound, since the person may be back in a moment.
-- Never for the person's own coming or going.
+- Never for the person's own coming or going, apart from the web version, which follows Discord in
+  this since 2027-01-02, see [its spec](web.md#joining-a-voice-room-as-in-discord).
 - Several of a kind within a second make one sound.
 
 A device outside the room keeps the same record of who joined and left, for the events that
@@ -1709,7 +1710,9 @@ Left out unless Akira asks: the soundboard, voice filters, the overlay over game
 shared screen, sharing a phone's screen, lowering other programs' sound while people speak, and an
 alert when someone starts sharing. Where Discord's pages say nothing Kannu stays as it is: a person
 alone in a room stays in it, nobody hears a sound at their own coming or going, a lost link comes
-back by itself, and the app says before a join that it leaves another room.
+back by itself, and the app says before a join that it leaves another room. The web version asks
+before it leaves another room and plays a sound at the person's own coming and going, both read from
+Discord's own code on 2027-01-02, see [its spec](web.md#joining-a-voice-room-as-in-discord).
 
 The rules below are those of rounds 1, 2 and 3. Each is Claude's, 2026-12-26, for Linux and Windows,
 which share them. Android has those of round 1 since the same day, apart from the keys. The Mac and

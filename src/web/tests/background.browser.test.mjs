@@ -2,7 +2,7 @@
 // KANNU_TEST_RELAY; src/web/CLAUDE.md has the commands.
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
-import { TEXTS, connection, inState } from '../texts.js';
+import { connection, inState, voiceRoomOf } from '../texts.js';
 import { faults, isOff, rates, startCall, until, wait } from './voice.mjs';
 
 const options = { skip: isOff ? 'KANNU_TEST_BROWSER or KANNU_TEST_RELAY is not set' : false };
@@ -21,7 +21,7 @@ test('a call goes on while the page is behind another tab', options, async () =>
   const { host, group } = call;
   const isWhole = async () => (await call.room()).people[0]?.link === 'connected';
   await host.do('room-join', { group });
-  await page.press(TEXTS.join);
+  await page.press(voiceRoomOf('Background'));
   await until('the call is connected', isWhole);
   await page.hide();
   // How late the page's own timers come, by a timer of a second.

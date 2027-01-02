@@ -87,6 +87,18 @@ function drawState(node, connection) {
   node.classList.toggle('is-connected', connection === 'connected');
 }
 
+function drawVoice(node, { name, isHere, isJoining }) {
+  node.classList.toggle('is-here', isHere);
+  change(node, {
+    title: isHere ? TEXTS.showVoiceRoom : TEXTS.joinVoiceRoom,
+    'aria-label': words.voiceRoomOf(name),
+  });
+  change(node.querySelector('.detail'), {}, isJoining ? TEXTS.joining : '');
+}
+
+// A narrow window shows the list and what stands beside it in turns, as page.css has it.
+const isWide = () => matchMedia('(min-width: 45rem)').matches;
+
 const field = (value, label) =>
   make('input', { type: 'text', readOnly: true, autocomplete: 'off', value, 'aria-label': label });
 
@@ -262,6 +274,12 @@ export class View {
     this.home.append(this.notices, this.list, this.foot, this.content);
   }
 
+  focusOn(name) {
+    [...this.home.querySelectorAll('[data-focus]')]
+      .find((one) => one.dataset.focus === name)
+      ?.focus();
+  }
+
   // Opens a chat, the settings or nothing beside the list.
   show(open) {
     const before = this.open;
@@ -271,13 +289,10 @@ export class View {
     this.isSecretShown = false;
     this.drawn = null;
     this.draw(this.session.state);
-    if (open === null)
-      [...this.home.querySelectorAll('[data-focus]')]
-        .find((one) => one.dataset.focus === before)
-        ?.focus();
+    if (open === null) this.focusOn(before);
     else if (open === 'settings') this.content.querySelector('.back').focus();
     // On a phone a field with the focus would bring its keyboard up over the messages.
-    else if (matchMedia('(min-width: 45rem)').matches) this.input?.focus();
+    else if (isWide()) this.input?.focus();
   }
 
   drawHome(state) {
@@ -349,7 +364,7 @@ export class View {
     fill(this.notices, [this.noticeOf(state)]);
   }
 
-  noticeOf({ isConnected, setup, account, isKept, isKeepRefused, chats }) {
+  noticeOf({ isConnected, setup }) {
     const { session } = this;
     const note = (key, said, press, action) => ({
       key,
@@ -365,15 +380,6 @@ export class View {
     if (setup === 'asking')
       return note('asking', TEXTS.askToPublish, () => session.publish(true), TEXTS.publishList);
     if (setup === 'publishing') return note('publishing', TEXTS.publishing);
-    // Whoever has no chat has nothing to lose yet, and the settings say both themselves.
-    if (!chats.length || this.open === 'settings') return null;
-    const save = () => {
-      this.show('settings');
-      this.content.querySelector('.save').focus();
-    };
-    if (!account.isSaved) return note('save', TEXTS.notSaved, save, TEXTS.saveNow);
-    if (!isKept && !isKeepRefused)
-      return note('keep', TEXTS.mayNotLast, () => session.askToKeep(), TEXTS.askToKeep);
     return null;
   }
 
@@ -430,11 +436,18 @@ export class View {
         unread: chat.unread,
         isOpen: this.open === chat.id,
       };
-      const people =
-        room.group === chat.id ? this.peopleOf(room) : (room.seen[chat.id] ?? []).map(seenOf);
+      const isHere = room.group === chat.id;
+      const voice = chat.isIn && { name: value.name, isHere, isJoining: this.joining === chat.id };
+      const people = isHere ? this.peopleOf(room) : (room.seen[chat.id] ?? []).map(seenOf);
       const update = (node) =>
         fill(node, [
           { key: 'row', value, make: () => this.makeRow(chat.id, value) },
+          voice && {
+            key: 'voice',
+            value: voice,
+            make: () => this.makeVoice(chat.id),
+            update: drawVoice,
+          },
           people.length && {
             key: 'people',
             value: people,
@@ -442,7 +455,7 @@ export class View {
             update: (list) => fill(list, people.map((one) => this.rowOf(one, makeLine))),
           },
         ]);
-      return { key: chat.id, value: [value, people], make: () => make('li'), update };
+      return { key: chat.id, value: [value, voice, people], make: () => make('li'), update };
     };
     const none = () => make('li', { className: 'none' }, TEXTS.noChats);
     fill(this.chats, chats.length ? chats.map(rowOf) : [{ key: 'none', make: none }]);
@@ -466,6 +479,28 @@ export class View {
       text('span', preview, { className: 'preview' }),
       unread > 0 && text('span', String(unread), { className: 'count' }),
     );
+  }
+
+  makeVoice(group) {
+    return make(
+      'button',
+      {
+        type: 'button',
+        className: 'voice',
+        onclick: () => this.pressVoice(group),
+        'data-focus': `voice ${group}`,
+      },
+      icon('volume'),
+      text('span', TEXTS.voiceRoom, { className: 'name' }),
+      make('span', { className: 'detail' }),
+    );
+  }
+
+  // As on a voice channel of Discord: the first press joins and leaves what is open as it is, and the
+  // next one opens the room. In a narrow window the first opens it, and its Join joins.
+  pressVoice(group) {
+    if (this.session.state.room.group === group || !isWide()) return this.show(group);
+    return this.join(group);
   }
 
   // The voice room this browser is in, under the list whatever stands beside it. In a narrow window
@@ -788,9 +823,12 @@ export class View {
   // The voice room of the open chat
 
   drawRoom(chat, room, choices) {
-    if (room.group !== chat.id) {
+    const isAway = room.group !== chat.id;
+    this.roomBar.classList.toggle('is-away', isAway);
+    if (isAway) {
+      const { isMuted, isDeafened } = choices;
       const isJoining = this.joining === chat.id;
-      const value = [room.seen[chat.id] ?? [], room.group !== null, isJoining, chat.isIn];
+      const value = [room.seen[chat.id] ?? [], isJoining, chat.isIn, { isMuted, isDeafened }];
       fill(this.roomBar, [{ key: 'away', value, make: () => this.makeAway(chat, ...value) }]);
       return;
     }
@@ -830,8 +868,13 @@ export class View {
     ]);
   }
 
-  // Join gives its focus to Mute, the first of these, and Leave gives it back to Join.
+  // Join gives its focus to Mute, the first of these, and Leave gives it back to Join, or in a wide
+  // window to the room's row in the list.
   controls(room) {
+    const leave = () => {
+      this.session.room.leave();
+      if (isWide()) this.focusOn(`voice ${room.group}`);
+    };
     const switchSound = () => {
       this.isSoundOpen = !this.isSoundOpen;
       this.draw(this.session.state);
@@ -850,7 +893,7 @@ export class View {
       {
         key: 'leave',
         make: () =>
-          iconButton('hangUp', TEXTS.leave, () => this.session.room.leave(), {
+          iconButton('hangUp', TEXTS.leave, leave, {
             className: 'leave',
             'data-focus': 'room',
           }),
@@ -858,30 +901,40 @@ export class View {
     ];
   }
 
-  makeAway({ id }, seen, isElsewhere, isJoining, isIn) {
+  // In a narrow window alone, where the list is out of sight.
+  makeAway({ id }, seen, isJoining, isIn, closed) {
+    const [mute] = this.toggles(closed, ['away-mute', 'away-deafen']);
     return make(
       'div',
       { className: 'room-head' },
-      make(
-        'div',
-        {},
-        text('p', seen.length ? words.peopleInRoom(seen) : TEXTS.voiceRoom),
-        isElsewhere && isIn && text('p', TEXTS.leavesOther, { className: 'detail' }),
+      text('p', seen.length ? words.peopleInRoom(seen) : TEXTS.voiceRoom),
+      buttons(
+        mute.make(),
+        // A disabled button would lose the focus.
+        button(isJoining ? TEXTS.joining : TEXTS.join, () => isJoining || this.join(id), {
+          className: 'join',
+          disabled: !isIn,
+          'aria-disabled': isJoining ? 'true' : null,
+          'data-focus': 'room',
+        }),
       ),
-      // A disabled button would lose the focus.
-      button(isJoining ? TEXTS.joining : TEXTS.join, () => isJoining || this.join(id), {
-        className: 'join',
-        disabled: !isIn,
-        'aria-disabled': isJoining ? 'true' : null,
-        'data-focus': 'room',
-      }),
     );
   }
 
-  async join(group) {
+  // Someone who is in another voice room is asked first, unless they want no question.
+  join(group) {
+    const { room, choices, chats } = this.session.state;
+    if (this.joining === group) return null;
+    if (room.group === null || !choices.asksBeforeSwitch) return this.enterRoom(group);
+    const titleOf = (id) => words.title(chats.find((one) => one.id === id) ?? {});
+    return this.askToSwitch(group, titleOf(room.group), titleOf(group));
+  }
+
+  async enterRoom(group) {
     this.joining = group;
     this.isSoundOpen = false;
-    this.draw(this.session.state);
+    if (this.open === null) this.show(group);
+    else this.draw(this.session.state);
     await this.session.join(group);
     if (this.joining === group) this.joining = null;
     await this.findMicrophones();
@@ -1027,9 +1080,9 @@ export class View {
     );
   }
 
-  drawSettings({ account, isKept, isKeepRefused }) {
+  drawSettings({ account, choices, isKept, isKeepRefused }) {
     const { session, isSecretShown } = this;
-    const { id, npub, name, isNamed, isSaved } = account;
+    const { id, npub, name, isNamed } = account;
     const hint = (said) => text('p', said, { className: 'detail' });
     const part = (key, value, heading, content) => ({
       key,
@@ -1047,15 +1100,22 @@ export class View {
         hint(TEXTS.kannuIdHint),
         this.makeKannuId(npub),
       ]),
-      part('recovery-key', [isSaved, isSecretShown], TEXTS.recoveryKey, () => [
+      part('recovery-key', isSecretShown, TEXTS.recoveryKey, () => [
         hint(TEXTS.recoveryKeyHint),
-        ...this.makeRecoveryKey(isSaved),
+        ...this.makeRecoveryKey(),
       ]),
       !isKept &&
         part('keep', isKeepRefused, TEXTS.staySigned, () => [
           hint(isKeepRefused ? TEXTS.keepRefused : TEXTS.mayNotLast),
           !isKeepRefused &&
             button(TEXTS.askToKeep, () => session.askToKeep(), { className: 'second' }),
+        ]),
+      !choices.asksBeforeSwitch &&
+        part('switching', null, TEXTS.voiceRoom, () => [
+          hint(TEXTS.switchesAtOnce),
+          button(TEXTS.askAgain, () => session.choices.change({ asksBeforeSwitch: true }), {
+            className: 'second',
+          }),
         ]),
       part('leaving', null, TEXTS.leaving, () => [
         hint(TEXTS.leavingHint),
@@ -1126,7 +1186,7 @@ export class View {
     this.nameDrawn = chosen;
   }
 
-  makeRecoveryKey(isSaved) {
+  makeRecoveryKey() {
     const { session, isSecretShown } = this;
     const said = make('p', { className: 'detail', role: 'status', hidden: true });
     const copy = async () => {
@@ -1144,13 +1204,12 @@ export class View {
     return [
       isSecretShown && field(session.secretKey(), TEXTS.recoveryKey),
       buttons(
-        button(TEXTS.copyRecoveryKey, copy, { className: 'save' }),
+        button(TEXTS.copyRecoveryKey, copy),
         button(
           isSecretShown ? TEXTS.hide : TEXTS.showRecoveryKey,
           () => showSecret(!isSecretShown),
           { className: 'second', 'data-focus': 'recovery-key' },
         ),
-        !isSaved && button(TEXTS.savedIt, () => session.hasSavedKey(), { className: 'second' }),
       ),
       said,
     ];
@@ -1250,6 +1309,24 @@ export class View {
     const form = this.makeAsking({ label, action, doing, leave, take });
     const chat = this.session.state.chats.find(({ id }) => id === group);
     this.ask(words.inviteTo(words.title(chat)), [text('p', TEXTS.inviteHint), form]);
+  }
+
+  askToSwitch(group, from, to) {
+    const { choices } = this.session;
+    const yes = button(TEXTS.switchRoom, () => {
+      this.closeDialog();
+      this.enterRoom(group);
+    });
+    const notAgain = make(
+      'label',
+      { className: 'tick' },
+      make('input', {
+        type: 'checkbox',
+        onchange: ({ target }) => choices.change({ asksBeforeSwitch: !target.checked }),
+      }),
+      TEXTS.notAgain,
+    );
+    this.ask(TEXTS.switchQuestion, [text('p', words.switchBody(from, to)), notAgain], yes);
   }
 
   askToStartOver() {

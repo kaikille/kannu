@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { shortKey } from '../names.js';
 import { MARK } from '../session.js';
-import { TEXTS, changeVolumeOf, connection, groupProblem, inState, invited, nameProblem, percent } from '../texts.js';
+import { TEXTS, changeVolumeOf, connection, groupProblem, inState, invited, nameProblem, percent, switchBody } from '../texts.js';
 import { View } from '../view.js';
 import { listeners, pressKeys } from './document.mjs';
 import { Browser, isDone, pair, quick, text } from './pages.mjs';
@@ -50,11 +50,11 @@ test('the first visit draws the chats, and a start with a mute that was kept doe
   assert.equal(page.session.state.screen, 'chats');
   assert.deepEqual([page.view.cover.hidden, page.view.home.hidden], [true, false]);
   assert.match(page.root.everything, new RegExp(TEXTS.noChats));
-  // The way to a first chat and nothing else: no advice on an account with nothing in it yet.
+  // The way to a first chat and nothing else.
   const { npub } = page.session.state.account;
   assert.equal(page.view.content.querySelector('input').value, npub);
   assert.ok(page.button(TEXTS.copyKannuId));
-  assert.ok(!page.button(TEXTS.saveNow) && !page.button(TEXTS.askToKeep));
+  assert.ok(!page.button(TEXTS.askToKeep));
   await isDone(page.session);
   page.session.choices.switchMute();
   await page.session.store.setValue('after', 1);
@@ -198,7 +198,7 @@ test('a name is typed in the settings, and what is typed stays until it is saved
   assert.ok(isSaid(nameProblem('notPublished')) && !isSaid(nameProblem('tooLong')));
   // Whatever else is drawn anew, the field is the same one.
   await page.press(TEXTS.showRecoveryKey);
-  await session.hasSavedKey();
+  await session.showAll();
   assert.equal(view.content.querySelector('.name-form'), form);
   assert.deepEqual([input.value, heading()], [' Sam ', madeUp]);
   relay.refused.clear();
@@ -240,9 +240,9 @@ test('a first group is made from the empty page, and a friend is invited at the 
   // A second press meanwhile does nothing.
   await form().fire('submit');
   await making;
-  // The question is gone, and the group is open with its voice room at hand.
+  // The question is gone, and the group is open with its voice room in the list.
   assert.deepEqual([form(), session.state.chats.length, view.open], [null, 1, session.state.chats[0].id]);
-  assert.ok(view.content.button(TEXTS.join));
+  assert.ok(view.chats.button(TEXTS.voiceRoom));
   await page.press(TEXTS.invite);
   await type(session.secretKey());
   assert.ok(isSaid(invited('isRecoveryKey')));
@@ -284,45 +284,137 @@ test('only an admin is offered to invite', async (t) => {
   assert.ok(other.button(TEXTS.invite));
 });
 
-test('with a chat comes one piece of advice at a time, until each is settled', async (t) => {
+test('nothing over the page asks to save the key or to stay signed in, and the settings have both', async (t) => {
   const { page } = await together(t);
   const { session, view } = page;
-  const advice = () => view.notices.children.map((one) => one.button(TEXTS.saveNow)?.textContent ?? one.textContent);
-  assert.deepEqual(advice(), [TEXTS.saveNow]);
-  await page.press(TEXTS.saveNow);
-  assert.deepEqual([view.open, advice()], ['settings', []]);
-  assert.equal(document.activeElement, view.content.button(TEXTS.copyRecoveryKey));
-  await page.press(TEXTS.savedIt);
-  assert.equal(page.button(TEXTS.savedIt), undefined);
-  await page.press(TEXTS.back);
-  assert.equal(document.activeElement, view.me.button(TEXTS.settings));
+  const said = () => view.notices.children.map((one) => one.textContent);
+  assert.deepEqual([session.state.chats.length, session.state.isKept, said()], [1, false, []]);
+  await page.press(TEXTS.settings);
+  assert.deepEqual(said(), []);
+  assert.ok(page.button(TEXTS.copyRecoveryKey));
   // A browser that says no is not asked again at every look.
   session.askToKeep = async () => session.set({ isKept: false, isKeepRefused: true });
   await page.press(TEXTS.askToKeep);
-  assert.deepEqual(advice(), []);
-  await page.press(TEXTS.settings);
-  assert.ok(view.content.textContent.includes(TEXTS.keepRefused));
+  assert.ok(!page.button(TEXTS.askToKeep) && view.content.textContent.includes(TEXTS.keepRefused));
   session.set({ isConnected: false });
-  assert.deepEqual(advice(), [TEXTS.noConnection]);
+  assert.deepEqual(said(), [TEXTS.noConnection]);
   assert.ok(view.me.textContent.includes(TEXTS.offline));
 });
 
-test('joining and leaving keep the focus where the next press belongs', async (t) => {
-  const { page } = await together(t);
-  const focused = () => {
-    const { activeElement } = document;
-    return activeElement.textContent || activeElement.attributes.get('aria-label');
-  };
+// Two groups of one person's own, with nothing open beside the list, and what the tests press.
+async function inTwoGroups(t) {
+  const page = await opened(new Browser(t, new MemoryRelay()));
+  const { session, view } = page;
+  await isDone(session);
+  const groups = [];
+  for (const name of ['Friday', 'Saturday']) groups.push((await session.createGroup(name)).group);
+  const voice = (group) =>
+    view.chats.querySelectorAll('.voice').find((one) => one.dataset.focus === `voice ${group}`);
+  const isIn = (group) => until('the page is in the room', () => session.state.room.group === group, 5);
+  return { page, session, view, groups, voice, isIn };
+}
+
+// Makes the window narrow until the test is over.
+function narrow(t) {
+  const { matchMedia } = globalThis;
+  globalThis.matchMedia = () => ({ matches: false });
+  t.after(() => (globalThis.matchMedia = matchMedia));
+}
+
+test('a press on a voice room in the list joins it, and the next one opens it', async (t) => {
+  const { session, view, groups, voice, isIn } = await inTwoGroups(t);
+  const [friday, saturday] = groups;
+  view.show(saturday);
+  assert.equal(voice(friday).title, TEXTS.joinVoiceRoom);
+  voice(friday).focus();
+  const pressed = voice(friday).press();
+  assert.match(voice(friday).textContent, new RegExp(TEXTS.joining));
+  await pressed;
+  await isIn(friday);
+  // What was open stays, and so does the focus.
+  assert.equal(view.open, saturday);
+  assert.equal(document.activeElement, voice(friday));
+  assert.ok(voice(friday).classList.contains('is-here') && !voice(saturday).classList.contains('is-here'));
+  assert.equal(voice(friday).title, TEXTS.showVoiceRoom);
+  assert.match(view.call.textContent, /Friday/);
+  await voice(friday).press();
+  assert.deepEqual([view.open, session.state.room.group], [friday, friday]);
+  assert.ok(view.roomBar.querySelector('.tiles'));
+  await view.roomBar.button(TEXTS.leave).press();
+  assert.deepEqual([session.state.room.group, document.activeElement], [null, voice(friday)]);
+});
+
+test('with nothing open beside the list, a join opens the chat', async (t) => {
+  const { view, groups, voice, isIn } = await inTwoGroups(t);
+  assert.equal(view.open, null);
+  await voice(groups[0]).press();
+  await isIn(groups[0]);
+  assert.equal(view.open, groups[0]);
+});
+
+test('another voice room is joined after a question, until the person wants none', async (t) => {
+  const { page, session, groups, voice, isIn } = await inTwoGroups(t);
+  const [friday, saturday] = groups;
+  await voice(friday).press();
+  await isIn(friday);
+  await voice(saturday).press();
+  const question = page.dialogs.querySelector('dialog');
+  assert.ok(question.textContent.includes(switchBody('Friday', 'Saturday')));
+  await page.press(TEXTS.cancel);
+  assert.deepEqual([page.dialogs.querySelector('dialog'), session.state.room.group], [null, friday]);
+  await voice(saturday).press();
+  await page.press(TEXTS.switchRoom);
+  await isIn(saturday);
+  await voice(friday).press();
+  const tick = page.dialogs.querySelector('input');
+  tick.checked = true;
+  await tick.fire('change');
+  await page.press(TEXTS.switchRoom);
+  await isIn(friday);
+  await voice(saturday).press();
+  assert.equal(page.dialogs.querySelector('dialog'), null);
+  await isIn(saturday);
+  await page.press(TEXTS.settings);
+  await page.press(TEXTS.askAgain);
+  assert.ok(!page.button(TEXTS.askAgain));
+  await voice(friday).press();
+  assert.ok(page.button(TEXTS.switchRoom));
+});
+
+test('in a narrow window a voice room opens first, with Join and Mute', async (t) => {
+  const { page, session, view, groups, voice, isIn } = await inTwoGroups(t);
+  narrow(t);
+  await voice(groups[0]).press();
+  assert.deepEqual([view.open, session.state.room.group], [groups[0], null]);
+  assert.ok(view.roomBar.classList.contains('is-away'));
+  await view.roomBar.button(TEXTS.mute).press();
+  assert.ok(session.choices.state.isMuted && view.roomBar.button(TEXTS.unmute));
+  await view.roomBar.button(TEXTS.unmute).press();
+  view.roomBar.button(TEXTS.join).focus();
   await page.press(TEXTS.join);
-  assert.equal(focused(), TEXTS.mute);
-  assert.ok(page.view.home.classList.contains('is-in-room'));
-  await page.view.roomBar.button(TEXTS.leave).press();
-  assert.equal(focused(), TEXTS.join);
-  assert.ok(!page.view.home.classList.contains('is-in-room'));
-  await page.press(TEXTS.join);
+  await isIn(groups[0]);
+  assert.ok(!view.roomBar.classList.contains('is-away'));
+  assert.equal(document.activeElement, view.roomBar.button(TEXTS.mute));
+  await view.roomBar.button(TEXTS.leave).press();
+  assert.equal(document.activeElement, view.roomBar.button(TEXTS.join));
+});
+
+test('a group this browser is not in has no voice room in the list', async (t) => {
+  const { session, groups, voice } = await inTwoGroups(t);
+  const [friday, saturday] = groups;
+  session.set({ chats: session.state.chats.map((one) => (one.id === friday ? { ...one, isIn: false } : one)) });
+  assert.deepEqual([voice(friday), Boolean(voice(saturday))], [undefined, true]);
+});
+
+test('the corner leaves the room and keeps the focus', async (t) => {
+  const { page, view, groups, voice, isIn } = await inTwoGroups(t);
+  await voice(groups[0]).press();
+  await isIn(groups[0]);
+  assert.ok(view.home.classList.contains('is-in-room'));
   await page.view.call.button(TEXTS.leave).press();
-  assert.equal(document.activeElement, page.view.me.querySelector('button'));
-  assert.equal(page.view.call.textContent, '');
+  assert.equal(document.activeElement, view.me.querySelector('button'));
+  assert.equal(view.call.textContent, '');
+  assert.ok(!view.home.classList.contains('is-in-room'));
 });
 
 test('who is in the voice room stands under its chat, and in a tile each in the open room', async (t) => {
@@ -340,7 +432,7 @@ test('who is in the voice room stands under its chat, and in a tile each in the 
   // From outside the room nothing tells more than who is there.
   assert.deepEqual([names(lines()), states(lines()), marks(lines())], [[name], [''], [0]]);
   assert.match(roomBar.textContent, new RegExp(name));
-  await page.press(TEXTS.join);
+  await page.press(TEXTS.voiceRoom);
   await until('ann has a tile', () => names(tiles()).includes(name), 5);
   assert.deepEqual([names(tiles()), names(lines())], [[TEXTS.you, name], [TEXTS.you, name]]);
   for (const [press, state, marked] of [
@@ -374,7 +466,7 @@ test('the picker of a microphone starts at the system default and goes back to i
   const { page } = await together(t);
   const { choices, engine } = page.session;
   engine.microphones = async () => [{ id: 'desk', name: 'Desk' }];
-  await page.press(TEXTS.join);
+  await page.press(TEXTS.voiceRoom);
   assert.equal(page.root.querySelector('select'), null);
   await page.press(TEXTS.sound);
   const pick = page.root.querySelector('select');
