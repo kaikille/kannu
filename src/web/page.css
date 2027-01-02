@@ -435,8 +435,7 @@ header button {
 }
 
 .row .name,
-.row .preview,
-.row .people {
+.row .preview {
   overflow: hidden;
   text-overflow: ellipsis;
 }
@@ -459,10 +458,63 @@ header button {
   display: none;
 }
 
-.row .people {
-  grid-column: 2 / -1;
-  color: var(--accent);
+/* Who is in a chat's voice room, one on a line under it */
+.inside {
+  display: grid;
+  padding: 0.125rem 0.5rem 0.25rem 2.75rem;
+}
+
+.inside li {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2rem;
+  color: var(--muted);
   font-size: 0.875rem;
+}
+
+.inside .picture {
+  width: 1.5rem;
+  height: 1.5rem;
+  font-size: 0.75rem;
+}
+
+.inside .name {
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.inside .is-waiting .picture,
+.tiles .is-waiting .picture {
+  opacity: 0.5;
+}
+
+/* What the marks and the ring around a picture show is there in words for a screen reader. */
+.inside .detail,
+.tiles li:not(.is-waiting) .detail {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.mark {
+  display: grid;
+}
+
+.mark:empty {
+  display: none;
+}
+
+.mark .icon {
+  width: 1rem;
+  height: 1rem;
 }
 
 .count {
@@ -582,7 +634,7 @@ header button {
 }
 
 .me.is-speaking .picture,
-ul.people li.is-speaking .picture {
+.inside .is-speaking .picture {
   box-shadow:
     0 0 0 2px var(--raised),
     0 0 0 4px var(--accent);
@@ -735,53 +787,166 @@ ul.people li.is-speaking .picture {
   gap: 0.5rem 1rem;
 }
 
-.mute.is-closed {
-  background: var(--alert);
-}
-
-.mute.is-speaking {
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 45%, transparent);
-}
-
-ul.people {
-  display: grid;
-  max-height: 30dvh;
+.tiles {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.5rem;
+  max-height: 45dvh;
   overflow-y: auto;
 }
 
-ul.people li {
+.tiles li {
+  position: relative;
   display: grid;
-  grid-template-columns: auto minmax(6rem, 14rem) minmax(7rem, 1fr) minmax(5rem, 10rem) 4rem;
-  align-items: center;
-  gap: 0.75rem;
-  padding: 0.3rem 0.25rem;
+  flex: 0 1 15rem;
+  place-items: center;
+  min-width: 10rem;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border-radius: 0.5rem;
+  background: color-mix(in srgb, var(--text) 9%, var(--side));
 }
 
-ul.people .name {
+.tiles .is-speaking {
+  box-shadow: inset 0 0 0 3px var(--accent);
+}
+
+.tiles .picture {
+  width: 4rem;
+  height: 4rem;
+  font-size: 1.75rem;
+}
+
+.tiles .tag {
+  position: absolute;
+  bottom: 0.5rem;
+  left: 0.5rem;
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  max-width: calc(100% - 3.5rem);
+  padding: 0.125rem 0.5rem;
+  border-radius: 0.5rem;
+  background: var(--raised);
+  font-size: 0.875rem;
+}
+
+.tiles .name {
   overflow: hidden;
+  font-weight: 500;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-ul.people input {
+.tiles .is-waiting .detail {
+  position: absolute;
+  top: 0.5rem;
+  font-size: 0.875rem;
+}
+
+.tiles .nobody {
+  padding: 1rem;
+  border: 1px dashed var(--line);
+  background: none;
+  color: var(--muted);
+  text-align: center;
+}
+
+/* How loud one person is: a button in the corner of their tile, and a slider over its top */
+
+.volume summary {
+  position: absolute;
+  right: 0.5rem;
+  bottom: 0.5rem;
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.25rem;
+  border-radius: 0.5rem;
+  background: var(--raised);
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 0.875rem;
+  line-height: 1;
+}
+
+.volume summary:hover,
+.volume[open] summary {
+  color: var(--text);
+}
+
+.volume summary .icon {
+  width: 1rem;
+  height: 1rem;
+}
+
+.volume .set:empty,
+.volume[open] .set {
+  display: none;
+}
+
+.volume div {
+  position: absolute;
+  inset: 0.5rem 0.5rem auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 3.25rem;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.25rem 0.5rem;
+  border-radius: 0.5rem;
+  background: var(--raised);
+}
+
+.volume input {
   width: 100%;
   margin: 0;
 }
 
 .percent {
-  font-size: 0.9rem;
+  font-size: 0.875rem;
   text-align: right;
 }
 
-.sound summary {
-  color: var(--accent);
-  cursor: pointer;
+.controls {
+  display: flex;
+  justify-content: center;
+  gap: 0.5rem;
+}
+
+.controls .icon-button {
+  width: 2.75rem;
+  height: 2.75rem;
+}
+
+.controls .icon-button:not(.is-closed, .leave) {
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+  color: var(--text);
+}
+
+.controls .icon-button:not(.is-closed, .leave):hover,
+.controls [aria-expanded='true'] {
+  background: color-mix(in srgb, var(--text) 16%, transparent);
+}
+
+.controls .leave {
+  width: 4rem;
+  background: var(--alert);
+  color: var(--back);
+}
+
+.controls .leave:hover {
+  background: color-mix(in srgb, var(--alert) 85%, var(--text));
+}
+
+.sound {
+  justify-self: center;
+  width: min(24rem, 100%);
 }
 
 .sound label {
   display: grid;
   gap: 0.25rem;
-  max-width: 24rem;
   margin-top: 0.5rem;
 }
 
@@ -991,9 +1156,20 @@ ul.people input {
   .menu button {
     min-height: 2.75rem;
   }
+
+  .volume summary {
+    padding: 0.625rem;
+  }
 }
 
-/* A narrow window shows the list and what stands beside it in turns. */
+/* A narrow window shows the list and what stands beside it in turns. In a wide one the corner says
+   how the call is, so the open room does not. */
+
+@media (width >= 45rem) {
+  .room .call-state {
+    display: none;
+  }
+}
 
 @media (width < 45rem) {
   .home {
@@ -1044,16 +1220,8 @@ ul.people input {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  ul.people li {
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    gap: 0.1rem 0.75rem;
-  }
-
-  ul.people li .picture {
-    grid-row: 1 / span 2;
-  }
-
-  ul.people li input {
-    grid-column: 2;
+  .tiles li {
+    flex-basis: calc(50% - 0.25rem);
+    aspect-ratio: 4 / 3;
   }
 }

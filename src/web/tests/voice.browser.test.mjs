@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
-import { TEXTS, connection, inState, peopleInRoom, percent, volumeOf } from '../texts.js';
+import { TEXTS, changeVolumeOf, connection, inState, peopleInRoom, percent, volumeOf } from '../texts.js';
 import {
   HEARD, beginnings, countsOf, delays, faults, gate, isFirefox, isOff, middle, rates, startCall, until, wait,
 } from './voice.mjs';
@@ -42,7 +42,7 @@ after(() => call?.end());
 
 test('the page joins the room an app is in, and sound goes both ways', options, async () => {
   await call.host.do('room-join', { group: call.group });
-  const seen = peopleInRoom([], false);
+  const seen = peopleInRoom([]);
   await page.sees(seen);
   app = (await page.text()).split('\n').find((one) => one.startsWith(seen)).slice(seen.length);
   assert.match(app, /^\p{L}+( \p{L}+)+$/u);
@@ -61,8 +61,9 @@ test('the page joins the room an app is in, and sound goes both ways', options, 
   say('the addresses in the page\'s description', addresses);
   say('round trip in ms', trip * 1000);
   assert.ok(addresses.every((one) => /^(127\.|::1$|192\.0\.2\.1$|.+\.local$)/.test(one)), addresses.join(' '));
-  await page.press(TEXTS.sound);
   await picture('room');
+  await page.press(TEXTS.sound);
+  await picture('room-sound');
 });
 
 // Each side is timed with the other muted: with both sending, the canceller of echoes takes some of
@@ -168,9 +169,11 @@ test('the volume of a person', options, async () => {
       gain.disconnect(analyser);
       return { volume: player.volume, muted: player.muted, gain: gain.gain.value, peak: Math.max(...samples.map(Math.abs)) };
     });
+  await page.press(changeVolumeOf(app));
   await set(50);
   assert.deepEqual(await heard(), { volume: 0.5, muted: false });
   await set(200);
+  await picture('room-volume');
   const loud = await heard();
   say('at 200 %', loud);
   assert.deepEqual([loud.muted, loud.gain], [true, 2]);
@@ -179,6 +182,7 @@ test('the volume of a person', options, async () => {
   await page.press(percent(200));
   await page.sees(percent(100));
   assert.deepEqual((await heard()).muted, false);
+  await page.press(changeVolumeOf(app));
 });
 
 test('another microphone, and noise suppression off', options, async () => {

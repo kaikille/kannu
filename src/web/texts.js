@@ -69,6 +69,7 @@ export const TEXTS = {
   noMessages: 'No messages yet',
 
   voiceRoom: 'Voice room',
+  inVoiceRoom: 'In the voice room',
   join: 'Join',
   joining: 'Joining',
   leave: 'Leave',
@@ -79,8 +80,8 @@ export const TEXTS = {
   unmute: 'Unmute',
   deafen: 'Deafen',
   undeafen: 'Undeafen',
-  deafenHint: 'Hear nobody, and nobody hears you (Ctrl+Shift+D)',
-  undeafenHint: 'Hear the others again (Ctrl+Shift+D)',
+  deafenHint: 'Hear nobody, and nobody hears you',
+  undeafenHint: 'Hear the others again',
   you: 'You',
   speaking: 'Speaking',
   muted: 'Muted',
@@ -156,6 +157,7 @@ export const initial = (name) =>
 export const invitedBy = (from) => `From ${from}`;
 export const unread = (name, count) => `${name}, ${count} unread`;
 export const volumeOf = (name) => `Volume of ${name}`;
+export const changeVolumeOf = (name) => `Change the volume of ${name}`;
 export const percent = (value) => `${value} %`;
 export const withKeys = (text, keys) => `${text} (${keys})`;
 export const inState = (state) => `${TEXTS.voiceRoom}: ${state}`;
@@ -180,11 +182,8 @@ export const nameProblem = (why) =>
 export const person = ({ name, isOwnAccount }) =>
   isOwnAccount ? 'You, on another device' : name || 'A member';
 
-// Who is in a room, this person first while they are in it.
-export function peopleInRoom(people, isThere) {
-  const names = people.map(person);
-  return `In the room: ${listed(isThere ? [TEXTS.you, ...names] : names)}`;
-}
+// Who is in a room that this browser is not in.
+export const peopleInRoom = (people) => `In the room: ${listed(people.map(person))}`;
 
 export const connection = (value) =>
   ({

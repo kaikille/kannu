@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { shortKey } from '../names.js';
 import { MARK } from '../session.js';
-import { TEXTS, nameProblem } from '../texts.js';
+import { TEXTS, changeVolumeOf, connection, inState, nameProblem, percent } from '../texts.js';
 import { View } from '../view.js';
 import { listeners, pressKeys } from './document.mjs';
 import { Browser, isDone, pair, quick, text } from './pages.mjs';
@@ -243,7 +243,10 @@ test('with a chat comes one piece of advice at a time, until each is settled', a
 
 test('joining and leaving keep the focus where the next press belongs', async (t) => {
   const { page } = await together(t);
-  const focused = () => document.activeElement.textContent;
+  const focused = () => {
+    const { activeElement } = document;
+    return activeElement.textContent || activeElement.attributes.get('aria-label');
+  };
   await page.press(TEXTS.join);
   assert.equal(focused(), TEXTS.mute);
   assert.ok(page.view.home.classList.contains('is-in-room'));
@@ -256,11 +259,58 @@ test('joining and leaving keep the focus where the next press belongs', async (t
   assert.equal(page.view.call.textContent, '');
 });
 
+test('who is in the voice room stands under its chat, and in a tile each in the open room', async (t) => {
+  const { ann, ben, page, group } = await together(t);
+  const { roomBar, chats } = page.view;
+  const name = ann.state.account.name;
+  const lines = () => chats.querySelectorAll('.inside').flatMap((list) => list.children);
+  const tiles = () => roomBar.querySelectorAll('.tiles').flatMap((list) => list.children);
+  const names = (all) => all.map((one) => one.querySelector('.name')?.textContent);
+  const states = (all) => all.map((one) => one.querySelector('.detail').textContent);
+  const marks = (all) => all.map((one) => one.querySelector('.mark').children.length);
+  assert.deepEqual(lines(), []);
+  await ann.join(group);
+  await until('ann is seen', () => lines().length === 1, 5);
+  // From outside the room nothing tells more than who is there.
+  assert.deepEqual([names(lines()), states(lines()), marks(lines())], [[name], [''], [0]]);
+  assert.match(roomBar.textContent, new RegExp(name));
+  await page.press(TEXTS.join);
+  await until('ann has a tile', () => names(tiles()).includes(name), 5);
+  assert.deepEqual([names(tiles()), names(lines())], [[TEXTS.you, name], [TEXTS.you, name]]);
+  for (const [press, state, marked] of [
+    [TEXTS.mute, TEXTS.muted, 1],
+    [TEXTS.deafen, TEXTS.deafened, 1],
+    [TEXTS.undeafen, TEXTS.muted, 1],
+    [TEXTS.unmute, '', 0],
+  ]) {
+    await roomBar.button(press).press();
+    for (const all of [tiles(), lines()]) assert.deepEqual([states(all)[0], marks(all)[0]], [state, marked]);
+  }
+  // A person's volume is in their own tile, and the slider outlives each change.
+  const [own, other] = tiles();
+  assert.equal(own.querySelector('input'), null);
+  assert.equal(other.querySelector('summary').attributes.get('aria-label'), changeVolumeOf(name));
+  const slider = other.querySelector('input');
+  slider.value = '150';
+  await slider.fire('input');
+  assert.equal(ben.choices.volume(ann.state.account.id), 150);
+  assert.deepEqual([tiles()[1], other.querySelector('input')], [other, slider]);
+  assert.equal(other.querySelector('.set').textContent, percent(150));
+  await other.querySelector('.percent').press();
+  assert.deepEqual([slider.value, other.querySelector('.set').textContent], ['100', '']);
+  await ann.room.leave();
+  await until('ann is gone', () => names(lines()).length === 1, 5);
+  assert.ok(roomBar.textContent.includes(TEXTS.nobodyElse));
+  assert.ok(page.view.call.textContent.includes(inState(connection('alone'))));
+});
+
 test('the picker of a microphone starts at the system default and goes back to it', async (t) => {
   const { page } = await together(t);
   const { choices, engine } = page.session;
   engine.microphones = async () => [{ id: 'desk', name: 'Desk' }];
   await page.press(TEXTS.join);
+  assert.equal(page.root.querySelector('select'), null);
+  await page.press(TEXTS.sound);
   const pick = page.root.querySelector('select');
   const options = pick.querySelectorAll('option');
   assert.deepEqual(options.map((one) => one.textContent), [TEXTS.systemDefault, 'Desk']);

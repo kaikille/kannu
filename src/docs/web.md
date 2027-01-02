@@ -252,7 +252,8 @@ after it were read.
 **Who talks while something else is shown.** The corner under the list holds the person's picture and
 name with the buttons for mute, deafen and the settings, and over them, while in a room, its state, its
 name and a button that leaves it. In a narrow window the corner is under the list, and while in a room
-under whatever else is shown, but for the room's own chat, which has the same buttons at its top.
+under whatever else is shown, but for the room's own chat, which has the same buttons under the people in
+the room.
 
 **Names.** A person's name comes from their public profile, the display name before the name, as in
 MDK. For one without, the page makes up the name that MDK does, such as "Quiet Badger", from MDK's own
@@ -313,7 +314,11 @@ What was read from Discord in Chrome that day, dark, at 1424 x 691, its layout a
 | The list | 303 px wide, rows of 32 px | 272 to 320 px. Rows of a chat are higher, since they hold its picture and its newest message |
 | Messages | All from the left, with a round picture of 40 px, the name and the time over the text, and the date in a thin line | The same, with no bubbles |
 | The field for a message | A box 8 px from the edges | The same, with a Send button |
-| A voice room | Its state, its name and a button to leave, over the person in the same box | The same |
+| A voice room, in the corner | Its state, its name and a button to leave, over the person in the same box | The same |
+| Who is in a voice room, in the list | A row of 32 px for each under the channel, set in, with a round picture of 24 px, the name at 14 px and marks of 16 px for a microphone and a sound that are off. While one is in it, the time since the join | The same rows under the chat, with one mark and no time |
+| The open voice room | A tile of 16 to 9 for each person, up to 512 px wide, 8 px apart with corners of 8 px, a round picture of 80 px in the middle and at the bottom left a label of 32 px with the mark. The name joins it while the pointer is over the room | Tiles of that shape, 240 px wide at most, with a picture of 64 px and the name always on the label |
+| Its buttons | In the middle under the tiles, 50 px high: the microphone and the camera, each with an arrow to its settings, sharing, activities and sounds, and a red one to leave, 66 px wide. They fade out while the pointer rests | In the same place, 44 px high: mute, deafen, the microphone and sounds, and a red one to leave, 64 px wide. They stay |
+| A voice room before a join | Its name, who is in it and one button | The same, in one line over the messages |
 
 What follows is Claude's, 2027-01-01, not put to a developer:
 
@@ -331,6 +336,24 @@ What follows is Claude's, 2027-01-01, not put to a developer:
   the place of "Edit profile" stands "Change name", since 2027-01-02, as the name is all there is to
   edit: a picture waits for a decision on who learns that it was looked at. The green and the red are
   the guests' page's.
+
+The rows on the open voice room, its buttons and the list were read on 2027-01-02, from a voice channel of
+that test server, dark, at 1424 x 728, by Akira's "Yes, join muted", the answer to "May I join [a test
+channel] on Discord as you in your Chrome, muted, for about 5 minutes, to see its layout?". Nobody else was
+in it, so how Discord marks who speaks, and where it keeps a person's volume, was not seen. What follows is
+Claude's, 2027-01-02, not put to a developer:
+
+- A chat of Kannu is a text chat and a voice room in one, so the tiles stand over the messages and take 45
+  percent of the window's height at most. More people than fit are scrolled to.
+- Who speaks has a green ring, around the tile and around the picture in the list, as in the corner.
+- One mark stands for both states, since a deafened person is muted too. Each mark and ring is there in words
+  for a screen reader.
+- Someone whose connection does not stand has a faded picture, and their tile says how it is.
+- How loud a person is opens from a button at the bottom right of their tile, and the button shows a volume
+  that is not 100 percent.
+- In a wide window the corner alone says how the call is. In a narrow one, where the room's own chat hides the
+  corner, the room says it.
+- There is no button for a camera, a screen, activities or sounds to play, since the page has none of them.
 
 ### What the page showed in a browser
 
@@ -402,6 +425,8 @@ Chrome and three in Firefox, the last of each after the page got its look from D
 | The page is closed | The app shows it as connecting again after 5 to 7.6 seconds | After 5.1 seconds |
 | Two pages and an app in one room | Each page gets 50 packets a second from each of the others | 50 to 55 |
 | 10 minutes behind another tab, in which the app leaves and comes back 10 times | 50 packets a second each way, none lost, and the link back in 519 to 639 ms | The same, in 518 to 559 ms |
+
+Not run since 2027-01-02, when the open room got its tiles: these tests were changed along with it.
 
 In the 10 minutes, which `background.browser.test.mjs` runs, the browsers did not slow the hidden page
 down: a timer of a second came at most 6 ms late, but for 613 ms once in Chrome's first minute. The
