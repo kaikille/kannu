@@ -173,10 +173,13 @@ export class VoiceRoom {
       isJoiningAgain: false,
       // Whether others of the group may be in the room that this browser has not heard of yet.
       isLooking: (this.service.members(group) ?? []).some((one) => one !== this.account),
-      // The person's own camera: off, opening, preview while they alone see it, or on.
+      isSoundHeld: false,
+      // The person's own camera: off, opening or on.
       camera: 'off',
       ownFace: null,
+      // Counts the cameras opened and closed.
       cameraTurn: 0,
+      ownFaceTurn: null,
     };
     this.stay = stay;
     // What the person switched while the microphone was asked for.
@@ -290,7 +293,7 @@ export class VoiceRoom {
     for (const [key, { peer }] of hinted ?? [])
       if (!members?.includes(peer.account)) hinted.delete(key);
     const stay = this.stay?.group === group ? this.stay : null;
-    if (stay && !members?.includes(this.account)) {
+    if ((stay || this.joining === group) && !members?.includes(this.account)) {
       // Nothing this device sends would reach the group any more.
       this.log('the room ended: this device is in the group no more');
       this.turn += 1;
@@ -641,6 +644,7 @@ export class VoiceRoom {
     );
     if (this.stay !== stay) return;
     links.forEach((link, i) => looks[i] && link.sound?.look(looks[i]));
+    stay.isSoundHeld = this.engine.isHeld();
     if (this.choices.isMicrophoneClosed) stay.speech.clear();
     else stay.speech.look(links.length ? this.engine.loudness() : null);
     this.publish();
@@ -648,37 +652,26 @@ export class VoiceRoom {
 
   // The cameras
 
-  // Opens the person's camera for them alone. One that is on already is opened anew, as after a
-  // change of camera, and stays on. It fails when the camera is refused, which is then off.
+  // Opens the person's camera for everyone in the room, or opens it anew after a change of camera.
+  // It fails when the camera is refused, which is then off.
   async openCamera() {
     const { stay } = this;
     if (!stay) return;
     const turn = ++stay.cameraTurn;
-    const isShown = stay.camera === 'on';
-    if (!isShown) stay.camera = 'opening';
+    if (stay.camera !== 'on') stay.camera = 'opening';
     this.publish();
     try {
       const face = await this.engine.openCamera(this.choices.state.camera);
       if (turn !== stay.cameraTurn || this.stay !== stay || !face) return;
-      stay.ownFace = face;
-      if (!isShown) stay.camera = 'preview';
-      else await this.engine.sendCamera();
+      Object.assign(stay, { ownFace: face, ownFaceTurn: turn, camera: 'on' });
+      this.publish();
+      await this.engine.sendCamera();
     } catch (error) {
       if (turn !== stay.cameraTurn || this.stay !== stay) return;
       this.log(`the camera could not be opened: ${error.name}`);
       this.closeCamera();
       throw error;
     }
-    this.publish();
-  }
-
-  // Shows the camera to everyone in the room, once it is open.
-  async showCamera() {
-    const { stay } = this;
-    if (stay?.camera !== 'preview') return;
-    stay.camera = 'on';
-    this.publish();
-    await this.engine.sendCamera();
   }
 
   closeCamera() {
@@ -809,11 +802,13 @@ export class VoiceRoom {
       participants,
       connection: connectionOf(participants),
       isLooking: stay?.isLooking ?? false,
+      isSoundHeld: Boolean(stay?.isSoundHeld && !this.choices.state.isDeafened),
       seen,
       isSpeaking: stay?.speech.isSpeaking ?? false,
       isMuted: this.choices.state.isMuted,
       isDeafened: this.choices.state.isDeafened,
       camera: stay?.camera ?? 'off',
+      ownFace: stay?.ownFace ? stay.ownFaceTurn : null,
     };
     if (JSON.stringify(state) === JSON.stringify(this.state)) return;
     this.state = state;

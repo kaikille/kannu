@@ -115,6 +115,8 @@ export class FakeEngine {
     this.cameraOpening = null;
     this.closings = 0;
     this.refusesCamera = false;
+    // Whether the browser plays nothing before a press.
+    this.holds = false;
   }
 
   async start(wanted) {
@@ -158,6 +160,14 @@ export class FakeEngine {
 
   async cameras() {
     return [];
+  }
+
+  wake() {
+    this.holds = false;
+  }
+
+  isHeld() {
+    return this.holds;
   }
 
   loudness() {

@@ -271,8 +271,8 @@ MDK. For one without, the page makes up the name that MDK does, such as "Quiet B
 two lists of words and the same bytes of the account's id, so a person has one name here and in the
 apps.
 
-A person gives themselves a name in the settings, which the card on their picture leads to, or as they
-come in by [an invite link](#an-invite-link). Akira,
+A person gives themselves a name in the settings, which the card on their picture leads to. Nothing asks
+for one before that, an invite link included: Akira, 2027-01-02, "name can be changed afterwards". Akira,
 2027-01-02: "sure. also i can create a voice channel. lets do that next", the answer to "Shall I build
 choosing your own name on the web page next?". Claude took the voice channel in those words for the one
 in Discord that Akira had made for a look at it, and learned later that day that the page needs one of its
@@ -288,8 +288,9 @@ Claude's, 2027-01-02, not put to a developer:
 - It goes to those relays and to the page's own, where the others' pages look.
 - An empty field takes the name away, and the one that Kannu makes up is back.
 - A name is cleaned as others' names are, and one of more than 60 characters is refused.
-- The apps of the others show a new name at once. A page that is open asks for names again after 6
-  hours, or when it is loaded, and the settings say that it can take a few hours.
+- Everyone who is in a voice room or group with the person sees a new name at once, in the apps and on a
+  page that is open, which follows the profiles of those people on its own relay for as long as it is open.
+  A page also asks for them when it is loaded, and again after 6 hours, on the relays for looking up too.
 - An older profile never takes the place of a newer one that the page has seen, such as from a relay
   that missed the change.
 - Tested in Node, beside the apps' library over a relay, and in Chrome and Firefox, see
@@ -307,12 +308,30 @@ apps where they have one:
   the middle of the page. Alone in the room they find "Invite friends".
 - **Everyone whom the page lets in is an admin**, by the link and by a Kannu ID. In Marmot only an admin
   may name a group or add anyone, so this is Claude's reading of "anyone can rename it". It is done in the
-  commit that adds them. It also lets each of them remove the others, which no Kannu has a button for yet,
-  see [Who may change what](members.md#who-may-change-what).
+  commit that adds them. It also lets each of them remove the others, which "Delete" below does to all of
+  them at once and no Kannu has a button for with one person, see
+  [Who may change what](members.md#who-may-change-what).
 - It changes no group that exists. Where the person is no admin, as in most groups that an app made, the page
-  shows neither "Rename" nor "Invite".
+  shows no "Rename", no "Invite" and no "Delete".
 - "Rename", a pencil beside the room's name, takes a name that is cleaned as people's names are. One of more
   than 60 characters is refused, and so is none. Everyone sees the new name at once, in an app too.
+- "Delete" is a bin on the room's row in the list, and in a wide window beside the pencil too. Akira,
+  2027-01-02: "also deleting voice channels should be easier". Until then the page had no way at all. In a
+  wide window the row shows its bin under the pointer or the focus, and under a finger always. One question
+  follows, with Cancel and Delete, since it cannot be undone.
+- It deletes the room for everyone, which is Claude's reading, as a channel of Discord goes for all. The page
+  takes all the others out of the group in one commit and then forgets the group, with its messages. So it
+  ends the call of whoever is in it, and the row goes from the others' pages. When no relay takes the commit,
+  the room stays as it was and the page says so. MDK's own way to close a group is not used, see
+  [the members' open questions](members.md#the-members-open-questions).
+- **Anyone who can rename a room can delete it**, since both take an admin. An invite link to a deleted
+  room lets nobody in any more.
+- What stays: the same account in another browser keeps the room, with itself alone in it, and deletes it
+  there. Where another admin changes the group in the same moment, the removal can lose to that change, and
+  the room is then deleted in this browser alone.
+- Tested on 2027-01-02 over a relay on the same computer, with the apps' own library: after a deletion at the
+  page, a member in an app and one on another page are both out of the group, and the page that deleted it has
+  nothing of it after a reload. Not seen: what an app's window shows of it.
 - "Invite", at the top of a room, gives [an invite link](#an-invite-link) first. Under it, "Or invite an
   account" takes a friend's Kannu ID, for someone who has Kannu already. The question stays open after an
   invitation, so that one friend after another can be invited.
@@ -343,7 +362,8 @@ direction of text are taken out of names and titles.
 What the page lacks beside the apps:
 
 - Lines about the group in a chat, such as "Sam added Alex".
-- Seeing who is in a group outside its voice room, removing someone, and making or unmaking an admin.
+- Seeing who is in a group outside its voice room, leaving a group, removing one person, and making or
+  unmaking an admin.
 - Adding a new device of someone who is in the group already. An admin does that from an app.
 - Push to talk, the test of the microphone and picking a speaker, see
   [What a browser cannot do in the voice room](#what-a-browser-cannot-do-in-the-voice-room).
@@ -355,21 +375,30 @@ What the page lacks beside the apps:
 ### An invite link
 
 Akira, 2027-01-02: "could we make it easier so that you can hop on with fresh account to a voice room". Until
-then a friend had to open the page, copy their Kannu ID, send it, wait for the invitation and accept it. Now
-they open a link, type a name, or none, and press "Join". The rest is Claude's, 2027-01-02, not put to a
-developer.
+then a friend had to open the page, copy their Kannu ID, send it, wait for the invitation and accept it. The
+link's first version asked for a name and had a "Join" to press. Akira, 2027-01-02, on trying it: "joining
+should happen imeddiately not after saying join", then "name can be changed afterwards". So whoever opens a
+link is in the room with no press at all, but for the browser's own question on the microphone. The rest is
+Claude's, 2027-01-02, not put to a developer.
 
 What a person meets:
 
 - "Invite" shows the link with "Copy link" and the time it runs out. It says that whoever opens the link can
   join, rename the room and invite others, and that someone of the room has to have Kannu open to let them in.
-- Whoever opens it sees "You are invited to a voice room". Nothing is sent for the link before they press
-  "Join". The page names the room only to someone who is in it already, as the link holds no name.
-- The name they type becomes their own, by the rules under Names. Someone who has one is not asked.
+- Whoever opens it asks to be let in at once, under the name they have, which for a new account is one that
+  Kannu made up. Until someone's page answers they see "You are invited to a voice room" and "Not now".
 - They are let in by the first page that answers, and join the voice room at once, without "Accept".
+- The link of a room they are in already opens that room and joins it. Someone who is in another voice room is
+  asked about the switch first, as at any join.
 - With nobody there to answer, the page says so after the second knock and goes on asking while it is open.
 - "Not now" leads to their own voice rooms. The link stays in the address until then or until they are in, so
   a page loaded again goes on from it.
+- A person whose microphone is refused or missing is not in the voice room. It is open before them, with Join
+  and Mute, and the page says that they can join without one.
+- **Sound without a press.** A browser lets a page play sound once the person pressed something on it, or while
+  the page has the microphone: Chrome's and Firefox's own code say so, read on 2027-01-02. So the others are
+  heard at once by anyone whose microphone is on. Someone who comes in muted by a link may hear nothing until
+  they press something. The room then shows "Turn on sound", and any press or key does it.
 
 How it works:
 
@@ -392,7 +421,7 @@ How it works:
   are in the voice room, then the others, each by their account's id. One who sees the account in the group by
   then does nothing.
 - The invitation that comes goes to the page that knocked, which accepts it by itself, since the person
-  pressed "Join" for that group.
+  opened the link of that group.
 
 A chat app that shows a preview of the link loads the page's address without what stands after the `#`. It gets
 Kannu's name, a line about it and the picture `share.png`, the same for every link.
@@ -404,19 +433,23 @@ No app knows of links yet: one passes over both kinds and lets nobody in, so a p
 Tested on 2027-01-02, in Node: what stands in a link, a knock that is old, for another link or not signed by
 its account, one account that knocks often, and the way from a link to the room between two pages over a relay in
 memory. On `relay.primal.net`, the one relay the page uses, three knocks between two throwaway keys arrived
-whole, in 171, 38 and 39 ms. In both browsers, over a relay on the same computer: one person makes a room, and
-another opens its link, types a name and is in the call 1.0 to 1.3 seconds later. The link of the room a person
-is in already opens that room. Not run yet: a link between two devices, over the page's own relay.
+whole, in 171, 38 and 39 ms. In both browsers, over a relay on the same computer and with the link's first
+version: one person makes a room, and another opens its link, types a name and is in the call 1.0 to 1.3
+seconds later. The link of the room a person is in already opens that room. Not run yet: the join with no press
+in a browser, and a link between two devices, over the page's own relay.
 
 ### The camera on the page
 
 Akira, 2027-01-02: "make camera work". The rules are those of [The face cam](design.md#the-face-cam). What is the
 page's own is Claude's, 2027-01-02, not put to a developer:
 
-- The button is between the microphone's and the one for sounds, in the open room and in the corner. The first
-  press ever in a browser shows the person their own picture with "Turn on camera" under it, and the choice
-  of camera. From then on one press turns it on. The button shows a camera as on only while others can see it,
-  so not while the person looks at their own picture first.
+- The button is between the microphone's and the one for sounds, in the open room and in the corner. One press
+  turns the camera on for everyone in the room, and the browser's own question is the only one. Until
+  2027-01-02 the first press ever showed the person their own picture first, with a second "Turn on camera"
+  under it: Akira, on trying it that day, "it asks twice for the camera. one when giving perms and one when
+  joining".
+- The choice of camera is beside the choice of microphone. The button shows a camera as on only while others
+  can see it, so not while the browser asks.
 - A face fills its tile, whole and with black beside it where the shape is another. The list shows a camera
   beside the name of who has one on.
 - "Show their camera", under a person's volume, hides it for oneself alone, and holds until a sign-out.
@@ -429,7 +462,7 @@ page's own is Claude's, 2027-01-02, not put to a developer:
 - A browser asks the person before it opens a camera. A camera that is refused, missing, taken by another
   program or unplugged is named in words, and the voice goes on.
 
-Tested on 2027-01-02, in Node with a made-up browser: nobody gets the picture before the second press or where the
+Tested on 2027-01-02, in Node with a made-up browser: nobody gets a picture before the press or where the
 other side shows none, half the picture with more than two links, a camera picked, unplugged, and closed while it
 opened. Against the apps' engine, see [What the test against MDK showed](#what-the-test-against-mdk-showed). With
 the camera that a browser makes up, see [Links and cameras, in a browser](#links-and-cameras-in-a-browser). Not
@@ -456,7 +489,7 @@ What was read from Discord in Chrome that day, dark, at 1424 x 691, its layout a
 | The open voice room | A tile of 16 to 9 for each person, up to 512 px wide, 8 px apart with corners of 8 px, a round picture of 80 px in the middle and at the bottom left a label of 32 px with the mark. The name joins it while the pointer is over the room | Tiles of that shape, as large as fit the window: up to 4 in a row and 4 rows, and below 720 px one or two in a row. A picture of 64 px, or the camera over the whole tile, and the name always on the label. With messages the tiles are 240 px wide at most |
 | Its buttons | In the middle under the tiles, 50 px high: the microphone and the camera, each with an arrow to its settings, sharing, activities and sounds, and a red one to leave, 66 px wide. They fade out while the pointer rests | In the same place, 44 px high: mute, deafen, the camera, the choice of microphone, camera and sounds, and a red one to leave, 64 px wide. They stay |
 | A voice room in the list | A row of 32 px with a speaker and the channel's name, whether anyone is in it or not | The same. With messages it stands under the chat it belongs to, called "Voice room" |
-| A voice room before a join | On a phone a button to join and one to mute | The same in the middle of the open room, which a wide window shows once the person has left it. With messages it is one line over them in a narrow window, and in a wide one the list alone |
+| A voice room before a join | On a phone a button to join and one to mute | The same in the middle of the open room, which a window shows once the person has left it. With messages it is one line over them in a narrow window, and in a wide one the list alone |
 
 What follows is Claude's, 2027-01-01, not put to a developer:
 
@@ -508,14 +541,15 @@ browser.
 | A click on a voice channel in the list | Joins at once. What is open beside the list stays open | Joins at once, and the room opens, as a page without messages has nothing else to keep open there. With messages it is as in Discord, on the row "Voice room" under a chat, and the chat opens where nothing else is |
 | A click on the channel one is in | Opens it, with its tiles | The same |
 | A click on another channel while in one | Asks "You sure?", with the other channel's name, Cancel, Confirm and the tick "Don't ask again" | The same question in Kannu's words, with Cancel, Switch and that tick. "Ask me again" in the settings takes the tick back |
-| On a phone, a tap on a channel | Opens it without joining: a button joins, and one beside it mutes first | The same in a narrow window: the room opens, with both buttons and who is in it |
+| On a phone, a tap on a channel | Opens it without joining: a button joins, and one beside it mutes first | Opens it and joins at once, as in a wide window. Not as in Discord: Akira, 2027-01-02, "joining should happen imeddiately not after saying join" |
 | The sound at one's own join and leave | The sound of one who comes as the connecting begins, and one of its own at the leave | The two sounds of [people who come and go](design.md#voice-as-in-discord), once the browser is in the room and when the person leaves. Their switch and deafening turn these off too |
 
 What follows is Claude's, 2027-01-02, not put to a developer:
 
 - The row is there for every group this browser is in. While a join waits, for the microphone or for
   the browser's question on it, the row says "Joining".
-- The focus stays on the row at a join, and comes back to the row from the button that leaves. In a narrow window it goes from Join to Mute and back.
+- The focus stays on the row at a join, and comes back to the row from the button that leaves. In a narrow
+  window, where the row is out of sight, it goes to the buttons of the room: from Join to Mute and back.
 - Who was in the room before a join stays in the list and the tiles through it, as "Connecting" until
   their link stands. One with whom no link has begun in 10 seconds goes from both, and a person who leaves
   before that has them on the record of [who is in the room, from

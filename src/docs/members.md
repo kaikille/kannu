@@ -37,6 +37,8 @@ is `crates/cgka-engine`, "the app layer" is `crates/marmot-app`, and "the header
   version does since 2027-01-02: whoever it lets into a group becomes an admin, see question 1 of
   [The members' open questions](#the-members-open-questions).
 - Giving the group another name takes an admin as well. The web version has it, and no app.
+- So does deleting a voice room for everyone, which the web version has since 2027-01-02, see question 2
+  there. No app has it.
 
 ## The list
 
@@ -313,8 +315,8 @@ Until then the row stays, with these words. Claude, all of them:
 
 ## The members' open questions
 
-Both are Akira's to settle. The first has an answer for the web version alone, and the second has none as
-of 2026-12-23. The section has the recommended one of each, and the recommendations are Claude's.
+Both are Akira's to settle. Each has an answer for the web version alone, of 2027-01-02, and none for the
+apps. The section has the recommended one of each, and the recommendations are Claude's.
 
 1. Who is an admin from the start?
    - a. Whoever makes the group, alone. Recommended: it is what the apps do now, and only a person
@@ -326,6 +328,11 @@ of 2026-12-23. The section has the recommended one of each, and the recommendati
 2. May an admin close a group for everyone, with `marmot_disband_group`?
    - a. No. Recommended: it cannot be undone.
    - b. Yes, after an admin has turned it on in the group.
+
+   The web version does neither. Akira, 2027-01-02, "also deleting voice channels should be easier", of a
+   voice room there: an admin deletes it for everyone by taking all the others out in one commit, after one
+   question. That it goes for everyone is Claude's reading, and so is not using `marmot_disband_group`, which
+   would have to be turned on in each group first. What the apps do is open.
 
 ## Names, order and tests
 

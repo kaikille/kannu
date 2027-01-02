@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { shortKey } from '../names.js';
 import { MARK } from '../session.js';
-import { TEXTS, changeVolumeOf, connection, roomProblem, invited, nameProblem, percent, switchBody, withoutCameras } from '../texts.js';
+import { TEXTS, changeVolumeOf, connection, deleteQuestion, deleteRoomOf, roomProblem, invited, nameProblem, percent, switchBody, withoutCameras } from '../texts.js';
 import { View } from '../view.js';
 import { listeners, pressKeys } from './document.mjs';
 import { Browser, isDone, pair, quick, text } from './pages.mjs';
@@ -306,10 +306,11 @@ test('whoever may invite may rename, and the name is there for everyone', async 
   // A group that an app made can have members who may do neither.
   session.set({ chats: session.state.chats.map((one) => ({ ...one, isAdmin: false })) });
   assert.equal(view.open, group);
-  assert.ok(!view.content.button(TEXTS.rename) && !view.content.button(TEXTS.invite));
+  for (const no of [TEXTS.rename, TEXTS.invite, TEXTS.deleteRoom]) assert.ok(!view.content.button(no), no);
+  assert.ok(!view.chats.querySelector('.bin'));
 });
 
-test('an invite link asks for a name and leads into the voice room', async (t) => {
+test('an invite link leads into the voice room with nothing to press', async (t) => {
   const relay = new MemoryRelay();
   const host = drawn(new Browser(t, relay).page());
   await host.session.start();
@@ -322,25 +323,14 @@ test('an invite link asks for a name and leads into the voice room', async (t) =
   await session.start();
   const { cover, home } = page.view;
   assert.deepEqual([cover.hidden, home.hidden], [false, true]);
-  const input = cover.querySelector('input');
-  assert.equal(input.placeholder, session.state.account.name);
-  input.value = 'x'.repeat(61);
-  const form = cover.querySelector('.asking');
-  await form.fire('submit');
-  assert.ok(cover.textContent.includes(nameProblem('tooLong')));
-  // What is typed stays while the account gets ready.
-  input.value = 'Ben';
-  await isDone(session);
-  assert.equal(cover.querySelector('input'), input);
-  await form.fire('submit');
-  assert.ok(cover.textContent.includes(TEXTS.arrivalAsking));
+  assert.ok([TEXTS.arrivalSettingUp, TEXTS.arrivalAsking].some((said) => cover.textContent.includes(said)));
+  assert.deepEqual(cover.querySelectorAll('input'), []);
+  assert.deepEqual(cover.querySelectorAll('button').map((one) => one.textContent), [TEXTS.notNow]);
   await until('both are in', () => session.state.room.participants.length === 1, 8);
   assert.deepEqual([cover.hidden, home.hidden, page.view.open], [true, false, session.state.room.group]);
   assert.match(page.view.roomBar.textContent, new RegExp(host.session.state.account.name));
-  // The link of the room they are in leads back to it and asks nothing.
+  // The link of the room they are in changes nothing and asks nothing.
   session.openLink(link);
-  assert.ok(cover.textContent.includes(TEXTS.arrivalKnown));
-  await page.press(TEXTS.join);
   assert.deepEqual([cover.hidden, page.view.dialog, session.state.room.participants.length], [true, null, 1]);
   // A link that is no good says so and leads to the page.
   session.openLink('nonsense');
@@ -349,7 +339,78 @@ test('an invite link asks for a name and leads into the voice room', async (t) =
   assert.ok(cover.hidden);
 });
 
-test('a camera shows to its person first, then to all, and each can hide it', async (t) => {
+test('whoever comes by a link without a microphone has the room before them, with Join and Mute', async (t) => {
+  const { session, view, groups } = await inTwoGroups(t);
+  session.engine.refuses = true;
+  const link = await session.inviteLink(groups[0]);
+  session.onEnter = (group) => view.enter(group);
+  session.openLink(link);
+  await until('the page says why', () => view.dialogs.textContent.includes(TEXTS.ok), 5);
+  assert.deepEqual([view.open, session.state.room.group], [groups[0], null]);
+  await view.dialogs.button(TEXTS.ok).press();
+  await view.roomBar.button(TEXTS.mute).press();
+  await view.roomBar.button(TEXTS.join).press();
+  await until('they are in without one', () => session.state.room.group === groups[0], 5);
+});
+
+test('sound the browser holds back is a press away', async (t) => {
+  const { session, view, groups, voice, isIn } = await inTwoGroups(t);
+  const { engine } = session;
+  await voice(groups[0]).press();
+  await isIn(groups[0]);
+  const held = () => view.roomBar.button(TEXTS.turnOnSound);
+  await wait(300);
+  assert.equal(held(), undefined);
+  engine.holds = true;
+  await until('the room says so', held, 5);
+  await held().press();
+  await until('it is heard', () => !held(), 5);
+  // Any press does it, and who hears nobody is told nothing.
+  for (const press of ['click', 'keydown']) {
+    engine.holds = true;
+    for (const heard of [listeners[press]].flat()) heard({ key: 'Tab', target: document.body });
+    assert.equal(engine.holds, false, press);
+  }
+  session.choices.switchDeafen();
+  engine.holds = true;
+  await wait(500);
+  assert.equal(held(), undefined);
+});
+
+test('a voice room is deleted from its row or from the open room, after one question', async (t) => {
+  const { page, session, view, groups, voice, isIn } = await inTwoGroups(t);
+  const [friday, saturday] = groups;
+  const { dialogs } = page;
+  await voice(friday).press();
+  await isIn(friday);
+  const bin = view.chats.button(deleteRoomOf('Friday'));
+  await bin.press();
+  assert.ok(dialogs.textContent.includes(deleteQuestion('Friday')) && dialogs.textContent.includes(TEXTS.deleteBody));
+  assert.equal(document.activeElement, dialogs.button(TEXTS.cancel));
+  await page.press(TEXTS.cancel);
+  assert.deepEqual([view.dialog, session.state.chats.length, session.state.room.group], [null, 2, friday]);
+  // One that fails says so and leaves the room as it was.
+  const { deleteGroup } = session.member;
+  session.member.deleteGroup = async () => { throw new Error('no relay'); };
+  await bin.press();
+  await dialogs.button(TEXTS.deleteIt).press();
+  assert.ok(dialogs.textContent.includes(TEXTS.notDeleted));
+  assert.deepEqual([session.state.chats.length, session.state.room.group], [2, friday]);
+  session.member.deleteGroup = deleteGroup;
+  const deleting = dialogs.button(TEXTS.deleteIt).press();
+  assert.ok(dialogs.button(TEXTS.deleting));
+  await deleting;
+  await until('it is gone', () => session.state.chats.length === 1, 5);
+  assert.deepEqual([view.dialog, view.open, session.state.room.group], [null, null, null]);
+  assert.equal(document.activeElement, view.list.querySelector('.new-group'));
+  view.show(saturday);
+  await view.content.button(TEXTS.deleteRoom).press();
+  await dialogs.button(TEXTS.deleteIt).press();
+  await until('both are gone', () => session.state.chats.length === 0, 5);
+  assert.ok(view.content.button(TEXTS.newRoom));
+});
+
+test('one press turns a camera on for everyone, and each can hide it', async (t) => {
   const { ann, ben, page, group } = await together(t);
   const { view, session, dialogs } = page;
   const { engine } = session;
@@ -362,26 +423,23 @@ test('a camera shows to its person first, then to all, and each can hide it', as
   const tiles = () => view.roomBar.querySelectorAll('.tiles')[0].children;
   const faces = () => tiles().map((one) => one.querySelector('video')).map((one) => (one.hidden ? null : one.srcObject));
   assert.deepEqual(faces(), [null, null]);
+  // Its button stays off while the browser asks, and a second press then takes the first one back.
+  let answer;
+  engine.cameraOpening = new Promise((resolve) => (answer = resolve));
+  const asked = view.roomBar.button(TEXTS.cameraOn).press();
   await view.roomBar.button(TEXTS.cameraOn).press();
-  const own = dialogs.querySelector('video');
-  assert.deepEqual([own.srcObject, engine.camera, session.state.room.camera], ['own face 1', 'open', 'preview']);
-  assert.deepEqual(faces(), [null, null]);
-  // Its button stays off until the others see it.
-  assert.ok(view.roomBar.button(TEXTS.cameraOn));
-  const pick = dialogs.querySelector('.camera');
+  answer();
+  await asked;
+  assert.deepEqual([engine.camera, session.state.room.camera, faces()], ['closed', 'off', [null, null]]);
+  await view.call.button(TEXTS.cameraOn).press();
+  assert.deepEqual([engine.camera, faces()[0], dialogs.querySelector('dialog')], ['sent', 'own face 2', null]);
+  await page.press(TEXTS.sound);
+  const pick = page.root.querySelector('.camera');
   assert.deepEqual(pick.querySelectorAll('option').map((one) => one.textContent), [TEXTS.systemDefault, 'Web']);
   pick.value = 'web';
   await pick.fire('change');
-  await until('the other camera shows', () => own.srcObject === 'own face 2', 5);
-  assert.equal(engine.asked.at(-1), 'web');
-  // A no leaves it off.
-  await page.press(TEXTS.cancel);
-  assert.deepEqual([engine.camera, session.state.room.camera, view.preview], ['closed', 'off', null]);
-  await view.call.button(TEXTS.cameraOn).press();
-  await dialogs.button(TEXTS.cameraOn).press();
-  assert.deepEqual([engine.camera, dialogs.querySelector('dialog')], ['sent', null]);
-  assert.equal(faces()[0], 'own face 3');
-  // The next time it goes on at once.
+  await until('the other camera shows', () => faces()[0] === 'own face 3', 5);
+  assert.deepEqual([engine.asked.at(-1), engine.camera], ['web', 'sent']);
   await view.roomBar.button(TEXTS.cameraOff).press();
   assert.deepEqual([engine.camera, faces()[0]], ['closed', null]);
   link.shows = false;
@@ -522,11 +580,14 @@ test('another voice room is joined after a question, until the person wants none
   assert.ok(page.button(TEXTS.switchRoom));
 });
 
-test('in a narrow window a voice room opens first, with Join and Mute', async (t) => {
+test('in a narrow window too one press joins, and Join and Mute are there after a leave', async (t) => {
   const { page, session, view, groups, voice, isIn } = await inTwoGroups(t);
   narrow(t);
+  voice(groups[0]).focus();
   await voice(groups[0]).press();
-  assert.deepEqual([view.open, session.state.room.group], [groups[0], null]);
+  await isIn(groups[0]);
+  assert.deepEqual([view.open, document.activeElement], [groups[0], view.roomBar.button(TEXTS.mute)]);
+  await view.roomBar.button(TEXTS.leave).press();
   assert.ok(view.roomBar.classList.contains('is-away'));
   await view.roomBar.button(TEXTS.mute).press();
   assert.ok(session.choices.state.isMuted && view.roomBar.button(TEXTS.unmute));

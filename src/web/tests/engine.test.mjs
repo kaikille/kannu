@@ -244,3 +244,47 @@ test('a camera that is unplugged is told of once, and one that gave way is not',
   media.tracks[1].onended();
   assert.equal(ended, 1);
 });
+
+test('what the browser holds back plays once it may, and of the sounds only the newest', async () => {
+  const players = [];
+  const context = {
+    state: 'suspended',
+    allowed: false,
+    sampleRate: 48_000,
+    destination: {},
+    createMediaStreamSource: node,
+    createAnalyser: node,
+    createBuffer: (_, length) => ({ getChannelData: () => new Float32Array(length), copyToChannel() {} }),
+    createBufferSource: () => {
+      const player = { isOn: false, connect: () => (player.isOn = true), disconnect: () => (player.isOn = false), start() {} };
+      players.push(player);
+      return player;
+    },
+    resume: async () => {
+      if (context.allowed) context.state = 'running';
+    },
+  };
+  const engine = new BrowserEngine({ iceServers: [], media: new Media(), makeContext: () => context });
+  assert.equal(engine.isHeld(), false);
+  await engine.start(muted);
+  assert.equal(engine.isHeld(), true);
+  const link = linkOver(engine);
+  link.syncTrack = async () => {};
+  let error = Object.assign(new Error('no press yet'), { name: 'NotAllowedError' });
+  link.player = { play: async () => { if (error) throw error; } };
+  await link.play();
+  for (const chime of ['came', 'went', 'came']) engine.play(chime);
+  assert.deepEqual(players.map(({ isOn }) => isOn), [false, false, true]);
+  // An open microphone lets the page play.
+  context.allowed = true;
+  error = null;
+  await engine.setMicrophone(speaking);
+  await new Promise((resolve) => setTimeout(resolve));
+  assert.deepEqual([context.state, link.isHeld, engine.isHeld()], ['running', false, false]);
+  engine.play('went');
+  assert.deepEqual(players.map(({ isOn }) => isOn), [false, false, true, true]);
+  // A play that another one interrupts is not held back.
+  error = Object.assign(new Error('a new load'), { name: 'AbortError' });
+  await link.play();
+  assert.equal(engine.isHeld(), false);
+});

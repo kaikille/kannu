@@ -83,7 +83,7 @@ test('a group is made, and a friend invited by their Kannu ID meets its maker in
   await Promise.all([ann.room.leave(), ben.room.leave()]);
 });
 
-test('whoever opens an invite link names themselves, is let in and lets the next one in', async (t) => {
+test('whoever opens an invite link is in the room at once, is named later and lets the next one in', async (t) => {
   const relay = new MemoryRelay();
   const ann = await new Browser(t, relay).open();
   await isDone(ann);
@@ -95,30 +95,51 @@ test('whoever opens an invite link names themselves, is let in and lets the next
   await ann.join(group);
 
   const ben = await new Browser(t, relay).open(link);
-  assert.deepEqual(ben.state.arrival, { step: 'ready', group: null, name: '', isLong: false });
-  assert.equal(await ben.arrive('x'.repeat(61)), 'tooLong');
-  await isDone(ben);
-  assert.equal(await ben.arrive('Ben'), null);
+  assert.deepEqual(ben.state.arrival, { step: 'asking', isLong: false });
   await until('they meet', () => [ann, ben].every(({ state }) => state.room?.participants.length === 1), 8);
   assert.deepEqual([ben.entered, ben.state.arrival, ben.address.link()], [[group], null, '']);
   assert.deepEqual([ben.state.invitations, ben.state.chats[0].isAdmin], [[], true]);
-  await until('the name is there', () => ann.state.room.participants[0].name === 'Ben', 5);
+  for (const name of ['Ben', 'Benny']) {
+    assert.equal(await ben.rename(name), null);
+    await until(`${name} is there`, () => ann.state.room.participants[0].name === name, 5);
+    await wait(1100);
+  }
   await until('the link is told again', () => ben.doors.of(group).length === 1, 5);
   assert.equal(await ben.inviteLink(group), link);
 
   ann.leavePage();
   ann.close();
   const cat = await new Browser(t, relay).open(link);
-  await isDone(cat);
-  assert.equal(await cat.arrive(), null);
   await until('the next one is in', () => cat.state.room.participants.length >= 1, 8);
   assert.equal(ben.state.chats[0].memberCount, 3);
+  // The link of a room they are in asks nobody.
   const again = await cat.inviteLink(group);
+  const knocks = () => relay.events.filter(({ kind }) => kind === KIND.knock).length;
+  const before = knocks();
   cat.openLink(again.split('#')[1]);
-  assert.deepEqual([cat.state.arrival.step, cat.state.arrival.group], ['ready', group]);
-  await cat.arrive();
-  assert.deepEqual([cat.state.arrival, cat.entered], [null, [group, group]]);
+  assert.deepEqual([cat.state.arrival, cat.entered, knocks()], [null, [group, group], before]);
   await Promise.all([ben.room.leave(), cat.room.leave()]);
+});
+
+test('a room is deleted for everyone in it, and only when a relay took that', async (t) => {
+  const { relay, ann, ben, group } = await pair(t);
+  await ben.accept(ben.state.invitations[0].id);
+  await until('ann sees ben', () => ann.state.chats[0].memberCount === 2, 5);
+  await Promise.all([ann.join(group), ben.join(group)]);
+  await until('they meet', () => [ann, ben].every(({ state }) => state.room.participants.length === 1), 5);
+  relay.refused.add(445);
+  assert.equal(await ben.deleteGroup(group), false);
+  relay.refused.clear();
+  assert.deepEqual([ben.state.chats.length, ben.state.room.group], [1, group]);
+  // Whoever was let in may do it too.
+  assert.equal(await ben.deleteGroup(group), true);
+  for (const page of [ann, ben])
+    await until('nobody is in the room', () => page.state.room.group === null && !page.engine.isOn, 5);
+  assert.deepEqual(ben.state.chats, []);
+  await until('it is gone for ann', () => !ann.state.chats.some(({ isIn }) => isIn), 5);
+  // One with nobody else in it, and one that is gone already.
+  const own = (await ben.createRoom()).group;
+  assert.deepEqual([await ben.deleteGroup(own), await ben.deleteGroup(own), ben.state.chats], [true, true, []]);
 });
 
 test('of several who could let someone in one does, and a closed one holds up nobody', async (t) => {
@@ -140,8 +161,6 @@ test('of several who could let someone in one does, and a closed one holds up no
     member.invite = (...given) => (invited.push(member.id), invite(...given));
   }
   const cat = await new Browser(t, relay).open(link);
-  await isDone(cat);
-  await cat.arrive();
   await until('the third is in', () => cat.state.chats.length === 1, 8);
   await until('all know', () => [ann, ben].every(({ state }) => state.chats[0].memberCount === 3), 5);
   assert.deepEqual(invited, [second.member.id]);
@@ -162,8 +181,6 @@ test('a link that is no link, has run out or whose holders are away says so', as
   ben.openLink(write({ ...read(link), until: 1 }));
   assert.equal(ben.state.arrival.step, 'expired');
   ben.openLink(link);
-  await isDone(ben);
-  await ben.arrive();
   await until('the wait is long', () => ben.state.arrival.isLong, 5);
   assert.deepEqual([ben.state.arrival.step, ben.state.chats, ben.state.room.group], ['asking', [], null]);
   ben.closeArrival();

@@ -1,6 +1,6 @@
 // What the people of the account's groups call themselves, from their public profiles on the
 // relays, kept so that a start shows names before a relay answers.
-import { nip19 } from './build/marmot.js';
+import { nip19, verifyEvent } from './build/marmot.js';
 import { KIND } from './member.js';
 import { pseudonym } from './pseudonyms.js';
 
@@ -44,6 +44,8 @@ export class Names {
     // By account, { name, at }: the name in its newest profile seen, and when that was made.
     this.known = store.value('names') ?? {};
     this.asked = new Map();
+    this.followed = '';
+    this.subscription = null;
   }
 
   // The name an account gave itself, or an empty one.
@@ -73,6 +75,22 @@ export class Names {
       }),
     );
     await this.take(found.filter(Boolean));
+  }
+
+  // Takes each new name of these accounts as it is given, for as long as they are followed.
+  follow(accounts) {
+    const authors = [...new Set(accounts)].sort();
+    if (authors.join() === this.followed) return;
+    this.followed = authors.join();
+    this.subscription?.unsubscribe();
+    this.subscription = null;
+    if (!authors.length) return;
+    this.subscription = this.relays.subscription(this.home, { kinds: [KIND.profile], authors }).subscribe({
+      next: (event) => {
+        if (event.kind !== KIND.profile || !authors.includes(event.pubkey) || !verifyEvent(event)) return;
+        this.take([event]).catch((error) => this.log(`a name was not kept: ${error.message}`));
+      },
+    });
   }
 
   // Takes the names in these profiles. A relay can still have an older one than was seen before.

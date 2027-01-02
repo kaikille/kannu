@@ -8,7 +8,7 @@ export const TEXTS = {
   elsewhereTitle: 'Kannu is open in another tab',
   elsewhere:
     'One tab at a time can have your account. This one goes on by itself once the other is closed.',
-  elsewhereLink: 'The invite link opened there. Go to that tab to join.',
+  elsewhereLink: 'The invite link opened there. Go to that tab.',
   brokenTitle: 'Kannu could not open its storage',
   unavailable:
     'This browser does not let Kannu keep you signed in. A private window, or a setting that blocks site data, can do that.',
@@ -44,11 +44,16 @@ export const TEXTS = {
   rename: 'Rename',
   renameRoom: 'Rename the voice room',
   roomName: 'Name of the voice room',
+  deleteRoom: 'Delete the voice room',
+  deleteIt: 'Delete',
+  deleting: 'Deleting',
+  deleteBody: 'It goes away for everyone in it, and a call in it ends. This cannot be undone.',
+  notDeleted: 'The voice room was not deleted. Check your connection and try again.',
   invite: 'Invite',
   inviting: 'Inviting',
   inviteFriends: 'Invite friends',
   linkHint:
-    'Whoever opens this link can join the voice room, rename it and invite others. Someone of the room has to have Kannu open to let them in.',
+    'Whoever opens this link joins the voice room, and can rename it, delete it and invite others. Someone of the room has to have Kannu open to let them in.',
   inviteLink: 'Invite link',
   makingLink: 'Making the link',
   linkNotMade: 'The link was not made. Check your connection and try again.',
@@ -58,8 +63,6 @@ export const TEXTS = {
     "Paste your friend's Kannu ID. They copy it from their own picture in the corner of Kannu. In the Kannu app it is called a public key.",
   friendsKannuId: "Friend's Kannu ID (npub1...)",
   arrivalTitle: 'You are invited to a voice room',
-  arrivalHint: 'Your friends see this name. Others can look it up too, so a nickname will do.',
-  arrivalKnown: 'You are in this voice room already.',
   arrivalAsking: 'Letting you in',
   arrivalLong:
     'Nobody in the voice room has Kannu open right now. You get in by yourself once someone does. Keep this page open.',
@@ -104,8 +107,6 @@ export const TEXTS = {
   camera: 'Camera',
   cameraOn: 'Turn on camera',
   cameraOff: 'Turn off camera',
-  cameraPreview: 'Your camera',
-  cameraPreviewHint: 'Nobody sees you before you press Turn on camera. Next time it goes on with one press.',
   showTheirCamera: 'Show their camera',
   hasCameraOn: 'Camera on',
   switchQuestion: 'Switch voice rooms?',
@@ -115,6 +116,7 @@ export const TEXTS = {
   askAgain: 'Ask me again',
   nobodyElse: 'Nobody else is here yet',
   nobodyIn: 'Nobody is in this voice room',
+  turnOnSound: 'Turn on sound',
   mute: 'Mute',
   unmute: 'Unmute',
   deafen: 'Deafen',
@@ -145,7 +147,7 @@ export const TEXTS = {
     'Anyone can look this name up, not only your friends, so a nickname will do. Leave it empty and Kannu picks one for you.',
   save: 'Save',
   saving: 'Saving',
-  nameSaved: 'Saved. It can take a few hours before everyone sees it.',
+  nameSaved: 'Saved',
   kannuId: 'Kannu ID',
   kannuIdHint:
     'Friends invite you with it, and it is safe to share. The Kannu app calls it a public key.',
@@ -233,6 +235,8 @@ export const roomProblem = (why) =>
     notRenamed: 'The name was not changed. Check your connection and try again.',
   })[why] ?? 'The voice room was not made. Try again.';
 
+export const deleteRoomOf = (name) => `Delete ${name}`;
+export const deleteQuestion = (name) => `Delete ${name}?`;
 export const inviteTo = (name) => `Invite to ${name}`;
 export const linkWorksUntil = (until, now = new Date()) => `It works until ${day(until, now)}, ${clock(until)}.`;
 // What came of an invitation.

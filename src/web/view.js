@@ -126,8 +126,6 @@ export class View {
     this.cameras = [];
     // By the key of a person in the open room, the element that shows their camera.
     this.faces = new Map();
-    // What stands over the page while the person looks at their own camera first.
-    this.preview = null;
   }
 
   // Off, the page is about voice alone: a chat shows as its voice room, and no message is drawn.
@@ -142,12 +140,14 @@ export class View {
     this.root.append(this.cover, this.home);
     this.makeHome();
     addEventListener('keydown', (event) => this.keyDown(event));
+    // Any press lets the browser play what it held back.
+    for (const press of ['click', 'keydown']) addEventListener(press, () => this.session.engine.wake());
     addEventListener('focus', () => this.read());
     document.addEventListener('visibilitychange', () => this.read());
   }
 
   draw(state) {
-    const { why, notice, arrival, account, setup } = state;
+    const { why, notice, arrival, setup } = state;
     const screen = state.screen === 'chats' && arrival ? 'arrival' : state.screen;
     const isHome = screen === 'chats';
     this.cover.hidden = isHome;
@@ -168,8 +168,7 @@ export class View {
       const cover = { key: screen, value: { why, notice }, make: () => this.makeCover(state) };
       if (screen === 'arrival') {
         cover.key = `arrival ${arrival.step}`;
-        // A name that is being typed stays while the account gets ready behind it.
-        cover.value = { arrival, of: arrival.step === 'asking' ? setup : account.isNamed };
+        cover.value = { arrival, setup };
         cover.make = () => this.makeArrival(state);
       }
       fill(this.cover, [cover]);
@@ -222,63 +221,28 @@ export class View {
     }
   }
 
-  // What an invite link leads to: one question, and then nothing to do but wait.
-  makeArrival({ arrival: { step, group, name, isLong }, account, setup }) {
+  // What stands in the way of an invite link: a wait until someone lets the person in, or a link that
+  // leads nowhere.
+  makeArrival({ arrival: { step, isLong }, setup }) {
     const { session } = this;
     const box = (heading, ...content) =>
       make('section', { className: 'box arrival' }, text('h1', heading), ...content);
     const leave = (label, properties = {}) => button(label, () => session.closeArrival(), properties);
-    const notNow = () => leave(TEXTS.notNow, { className: 'second' });
-    if (step === 'unreadable' || step === 'expired')
+    if (step !== 'asking')
       return box(
         TEXTS.arrivalTitle,
         text('p', step === 'expired' ? TEXTS.arrivalExpired : TEXTS.arrivalUnreadable),
         leave(TEXTS.ok),
       );
-    if (step === 'asking') {
-      const mayPublish = setup === 'asking';
-      const waiting = isLong ? TEXTS.arrivalLong : TEXTS.arrivalAsking;
-      const said = setup === 'done' ? waiting : TEXTS.arrivalSettingUp;
-      return box(
-        TEXTS.arrivalTitle,
-        text('p', mayPublish ? TEXTS.askToPublish : said, { role: 'status' }),
-        buttons(mayPublish && button(TEXTS.publishList, () => session.publish(true)), notNow()),
-      );
-    }
-    if (group || account.isNamed)
-      return box(
-        group ? words.title({ name }) : TEXTS.arrivalTitle,
-        group && text('p', TEXTS.arrivalKnown),
-        buttons(button(TEXTS.join, () => session.arrive()), notNow()),
-      );
-    const input = make('input', {
-      type: 'text',
-      autocomplete: 'off',
-      spellcheck: false,
-      placeholder: account.name,
-    });
-    const submit = make('button', { type: 'submit' }, TEXTS.join);
-    const wrong = make('p', { className: 'wrong', role: 'alert', hidden: true });
-    let isBusy = false;
-    const onsubmit = async (event) => {
-      event.preventDefault();
-      if (isBusy) return;
-      isBusy = true;
-      change(submit, { 'aria-disabled': 'true' }, TEXTS.joining);
-      const problem = await session.arrive(input.value.trim() ? input.value : null);
-      isBusy = false;
-      change(submit, { 'aria-disabled': null }, TEXTS.join);
-      change(wrong, { hidden: !problem }, problem ? words.nameProblem(problem) : '');
-    };
+    const mayPublish = setup === 'asking';
+    const waiting = isLong ? TEXTS.arrivalLong : TEXTS.arrivalAsking;
+    const said = setup === 'done' ? waiting : TEXTS.arrivalSettingUp;
     return box(
       TEXTS.arrivalTitle,
-      make(
-        'form',
-        { className: 'asking', onsubmit },
-        make('label', {}, TEXTS.name, input),
-        text('p', TEXTS.arrivalHint, { className: 'detail' }),
-        wrong,
-        buttons(submit, notNow()),
+      text('p', mayPublish ? TEXTS.askToPublish : said, { role: 'status' }),
+      buttons(
+        mayPublish && button(TEXTS.publishList, () => session.publish(true)),
+        leave(TEXTS.notNow, { className: 'second' }),
       ),
     );
   }
@@ -407,7 +371,6 @@ export class View {
     fill(this.content, [this.paneOf(chat, state)]);
     if (chat) this.drawChat(chat, state);
     if (this.open === 'settings') this.drawSettings(state);
-    this.drawPreview(state);
   }
 
   paneOf(chat, { account, chats }) {
@@ -564,6 +527,7 @@ export class View {
             make: () => this.makeVoice(chat.id),
             update: drawVoice,
           },
+          chat.isAdmin && { key: 'bin', value: value.name, make: () => this.makeBin(chat.id, value.name) },
           people.length && {
             key: 'people',
             value: people,
@@ -571,7 +535,7 @@ export class View {
             update: (list) => fill(list, people.map((one) => this.rowOf(one, makeLine))),
           },
         ]);
-      return { key: chat.id, value: [value, voice, people], make: () => make('li'), update };
+      return { key: chat.id, value: [value, voice, people, chat.isAdmin], make: () => make('li'), update };
     };
     const none = () => make('li', { className: 'none' }, TEXTS.noChats);
     fill(this.chats, chats.length ? chats.map(rowOf) : [{ key: 'none', make: none }]);
@@ -612,11 +576,17 @@ export class View {
     );
   }
 
+  makeBin(group, name) {
+    return iconButton('bin', words.deleteRoomOf(name), () => this.askToDelete(group), {
+      className: 'bin',
+      'data-focus': `bin ${group}`,
+    });
+  }
+
   // As on a voice channel of Discord: the first press joins and leaves what is open as it is, and the
-  // next one opens the room. In a narrow window the first opens it, and its Join joins.
+  // next one opens the room.
   pressVoice(group) {
-    if (this.session.state.room.group === group || !isWide()) return this.show(group);
-    return this.join(group);
+    return this.session.state.room.group === group ? this.show(group) : this.join(group);
   }
 
   // The voice room this browser is in, under the list whatever stands beside it. In a narrow window
@@ -682,14 +652,10 @@ export class View {
     };
   }
 
-  // The first camera this person ever turns on here shows to them alone until they say so.
   async pressCamera() {
     const { session } = this;
     if (session.state.room.camera !== 'off') return session.closeCamera();
     await session.openCamera();
-    if (session.state.room?.camera !== 'preview') return undefined;
-    if (session.state.choices.hasTriedCamera) return session.showCamera();
-    this.askToShowCamera();
     return this.findDevices();
   }
 
@@ -787,6 +753,7 @@ export class View {
       TEXTS.invite,
     );
     this.renameButton = iconButton('edit', TEXTS.rename, () => this.askToRename(id), { className: 'rename' });
+    this.deleteButton = iconButton('bin', TEXTS.deleteRoom, () => this.askToDelete(id), { className: 'delete' });
     this.roomBar = make('section', { className: 'room', 'aria-label': TEXTS.voiceRoom });
     this.faces.clear();
     const head = make(
@@ -795,6 +762,7 @@ export class View {
       button(TEXTS.back, () => this.show(null), { className: 'second back' }),
       this.heading,
       this.renameButton,
+      this.deleteButton,
       this.inviteButton,
     );
     if (!this.showsMessages) {
@@ -841,6 +809,7 @@ export class View {
     change(this.heading, {}, words.title(chat));
     change(this.inviteButton, { hidden: !chat.isAdmin });
     change(this.renameButton, { hidden: !chat.isAdmin });
+    change(this.deleteButton, { hidden: !chat.isAdmin });
     this.drawRoom(chat, room, choices);
     if (!this.showsMessages) return;
     change(this.input, {
@@ -1019,6 +988,10 @@ export class View {
         make: () => make('div', { className: 'controls' }),
         update: (node) => fill(node, this.controls(room)),
       },
+      room.isSoundHeld && {
+        key: 'held',
+        make: () => button(TEXTS.turnOnSound, () => this.session.engine.wake(), { className: 'held' }),
+      },
       unseen.length > 0 && {
         key: 'unseen',
         value: unseen,
@@ -1117,6 +1090,8 @@ export class View {
     // Messages that are open stay, as in Discord. Without them there is nothing to stay with.
     if (this.open === null || !this.showsMessages) this.show(group);
     else this.draw(this.session.state);
+    // The row that was pressed is out of sight there.
+    if (!isWide()) this.focusOn('room');
     await this.session.join(group);
     if (this.joining === group) this.joining = null;
     await this.findDevices();
@@ -1518,6 +1493,31 @@ export class View {
     form.querySelector('input').select();
   }
 
+  askToDelete(group) {
+    const chat = this.session.state.chats.find(({ id }) => id === group);
+    const wrong = make('p', { className: 'wrong', role: 'alert', hidden: true });
+    let isBusy = false;
+    const say = (isNowBusy, problem = '') => {
+      isBusy = isNowBusy;
+      // Disabled, the button would lose its focus.
+      change(yes, { 'aria-disabled': isBusy ? 'true' : null }, isBusy ? TEXTS.deleting : TEXTS.deleteIt);
+      change(wrong, { hidden: !problem }, problem);
+    };
+    const press = async () => {
+      if (isBusy) return;
+      const { dialog } = this;
+      say(true);
+      const isDeleted = await this.session.deleteGroup(group);
+      say(false, isDeleted ? '' : TEXTS.notDeleted);
+      if (!isDeleted || this.dialog !== dialog) return;
+      this.closeDialog();
+      // What asked for it went with the room.
+      this.list.querySelector('.new-group').focus();
+    };
+    const yes = button(TEXTS.deleteIt, press, { className: 'danger' });
+    this.ask(words.deleteQuestion(words.title(chat)), [text('p', TEXTS.deleteBody), wrong], yes);
+  }
+
   // The link first, which asks for no account at the other end, and a friend's Kannu ID under it.
   askToInvite(group) {
     const take = async (typed) => {
@@ -1560,37 +1560,6 @@ export class View {
     copy.focus();
   }
 
-  // The person's own camera, before anyone else sees it.
-  askToShowCamera() {
-    const { session } = this;
-    const video = make('video', {
-      className: 'face own',
-      autoplay: true,
-      muted: true,
-      playsInline: true,
-    });
-    const yes = button(TEXTS.cameraOn, async () => {
-      await session.showCamera();
-      this.closeDialog();
-    });
-    const hint = text('p', TEXTS.cameraPreviewHint, { className: 'detail' });
-    this.ask(TEXTS.cameraPreview, [video, hint, this.makePicker('camera')], yes, () => {
-      this.preview = null;
-      if (session.state.room?.camera !== 'on') session.closeCamera();
-    });
-    this.preview = { video, dialog: this.dialog };
-    this.draw(session.state);
-  }
-
-  drawPreview({ room, choices }) {
-    if (!this.preview) return;
-    if (room.camera === 'off') this.closeDialog();
-    else {
-      change(this.preview.video, { srcObject: this.session.room.faceOf() });
-      this.drawPicker(this.preview.dialog, 'camera', choices);
-    }
-  }
-
   askToSwitch(group, from, to) {
     const { choices } = this.session;
     const yes = button(TEXTS.switchRoom, () => {
@@ -1621,8 +1590,8 @@ export class View {
     this.ask(TEXTS.startOverQuestion, [text('p', TEXTS.startOverBody)], yes);
   }
 
-  // A question of the page's own over the page, with a way out of it. `closed` runs once it is gone.
-  ask(heading, content, yes = null, closed = null) {
+  // A question of the page's own over the page, with a way out of it.
+  ask(heading, content, yes = null) {
     this.closeDialog();
     const cancel = button(TEXTS.cancel, () => this.closeDialog(), { className: 'second' });
     const dialog = make(
@@ -1632,18 +1601,17 @@ export class View {
       ...content,
       yes && buttons(yes, cancel),
     );
-    Object.assign(this, { dialog, dialogClosed: closed });
+    this.dialog = dialog;
     this.dialogs.append(dialog);
     dialog.showModal();
     (yes ? cancel : dialog.querySelector('input')).focus();
   }
 
   closeDialog() {
-    const { dialog, dialogClosed } = this;
-    this.dialog = this.dialogClosed = null;
+    const { dialog } = this;
+    this.dialog = null;
     dialog?.close();
     dialog?.remove();
-    dialogClosed?.();
   }
 
   // One error after the other: closing one shows the next.

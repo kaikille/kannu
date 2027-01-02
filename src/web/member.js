@@ -320,6 +320,19 @@ export class Member {
     await this.client.groups.leave(groupId);
   }
 
+  // Takes everyone else out of a group in one step, which an admin may, and then forgets it. It fails
+  // when no relay took that, and the group stays as it was.
+  async deleteGroup(groupId) {
+    const group = this.group(groupId);
+    if (!group) return;
+    const others = group.isIn ? group.members.filter((id) => id !== this.id) : [];
+    if (others.length) {
+      const extraProposals = others.map((id) => Proposals.proposeRemoveUser(id));
+      await this.client.groups.commit(groupId, { extraProposals });
+    }
+    await this.client.groups.destroy(groupId);
+  }
+
   // Takes this browser's KeyPackages off the relays, so that nobody invites it any more.
   async takeBack() {
     const own = await this.client.keyPackages.list();

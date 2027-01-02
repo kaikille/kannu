@@ -15,8 +15,6 @@ const first = () => ({
   // The microphone they picked, by the browser's name for it, or null for the browser's own pick.
   microphone: null,
   camera: null,
-  // Whether they turned the camera on once, after they saw their own picture.
-  hasTriedCamera: false,
   // The accounts whose camera they hid for themselves.
   hiddenFaces: [],
   // Whether the page asks before a join that leaves another voice room.

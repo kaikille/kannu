@@ -88,6 +88,8 @@ export class BrowserEngine {
     this.onMicrophoneEnded = () => {};
     this.camera = null;
     this.isCameraSent = false;
+    // The newest sound of the room that waits until the browser lets the page play.
+    this.waiting = null;
     // Counts the closings of the camera, so that one that opens after its closing is let go again.
     this.cameraEnds = 0;
     this.onCameraEnded = () => {};
@@ -96,8 +98,19 @@ export class BrowserEngine {
   // Gets the engine ready for a room. It fails when the microphone is wanted and refused.
   async start(wanted) {
     this.context ??= this.makeContext();
-    this.context.resume().catch(() => {});
+    this.wake();
     await this.setMicrophone(wanted);
+  }
+
+  // A browser plays a page's sound only once the person pressed something on the page, or while the
+  // page has the microphone. Until then the sound is held, and this plays it when it may.
+  wake() {
+    if (this.context?.state === 'suspended') this.context.resume().catch(() => {});
+    for (const link of this.links) if (link.isHeld) link.play();
+  }
+
+  isHeld() {
+    return this.context?.state === 'suspended' || [...this.links].some((link) => link.isHeld);
   }
 
   stop() {
@@ -152,6 +165,7 @@ export class BrowserEngine {
     this.analyser = this.context.createAnalyser();
     this.analyser.fftSize = 2048;
     this.source.connect(this.analyser);
+    this.wake();
   }
 
   letGo() {
@@ -234,6 +248,10 @@ export class BrowserEngine {
     const player = context.createBufferSource();
     player.buffer = buffer;
     player.connect(context.destination);
+    // All that came while the sound was held would play at once.
+    const isWaiting = context.state === 'suspended';
+    if (isWaiting) this.waiting?.disconnect();
+    this.waiting = isWaiting ? player : null;
     player.start();
   }
 
@@ -250,6 +268,7 @@ export class BrowserLink {
     this.engine = engine;
     this.onState = () => {};
     this.isPlaying = true;
+    this.isHeld = false;
     this.volume = 100;
     this.connection = new RTCPeerConnection({ iceServers: engine.iceServers });
     this.player = new Audio();
@@ -260,7 +279,7 @@ export class BrowserLink {
       track.enabled = this.isPlaying;
       this.stream = new MediaStream([track]);
       this.player.srcObject = this.stream;
-      this.player.play().catch(() => {});
+      this.play();
       this.setVolume(this.volume);
     };
     this.connection.onconnectionstatechange = () => {
@@ -366,6 +385,15 @@ export class BrowserLink {
     for (const report of (await section.receiver.getStats()).values())
       if (report.type === 'inbound-rtp') pictures += report.framesDecoded ?? 0;
     return { stream: this.faceStream, pictures };
+  }
+
+  async play() {
+    try {
+      await this.player.play();
+      this.isHeld = false;
+    } catch (error) {
+      this.isHeld = error.name === 'NotAllowedError';
+    }
   }
 
   setPlaying(isPlaying) {

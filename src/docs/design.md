@@ -2431,9 +2431,12 @@ camera on the page](web.md#the-camera-on-the-page), and no app has. The rules be
 What a person gets:
 
 - A camera button beside the microphone's in the voice room, with the choice of camera next to it.
-- **The camera is off at every join** and goes on only by that button. The first time shows the
-  person their own picture and asks before anyone else sees it. Leaving the room turns it off, and
-  so does a camera that is unplugged, with a line that says so.
+- **The camera is off at every join** and goes on only by that button. One press turns it on for the
+  room, and the question of the browser or the system is the only one: Akira, 2027-01-02, "it asks
+  twice for the camera. one when giving perms and one when joining", about the web version, which
+  first showed the person their own picture and asked again. That the apps do the same is Claude's
+  reading. Leaving the room turns it off, and so does a camera that is unplugged, with a line that
+  says so.
 - Their own picture is mirrored for themselves alone, and a mark in the room says the camera is on
   for as long as it is.
 - The others' faces show in the room without a click, each with its name: Akira, 2026-12-31, "Yes,

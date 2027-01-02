@@ -94,3 +94,43 @@ test('someone without a name has the one that the apps show', () => {
   const all = Array.from({ length: 4096 }, (_, i) => pseudonym(i.toString(16).padStart(64, '0')));
   assert.equal(new Set(all).size, 3663);
 });
+
+test('a name that someone followed takes is there at once, and only what they signed counts', async () => {
+  const [sam, alex] = [1, 2].map(() => signerOf(generateSecretKey()));
+  const asked = [];
+  const relays = {
+    subscription: (_, filter) => ({
+      subscribe: ({ next }) => {
+        const one = { authors: filter.authors, next, isOpen: true };
+        asked.push(one);
+        return { unsubscribe: () => (one.isOpen = false) };
+      },
+    }),
+  };
+  let changes = 0;
+  const names = new Names({ relays, home: [], store: store(), onChange: () => (changes += 1) });
+  // As it comes from a relay: the library marks an event it signed or checked as good.
+  const signed = async (who, name, at) =>
+    JSON.parse(JSON.stringify(await who.signEvent({ kind: 0, tags: [], content: JSON.stringify({ name }), created_at: at })));
+  names.follow([]);
+  assert.deepEqual(asked, []);
+  names.follow([sam.id]);
+  names.follow([sam.id, sam.id]);
+  assert.equal(asked.length, 1);
+  const first = await signed(sam, 'Sam', 5);
+  const forged = { ...first, content: '{"name":"Forged"}', created_at: 9 };
+  asked[0].next(first);
+  asked[0].next(await signed(sam, 'Old', 4));
+  asked[0].next(forged);
+  asked[0].next(await signed(alex, 'Alex', 5));
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.deepEqual([names.of(sam.id), names.chosen(alex.id), changes], ['Sam', '', 1]);
+  names.follow([alex.id, sam.id]);
+  names.follow([sam.id, alex.id]);
+  assert.deepEqual([asked.length, asked[0].isOpen, asked[1].authors.length], [2, false, 2]);
+  asked[1].next(await signed(alex, 'Alex', 5));
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.equal(names.chosen(alex.id), 'Alex');
+  names.follow([]);
+  assert.equal(asked[1].isOpen, false);
+});

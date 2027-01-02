@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
-import { TEXTS, changeVolumeOf, connection, percent, switchBody, voiceRoomOf, volumeOf, withoutCameras } from '../texts.js';
+import { TEXTS, changeVolumeOf, connection, deleteQuestion, percent, switchBody, voiceRoomOf, volumeOf, withoutCameras } from '../texts.js';
 import {
   HEARD, beginnings, camerasOf, countsOf, delays, faults, gate, isFirefox, isOff, isWhole, middle, rates, startCall, until,
   valueOf, wait,
@@ -41,18 +41,19 @@ const openDevices = (shown, kind) =>
     (kind) => window.seenByTest[kind].flatMap((one) => one.getTracks()).filter((one) => one.readyState === 'live').length,
     kind,
   );
-// A first camera shows to its own person alone until they press once more.
-async function askForCamera(shown) {
+// Whether a picture runs in a tile of the open room: the person's own is the first.
+const seesFace = (shown, at) =>
+  shown.run((at) => {
+    const video = document.querySelector(`.tiles > li:nth-child(${at}) video`);
+    return Boolean(video) && !video.hidden && video.videoWidth > 0 && video.currentTime > 0;
+  }, at);
+const seesOther = (shown) => seesFace(shown, 2);
+// One press, and nothing on the page asks anything more.
+async function turnCameraOn(shown) {
   await shown.press(TEXTS.cameraOn);
-  await shown.sees(TEXTS.cameraPreviewHint);
-  await until('the own camera shows', () => shown.run(() => document.querySelector('dialog video')?.videoWidth > 0));
+  await until('the own camera shows', () => seesFace(shown, 1));
+  assert.equal(await shown.run(() => document.querySelectorAll('dialog[open]').length), 0);
 }
-// Whether a picture runs in the tile of the other one in the room.
-const seesOther = (shown) =>
-  shown.run(() => {
-    const video = document.querySelector('.tiles > li:nth-child(2) video');
-    return !video.hidden && video.videoWidth > 0 && video.currentTime > 0;
-  });
 
 before(async () => {
   if (isOff) return;
@@ -279,14 +280,9 @@ test('the app leaves and comes back, and so does the page', options, async () =>
   assert.ok(bothWays(await rates(call, page, 5)));
 });
 
-test('a camera shows to its person first, and beside an app without cameras the sound goes on', options, async () => {
-  await askForCamera(page);
+test('one press turns the camera on, and beside an app without cameras the sound goes on', options, async () => {
+  await turnCameraOn(page);
   assert.equal(await openDevices(page, 'cameras'), 1);
-  await picture('camera-preview');
-  await page.press(TEXTS.cancel);
-  assert.equal(await openDevices(page, 'cameras'), 0, 'the camera is still open');
-  await askForCamera(page);
-  await page.press(TEXTS.cameraOn);
   await page.sees(withoutCameras([app]));
   const found = await rates(call, page, 5);
   say('with the camera on beside an app', found);
@@ -316,13 +312,17 @@ test('another voice room is joined after a question', options, async () => {
   await picture('two-rooms');
 });
 
-test('a narrow window opens the room first, with Join and Mute', options, async () => {
+test('one press joins in a narrow window too, and Join and Mute are there after a leave', options, async () => {
   await page.press(TEXTS.leave);
   await page.resize(390, 844);
   await page.press(TEXTS.back);
   await picture('list-with-voice-rooms');
   await page.resize(390, 844);
   await page.press(ROOM);
+  await connected();
+  await picture('room-after-one-press');
+  await page.resize(390, 844);
+  await page.press(TEXTS.leave);
   await page.press(TEXTS.mute);
   await page.press(TEXTS.unmute);
   const middles = await page.run(() =>
@@ -332,7 +332,7 @@ test('a narrow window opens the room first, with Join and Mute', options, async 
     }),
   );
   assert.deepEqual([middles.length, new Set(middles).size], [2, 1]);
-  assert.equal((await call.room()).people.length, 0);
+  await until('the app is alone', async () => (await call.room()).people.length === 0);
   await page.press(TEXTS.join);
   await connected();
   await page.resize(1440, 730);
@@ -406,16 +406,14 @@ test('two people with nothing but the page: one makes a room and sends its link,
   await maker.press(TEXTS.close);
   // The friend's page comes up in front of the maker's, and Firefox gives the microphone and the
   // camera to a page in front alone, so each asks for its own while it is there.
+  const opened = Date.now();
   const friend = await call.browser.page(link, { isApart: true });
-  await friend.sees(TEXTS.arrivalTitle);
-  await picture('invited', friend);
-  await friend.press(TEXTS.name);
-  const typed = Date.now();
-  await friend.type('Kim\n');
   const pages = [maker, friend];
   await until('they are connected', async () => (await Promise.all(pages.map(isWhole))).every(Boolean), 90);
-  say('from the name to the call, in ms', Date.now() - typed);
-  await maker.sees('Kim');
+  say('from the link to the call with nothing pressed, in ms', Date.now() - opened);
+  // The microphone is on, so the browser lets the friend hear the others before any press.
+  await wait(1000);
+  for (const shown of pages) assert.ok(!(await shown.text()).includes(TEXTS.turnOnSound));
   const received = async () => (await Promise.all(pages.map(countsOf))).map(([one]) => one.received);
   const packets = async () => {
     const before = await received();
@@ -428,8 +426,7 @@ test('two people with nothing but the page: one makes a room and sends its link,
 
   for (const shown of [friend, maker]) {
     await shown.comeForward();
-    await askForCamera(shown);
-    await shown.press(TEXTS.cameraOn);
+    await turnCameraOn(shown);
   }
   await until('the maker sees the friend', () => seesOther(maker));
   await picture('cameras', maker);
@@ -457,10 +454,28 @@ test('two people with nothing but the page: one makes a room and sends its link,
   await friend.press(TEXTS.rename);
   await friend.type('Friday\n');
   await until('both see the new name', async () => (await Promise.all(pages.map(openRoom))).every((one) => one === 'Friday'));
-  // The link of the room they are in asks for nothing and changes nothing.
+  await friend.press(TEXTS.settings);
+  await friend.press(TEXTS.changeName);
+  await friend.type('Kim\n');
+  await maker.sees('Kim', 10);
+  // The link of the room they are in leads back into it with nothing to press.
   await friend.go(link);
-  await friend.sees(TEXTS.arrivalKnown);
-  await friend.press(TEXTS.join);
   await until('the friend is in the room', () => isWhole(friend), 60);
+
+  await maker.comeForward();
+  await picture('list-with-a-bin', maker);
+  await maker.press(TEXTS.deleteRoom);
+  await maker.sees(deleteQuestion('Friday'));
+  await picture('delete', maker);
+  await maker.press(TEXTS.deleteIt);
+  for (const shown of pages) await shown.sees(TEXTS.startTitle);
+  for (const shown of pages) assert.equal(await openDevices(shown, 'streams'), 0, 'a microphone is still open');
+  // Nobody is there any more to let anyone in.
+  await friend.go(link);
+  await friend.sees(TEXTS.arrivalTitle);
+  await picture('invited', friend);
+  await friend.sees(TEXTS.arrivalLong, 60);
+  await friend.press(TEXTS.notNow);
+  await friend.sees(TEXTS.startTitle);
   assert.deepEqual(pages.flatMap(faults), []);
 });

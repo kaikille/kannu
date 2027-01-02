@@ -95,8 +95,8 @@ export class Session {
       choices: null,
       errors: [],
       notice: null,
-      // What the page does with an invite link: { step, group, name, isLong }, with the step one of
-      // unreadable, expired, ready or asking, and the group and its name once the account is in it.
+      // What the page does with an invite link: { step, isLong }, with the step one of unreadable,
+      // expired or asking.
       arrival: null,
     };
     // The link behind `arrival`, with the knocks that went out for it.
@@ -436,6 +436,7 @@ export class Session {
     const { isMade } = this.store.value('account');
     const people = this.member.groups().flatMap((group) => group.members);
     this.names.want([...new Set([id, ...people])]).catch((error) => this.log(`names: ${error.message}`));
+    this.names.follow(people.filter((one) => one !== id));
     const isNamed = Boolean(this.names.chosen(id));
     const account = { id, npub: signer.npub, name: this.names.of(id), isNamed, isMade };
     this.set({ account, isKept: this.isKept });
@@ -531,6 +532,17 @@ export class Session {
     return null;
   }
 
+  // Deletes a voice room for everyone in it. Resolves to whether it did.
+  async deleteGroup(group) {
+    try {
+      await this.member.deleteGroup(group);
+    } catch (error) {
+      this.log(`a group was not deleted: ${error.message}`);
+      return false;
+    }
+    return true;
+  }
+
   // The address that lets whoever opens it into the group, or null when no relay took it.
   async inviteLink(group) {
     try {
@@ -541,32 +553,20 @@ export class Session {
     }
   }
 
-  // Shows what an invite link leads to, and does no more before the person says so.
+  // Goes where an invite link leads: into the room, or to its door.
   openLink(text) {
     if (!text || this.state.screen !== 'chats') return;
     const link = readLink(text);
     const group = link && this.member.groups().find(({ id, isIn }) => isIn && isFor(link, id));
-    const step = group ? 'ready' : !link ? 'unreadable' : link.until <= seconds() ? 'expired' : 'ready';
-    this.arrival = { link, knocks: 0, isEntering: false };
-    this.set({ arrival: { step, group: group?.id ?? null, name: group ? shownName(group.name) : '', isLong: false } });
-  }
-
-  // Goes where the link leads, under the name that was typed, or null to keep the one there is.
-  // Resolves to what is wrong with the name, as `rename` does, or to null.
-  async arrive(typed = null) {
-    const { arrival } = this;
-    const { step, group } = this.state.arrival ?? {};
-    if (step !== 'ready') return null;
-    const problem = typed === null ? null : await this.rename(typed);
-    if (problem || this.arrival !== arrival || this.state.arrival.step !== 'ready') return problem;
     if (group) {
       this.closeArrival();
-      this.onEnter(group);
-      return null;
+      this.onEnter(group.id);
+      return;
     }
-    this.set({ arrival: { ...this.state.arrival, step: 'asking' } });
-    this.knockAt(arrival);
-    return null;
+    const step = !link ? 'unreadable' : link.until <= seconds() ? 'expired' : 'asking';
+    this.arrival = { link, knocks: 0, isEntering: false };
+    this.set({ arrival: { step, isLong: false } });
+    this.knockAt(this.arrival);
   }
 
   // Asks to be let in, again and again until someone did.
@@ -666,18 +666,13 @@ export class Session {
     }
   }
 
-  // Opens the person's camera for them alone, shows it to the room, or closes it.
+  // Opens the person's camera and shows it to the room, or closes it.
   async openCamera() {
     try {
       await this.room.openCamera();
     } catch (error) {
       this.fail(error, 'camera');
     }
-  }
-
-  async showCamera() {
-    this.choices.change({ hasTriedCamera: true });
-    await this.room.showCamera();
   }
 
   closeCamera() {

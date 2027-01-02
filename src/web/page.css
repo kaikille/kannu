@@ -321,8 +321,7 @@ dialog ul {
 
 /* An invite link, where it leads and how it is made */
 
-.arrival,
-.arrival form {
+.arrival {
   width: 100%;
 }
 
@@ -401,7 +400,8 @@ header .icon-button {
   padding: 0;
 }
 
-.rename {
+.rename,
+.delete {
   flex: none;
   margin-left: -0.5rem;
 }
@@ -559,6 +559,30 @@ header .icon-button {
 
 .voice .detail {
   font-size: 0.8125rem;
+}
+
+/* The bin lies over the end of its room's row, under the pointer or the focus alone. */
+.chats > li {
+  position: relative;
+}
+
+.bin {
+  position: absolute;
+  top: 0;
+  right: 0.25rem;
+  opacity: 0;
+}
+
+li:hover > .bin,
+.voice:focus-visible + .bin,
+.bin:focus-visible {
+  opacity: 1;
+}
+
+li:hover > .voice:has(+ .bin),
+.voice:focus-visible:has(+ .bin),
+.voice:has(+ .bin:focus-visible) {
+  padding-right: 2.5rem;
 }
 
 .inside {
@@ -979,12 +1003,6 @@ header .icon-button {
   height: 100%;
 }
 
-dialog .face {
-  width: 100%;
-  aspect-ratio: 16 / 9;
-  border-radius: 0.5rem;
-}
-
 .tiles .picture,
 .volume {
   grid-area: 1 / 1;
@@ -1141,6 +1159,11 @@ dialog .face {
 .picker {
   display: grid;
   gap: 0.25rem;
+}
+
+.held {
+  justify-self: center;
+  align-self: center;
 }
 
 .unseen {
@@ -1434,8 +1457,24 @@ label.tick {
     min-height: 2.75rem;
   }
 
+  .voice {
+    min-height: 2.5rem;
+  }
+
   .volume summary {
     padding: 0.625rem;
+  }
+}
+
+/* Nothing hovers under a finger, so the bin is there to see. */
+
+@media (hover: none), (pointer: coarse) {
+  .bin {
+    opacity: 1;
+  }
+
+  .voice:has(+ .bin) {
+    padding-right: 3rem;
   }
 }
 
@@ -1493,6 +1532,11 @@ label.tick {
 
   .chat .back {
     display: block;
+  }
+
+  /* The room's name needs the place, and the list has a bin too. */
+  .delete {
+    display: none;
   }
 
   .copied {

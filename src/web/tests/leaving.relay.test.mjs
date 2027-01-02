@@ -70,6 +70,25 @@ test('the only admin of a group with others cannot leave it', options, async (t)
   assert.equal(web.member.group(group).isIn, true);
 });
 
+test('a group deleted at the page is over for everyone in it, an app included', options, async (t) => {
+  const [web, stays] = await Promise.all(['web', 'stays'].map((name) => WebMember.start(name)));
+  const group = await groupWith(t, 'Deleted', web, stays);
+  await assert.rejects(web.member.deleteGroup(group));
+  assert.equal(web.member.group(group).isIn, true);
+  await host.do('promote', { group, member: web.id });
+  await until('the page is an admin', () => web.member.group(group).admins.includes(web.id));
+  await web.member.deleteGroup(group);
+  assert.equal(web.member.group(group), null);
+  await until('the app knows', async () => !(await host.roster(group)).isIn, 40);
+  await until('the other page knows', () => !stays.roster(group).isIn, 40);
+  // Nothing of it is left at a page that is opened again.
+  web.member.stop();
+  web.relays.close();
+  web.store.close();
+  await web.open();
+  assert.equal(web.member.group(group), null);
+});
+
 test('a KeyPackage taken back is one nobody can invite by', options, async (t) => {
   const web = await WebMember.start('web');
   const group = await groupWith(t, 'Before', web);
