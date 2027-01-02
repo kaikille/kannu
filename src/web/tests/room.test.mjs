@@ -246,6 +246,50 @@ test('outside the room the record shows who joined, for 12 minutes, and until a 
   assert.equal(engine.links.length, 0);
 });
 
+test('who was on record at the join is shown as connecting until their link is open', async () => {
+  const clock = new Clock();
+  const third = '3';
+  const groups = new FakeGroups({ g: [...everyone, accountOf(third)] });
+  const device = deviceIn(groups, clock);
+  const { room, from } = device;
+  const shown = () => device.rows.map((row) => [row.account[0], row.link]);
+  await from(higher, s1, join);
+  await from(lower, s2, join);
+  await from(third, s1, join);
+  await clock.advance(2000);
+  await room.join('g');
+  assert.deepEqual(shown(), [['9', 'connecting'], ['1', 'connecting'], ['3', 'connecting']]);
+  const inRoom = device.states.filter((state) => state.group);
+  assert.ok(inRoom.every((state) => state.participants.length === 3 && state.connection === 'connecting'));
+  // One that leaves and one the group removed go at once.
+  await from(third, s1, leave);
+  groups.setMembers('g', [device.account, accountOf(higher)]);
+  assert.deepEqual(shown(), [['9', 'connecting']]);
+  const offer = { type: 'offer', to: device.me, link: sessionOf('c'), sdp: 'theirs' };
+  await from(higher, s1, offer);
+  device.engine.last.onState('connected');
+  assert.deepEqual(shown(), [['9', 'connected']]);
+  await clock.advance(20000);
+  assert.deepEqual(shown(), [['9', 'connected']]);
+});
+
+test('one on record whose link never opens is shown for 10 seconds, or stays on record after a leave', async () => {
+  const clock = new Clock();
+  const device = deviceIn(new FakeGroups({ g: everyone }), clock);
+  const { room, from } = device;
+  await from(higher, s1, join);
+  await room.join('g');
+  await clock.advance(9000);
+  assert.equal(room.state.connection, 'connecting');
+  await room.leave();
+  assert.deepEqual(room.state.seen.g.map((one) => one.account), [accountOf(higher)]);
+  await room.join('g');
+  await clock.advance(9000);
+  assert.equal(device.rows.length, 1);
+  await clock.advance(1000);
+  assert.deepEqual([device.rows.length, room.state.connection], [0, 'alone']);
+});
+
 test('outside the room no more than 8 devices of one account are on record', async () => {
   const { room, from } = deviceIn(new FakeGroups({ g: everyone }), new Clock());
   for (let i = 0; i < 12; i++) await from(higher, sessionOf(i), join);

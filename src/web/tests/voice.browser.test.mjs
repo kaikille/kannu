@@ -290,6 +290,13 @@ test('a narrow window opens the room first, with Join and Mute', options, async 
   await page.press(ROOM);
   await page.press(TEXTS.mute);
   await page.press(TEXTS.unmute);
+  const middles = await page.run(() =>
+    [...document.querySelectorAll('.room-head button')].map((one) => {
+      const { top, bottom } = one.getBoundingClientRect();
+      return Math.round((top + bottom) / 2);
+    }),
+  );
+  assert.deepEqual([middles.length, new Set(middles).size], [2, 1]);
   assert.equal((await call.room()).people.length, 0);
   await page.press(TEXTS.join);
   await connected();

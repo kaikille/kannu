@@ -23,6 +23,8 @@ export const TIMING = {
   chimesApart: 1000,
   hereEvery: 300000,
   hereGathers: 1000,
+  // How long a device on record at the join is shown as connecting before its link is opened.
+  expectedFor: 10000,
   // Outside the room a device stays on record this many seconds after its newest event.
   recordHolds: 720,
   recordCheck: 30000,
@@ -134,20 +136,22 @@ export class VoiceRoom {
     const session = this.makeId();
     this.ownSessions.add(session);
     const holds = Math.floor(this.timing.speechHolds / this.timing.soundCheck);
-    const present = new Set(this.hints.get(group)?.keys());
+    const expected = this.hints.get(group) ?? new Map();
     this.hints.delete(group);
     const stay = {
       group,
       session,
       me: { account: this.account, session },
       links: new Map(),
+      // The devices on record at the join whose link is not open yet, as `hints` has them.
+      expected,
       // The devices whose link was connected in this stay: { connectedAt, joins, due }.
       reached: new Map(),
       // When the first and the last event of each device were sent, by its clock.
       said: new Map(),
       // What each device said of its hearing, with the number of that event.
       heard: new Map(),
-      comings: new Comings(this.timing.chimesApart, this.now(), present),
+      comings: new Comings(this.timing.chimesApart, this.now(), new Set(expected.keys())),
       pauses: new PauseWatch(this.timing.longestPause, this.uptime),
       speech: new SpeechWatch(holds),
       saidAt: this.uptime(),
@@ -160,6 +164,11 @@ export class VoiceRoom {
     this.stay = stay;
     // What the person switched while the microphone was asked for.
     this.syncMicrophone();
+    if (expected.size)
+      this.after(this.timing.expectedFor, () => {
+        expected.clear();
+        if (this.stay === stay) this.publish();
+      });
     this.watchLinks(stay);
     this.watchSounds(stay);
     this.publish();
@@ -185,6 +194,7 @@ export class VoiceRoom {
     const connected = [...stay.links.values()].filter((link) => link.state === 'connected');
     this.endStay();
     for (const { peer } of connected) this.record(peer, stay.group, this.now());
+    for (const { peer, sentAt } of stay.expected.values()) this.record(peer, stay.group, sentAt);
     this.publish();
     await this.send(stay, { type: 'leave' }).catch(() => {});
   }
@@ -264,7 +274,7 @@ export class VoiceRoom {
       this.joining = null;
       this.endStay();
     } else if (stay) {
-      for (const { peer } of [...stay.links.values()])
+      for (const { peer } of [...stay.links.values(), ...stay.expected.values()])
         if (!members.includes(peer.account)) this.part(stay, peer);
     }
     this.publish();
@@ -339,6 +349,7 @@ export class VoiceRoom {
     link.engine.setPlaying(!this.choices.state.isDeafened);
     link.engine.onState = (state) => this.linkIs(stay, link, state);
     stay.links.set(keyOf(peer), link);
+    stay.expected.delete(keyOf(peer));
     this.after(this.timing.connectTimeout, () => {
       if (!link.hasConnected) this.fail(stay, link);
     });
@@ -428,6 +439,7 @@ export class VoiceRoom {
     const key = keyOf(peer);
     const link = stay.links.get(key);
     if (link) this.closeLink(stay, link);
+    stay.expected.delete(key);
     stay.reached.delete(key);
     stay.heard.delete(key);
   }
@@ -676,8 +688,10 @@ export class VoiceRoom {
   publish() {
     this.trimRecord();
     const { stay } = this;
+    const expected = [...(stay?.expected.values() ?? [])];
+    const links = expected.map(({ peer }) => ({ peer, state: 'connecting' }));
     const participants = stay
-      ? [...stay.links.values()].map((link) => this.describe(stay, link))
+      ? [...stay.links.values(), ...links].map((link) => this.describe(stay, link))
       : [];
     const seen = {};
     for (const [group, hinted] of this.hints)

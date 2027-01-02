@@ -416,12 +416,16 @@ What follows is Claude's, 2027-01-02, not put to a developer:
   the browser's question on it, the row says "Joining".
 - The focus stays on the row at a join, unless a chat opens with it, and comes back to the row from the
   button that leaves. In a narrow window it goes from Join to Mute and back.
+- Who was in the room before a join stays in the list and the tiles through it, as "Connecting" until
+  their link stands. One with whom no link has begun in 10 seconds goes from both, and a person who leaves
+  before that has them on the record of [who is in the room, from
+  outside](design.md#who-is-in-the-room-from-outside) again.
 - The tick holds in this browser until a sign-out, like the choices on the sound.
 - A switch plays the sound of the join alone. Which sounds Discord plays there was not heard.
 
 Not compared: the phone's sheet, which was read from a help page alone, what Discord does on a second
-click while it still connects, and the sounds by ear. Not run: this way of joining in a browser. The
-tests in Node pass, and those for the browsers are written.
+click while it still connects, and the sounds by ear. What the browsers showed is under
+[What the voice room showed in a browser](#what-the-voice-room-showed-in-a-browser).
 
 ### What the page showed in a browser
 
@@ -461,6 +465,9 @@ after the page's last change. The pictures of the first time led to that change:
 no messages stood higher than its picture, and a Kannu ID with a part missing was called none, though it
 began as one does.
 
+With a join by one click the 16 passed three times in each browser, the last two after the page's last
+change.
+
 What these runs found and the tests in Node had not: no message went out, since the page called the
 browser's timers in a way only Node allows, and a note that came and went within a tenth of a second
 at each start moved the chats from under the pointer. Signing out could say that data was left behind,
@@ -480,10 +487,10 @@ Where the two browsers differ:
 The same computer and browsers, 2027-01-01 and 2027-01-02. At one end was the page with the microphone
 that the browser makes up, a beep twice a second in Chrome and a steady tone in Firefox. At the other
 was `kannu-member` with the apps' call engine, over a link inside the one computer. No sound was played,
-and no game ran. The 11 tests of `voice.browser.test.mjs` passed in both browsers, the last of them, with
-two people who have nothing but the page, in a run of its own in Firefox. The times are those of ten runs
-in Chrome and eight in Firefox, the last five of each with tiles in the open room and the last one after
-the page's last change:
+and no game ran. Before a join took one click, the 11 tests of `voice.browser.test.mjs` passed in both
+browsers, the last of them, with two people who have nothing but the page, in a run of its own in Firefox.
+The times are those of ten runs in Chrome and eight in Firefox then, the last five of each with tiles in
+the open room. What the 13 tests showed since is [under the table](#a-join-with-one-click-in-a-browser):
 
 | What was tried | Chrome | Firefox |
 | --- | --- | --- |
@@ -513,6 +520,29 @@ page held the sound for 22 to 39 ms in 8 of the 10 minutes, and for 84 to 107 ms
 the computer was busier. With the look from Discord it ran for 1 minute in each browser, with nothing
 lost and Chrome's first timer 797 ms late at most. Not checked: a minimised window, a locked screen,
 and an hour.
+
+#### A join with one click, in a browser
+
+On 2027-01-02, with [a click on the room's row](#joining-a-voice-room-as-in-discord), the 13 tests passed
+in both browsers, and again after the page's last change. Two of them are new: the question before a
+switch, with the chat that is open staying open, and the narrow window with Join and Mute. From the click
+until the link stood took 326 and 570 ms in Chrome, and 545 and 647 ms in Firefox.
+
+- A look at every frame of a join, a leave and a switch in both browsers showed that whoever was in the
+  room went from the list as the person came in, and was back 263 ms later in Chrome and 322 ms in
+  Firefox. Meanwhile the page said that nobody else was there. They now stay, and the same look showed it
+  in both.
+- The pictures showed the button that mutes before a join 3 points higher than the text beside it, and
+  "Voice room" in the list as heavy as the chat's name. Both are mended. The row, the question and the line
+  with Join were looked at in the dark look too, in Chrome.
+- In one more run in Chrome, beside 4 other test runs, one packet of sound went out more than a second
+  after a press of Mute. That test failed and left the page muted, and 9 after it failed too. The cause is not
+  known. The page switches the microphone's sound off before it takes it from the link, so by the code the
+  packet held silence. What it held was not read. It did not come again in the next run, nor in 64
+  more mutes of 3 seconds each, 48 in Chrome, of which 32 beside the same kinds of runs, and 16 in Firefox.
+- Not run since the change: the 10 minutes behind another tab.
+
+Of all these runs:
 
 - These times are of the browsers and the engine alone. A real microphone, a speaker and the way
   between two homes add theirs.

@@ -517,6 +517,10 @@ header .icon-button {
   color: var(--text);
 }
 
+.voice .name {
+  font-weight: 500;
+}
+
 .voice .detail {
   font-size: 0.8125rem;
 }
@@ -851,6 +855,10 @@ header .icon-button {
   align-items: center;
   justify-content: space-between;
   gap: 0.5rem 1rem;
+}
+
+.room-head .buttons {
+  align-items: center;
 }
 
 .tiles {
