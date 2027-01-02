@@ -277,8 +277,8 @@ not put to a developer:
   hours, or when it is loaded, and the settings say that it can take a few hours.
 - An older profile never takes the place of a newer one that the page has seen, such as from a relay
   that missed the change.
-- Tested in Node and beside the apps' library over a relay. Not run yet: the same in a browser, with
-  the test that `page.browser.test.mjs` has for it.
+- Tested in Node, beside the apps' library over a relay, and in Chrome and Firefox, see
+  [What the page showed in a browser](#what-the-page-showed-in-a-browser).
 
 **Text from others** is only ever put in as text, never as HTML: names, chat titles, messages and
 what a relay answers. An address in a message is a link by the rules of The chat, opens in a new tab
@@ -346,6 +346,7 @@ page's last change.
 | --- | --- |
 | The first visit, an invitation from the app's side, texts both ways | A key is made, the chats open, and each side reads the other |
 | A click on the picture in the corner, and a second one | The card on the account opens right above it and closes |
+| A name of one's own, from the card to the settings | The corner, the settings and the app's side show it. One of 60 wide letters stays within the card and the settings, and one of 61 is refused with the reason |
 | A group's name and a text with a script and a picture that carries one | Shown as they were written. Nothing ran |
 | Code, pictures, a frame, a form and requests to other addresses, and HTML put in as HTML | The policy refused all 11 |
 | A reload, and the browser closed and opened again | Still signed in, with the chats and a draft that was not sent |
@@ -356,6 +357,12 @@ page's last change.
 | No relay | The page says so and shows the chats it has. What is written then reads "Not sent" and goes out with "Send again" once the relay is back |
 | Signing out | The app's side sees the browser gone from the group, and the page starts with a new key |
 | A key the person already has | It signs them in, and one that is none is refused with the reason |
+
+On 2027-01-02, with names and after the page's last change, its 15 tests and the 10 of the voice room
+passed in each browser. One run in Firefox before that failed in its last test, on the browser's own
+message that a connection was interrupted. Firefox writes it when an open connection is reset, as the
+test that shuts the relay can do, and the page from before names gives it too, so the tests now let it
+pass.
 
 What these runs found and the tests in Node had not: no message went out, since the page called the
 browser's timers in a way only Node allows, and a note that came and went within a tenth of a second

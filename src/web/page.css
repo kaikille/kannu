@@ -952,6 +952,11 @@ ul.people input {
   font-size: 1.25rem;
 }
 
+.person:has(> .detail[hidden]) h2 {
+  grid-row: 1 / span 2;
+  align-self: center;
+}
+
 .name-form {
   display: grid;
   grid-column: 1 / -1;

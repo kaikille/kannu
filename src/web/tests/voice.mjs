@@ -13,9 +13,9 @@ export const { Browser, isFirefox } = await import('./browsers.mjs');
 export const { AppMember, until, wait } = await import('./peers.mjs');
 
 // What the browser said went wrong, apart from what the tests bring about: what the page's policy
-// refused, which they count themselves, and a relay that does not answer.
+// refused, which they count themselves, and a relay that does not answer or goes away.
 export const faults = (page) =>
-  page.problems.filter((one) => !/Content[- ]Security[- ]Policy|requires 'Trusted|WebSocket connection to|establish a connection/.test(one));
+  page.problems.filter((one) => !/Content[- ]Security[- ]Policy|requires 'Trusted|WebSocket connection to|establish a connection|connection to ws\S+ was interrupted/.test(one));
 
 // The app's own hum is this loud, and the browsers' beep or tone louder: decibels below the loudest.
 export const HEARD = 45;
