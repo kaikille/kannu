@@ -119,6 +119,7 @@ export class View {
     this.open = null;
     this.isSecretShown = false;
     this.isSoundOpen = false;
+    this.isStarting = false;
     this.shown = SHOWN;
     // What the messages were drawn from last.
     this.drawn = null;
@@ -359,7 +360,7 @@ export class View {
     if (this.open !== 'settings' && !chat) this.open = null;
     const { classList } = this.home;
     classList.toggle('is-open', this.open !== null);
-    classList.toggle('is-empty', !state.chats.length);
+    classList.toggle('is-empty', !state.chats.length || this.isStarting);
     classList.toggle('has-call', state.room.group !== null);
     classList.toggle('is-in-room', chat !== undefined && chat.id === state.room.group);
     this.drawNotices(state);
@@ -376,7 +377,7 @@ export class View {
   paneOf(chat, { account, chats }) {
     if (chat) return { key: chat.id, make: () => this.makeChat(chat) };
     if (this.open === 'settings') return { key: 'settings', make: () => this.makeSettings() };
-    if (chats.length)
+    if (chats.length && !this.isStarting)
       return { key: 'none', make: () => text('p', TEXTS.pickAChat, { className: 'quiet' }) };
     return { key: 'start', value: account.isMade, make: () => this.makeStart(account) };
   }
@@ -397,8 +398,10 @@ export class View {
   async newRoom() {
     if (this.isMaking) return;
     this.isMaking = true;
+    // The start stays until the first room opens in its place.
+    this.isStarting = this.content.querySelector('.start') !== null;
     const { group } = await this.session.createRoom();
-    this.isMaking = false;
+    this.isMaking = this.isStarting = false;
     if (group) await this.enter(group);
     else this.session.fail(new Error('no voice room was made'), 'room');
   }
@@ -1147,6 +1150,9 @@ export class View {
       muted: true,
       playsInline: true,
       hidden: true,
+      // Until its first picture the round one shows through.
+      onloadeddata: () => face.classList.toggle('has-picture', true),
+      onemptied: () => face.classList.toggle('has-picture', false),
     });
     this.faces.set(key, face);
     const marks = ['mark', 'film'].map((className) => make('span', { className }));

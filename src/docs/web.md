@@ -334,7 +334,11 @@ apps where they have one:
   the room is then deleted in this browser alone.
 - Tested on 2027-01-02 over a relay on the same computer, with the apps' own library: after a deletion at the
   page, a member in an app and one on another page are both out of the group, and the page that deleted it has
-  nothing of it after a reload. Not seen: what an app's window shows of it.
+  nothing of it after a reload. In both browsers too, see
+  [Joining at once and deleting, in a browser](#joining-at-once-and-deleting-in-a-browser). Not seen: what an
+  app's window shows of it.
+- The room goes from the page in one step, with one sound of a leave at each person who was in it. Nobody is
+  shown alone in it first. Whoever did not delete it is told nothing more.
 - "Invite", at the top of a room, gives [an invite link](#an-invite-link) first. Under it, "Or invite an
   account" takes a friend's Kannu ID, for someone who has Kannu already. The question stays open after an
   invitation, so that one friend after another can be invited.
@@ -436,10 +440,10 @@ No app knows of links yet: one passes over both kinds and lets nobody in, so a p
 Tested on 2027-01-02, in Node: what stands in a link, a knock that is old, for another link or not signed by
 its account, one account that knocks often, and the way from a link to the room between two pages over a relay in
 memory. On `relay.primal.net`, the one relay the page uses, three knocks between two throwaway keys arrived
-whole, in 171, 38 and 39 ms. In both browsers, over a relay on the same computer and with the link's first
-version: one person makes a room, and another opens its link, types a name and is in the call 1.0 to 1.3
-seconds later. The link of the room a person is in already opens that room. Not run yet: the join with no press
-in a browser, and a link between two devices, over the page's own relay.
+whole, in 171, 38 and 39 ms. In both browsers, over a relay on the same computer: one person makes a room, and
+another opens its link and is in the call 1.5 to 1.8 seconds later with nothing pressed, see
+[Joining at once and deleting, in a browser](#joining-at-once-and-deleting-in-a-browser). Not run yet: a link
+between two devices, over the page's own relay.
 
 ### The camera on the page
 
@@ -456,7 +460,8 @@ page's own is Claude's, 2027-01-02, not put to a developer:
 - A face fills its tile, whole and with black beside it where the shape is another. The list shows a camera
   beside the name of who has one on.
 - "Show their camera", under a person's volume, hides it for oneself alone, and holds until a sign-out.
-- A camera counts as on once a picture of it arrives, and as off 3 seconds after the last one.
+- A camera counts as on once a picture of it arrives, and as off 3 seconds after the last one. The round
+  picture stays until the browser has the first one to draw.
 - While the person's own camera is on, the room names those whose Kannu is too old to show it. Today that is
   everyone who is in the room with an app.
 - The picture is taken at 1280 by 720 and 30 a second. Each of up to 2 links gets it whole, with 1.2 Mbit/s at
@@ -611,10 +616,10 @@ change.
 Since the page hides its messages, and has [invite links](#an-invite-link) and cameras, the 16 passed in each
 browser, twice, the second time after the page's last change. Before that one of them failed in both, by the
 test's own fault: it looked for the Kannu ID on the first page, and since then only the settings show it.
-The layout was looked at in Chrome that day too,
-with made-up people and drawn pictures in the place of cameras, at 1424 by 728 and at 390 points across. It
-showed a room that one had left as empty, with no way back in, and the corner's text in the middle in a narrow
-window. Both are mended.
+They passed twice more with links that join at once and a bin for a room. The layout was looked at in Chrome
+that day too, with made-up people and drawn pictures in the place of cameras, at 1424 by 728 and at 390 points
+across. It showed a room that one had left as empty, with no way back in, and the corner's text in the middle
+in a narrow window. Both are mended.
 
 What these runs found and the tests in Node had not: no message went out, since the page called the
 browser's timers in a way only Node allows, and a note that came and went within a tenth of a second
@@ -717,6 +722,32 @@ A look at every change of both pages in a run like that, and at its pictures, sh
 After a camera goes off, its last picture stands at the others for the 3 seconds of the rule above. What Discord
 does there was not compared. Not run: a real camera, more than two cameras at once, and a camera in a room with
 Kannu on a Mac, an iPhone or Android.
+
+#### Joining at once and deleting, in a browser
+
+Later on 2027-01-02, with links that join at once, a camera that one press turns on for everyone, a name that is
+given afterwards and a bin for a room, the 14 tests passed in both browsers after the page's last change.
+
+| What was tried | Chrome | Firefox |
+| --- | --- | --- |
+| One person opens the other's link and presses nothing. From the link to the call, in three runs of each, the last after the page's last change | 1.5 to 1.8 s | 1.5 to 1.8 s |
+| One press turns each camera on. Pictures a second into each page | 20, all that its made-up camera gives | 30 |
+| Sound beside the two cameras | 50 packets a second each way | The same |
+| The one who came by the link changes their name in the settings | The other sees it | The same |
+| The link of the room one is in, opened again | Leads back into the room | The same |
+| One deletes the room with its bin while both are in it | Both pages are out of it with their microphones closed | The same |
+| A link to the deleted room | Lets nobody in | The same |
+| 10 minutes behind another tab, by the test above | 50 packets a second each way, none lost. The page held the sound for 30 to 38 ms, and a timer came 527 ms late once, in the first minute | None lost. 23 to 39 ms, and timers 1 ms late at most |
+
+A test that wrote down each change of both pages, in a wide window and at the size of a phone, showed three faults,
+all mended:
+
+- A camera's place was black for 0.2 to 0.4 seconds before its first picture. Now the round picture stays there.
+- After "New voice room", someone with no room yet saw the words for picking a room for 7 to 33 ms.
+- The one who deleted a room saw themselves alone in it for about 15 ms, and the others in it heard no leave.
+
+After the page's last change the recordings show neither of the last two, and a camera with no picture yet,
+held like that, shows the round picture in both browsers.
 
 Of all these runs:
 

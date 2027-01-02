@@ -298,6 +298,7 @@ export class VoiceRoom {
       this.log('the room ended: this device is in the group no more');
       this.turn += 1;
       this.joining = null;
+      if (stay) this.play('went');
       this.endStay();
     } else if (stay) {
       for (const { peer } of [...stay.links.values(), ...stay.expected.values()])

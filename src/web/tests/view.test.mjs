@@ -237,8 +237,17 @@ test('one press on the empty page makes a voice room, joins it and offers its li
   const { view, session, dialogs } = page;
   // A new account needs not wait for anything first.
   const pressed = view.content.button(TEXTS.newRoom);
+  const places = [];
+  const { onChange } = session;
+  session.onChange = (state) => {
+    onChange(state);
+    places.push(view.content.querySelector('h1')?.textContent);
+  };
   await Promise.all([pressed.press(), pressed.press()]);
   await until('the person is in', () => session.state.room.group, 5);
+  // Nothing else shows between the start and the room.
+  assert.deepEqual([...new Set(places)], [TEXTS.startTitle, session.state.chats[0].name]);
+  session.onChange = onChange;
   const [chat] = session.state.chats;
   assert.deepEqual([session.state.chats.length, view.open, session.state.room.group], [1, chat.id, chat.id]);
   assert.equal(chat.name, `${session.state.account.name}'s room`);
@@ -448,6 +457,11 @@ test('one press turns a camera on for everyone, and each can hide it', async (t)
   assert.ok(view.roomBar.textContent.includes(withoutCameras([ann.state.account.name])));
   link.shows = true;
   await until('the face of the other shows', () => ((link.pictures += 1), faces()[1]), 5);
+  const video = tiles()[1].querySelector('video');
+  for (const [event, isThere] of [['loadeddata', true], ['emptied', false], ['loadeddata', true]]) {
+    await video.fire(event);
+    assert.equal(video.classList.contains('has-picture'), isThere);
+  }
   const hide = tiles()[1].querySelector('.their-camera');
   hide.checked = false;
   await hide.fire('change');

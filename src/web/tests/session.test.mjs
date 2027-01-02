@@ -131,10 +131,22 @@ test('a room is deleted for everyone in it, and only when a relay took that', as
   assert.equal(await ben.deleteGroup(group), false);
   relay.refused.clear();
   assert.deepEqual([ben.state.chats.length, ben.state.room.group], [1, group]);
+  const { onChange } = ben;
+  const between = [];
+  ben.onChange = (state) => {
+    onChange(state);
+    between.push([state.chats[0]?.memberCount ?? 0, state.room.participants.length]);
+  };
+  for (const { engine } of [ann, ben]) engine.played.length = 0;
   // Whoever was let in may do it too.
   assert.equal(await ben.deleteGroup(group), true);
-  for (const page of [ann, ben])
+  for (const page of [ann, ben]) {
     await until('nobody is in the room', () => page.state.room.group === null && !page.engine.isOn, 5);
+    assert.deepEqual(page.engine.played, ['went']);
+  }
+  // The others do not go first, with the room still there.
+  assert.ok(between.length && between.every(([members]) => members !== 1), JSON.stringify(between));
+  ben.onChange = onChange;
   assert.deepEqual(ben.state.chats, []);
   await until('it is gone for ann', () => !ann.state.chats.some(({ isIn }) => isIn), 5);
   // One with nobody else in it, and one that is gone already.

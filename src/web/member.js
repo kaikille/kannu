@@ -47,6 +47,7 @@ export class Member {
     // Called with a group's id when its members, its name or this account's place in it changed.
     this.onGroup = null;
     this.onInvitations = null;
+    this.deleting = new Set();
     const { groups, invites } = this.client;
     for (const name of ['created', 'joined', 'loaded', 'imported'])
       groups.on(name, (group) => this.watch(group));
@@ -163,6 +164,8 @@ export class Member {
   // Tells of each group that is not as it was at the last look.
   compare() {
     const now = new Map(this.groups().map((group) => [group.id, JSON.stringify(group)]));
+    // One that is being deleted goes in one step, not its others first.
+    for (const id of this.deleting) if (this.known.has(id)) now.set(id, this.known.get(id));
     const changed = [...new Set([...now.keys(), ...this.known.keys()])].filter(
       (id) => now.get(id) !== this.known.get(id),
     );
@@ -326,11 +329,17 @@ export class Member {
     const group = this.group(groupId);
     if (!group) return;
     const others = group.isIn ? group.members.filter((id) => id !== this.id) : [];
-    if (others.length) {
-      const extraProposals = others.map((id) => Proposals.proposeRemoveUser(id));
-      await this.client.groups.commit(groupId, { extraProposals });
+    this.deleting.add(groupId);
+    try {
+      if (others.length) {
+        const extraProposals = others.map((id) => Proposals.proposeRemoveUser(id));
+        await this.client.groups.commit(groupId, { extraProposals });
+      }
+      await this.client.groups.destroy(groupId);
+    } finally {
+      this.deleting.delete(groupId);
+      this.compare();
     }
-    await this.client.groups.destroy(groupId);
   }
 
   // Takes this browser's KeyPackages off the relays, so that nobody invites it any more.

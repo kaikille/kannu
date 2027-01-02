@@ -455,8 +455,9 @@ test('two people with nothing but the page: one makes a room and sends its link,
   await friend.type('Friday\n');
   await until('both see the new name', async () => (await Promise.all(pages.map(openRoom))).every((one) => one === 'Friday'));
   await friend.press(TEXTS.settings);
-  await friend.press(TEXTS.changeName);
+  await friend.press(TEXTS.name);
   await friend.type('Kim\n');
+  await friend.sees(TEXTS.nameSaved);
   await maker.sees('Kim', 10);
   // The link of the room they are in leads back into it with nothing to press.
   await friend.go(link);

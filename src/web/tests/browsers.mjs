@@ -251,9 +251,12 @@ class Page {
     if (isFirefox)
       await this.ask('browsingContext.navigate', { context: this.target, url: address, wait: 'complete' });
     else {
-      await this.ask('Page.navigate', { url: address });
+      const left = await this.run(() => performance.timeOrigin);
+      const { loaderId } = await this.ask('Page.navigate', { url: address });
+      // Nothing loads where only the part after the # is new.
+      if (!loaderId) return;
       await until('the page has loaded', () =>
-        this.run((wanted) => document.readyState === 'complete' && location.href === wanted, address).catch(() => false),
+        this.run((was) => document.readyState === 'complete' && performance.timeOrigin !== was, left).catch(() => false),
       );
     }
   }
