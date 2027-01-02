@@ -366,6 +366,8 @@ test('a camera shows to its person first, then to all, and each can hide it', as
   const own = dialogs.querySelector('video');
   assert.deepEqual([own.srcObject, engine.camera, session.state.room.camera], ['own face 1', 'open', 'preview']);
   assert.deepEqual(faces(), [null, null]);
+  // Its button stays off until the others see it.
+  assert.ok(view.roomBar.button(TEXTS.cameraOn));
   const pick = dialogs.querySelector('.camera');
   assert.deepEqual(pick.querySelectorAll('option').map((one) => one.textContent), [TEXTS.systemDefault, 'Web']);
   pick.value = 'web';
@@ -554,6 +556,15 @@ test('the corner leaves the room and keeps the focus', async (t) => {
   assert.equal(document.activeElement, view.me.querySelector('button'));
   assert.equal(view.call.textContent, '');
   assert.ok(!view.home.classList.contains('is-in-room'));
+});
+
+test('an empty room says so only once the others of it had time to show', async (t) => {
+  const { page } = await together(t);
+  const place = () => page.view.roomBar.querySelector('.nobody');
+  await page.press('Friday');
+  await until('the person is in', () => place(), 5);
+  assert.equal(place().textContent, '');
+  await until('the page says that nobody is', () => place().textContent.includes(TEXTS.nobodyElse), 5);
 });
 
 test('who is in the voice room stands under its chat, and in a tile each in the open room', async (t) => {

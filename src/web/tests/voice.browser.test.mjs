@@ -383,6 +383,17 @@ test('two pages and an app in one room', options, async () => {
   assert.equal(each.length, 4);
   assert.ok(each.every(talking));
   await picture('room-of-three');
+  // In the small tiles of a narrow window each name stands clear of the picture over it.
+  await page.resize(390, 844);
+  const gaps = await page.run(() =>
+    [...document.querySelectorAll('.tiles > li')].map((one) => {
+      const [round, tag] = ['.picture', '.tag'].map((part) => one.querySelector(part).getBoundingClientRect());
+      return tag.top - round.bottom;
+    }),
+  );
+  assert.equal(gaps.length, 3);
+  assert.ok(gaps.every((one) => one > 0), `${gaps}`);
+  await page.resize(1440, 730);
   assert.deepEqual([...faults(page), ...faults(second)], []);
 });
 

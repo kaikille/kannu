@@ -28,6 +28,9 @@ export const TIMING = {
   hereGathers: 1000,
   // How long a device on record at the join is shown as connecting before its link is opened.
   expectedFor: 10000,
+  // How long after a join the others of the group have to show that they are in the room, before the
+  // page says that nobody is.
+  looksFor: 2000,
   // Outside the room a device stays on record this many seconds after its newest event.
   recordHolds: 720,
   recordCheck: 30000,
@@ -168,6 +171,8 @@ export class VoiceRoom {
       isSayingHere: false,
       isHereOwed: false,
       isJoiningAgain: false,
+      // Whether others of the group may be in the room that this browser has not heard of yet.
+      isLooking: (this.service.members(group) ?? []).some((one) => one !== this.account),
       // The person's own camera: off, opening, preview while they alone see it, or on.
       camera: 'off',
       ownFace: null,
@@ -179,6 +184,11 @@ export class VoiceRoom {
     if (expected.size)
       this.after(this.timing.expectedFor, () => {
         expected.clear();
+        if (this.stay === stay) this.publish();
+      });
+    if (stay.isLooking)
+      this.after(this.timing.looksFor, () => {
+        stay.isLooking = false;
         if (this.stay === stay) this.publish();
       });
     this.watchLinks(stay);
@@ -785,6 +795,7 @@ export class VoiceRoom {
     const participants = stay
       ? [...stay.links.values(), ...links].map((link) => this.describe(stay, link))
       : [];
+    if (participants.length) stay.isLooking = false;
     const seen = {};
     for (const [group, hinted] of this.hints)
       seen[group] = [...hinted.values()].map(({ peer }) => ({
@@ -797,6 +808,7 @@ export class VoiceRoom {
       isJoining: Boolean(this.joining),
       participants,
       connection: connectionOf(participants),
+      isLooking: stay?.isLooking ?? false,
       seen,
       isSpeaking: stay?.speech.isSpeaking ?? false,
       isMuted: this.choices.state.isMuted,

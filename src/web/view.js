@@ -672,7 +672,7 @@ export class View {
   }
 
   cameraButton(camera, key) {
-    const isOff = camera === 'off';
+    const isOff = camera !== 'on';
     const [shown, label] = isOff ? ['cameraOff', TEXTS.cameraOn] : ['camera', TEXTS.cameraOff];
     const className = isOff ? '' : 'is-on';
     return {
@@ -988,13 +988,13 @@ export class View {
       ...people.map((one) => this.rowOf(one, () => this.makeTile(one))),
       people.length === 1 && {
         key: 'nobody',
-        value: chat.isAdmin,
+        value: [chat.isAdmin, room.isLooking],
         make: () =>
           make(
             'li',
             { className: 'nobody' },
-            text('p', TEXTS.nobodyElse),
-            chat.isAdmin && button(TEXTS.inviteFriends, () => this.askToInvite(chat.id)),
+            !room.isLooking && text('p', TEXTS.nobodyElse),
+            !room.isLooking && chat.isAdmin && button(TEXTS.inviteFriends, () => this.askToInvite(chat.id)),
           ),
       },
     ];
@@ -1009,7 +1009,7 @@ export class View {
       },
       {
         key: 'tiles',
-        value: people,
+        value: [people, chat.isAdmin, room.isLooking],
         make: () => make('ul', { className: 'tiles' }),
         update: (node) => fill(node, tiles()),
       },

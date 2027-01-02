@@ -447,7 +447,8 @@ test('a key the person already has signs them in', options, async () => {
   await page.run(() => (document.querySelector('dialog input').value = ''));
   await page.type(`${nsecOf(key)}\n`);
   await page.sees(TEXTS.noChats, 90);
-  await until('the page has the other key', async () => (await value(TEXTS.kannuId)) === signerOf(key).npub);
+  await until('the question is over', () => page.run(() => document.querySelector('dialog[open]') === null), 90);
+  assert.equal((await readKeys()).npub, signerOf(key).npub);
 });
 
 test('a voice room that is made here takes a friend who has an app, and both can rename it', options, async () => {

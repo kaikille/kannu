@@ -1204,9 +1204,26 @@ dialog .face {
 .is-voice .tiles li {
   --across: calc((100cqw - (var(--columns) - 1) * 0.5rem) / var(--columns));
   --down: calc((100cqh - (var(--rows) - 1) * 0.5rem) / var(--rows));
+  --width: max(10rem, min(var(--across), var(--down) * 16 / 9));
+  --top: 0.75rem;
   flex: none;
-  width: max(10rem, min(var(--across), var(--down) * 16 / 9));
+  width: var(--width);
   aspect-ratio: 16 / 9;
+}
+
+/* In the middle of a large tile, and in a small one higher and smaller, clear of the name below. */
+.is-voice .tiles .picture {
+  --height: calc(var(--width) * 9 / 16);
+  --size: min(4rem, var(--height) - var(--top) - 2.25rem);
+  width: var(--size);
+  height: var(--size);
+  margin-bottom: max(0rem, var(--size) + 4.5rem - var(--height));
+  font-size: calc(var(--size) * 0.44);
+}
+
+/* What they wait for stands above it. */
+.is-voice .tiles .is-waiting {
+  --top: 2rem;
 }
 
 label.tick {

@@ -53,6 +53,30 @@ test('a device in the room offers to the one that joins', async () => {
   assert.equal(engine.links.length, 1);
 });
 
+test('after a join the others have a moment to show before the room counts as empty', async () => {
+  const { device, room, clock, groups, from } = await joined();
+  const isLooking = () => room.state.isLooking;
+  assert.ok(isLooking());
+  await clock.advance(1999);
+  assert.ok(isLooking());
+  await clock.advance(1);
+  assert.ok(!isLooking());
+  // Whoever shows ends it, so a room they leave is empty at once.
+  await room.leave();
+  assert.ok(!isLooking());
+  await room.join('g');
+  assert.ok(isLooking());
+  await from(higher, s1, join);
+  assert.ok(!isLooking());
+  await from(higher, s1, leave);
+  assert.deepEqual([device.rows, isLooking()], [[], false]);
+  // Where nobody else is a member there is nobody to wait for.
+  await room.leave();
+  groups.groups.set('h', [device.account]);
+  await room.join('h');
+  assert.ok(!isLooking());
+});
+
 test('the device that joins answers an offer, and no offer to another', async () => {
   const { device, engine, groups, from } = await joined();
   groups.take();

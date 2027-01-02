@@ -404,7 +404,9 @@ No app knows of links yet: one passes over both kinds and lets nobody in, so a p
 Tested on 2027-01-02, in Node: what stands in a link, a knock that is old, for another link or not signed by
 its account, one account that knocks often, and the way from a link to the room between two pages over a relay in
 memory. On `relay.primal.net`, the one relay the page uses, three knocks between two throwaway keys arrived
-whole, in 171, 38 and 39 ms. Not run yet: a link in a browser.
+whole, in 171, 38 and 39 ms. In both browsers, over a relay on the same computer: one person makes a room, and
+another opens its link, types a name and is in the call 1.0 to 1.3 seconds later. The link of the room a person
+is in already opens that room. Not run yet: a link between two devices, over the page's own relay.
 
 ### The camera on the page
 
@@ -413,7 +415,8 @@ page's own is Claude's, 2027-01-02, not put to a developer:
 
 - The button is between the microphone's and the one for sounds, in the open room and in the corner. The first
   press ever in a browser shows the person their own picture with "Turn on camera" under it, and the choice
-  of camera. From then on one press turns it on.
+  of camera. From then on one press turns it on. The button shows a camera as on only while others can see it,
+  so not while the person looks at their own picture first.
 - A face fills its tile, whole and with black beside it where the shape is another. The list shows a camera
   beside the name of who has one on.
 - "Show their camera", under a person's volume, hides it for oneself alone, and holds until a sign-out.
@@ -428,8 +431,9 @@ page's own is Claude's, 2027-01-02, not put to a developer:
 
 Tested on 2027-01-02, in Node with a made-up browser: nobody gets the picture before the second press or where the
 other side shows none, half the picture with more than two links, a camera picked, unplugged, and closed while it
-opened. Against the apps' engine, see [What the test against MDK showed](#what-the-test-against-mdk-showed). Not
-run yet: a camera in a browser, and a real one.
+opened. Against the apps' engine, see [What the test against MDK showed](#what-the-test-against-mdk-showed). With
+the camera that a browser makes up, see [Links and cameras, in a browser](#links-and-cameras-in-a-browser). Not
+run yet: a real camera.
 
 ### The look, from Discord
 
@@ -516,6 +520,9 @@ What follows is Claude's, 2027-01-02, not put to a developer:
   their link stands. One with whom no link has begun in 10 seconds goes from both, and a person who leaves
   before that has them on the record of [who is in the room, from
   outside](design.md#who-is-in-the-room-from-outside) again.
+- Who was not known to be in the room shows up only once they answer the join. So where the group has other
+  members, the place beside the person stays empty until somebody shows, and says "Nobody else is here yet"
+  after 2 seconds without anyone. In a room with no other member it says so at once.
 - The tick holds in this browser until a sign-out, like the choices on the sound.
 - A switch plays the sound of the join alone. Which sounds Discord plays there was not heard.
 
@@ -564,8 +571,10 @@ began as one does.
 With a join by one click the 16 passed three times in each browser, the last two after the page's last
 change.
 
-Not run since the page hides its messages: its tests were changed for that, for [invite
-links](#an-invite-link) and for the camera, and wait for a yes. The layout was looked at in Chrome that day,
+Since the page hides its messages, and has [invite links](#an-invite-link) and cameras, the 16 passed in each
+browser, twice, the second time after the page's last change. Before that one of them failed in both, by the
+test's own fault: it looked for the Kannu ID on the first page, and since then only the settings show it.
+The layout was looked at in Chrome that day too,
 with made-up people and drawn pictures in the place of cameras, at 1424 by 728 and at 390 points across. It
 showed a room that one had left as empty, with no way back in, and the corner's text in the middle in a narrow
 window. Both are mended.
@@ -642,7 +651,35 @@ until the link stood took 326 and 570 ms in Chrome, and 545 and 647 ms in Firefo
   known. The page switches the microphone's sound off before it takes it from the link, so by the code the
   packet held silence. What it held was not read. It did not come again in the next run, nor in 64
   more mutes of 3 seconds each, 48 in Chrome, of which 32 beside the same kinds of runs, and 16 in Firefox.
-- Not run since the change: the 10 minutes behind another tab.
+- The 10 minutes behind another tab passed again in both browsers, after the page's last change that day: 50
+  packets a second each way with none lost, and the link back in 518 to 659 ms each of the 10 times. A timer of
+  a second came 2 ms late at most, but for 601 ms once in Chrome's first minute.
+
+#### Links and cameras, in a browser
+
+On 2027-01-02, with links, cameras and a page without messages, the voice room had 14 tests. All passed in both
+browsers, and again after the page's last change. Each browser made up the camera, as it does the microphone.
+
+| What was tried | Chrome | Firefox |
+| --- | --- | --- |
+| Two people with nothing but the page: one makes a room, the other comes by its link and types a name. From the name to the call | 1217 and 1309 ms | 1022 and 1133 ms |
+| Both turn their cameras on. Pictures a second into each page | 20, all that its made-up camera gives | 30 |
+| The size of the pictures that arrive | 960 by 540 at first, and 1280 wide some seconds later | The same |
+| Sound beside the two cameras | 50 packets a second each way | The same |
+| A camera on in a room with an app, whose engine shows none | The sound goes on with none lost, and the page names the app's person as one who cannot see it | The same |
+| Somebody let in by the link gives the room a new name | Both see it | The same |
+| Alone in the room | The corner stays on one line | The same |
+
+A look at every change of both pages in a run like that, and at its pictures, showed three faults, all mended:
+
+- One who came by a link read "Nobody else is here yet" for a quarter of a second, until the other's answer
+  arrived.
+- The camera's button looked on while only the person themselves saw the picture.
+- With three people on a phone the names covered part of the round pictures. A test measures that now.
+
+After a camera goes off, its last picture stands at the others for the 3 seconds of the rule above. What Discord
+does there was not compared. Not run: a real camera, more than two cameras at once, and a camera in a room with
+Kannu on a Mac, an iPhone or Android.
 
 Of all these runs:
 
