@@ -10,7 +10,9 @@ and the encrypted store under them, and the page that shows them, see
 [https://kannu.taitoakaikille.fi](https://kannu.taitoakaikille.fi) since 2027-01-01. Akira opened it
 that day and asked for another look, see [The look, from Discord](#the-look-from-discord). That look is
 online since 2027-01-02, on Akira's "yes" to "Shall I publish the new look to kannu.taitoakaikille.fi
-now?". No call was tried there yet.
+now?". A name of one's own and the tiles of the voice room followed the same day, on "Yes, publish it" to
+"Shall I publish your own name and the new voice room to kannu.taitoakaikille.fi now?". No call was tried
+there yet.
 
 What it holds: Kannu itself in a browser for the group's members, with chat, the voice room and
 watching a shared screen, beside the native apps and in place of none. Akira, 2026-12-14: "sure", the
