@@ -319,6 +319,9 @@ apps where they have one:
   2027-01-02: "also deleting voice channels should be easier". Until then the page had no way at all. In a
   wide window the row shows its bin under the pointer or the focus, and under a finger always. One question
   follows, with Cancel and Delete, since it cannot be undone.
+- In Discord it takes three presses, by [its help page](https://support.discord.com/hc/en-us/articles/206343258-How-do-I-delete-a-channel)
+  as of 2026-12-23: the gear beside the channel's name, "Delete Channel" in its settings, then "Confirm". It
+  cannot be undone there either. Here it takes two, the bin and "Delete", as it should be easier.
 - It deletes the room for everyone, which is Claude's reading, as a channel of Discord goes for all. The page
   takes all the others out of the group in one commit and then forgets the group, with its messages. So it
   ends the call of whoever is in it, and the row goes from the others' pages. When no relay takes the commit,
