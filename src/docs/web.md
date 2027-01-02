@@ -382,10 +382,10 @@ page's last change.
 | A key the person already has | It signs them in, and one that is none is refused with the reason |
 
 On 2027-01-02, with names and after the page's last change, its 15 tests and the 10 of the voice room
-passed in each browser. One run in Firefox before that failed in its last test, on the browser's own
-message that a connection was interrupted. Firefox writes it when an open connection is reset, as the
-test that shuts the relay can do, and the page from before names gives it too, so the tests now let it
-pass.
+passed in each browser, and the 15 again once the open room had its tiles. One run in Firefox before
+that failed in its last test, on the browser's own message that a connection was interrupted. Firefox
+writes it when an open connection is reset, as the test that shuts the relay can do, and the page from
+before names gives it too, so the tests now let it pass.
 
 What these runs found and the tests in Node had not: no message went out, since the page called the
 browser's timers in a way only Node allows, and a note that came and went within a tenth of a second
@@ -403,20 +403,21 @@ Where the two browsers differ:
 
 ### What the voice room showed in a browser
 
-The same day, computer and browsers. At one end was the page with the microphone that the browser
-makes up, a beep twice a second in Chrome and a steady tone in Firefox. At the other was `kannu-member`
-with the apps' call engine, over a link inside the one computer. No sound was played, and no game ran.
-The 10 tests of `voice.browser.test.mjs` passed in both browsers. The times are those of five runs in
-Chrome and three in Firefox, the last of each after the page got its look from Discord:
+The same computer and browsers, 2027-01-01 and 2027-01-02. At one end was the page with the microphone
+that the browser makes up, a beep twice a second in Chrome and a steady tone in Firefox. At the other
+was `kannu-member` with the apps' call engine, over a link inside the one computer. No sound was played,
+and no game ran. The 10 tests of `voice.browser.test.mjs` passed in both browsers. The times are those
+of eight runs in Chrome and six in Firefox, the last three of each with tiles in the open room and the
+last one after the page's last change:
 
 | What was tried | Chrome | Firefox |
 | --- | --- | --- |
-| From a press of Join until the link stood | 531 to 536 ms | 411 to 520 ms |
+| From a press of Join until the link stood | 530 to 649 ms | 411 to 620 ms |
 | Packets of sound each way | 50 a second, none lost | The same |
-| How long the page holds the sound that arrives, so that late packets still count | About 30 to 35 ms | 21 to 50 ms |
-| From a sound in the page to the same at the app, 40 times a run | 24 to 37 ms in the middle, 71 ms at most | Not measured: a steady tone has no start to time |
-| From an unmute at the app to the sound in the page, 10 times a run | 34 to 45 ms in the middle, 53 ms at most | 27 to 34 ms in the middle, 55 ms at most |
-| From a press of Unmute on the page to the sound at the app | 127 to 469 ms, of which up to half a second is the wait for the next beep | 30 to 77 ms |
+| How long the page holds the sound that arrives, so that late packets still count | About 30 to 39 ms, and 76 ms in one run | 21 to 50 ms |
+| From a sound in the page to the same at the app, 40 times a run | 21 to 40 ms in the middle, 71 ms at most | Not measured: a steady tone has no start to time |
+| From an unmute at the app to the sound in the page, 10 times a run | 32 to 45 ms in the middle, 53 ms at most | 24 to 38 ms in the middle, 97 ms at most |
+| From a press of Unmute on the page to the sound at the app | 23 to 469 ms, of which up to half a second is the wait for the next beep | 26 to 77 ms |
 | Muted, and deafened | No packet goes out while muted, none is played while deafened, and the app shows each | The same |
 | A person's volume at 200 percent | Twice as loud, by the page's own gain | The same |
 | Noise suppression off, and another microphone | The page opens the microphone anew and asks for just that. The sound goes on | The same, but the made-up microphone reports neither on nor off |
@@ -426,7 +427,9 @@ Chrome and three in Firefox, the last of each after the page got its look from D
 | Two pages and an app in one room | Each page gets 50 packets a second from each of the others | 50 to 55 |
 | 10 minutes behind another tab, in which the app leaves and comes back 10 times | 50 packets a second each way, none lost, and the link back in 519 to 639 ms | The same, in 518 to 559 ms |
 
-Not run since 2027-01-02, when the open room got its tiles: these tests were changed along with it.
+The pictures of the first run with tiles showed the others' pictures higher than one's own, and the open
+slider for a person's volume over their picture. Both are mended, and the test of the volume now measures
+them, in a wide window and at a phone's width. Chrome's pictures were looked at in the dark look too.
 
 In the 10 minutes, which `background.browser.test.mjs` runs, the browsers did not slow the hidden page
 down: a timer of a second came at most 6 ms late, but for 613 ms once in Chrome's first minute. The

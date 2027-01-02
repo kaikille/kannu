@@ -170,6 +170,24 @@ test('the volume of a person', options, async () => {
       return { volume: player.volume, muted: player.muted, gain: gain.gain.value, peak: Math.max(...samples.map(Math.abs)) };
     });
   await page.press(changeVolumeOf(app));
+  const places = () =>
+    page.run(() => {
+      const box = (one) => one.getBoundingClientRect();
+      const found = [...document.querySelectorAll('.tiles .picture')].map(box);
+      const slider = box(document.querySelector('.volume[open] div'));
+      return {
+        middles: found.map(({ top, bottom }) => Math.round((top + bottom) / 2)),
+        isCovered: found.some(({ top }) => top < slider.bottom),
+      };
+    });
+  for (const size of [[1440, 730], [390, 844]]) {
+    await page.resize(...size);
+    const { middles, isCovered } = await places();
+    assert.equal(middles.length, 2);
+    assert.equal(middles[0], middles[1], `the pictures stand at one height at ${size}`);
+    assert.equal(isCovered, false, `the slider covers no picture at ${size}`);
+  }
+  await page.resize(1440, 730);
   await set(50);
   assert.deepEqual(await heard(), { volume: 0.5, muted: false });
   await set(200);
