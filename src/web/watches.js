@@ -144,3 +144,8 @@ export function makeUptime(monotonic = () => performance.now(), wall = () => Dat
     return total;
   };
 }
+
+export function startTimer(ms, run) {
+  const timer = setTimeout(run, ms);
+  timer.unref?.();
+}

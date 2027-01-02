@@ -643,6 +643,36 @@ test('nothing listens outside a room or to nobody', async () => {
   assert.equal(clock.timers.length, 0);
 });
 
+test('what a link uses is counted only while someone looks at it', async () => {
+  const { room, clock, engine } = await linked();
+  let looks = 0;
+  const half = (bytes) => ({ at: clock.ms, bytes, headers: 0, codec: null, width: 0, height: 0, pictures: 0 });
+  engine.last.counts = async () => {
+    looks += 1;
+    const both = { sent: half(12 * clock.ms), got: half(0) };
+    return { sound: both, camera: { sent: half(0), got: half(0) } };
+  };
+  await clock.advance(3000);
+  assert.deepEqual([looks, room.state.figures], [0, []]);
+  room.followFigures(true);
+  await settle();
+  // One look is no rate yet.
+  assert.deepEqual(room.state.figures, [{ key: room.state.participants[0].key, account: accountOf(higher) }]);
+  await clock.advance(2000);
+  const [{ sound, camera }] = room.state.figures;
+  assert.deepEqual([looks, sound.sent.payload, sound.got, camera.sent], [3, 96000, null, null]);
+  // A link whose counting fails is left out, and the others are not.
+  engine.last.counts = async () => {
+    looks += 1;
+    throw new Error('closed');
+  };
+  await clock.advance(1000);
+  assert.deepEqual(room.state.figures, []);
+  room.followFigures(false);
+  await clock.advance(5000);
+  assert.equal(looks, 4);
+});
+
 test('the choices reach the engine, before a join and in the room', async () => {
   const choices = new Choices();
   choices.setVolume(accountOf(higher), 150);

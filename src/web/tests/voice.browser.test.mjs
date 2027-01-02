@@ -273,6 +273,42 @@ test('another microphone, and noise suppression off', options, async () => {
   assert.ok(bothWays(await rates(call, page, 5)));
 });
 
+test('the settings show what the call uses, and the microphone test plays to nobody else', options, async () => {
+  await settled();
+  await page.press(TEXTS.settings);
+  const cells = () =>
+    page.run(() => [...document.querySelectorAll('.figures tbody tr:first-child td')].map((one) => one.innerText));
+  const shown = await until('the sound of both ways is counted', async () => {
+    const found = await cells();
+    return found.length === 2 && found.every((one) => /kbps/.test(one)) && found;
+  });
+  say('the sound, as the settings show it', shown);
+  assert.ok(shown.every((one) => /Opus, 48 kHz, mono/.test(one)));
+  // 96 kbit/s and the headers, once or twice.
+  const sent = Number(/^(\d+) kbps/.exec(shown[0])[1]);
+  assert.ok(sent > 80 && sent < 240, `${sent}`);
+  await picture('call-quality');
+  const open = await openDevices(page, 'streams');
+  await page.press(TEXTS.testMicrophone);
+  await page.sees(TEXTS.testListening);
+  await picture('microphone-test-listening');
+  await appSees('the app knows that the page hears nobody', (one) => one.isDeafened);
+  const before = (await call.room()).links[0].received;
+  await wait(2000);
+  assert.equal((await call.room()).links[0].received, before);
+  // The browsers' made-up microphones never pause, so 10 seconds end the recording.
+  await until('the words play', () => page.run(() => document.querySelector('.bitrates [aria-pressed=true]') !== null), 20);
+  assert.equal(await openDevices(page, 'streams'), open);
+  await page.press('256 kbps');
+  await picture('microphone-test-ready');
+  assert.equal(await page.run(() => document.querySelector('.bitrates [aria-pressed=true]').textContent), '256 kbps');
+  await page.press(TEXTS.stopTest);
+  await appSees('the page is heard again', (one) => !one.isDeafened && !one.isMuted);
+  await until('packets arrive again', async () => (await call.room()).links[0].received > before + 25);
+  await page.press(TEXTS.back);
+  assert.deepEqual(faults(page), []);
+});
+
 test('the app leaves and comes back, and so does the page', options, async () => {
   await call.host.do('room-leave');
   await page.sees(TEXTS.nobodyElse);

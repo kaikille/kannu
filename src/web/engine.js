@@ -2,6 +2,7 @@
 // each link, and the sounds of the room. A link has an audio section and two for video, the first a
 // screen's and the second a camera's. Nothing is sent on the screen's, and nothing that arrives on
 // it is shown.
+import { countsOf } from './figures.js';
 import { PICTURES, Spare, VOICE_BITRATE } from './quality.js';
 
 export const STUN_SERVERS = ['stun:stun.cloudflare.com:3478'];
@@ -14,6 +15,8 @@ const FIRST_NOTE_SECONDS = 0.11;
 const CHIME_AMPLITUDE = 4700 / 32768;
 // With more links than these each gets a small picture, since it goes out once for everyone there.
 const LINKS_WITH_WHOLE_PICTURE = 2;
+// What a recorder is asked for, the first that it can: Opus, in one wrapper or the other.
+const RECORDINGS = ['audio/webm;codecs=opus', 'audio/ogg;codecs=opus'];
 
 // Another device's description as the browser may have it: one audio section, open both ways, that
 // announces no streams, so that silencing the link silences all it sends. Where the section names
@@ -83,13 +86,16 @@ export class BrowserEngine {
     media = navigator.mediaDevices,
     makeContext = () => new AudioContext({ latencyHint: 'interactive' }),
     spare = new Spare(),
+    Recorder = globalThis.MediaRecorder,
   } = {}) {
-    Object.assign(this, { iceServers, media, makeContext, spare });
+    Object.assign(this, { iceServers, media, makeContext, spare, Recorder });
     spare.onChange = () => this.syncCameras();
     spare.encoded = () => this.encoded();
     this.links = new Set();
     this.track = null;
     this.isMicrophoneClosed = true;
+    // Whether the microphone is recorded for its owner alone. No link gets it for that.
+    this.isRecording = false;
     this.line = Promise.resolve();
     // Counts the ends of a room, so that a microphone that opens after one is let go again.
     this.ends = 0;
@@ -142,20 +148,79 @@ export class BrowserEngine {
 
   async follow({ isMicrophoneClosed, microphone, suppressesNoise }, ends) {
     if (ends !== this.ends) return;
-    if (!isMicrophoneClosed) {
-      const isThere = (await this.microphones()).some((one) => one.id === microphone);
-      if (ends !== this.ends) return;
-      const settings = JSON.stringify([isThere ? microphone : null, suppressesNoise]);
-      if (this.track?.readyState !== 'live' || this.settings !== settings) {
-        this.letGo();
-        await this.open(isThere ? microphone : null, suppressesNoise, ends);
-        this.settings = settings;
-      }
-    }
+    if (!isMicrophoneClosed) await this.openWith(microphone, suppressesNoise, ends);
     if (ends !== this.ends) return;
     this.isMicrophoneClosed = isMicrophoneClosed;
-    if (this.track) this.track.enabled = !isMicrophoneClosed;
+    if (this.track) this.track.enabled = !isMicrophoneClosed || this.isRecording;
     await Promise.all([...this.links].map((link) => link.syncTrack()));
+  }
+
+  // Opens the microphone with these settings, unless it is open with them already.
+  async openWith(microphone, suppressesNoise, ends) {
+    const isThere = (await this.microphones()).some((one) => one.id === microphone);
+    if (ends !== this.ends) return;
+    const settings = JSON.stringify([isThere ? microphone : null, suppressesNoise]);
+    if (this.track?.readyState === 'live' && this.settings === settings) return;
+    this.letGo();
+    await this.open(isThere ? microphone : null, suppressesNoise, ends);
+    this.settings = settings;
+  }
+
+  canRecord() {
+    return RECORDINGS.some((type) => this.Recorder?.isTypeSupported(type));
+  }
+
+  // Records the microphone for its owner alone, opened as for a call and packed at each of these
+  // bitrates at once. What was asked of the microphone before is done first, so that a room that
+  // silenced it gets none of this. Gives null when the room ended meanwhile.
+  record({ microphone, suppressesNoise }, bitrates) {
+    this.context ??= this.makeContext();
+    this.wake();
+    const { ends } = this;
+    const opened = this.line.then(async () => {
+      const wasOpen = this.track?.readyState === 'live';
+      await this.openWith(microphone, suppressesNoise, ends);
+      if (ends !== this.ends) return null;
+      const { track } = this;
+      this.isRecording = track.enabled = true;
+      try {
+        return new Recording(this, bitrates, wasOpen);
+      } catch (error) {
+        this.endRecording(track, wasOpen);
+        throw error;
+      }
+    });
+    this.line = opened.catch(() => {});
+    return opened;
+  }
+
+  // The microphone goes back to what the room has of it, or is let go. A room that asked for it
+  // just before keeps it.
+  endRecording(track, wasOpen) {
+    this.isRecording = false;
+    this.line = this.line.then(() => {
+      if (this.track !== track || this.isRecording) return;
+      if (this.isMicrophoneClosed && !wasOpen) this.letGo();
+      else track.enabled = !this.isMicrophoneClosed;
+    });
+  }
+
+  // Plays a recorded sound from a place on, in seconds.
+  playSound(sound, from, onEnd) {
+    const { context } = this;
+    const player = context.createBufferSource();
+    player.buffer = sound;
+    player.connect(context.destination);
+    player.onended = onEnd;
+    player.start(0, from);
+    const startedAt = context.currentTime - from;
+    return {
+      place: () => context.currentTime - startedAt,
+      stop: () => {
+        player.onended = null;
+        player.stop();
+      },
+    };
   }
 
   async open(microphone, noiseSuppression, ends) {
@@ -169,6 +234,7 @@ export class BrowserEngine {
     }
     if (!track) throw new Error('the microphone gave no sound');
     this.track = track;
+    this.stream = stream;
     track.onended = () => this.track === track && this.onMicrophoneEnded();
     this.source = this.context.createMediaStreamSource(stream);
     this.analyser = this.context.createAnalyser();
@@ -180,7 +246,7 @@ export class BrowserEngine {
   letGo() {
     this.source?.disconnect();
     this.track?.stop();
-    this.source = this.analyser = this.track = null;
+    this.source = this.analyser = this.track = this.stream = null;
   }
 
   // The microphones the browser names, each { id, name }. It names none before the person let the
@@ -270,7 +336,7 @@ export class BrowserEngine {
 
   // How loud the microphone is, after what the browser does to its sound, or null while closed.
   loudness() {
-    if (!this.analyser || this.isMicrophoneClosed) return null;
+    if (!this.analyser || (this.isMicrophoneClosed && !this.isRecording)) return null;
     const samples = new Float32Array(this.analyser.fftSize);
     this.analyser.getFloatTimeDomainData(samples);
     return loudnessOf(Math.sqrt(samples.reduce((sum, one) => sum + one * one, 0) / samples.length));
@@ -298,6 +364,47 @@ export class BrowserEngine {
     this.links.add(link);
     this.syncCameras();
     return link;
+  }
+}
+
+// The microphone's sound, packed once for each bitrate.
+class Recording {
+  constructor(engine, bitrates, wasOpen) {
+    const { Recorder, stream, track } = engine;
+    Object.assign(this, { engine, track, wasOpen, isClosed: false });
+    const mimeType = RECORDINGS.find((type) => Recorder.isTypeSupported(type));
+    this.recorders = bitrates.map(
+      (audioBitsPerSecond) => new Recorder(stream, { mimeType, audioBitsPerSecond }),
+    );
+    this.packed = Promise.all(
+      this.recorders.map(
+        (recorder) =>
+          new Promise((resolve, reject) => {
+            const parts = [];
+            recorder.ondataavailable = ({ data }) => parts.push(data);
+            recorder.onstop = () => resolve(new Blob(parts));
+            recorder.onerror = ({ error }) => reject(error);
+          }),
+      ),
+    );
+    this.packed.catch(() => {});
+    for (const recorder of this.recorders) recorder.start();
+  }
+
+  close() {
+    if (this.isClosed) return;
+    this.isClosed = true;
+    for (const recorder of this.recorders) if (recorder.state !== 'inactive') recorder.stop();
+    this.engine.endRecording(this.track, this.wasOpen);
+  }
+
+  // Ends the recording and resolves to its sounds, in the order of the bitrates.
+  async sounds() {
+    this.close();
+    const packed = await this.packed;
+    return Promise.all(
+      packed.map(async (blob) => this.engine.context.decodeAudioData(await blob.arrayBuffer())),
+    );
   }
 }
 
@@ -451,6 +558,21 @@ export class BrowserLink {
     for (const report of (await section.receiver.getStats()).values())
       if (report.type === 'inbound-rtp') pictures += report.framesDecoded ?? 0;
     return { stream: this.faceStream, pictures };
+  }
+
+  // What the browser counted of the link's sound and camera, each { sent, got }.
+  async counts() {
+    const sound = this.connection
+      .getTransceivers()
+      .find(({ receiver }) => receiver.track.kind === 'audio');
+    const both = async (section) => {
+      const [sent, got] = await Promise.all(
+        [section?.sender, section?.receiver].map(async (half) => countsOf((await half?.getStats()) ?? new Map())),
+      );
+      return { sent, got };
+    };
+    const [ofSound, ofCamera] = await Promise.all([both(sound), both(this.cameraSection())]);
+    return { sound: ofSound, camera: ofCamera };
   }
 
   async play() {

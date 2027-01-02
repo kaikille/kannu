@@ -3,8 +3,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { shortKey } from '../names.js';
+import { MicrophoneTest } from '../microphone-test.js';
 import { MARK } from '../session.js';
-import { TEXTS, changeVolumeOf, connection, deleteQuestion, deleteRoomOf, roomProblem, invited, nameProblem, percent, switchBody, withoutCameras } from '../texts.js';
+import { TEXTS, changeVolumeOf, connection, deleteQuestion, deleteRoomOf, roomProblem, invited, nameProblem, percent, switchBody, testReady, withoutCameras } from '../texts.js';
 import { View } from '../view.js';
 import { listeners, pressKeys } from './document.mjs';
 import { Browser, isDone, pair, quick, text } from './pages.mjs';
@@ -478,6 +479,101 @@ test('one press turns a camera on for everyone, and each can hide it', async (t)
   engine.refusesCamera = true;
   await view.roomBar.button(TEXTS.cameraOn).press();
   assert.ok(dialogs.textContent.includes(TEXTS.refusedCamera));
+});
+
+// The part of the settings under this heading.
+const partOf = (view, heading) =>
+  view.content.querySelectorAll('.part').find((one) => one.querySelector('h2')?.textContent === heading);
+
+test('the settings show what a call uses, person by person, and only while they are open', async (t) => {
+  const { page, ann, group } = await together(t);
+  const { session, view } = page;
+  const shown = () => partOf(view, TEXTS.callQuality).textContent;
+  const followed = [];
+  const { followFigures } = session.room;
+  session.room.followFigures = (isFollowed) => (followed.push(isFollowed), followFigures.call(session.room, isFollowed));
+  await page.press(TEXTS.settings);
+  assert.ok(shown().includes(TEXTS.callQualityNowhere));
+  await session.join(group);
+  assert.ok(shown().includes(TEXTS.callQualityAlone));
+  await ann.join(group);
+  await until('a link to the other', () => session.engine.links.length, 5);
+  const { last } = session.engine;
+  const opus = { mimeType: 'audio/opus', clockRate: 48000 };
+  const vp8 = { mimeType: 'video/VP8', clockRate: 90000 };
+  let at = 0;
+  last.counts = async () => {
+    at += 1000;
+    const half = (rate, codec, size) => ({
+      at, bytes: (rate * at) / 8, headers: 0, codec, width: 0, height: 0, pictures: 0, ...size,
+    });
+    return {
+      sound: { sent: half(97, opus), got: half(33, opus) },
+      camera: { sent: half(4100, vp8, { width: 1888, height: 1062, pictures: 30 }), got: half(0, null) },
+    };
+  };
+  last.onState('connected');
+  await until('the figures', () => shown().includes('97 kbps'), 5);
+  const table = partOf(view, TEXTS.callQuality).querySelector('table');
+  assert.equal(table.querySelector('caption').textContent, session.state.room.figures[0].name);
+  const cells = table.querySelectorAll('td').slice(1).map((cell) => cell.children.map((line) => line.textContent));
+  assert.deepEqual(cells, [
+    ['97 kbps', 'Opus, 48 kHz, mono', '97 kbps of sound'],
+    ['33 kbps', 'Opus, 48 kHz, mono'],
+    ['4.1 Mbps', '1888 x 1062, 30 fps', 'VP8'],
+    [TEXTS.nothingNow],
+  ]);
+  view.show(null);
+  assert.deepEqual([followed, session.state.room.figures], [[true, false], []]);
+});
+
+test('the microphone test goes through its steps in the settings and ends with them', async (t) => {
+  const page = await opened(new Browser(t, new MemoryRelay()));
+  const { session, view } = page;
+  const { engine } = session;
+  const timing = { look: 2, pause: 20, longest: 400, silentAfter: 50, before: 4 };
+  const { onChange, onFail, choices, room } = session.microphoneTest;
+  session.microphoneTest = new MicrophoneTest({ engine, choices, room, onChange, onFail, timing });
+  const part = () => partOf(view, TEXTS.microphoneTest);
+  const said = () => part().querySelector('.said').textContent;
+  const pressed = () =>
+    part().querySelector('.bitrates').children.filter((one) => one.attributes.get('aria-pressed') === 'true');
+  await page.press(TEXTS.settings);
+  const meter = part().querySelector('meter');
+  assert.deepEqual([said(), meter.hidden, page.button(TEXTS.testAgain)], ['', true, undefined]);
+  engine.level = 20;
+  await page.press(TEXTS.testMicrophone);
+  await until('it listens', () => said() === TEXTS.testListening && meter.value > 0, 5);
+  assert.deepEqual([part().querySelector('meter') === meter, meter.hidden], [true, false]);
+  await wait(20);
+  engine.level = 70;
+  await until('it plays', () => pressed().length, 5);
+  assert.deepEqual([said(), pressed().map((one) => one.textContent)], [testReady(96000, 256000), ['96 kbps, as in calls']]);
+  await page.press('256 kbps');
+  assert.deepEqual(pressed().map((one) => one.textContent), ['256 kbps']);
+  await page.press(TEXTS.testAgain);
+  assert.equal(document.activeElement.textContent, TEXTS.stopTest);
+  assert.equal(engine.players.at(-1).isOn, false);
+  await page.press(TEXTS.stopTest);
+  assert.deepEqual([said(), session.state.microphoneTest.step], ['', 'off']);
+  await page.press(TEXTS.testMicrophone);
+  view.show(null);
+  assert.deepEqual([session.state.microphoneTest.step, engine.recordings.every((one) => one.isClosed)], ['off', true]);
+});
+
+test('a microphone refused to the test is named, and a browser without a recorder has no button', async (t) => {
+  const page = await opened(new Browser(t, new MemoryRelay()));
+  const { session, view } = page;
+  session.engine.refuses = true;
+  await page.press(TEXTS.settings);
+  await page.press(TEXTS.testMicrophone);
+  assert.ok(page.dialogs.textContent.includes(TEXTS.refusedTest));
+  assert.ok(page.button(TEXTS.testMicrophone));
+  view.show(null);
+  session.engine.records = false;
+  await page.press(TEXTS.settings);
+  assert.ok(partOf(view, TEXTS.microphoneTest).textContent.includes(TEXTS.cannotTest));
+  assert.ok(!page.button(TEXTS.testMicrophone));
 });
 
 test('nothing over the page asks to save the key or to stay signed in, and the settings have both', async (t) => {

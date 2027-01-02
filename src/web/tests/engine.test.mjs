@@ -178,6 +178,107 @@ test('a refused microphone fails the join and leaves none open', async () => {
   assert.equal(engine.track.readyState, 'live');
 });
 
+// A browser's recorder, whose sound says which bitrate it was packed at.
+class Recorder {
+  static isTypeSupported = (type) => type === 'audio/ogg;codecs=opus';
+  static made = [];
+  state = 'inactive';
+  constructor(stream, options) {
+    Object.assign(this, { stream, options });
+    Recorder.made.push(this);
+  }
+  start() {
+    this.state = 'recording';
+  }
+  stop() {
+    this.state = 'inactive';
+    queueMicrotask(() => {
+      this.ondataavailable({ data: new Blob([`${this.options.audioBitsPerSecond}`]) });
+      this.onstop();
+    });
+  }
+}
+const recordingOver = (media) => {
+  Recorder.made = [];
+  const makeDecoder = () => ({ ...makeContext(), decodeAudioData: async (data) => new TextDecoder().decode(data) });
+  const engine = new BrowserEngine({ iceServers: [], media, makeContext: makeDecoder, spare: calm(), Recorder });
+  // What a link would send of the microphone, asked for at each change.
+  const given = [];
+  engine.links.add({
+    syncTrack: async () => given.push(engine.isMicrophoneClosed ? null : engine.track),
+    syncCamera: async () => {},
+    close() {},
+  });
+  return { engine, given };
+};
+const wanted = { microphone: null, suppressesNoise: true };
+const isLive = (track) => [track.readyState === 'live', track.enabled];
+
+test('a recording packs one microphone at each bitrate and lets it go', async () => {
+  const media = new Media();
+  const { engine, given } = recordingOver(media);
+  assert.ok(engine.canRecord());
+  const recording = await engine.record(wanted, [1, 2]);
+  assert.deepEqual(media.asked.map(({ audio }) => audio.noiseSuppression), [true]);
+  assert.deepEqual([isLive(media.tracks[0]), engine.isMicrophoneClosed, given], [[true, true], true, []]);
+  assert.ok(Recorder.made.every(({ options }) => options.mimeType === 'audio/ogg;codecs=opus'));
+  assert.deepEqual(await recording.sounds(), ['1', '2']);
+  await engine.line;
+  assert.deepEqual([media.tracks[0].readyState, engine.track, engine.loudness()], ['ended', null, null]);
+  Recorder.isTypeSupported = () => false;
+  assert.equal(engine.canRecord(), false);
+  Recorder.isTypeSupported = (type) => type === 'audio/ogg;codecs=opus';
+  assert.equal(new BrowserEngine({ iceServers: [], media, makeContext, spare: calm(), Recorder: null }).canRecord(), false);
+});
+
+test('in a room a recording waits until the room has no microphone, and gives it back', async () => {
+  const media = new Media();
+  const { engine, given } = recordingOver(media);
+  await engine.start(speaking);
+  assert.deepEqual(given.splice(0), [media.tracks[0]]);
+  engine.setMicrophone(muted);
+  const recording = await engine.record(wanted, [1]);
+  // The same microphone, silent for the room and open for the person.
+  assert.deepEqual([media.asked.length, isLive(media.tracks[0]), given.splice(0)], [1, [true, true], [null]]);
+  // A mute that comes again meanwhile leaves the recording its sound.
+  await engine.setMicrophone(muted);
+  assert.deepEqual([isLive(media.tracks[0]), given.splice(0)], [[true, true], [null]]);
+  recording.close();
+  await engine.line;
+  assert.deepEqual([isLive(media.tracks[0]), given], [[true, false], []]);
+  await engine.setMicrophone(speaking);
+  assert.deepEqual([isLive(media.tracks[0]), given], [[true, true], [media.tracks[0]]]);
+});
+
+test('a room that asks for the microphone during a recording keeps it, and one that ends stops it', async () => {
+  const media = new Media();
+  const { engine } = recordingOver(media);
+  const recording = await engine.record(wanted, [1]);
+  recording.close();
+  await engine.setMicrophone(speaking);
+  assert.deepEqual([media.asked.length, engine.track.readyState, engine.track.enabled], [2, 'live', true]);
+  const other = await engine.record(wanted, [1]);
+  engine.setMicrophone(speaking);
+  other.close();
+  await engine.line;
+  assert.deepEqual(isLive(engine.track), [true, true]);
+  const late = engine.record(wanted, [1]);
+  engine.stop();
+  assert.equal(await late, null);
+  assert.deepEqual([engine.track, engine.isRecording], [null, false]);
+});
+
+test('a recorder that cannot start leaves no microphone open', async () => {
+  const media = new Media();
+  const { engine } = recordingOver(media);
+  const { start } = Recorder.prototype;
+  Recorder.prototype.start = () => { throw Object.assign(new Error('no'), { name: 'NotSupportedError' }); };
+  await assert.rejects(engine.record(wanted, [1]), { name: 'NotSupportedError' });
+  Recorder.prototype.start = start;
+  await engine.line;
+  assert.deepEqual([engine.track, engine.isRecording], [null, false]);
+});
+
 // A link's sections for video as a browser has them once both sides agreed on the link.
 const linkOver = (engine, ...directions) => {
   const link = Object.create(BrowserLink.prototype);

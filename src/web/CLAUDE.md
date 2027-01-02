@@ -20,6 +20,8 @@ showed. The rules and specs that every app shares are in [src/CLAUDE.md](../CLAU
 - `signal.js` and `room.js`: the voice room's events and rules. `watches.js`: how long each link is
   quiet, who speaks and whose camera shows. `choices.js`: mute, deafen, the volumes, the microphone and
   the camera. `quality.js`: how large the camera goes out, by what the computer has to spare.
+  `figures.js`: what each link uses, from the browser's counts, for the settings.
+  `microphone-test.js`: the test that plays a person's own words at three bitrates.
   `engine.js`: the browser's WebRTC, the one file that touches a microphone or a camera.
 - `index.html`, `page.css` and `main.js`: the page, its content security policy and its start.
   `view.js` draws the session's state and hands on what the person does, `dom.js` makes the elements,

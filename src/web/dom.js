@@ -2,8 +2,8 @@
 // on the page, reads one as HTML.
 const PROPERTIES = new Set([
   'autocomplete', 'autoplay', 'checked', 'className', 'disabled', 'hidden', 'max', 'min', 'muted',
-  'placeholder', 'playsInline', 'popover', 'popoverTargetElement', 'readOnly', 'rows', 'spellcheck',
-  'srcObject', 'step', 'tabIndex', 'title', 'type', 'value',
+  'placeholder', 'playsInline', 'popover', 'popoverTargetElement', 'readOnly', 'rows', 'scope',
+  'spellcheck', 'srcObject', 'step', 'tabIndex', 'title', 'type', 'value',
 ]);
 
 function set(node, name, value, isNew = false) {

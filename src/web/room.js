@@ -1,8 +1,11 @@
 // The voice rooms of one account in this browser: the room it is in, its links to the other devices
 // there, and who was seen in the rooms it is not in. "The voice room" in src/docs/design.md has the
 // rules as the spec every platform follows; voice_room.cpp implements them for Linux and Windows.
+import { Figures } from './figures.js';
 import * as signals from './signal.js';
-import { CameraWatch, Comings, PauseWatch, SoundWatch, SpeechWatch, makeUptime } from './watches.js';
+import {
+  CameraWatch, Comings, PauseWatch, SoundWatch, SpeechWatch, makeUptime, startTimer,
+} from './watches.js';
 
 // Milliseconds, but for the two that are compared with events, whose times are whole seconds.
 export const TIMING = {
@@ -34,6 +37,7 @@ export const TIMING = {
   // Outside the room a device stays on record this many seconds after its newest event.
   recordHolds: 720,
   recordCheck: 30000,
+  figuresEvery: 1000,
 };
 const MAX_DEVICES_OF_AN_ACCOUNT = 8;
 
@@ -47,11 +51,6 @@ export function connectionOf(participants) {
   if (participants.some((one) => one.link === 'connecting')) return 'connecting';
   if (participants.some((one) => one.link === 'failed')) return 'incomplete';
   return participants.length ? 'connected' : 'alone';
-}
-
-function startTimer(ms, run) {
-  const timer = setTimeout(run, ms);
-  timer.unref?.();
 }
 
 export class VoiceRoom {
@@ -84,7 +83,11 @@ export class VoiceRoom {
       isMuted: false,
       isDeafened: false,
       camera: 'off',
+      figures: [],
     };
+    // By a link's id, what it uses, and a token for the looks at that, or null while nobody looks.
+    this.figures = new Map();
+    this.figuring = null;
     engine.onCameraEnded = () => {
       this.closeCamera();
       this.onCameraLost?.(null);
@@ -742,6 +745,33 @@ export class VoiceRoom {
     }
   }
 
+  // What the calls use
+
+  // Counts while someone looks at it, and not otherwise.
+  followFigures(isFollowed) {
+    if (isFollowed === (this.figuring !== null)) return;
+    this.figuring = isFollowed ? {} : null;
+    this.figures = new Map();
+    if (isFollowed) this.watchFigures(this.figuring);
+    this.publish();
+  }
+
+  async watchFigures(figuring) {
+    const links = [...(this.stay?.links.values() ?? [])].filter((link) => link.state === 'connected');
+    const looks = await Promise.all(links.map((link) => link.engine.counts().catch(() => null)));
+    if (this.figuring !== figuring) return;
+    const before = this.figures;
+    this.figures = new Map();
+    links.forEach(({ id, peer }, i) => {
+      if (!looks[i]) return;
+      const figures = before.get(id)?.figures ?? new Figures();
+      figures.look(looks[i]);
+      this.figures.set(id, { peer, figures });
+    });
+    this.publish();
+    this.after(this.timing.figuresEvery, () => this.figuring === figuring && this.watchFigures(figuring));
+  }
+
   // Everyone else
 
   async send(stay, signal) {
@@ -810,6 +840,14 @@ export class VoiceRoom {
       isDeafened: this.choices.state.isDeafened,
       camera: stay?.camera ?? 'off',
       ownFace: stay?.ownFace ? stay.ownFaceTurn : null,
+      // What each link uses, while someone looks at it.
+      figures: stay
+        ? [...this.figures.values()].map(({ peer, figures }) => ({
+            key: keyOf(peer),
+            account: peer.account,
+            ...figures.read(),
+          }))
+        : [],
     };
     if (JSON.stringify(state) === JSON.stringify(this.state)) return;
     this.state = state;
@@ -818,6 +856,7 @@ export class VoiceRoom {
 
   stop() {
     this.stopListening();
+    this.figuring = null;
     this.onChange = () => {};
     return this.leave();
   }

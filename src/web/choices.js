@@ -26,18 +26,22 @@ const within = (percent) => Math.round(Math.min(Math.max(percent, 0), MAX_VOLUME
 export class Choices {
   // `kept` is what `onKeep` was last given, or null. What does not fit counts as not chosen.
   constructor(kept = null, onKeep = () => {}) {
-    this.state = first();
+    this.chosen = first();
+    // Whether a test of the microphone holds the sound back both ways. It is no choice, so it is
+    // never kept.
+    this.isHeld = false;
     this.onKeep = onKeep;
     this.listeners = new Set();
-    for (const [name, value] of Object.entries(this.state))
+    for (const [name, value] of Object.entries(this.chosen))
       if (typeof value === 'boolean' && typeof kept?.[name] === 'boolean')
-        this.state[name] = kept[name];
+        this.chosen[name] = kept[name];
     for (const device of ['microphone', 'camera'])
-      if (typeof kept?.[device] === 'string') this.state[device] = kept[device];
+      if (typeof kept?.[device] === 'string') this.chosen[device] = kept[device];
     if (Array.isArray(kept?.hiddenFaces))
-      this.state.hiddenFaces = kept.hiddenFaces.filter((account) => typeof account === 'string');
+      this.chosen.hiddenFaces = kept.hiddenFaces.filter((account) => typeof account === 'string');
     for (const [account, percent] of Object.entries(kept?.volumes ?? {}))
-      if (Number.isFinite(percent)) this.state.volumes = this.withVolume(account, percent);
+      if (Number.isFinite(percent)) this.chosen.volumes = this.withVolume(account, percent);
+    this.state = this.chosen;
   }
 
   listen(listener) {
@@ -46,11 +50,25 @@ export class Choices {
   }
 
   change(changes) {
-    const next = { ...this.state, ...changes };
-    if (JSON.stringify(next) === JSON.stringify(this.state)) return;
-    this.state = next;
-    this.onKeep(next);
-    for (const listener of [...this.listeners]) listener(next);
+    const next = { ...this.chosen, ...changes };
+    const isNew = JSON.stringify(next) !== JSON.stringify(this.chosen);
+    // Who presses mute or deafen wants that to count, and not the test.
+    const isHeld = this.isHeld && !('isMuted' in changes || 'isDeafened' in changes);
+    if (isNew) {
+      this.chosen = next;
+      this.onKeep(next);
+    }
+    if (isNew || isHeld !== this.isHeld) this.tell(isHeld);
+  }
+
+  hold(isHeld) {
+    if (isHeld !== this.isHeld) this.tell(isHeld);
+  }
+
+  tell(isHeld) {
+    this.isHeld = isHeld;
+    this.state = isHeld ? { ...this.chosen, isMuted: true, isDeafened: true } : this.chosen;
+    for (const listener of [...this.listeners]) listener(this.state);
   }
 
   volume(account) {
@@ -58,7 +76,7 @@ export class Choices {
   }
 
   withVolume(account, percent) {
-    const { [account]: _, ...others } = this.state.volumes;
+    const { [account]: _, ...others } = this.chosen.volumes;
     return within(percent) === NORMAL_VOLUME ? others : { ...others, [account]: within(percent) };
   }
 

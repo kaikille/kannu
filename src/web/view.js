@@ -4,7 +4,9 @@ import { MAX_VOLUME, NORMAL_VOLUME } from './choices.js';
 import { change, fill, make } from './dom.js';
 import { icon } from './icons.js';
 import { read as readLink } from './links.js';
+import { BITRATES } from './microphone-test.js';
 import { shortKey } from './names.js';
+import { VOICE_BITRATE } from './quality.js';
 import { dayStarts, messageParts } from './text.js';
 import * as words from './texts.js';
 
@@ -160,7 +162,9 @@ export class View {
     }
     if (isHome) this.drawHome(state);
     else {
+      const wasInSettings = this.open === 'settings';
       this.open = this.input = this.drawn = null;
+      if (wasInSettings) this.session.settingsAre(false);
       this.isSecretShown = false;
       // Hidden is not gone: the key and the chats would still stand in the page's elements.
       const { content, notices, invitations, chats, call, me, card } = this;
@@ -345,6 +349,7 @@ export class View {
     this.shown = SHOWN;
     this.isSecretShown = false;
     this.drawn = null;
+    this.session.settingsAre(open === 'settings');
     this.draw(this.session.state);
     if (open === null) this.focusOn(before);
     else if (open === 'settings') this.content.querySelector('.back').focus();
@@ -1280,8 +1285,9 @@ export class View {
     );
   }
 
-  drawSettings({ account, choices, isKept, isKeepRefused }) {
+  drawSettings({ account, choices, room, microphoneTest, isKept, isKeepRefused }) {
     const { session, isSecretShown } = this;
+    const isInCall = room.participants.some((one) => one.link === 'connected');
     const { id, npub, name, isNamed } = account;
     const hint = (said) => text('p', said, { className: 'detail' });
     const part = (key, value, heading, content) => ({
@@ -1295,6 +1301,15 @@ export class View {
         value: [name, isNamed],
         make: () => this.makeProfile(id, name),
         update: (node) => this.drawProfile(node, account),
+      },
+      part('call-quality', [room.group, isInCall, room.figures], TEXTS.callQuality, () =>
+        this.makeCallQuality(room, isInCall, hint),
+      ),
+      {
+        key: 'microphone-test',
+        value: microphoneTest,
+        make: () => this.makeMicrophoneTest(hint),
+        update: (node) => this.drawMicrophoneTest(node, microphoneTest),
       },
       part('kannu-id', npub, TEXTS.kannuId, () => [
         hint(TEXTS.kannuIdHint),
@@ -1325,6 +1340,110 @@ export class View {
         ),
       ]),
     ]);
+  }
+
+  makeCallQuality({ group, figures }, isInCall, hint) {
+    if (group === null) return [hint(TEXTS.callQualityNowhere)];
+    if (!figures.length) return [hint(isInCall ? TEXTS.measuring : TEXTS.callQualityAlone)];
+    const all = (half) =>
+      figures
+        .flatMap(({ sound, camera }) => [sound?.[half], camera?.[half]])
+        .reduce((sum, one) => sum + (one?.bitrate ?? 0), 0);
+    return [
+      hint(TEXTS.callQualityHint),
+      figures.length > 1 && hint(words.allUse(all('sent'), all('got'))),
+      ...figures.map((one) => this.makeFigures(one)),
+    ];
+  }
+
+  makeFigures({ name, sound, camera }) {
+    const cell = (figure, linesOf, isSent) => {
+      const lines = figure ? linesOf(figure, isSent) : [TEXTS.nothingNow];
+      return make('td', {}, ...lines.map((line) => text('div', line)));
+    };
+    const row = (label, both, linesOf) =>
+      make(
+        'tr',
+        {},
+        text('th', label, { scope: 'row' }),
+        cell(both.sent, linesOf, true),
+        cell(both.got, linesOf, false),
+      );
+    const heads = [TEXTS.youSend, TEXTS.youGet].map((head) => text('th', head, { scope: 'col' }));
+    if (!sound) return text('p', `${name}: ${TEXTS.measuring}`, { className: 'detail' });
+    return make(
+      'table',
+      { className: 'figures' },
+      text('caption', name),
+      make('thead', {}, make('tr', {}, make('td'), ...heads)),
+      make(
+        'tbody',
+        {},
+        row(TEXTS.soundUse, sound, words.soundUse),
+        row(TEXTS.camera, camera, words.cameraUse),
+      ),
+    );
+  }
+
+  makeMicrophoneTest(hint) {
+    const { session } = this;
+    const heading = text('h2', TEXTS.microphoneTest);
+    if (!session.engine.canRecord())
+      return make('section', { className: 'part' }, heading, hint(TEXTS.cannotTest));
+    const isOff = () => session.state.microphoneTest.step === 'off';
+    const press = () => (isOff() ? session.microphoneTest.start() : session.microphoneTest.end());
+    const turn = button('', press, { className: 'switch' });
+    const recordAgain = () => {
+      // The button that was pressed goes, and would take the focus with it.
+      turn.focus();
+      session.microphoneTest.start();
+    };
+    return make(
+      'section',
+      { className: 'part microphone-test' },
+      heading,
+      hint(words.testHint(BITRATES, VOICE_BITRATE)),
+      hint(TEXTS.testRoomHint),
+      make('p', { className: 'said', role: 'status' }),
+      make('meter', { min: 0, max: 10, value: 0, 'aria-label': TEXTS.microphoneLevel }),
+      make(
+        'div',
+        { className: 'buttons bitrates', role: 'group', 'aria-label': TEXTS.hearAt },
+        ...BITRATES.map((bitrate) =>
+          button(words.testBitrate(bitrate, VOICE_BITRATE), () => session.microphoneTest.play(bitrate), {
+            className: 'second',
+          }),
+        ),
+      ),
+      buttons(
+        turn,
+        button(TEXTS.testAgain, recordAgain, { className: 'second again' }),
+      ),
+    );
+  }
+
+  drawMicrophoneTest(node, { step, level, isSilent, bitrate }) {
+    // A browser that cannot do the test has none of it.
+    if (!node.querySelector('.switch')) return;
+    const said = {
+      off: '',
+      opening: TEXTS.testOpening,
+      listening: TEXTS.testListening,
+      packing: TEXTS.testPacking,
+      ready: words.testReady(VOICE_BITRATE, BITRATES.at(-1)),
+    }[step];
+    change(node.querySelector('.said'), {}, isSilent ? TEXTS.testSilent : said);
+    change(node.querySelector('meter'), { hidden: step !== 'listening', value: level });
+    change(node.querySelector('.bitrates'), { hidden: step !== 'ready' });
+    const { childNodes } = node.querySelector('.bitrates');
+    BITRATES.forEach((one, i) => change(childNodes[i], { 'aria-pressed': one === bitrate }));
+    const isOff = step === 'off';
+    change(
+      node.querySelector('.switch'),
+      { className: isOff ? 'switch' : 'second switch' },
+      isOff ? TEXTS.testMicrophone : TEXTS.stopTest,
+    );
+    change(node.querySelector('.again'), { hidden: step !== 'ready' });
   }
 
   makeProfile(id, name) {

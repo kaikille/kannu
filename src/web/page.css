@@ -1405,6 +1405,63 @@ label.tick {
   background: var(--back);
 }
 
+.figures {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.925rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.figures caption {
+  padding-bottom: 0.25rem;
+  font-weight: 600;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+.figures th,
+.figures td {
+  padding: 0.4rem 0.75rem 0.4rem 0;
+  border-top: 1px solid var(--line);
+  text-align: start;
+  vertical-align: top;
+}
+
+.figures thead :is(th, td) {
+  border-top: none;
+}
+
+.figures th {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+/* Both halves keep their width while the figures change. */
+.figures thead th {
+  width: 40%;
+}
+
+.figures td div:first-child {
+  font-weight: 600;
+}
+
+.figures td div + div {
+  color: var(--muted);
+}
+
+.microphone-test .said:empty {
+  display: none;
+}
+
+.microphone-test meter {
+  width: 100%;
+}
+
+.microphone-test [aria-pressed='true'] {
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  color: var(--accent);
+}
+
 .person {
   grid-template-columns: auto minmax(0, 1fr);
   column-gap: 1rem;

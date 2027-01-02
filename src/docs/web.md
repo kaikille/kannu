@@ -373,7 +373,7 @@ What the page lacks beside the apps:
 - Seeing who is in a group outside its voice room, leaving a group, removing one person, and making or
   unmaking an admin.
 - Adding a new device of someone who is in the group already. An admin does that from an app.
-- Push to talk, the test of the microphone and picking a speaker, see
+- Push to talk and picking a speaker, see
   [What a browser cannot do in the voice room](#what-a-browser-cannot-do-in-the-voice-room).
 - Watching or sharing a screen, which is next, and nothing on the page says that someone shares one.
 - A notice of a message while the page is closed or behind.
@@ -513,6 +513,55 @@ quality, in a browser](#higher-quality-in-a-browser).
 - On a phone the picture never goes above 1280 by 720.
 - No sender learns that the other person's computer is busy. It decodes the larger picture all the same.
 
+### What a call uses, and a test of the microphone
+
+Akira, 2027-01-02: "maybe we should give stats somehwere in settings about what kbps mbps and resolution and
+format and codec it uses and maybe give the user a chance to say a few words if it really matters for their mic
+to increase the kbps". Both are parts of the settings. How they work is Claude's, 2027-01-02, not put to a
+developer.
+
+**Call quality** shows what the browser counted, once a second while the settings are open:
+
+- One table for each person the browser has a link to, with what goes to them beside what comes from them, since
+  each gets a copy of their own. With more than one person a line over the tables adds them up.
+- Sound: how much of the connection it takes, the codec, the sample rate and mono or stereo. For what goes out
+  also how much of that is sound, and whether each packet holds the one before it too, which doubles it.
+- Camera: the same first figure, the size of the picture, the pictures a second and the codec.
+- The first figure holds the headers of RTP and no lower layer, and is the mean of 2 seconds. Below 1000 it is in
+  kbps, above that in Mbps.
+- What sends nothing says "Nothing right now", and outside a voice room a line says to join one. Safari does not
+  tell the size of a picture, so there the size is left out.
+- Nobody else is asked or told anything for it, and none of it is kept or logged.
+
+**Microphone test** lets a person hear their own voice as it would sound at a lower and a higher bitrate. The apps
+have a [test of the microphone](design.md#testing-the-microphone) too, which plays back one sentence after the
+other. This one plays the same sentence again and again, since a comparison needs the same words.
+
+| Step | Discord's ["Mic Test"](https://support.discord.com/hc/en-us/articles/360020641332-Mic-Testing) | The page |
+| --- | --- | --- |
+| The start | "Let's Check" | "Test the microphone", as in the apps. Only the browser's own question comes up, and only where no call has the microphone open already |
+| Meanwhile in a voice room | Muted and deafened until the test ends | The same. It is no choice of the person's, so it is not kept, and a press on mute or deafen ends the test |
+| The voice | Is played back while the person speaks | Is recorded until they pause for a second, for 10 seconds at most, with a bar for how loud it is. Then it is played back |
+| What is heard | The voice as it is sent | The same words at 32, 96 and 256 kbps, one button each. A press on another goes on at the same place. 96 is what a call sends, and is played first |
+| Nothing arrives | Says that it detects no input | Says so after 3 seconds of digital silence, in the words of the apps and with where another microphone is picked. After 10 seconds of it the test ends by itself |
+| The end | "Stop Testing" | "Stop the test", leaving the settings or the voice room, or 5 minutes |
+
+- The microphone is opened with the settings of a call: the one the person picked, their choice on noise
+  suppression, the echo canceller and the gain control. It is let go as soon as the recording ends, or goes on
+  for the call alone.
+- The browser's own recorder packs the sound with Opus, at the three bitrates at once. It tells Opus that the sound
+  may be anything and not that it is a voice, and Chrome's has packets of 60 ms in place of the 20 of a call, by the
+  source of both browsers on 2027-01-02. What a lost packet does to a call is not in it either. So it is close to
+  what a call carries and not the same.
+- 32 is what the apps send, and what the page sent until 2027-01-02. 256 is well over what Opus needs for one
+  voice. Who hears no difference between 96 and 256 has nothing to gain from more.
+- The recording stays in the page's memory. It goes to no relay and no person, and is gone at the end of the test.
+- Where a browser's recorder does not pack Opus, the part says that this browser cannot do the test.
+- The test changes nothing in a call: everyone goes on sending 96. Whether a person may pick the bitrate after it
+  is open.
+
+Not run in a browser yet, and nobody has listened.
+
 ### The look, from Discord
 
 Akira, 2027-01-01, with a picture of the page as it first went online: "this shouldnt look like this.
@@ -545,8 +594,8 @@ What follows is Claude's, 2027-01-01, not put to a developer:
   id picks. White on each of them has a contrast of at least 4.9 to 1. No profile's own picture is
   loaded, as in the apps: its address would tell a server who looks at whom.
 - Someone with no voice rooms sees in their place what to do: make one and send its link, with one button.
-- The settings open beside the list and not over the page, and hold the person, the Kannu ID, the
-  recovery key, staying signed in and leaving for another account.
+- The settings open beside the list and not over the page, and hold the person, the quality of a call, the
+  test of the microphone, the Kannu ID, the recovery key, staying signed in and leaving for another account.
 - There is no strip of servers, no choice of a state and no badges, since Kannu has none of them. In
   the place of "Edit profile" stands "Change name", since 2027-01-02, as the name is all there is to
   edit: a picture waits for a decision on who learns that it was looked at. The green and the red are
@@ -868,7 +917,7 @@ come and go. What the page lacks or does in another way:
 | Mute and deafen with a key from anywhere | With Ctrl+Shift+M and Ctrl+Shift+D while the page is in front, whatever is open on it |
 | Sound goes out only while the person speaks, 60 ms late, with silence between | Everything the microphone records goes out while it is on. A speech detector of the page's own would have to hold the sound back in the page. Not tried |
 | A mute closes the microphone | A mute stops the packets. The microphone stays open with its sound switched off until the person leaves, so the browser's mark for it stays too. Opening it again could ask the person again: Firefox does [once 50 seconds have passed](https://www.mozilla.org/en-US/firefox/88.0/releasenotes/) unless the person had it remember the yes |
-| A test of the microphone and a choice of speaker | None. The sound goes to the speaker the browser uses |
+| A test of the microphone, and a choice of speaker | The test is there, see [What a call uses, and a test of the microphone](#what-a-call-uses-and-a-test-of-the-microphone). There is no choice of speaker: the sound goes to the one the browser uses |
 | A device that quits says so to the room | A closed page has no time to: a `leave` is tried and not sure to arrive. The others see the link lost, as with an app that lost its network |
 | Nothing, since no app has a camera yet | How busy the computer is: Chrome tells it of the processor, Firefox and Safari of nothing, and none of the graphics card. See [The quality follows the computer](#the-quality-follows-the-computer) |
 | The echo canceller, noise suppression and gain control of WebRTC, with Kannu's own settings | The browser's own, the three asked for by name. Where the browser runs on a system that has them, it may use the system's |

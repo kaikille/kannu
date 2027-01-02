@@ -3,6 +3,7 @@
 // calls it. "What the page shows" in src/docs/web.md has the rules.
 import { Chats } from './chats.js';
 import { Choices } from './choices.js';
+import { MicrophoneTest } from './microphone-test.js';
 import { generateSecretKey, nsecOf, readKannuId, readSecretKey, signerOf } from './keys.js';
 import { Doors, KIND as LINK_KIND, isFor, knock, read as readLink } from './links.js';
 import { Member } from './member.js';
@@ -93,6 +94,8 @@ export class Session {
       invitations: [],
       room: null,
       choices: null,
+      // How a test of the microphone stands, as MicrophoneTest has it.
+      microphoneTest: null,
       errors: [],
       notice: null,
       // What the page does with an invite link: { step, isLong }, with the step one of unreadable,
@@ -103,6 +106,7 @@ export class Session {
     this.arrival = null;
     this.doors = null;
     this.store = this.member = this.relays = this.chats = this.names = this.room = null;
+    this.microphoneTest = null;
     this.timers = new Set();
     // What follows a sign-out: a secret key, or null for a new one, or undefined to ask.
     this.next = undefined;
@@ -242,7 +246,12 @@ export class Session {
   // Opens the account's chats.
   async enter(account) {
     await this.load(account);
-    this.set({ choices: this.choices.state, setup: 'starting', isConnected: true });
+    this.set({
+      choices: this.choices.state,
+      microphoneTest: this.microphoneTest.state,
+      setup: 'starting',
+      isConnected: true,
+    });
     this.later(this.timing.publishingShows, () => {
       if (this.state.setup === 'starting') this.set({ setup: 'publishing' });
     });
@@ -266,8 +275,8 @@ export class Session {
     this.names = new Names({ relays, home, store, onChange: () => this.showAll(), log });
     this.choices = new Choices(store.value('choices'), (choices) => {
       store.setValue('choices', choices).catch((error) => this.fail(error, 'keep'));
-      this.set({ choices });
     });
+    this.choices.listen((choices) => this.set({ choices }));
     this.room = new VoiceRoom({
       account: this.member.id,
       service: {
@@ -280,8 +289,18 @@ export class Session {
       },
       engine: this.engine,
       choices: this.choices,
-      onChange: () => this.showRoom(),
+      onChange: () => {
+        this.showRoom();
+        this.microphoneTest?.roomChanged();
+      },
       log,
+    });
+    this.microphoneTest = new MicrophoneTest({
+      engine: this.engine,
+      choices: this.choices,
+      room: () => this.room?.state.group ?? null,
+      onChange: (microphoneTest) => this.set({ microphoneTest }),
+      onFail: (error) => this.fail(error, 'microphoneTest'),
     });
     this.room.onMicrophoneLost = (error) => this.fail(error, 'microphone');
     this.engine.onMicrophoneEnded = () => this.microphonesChanged();
@@ -472,9 +491,16 @@ export class Session {
   showRoom() {
     if (!this.member || !this.room) return;
     const named = (one) => ({ ...one, name: this.names.of(one.account) });
-    const { participants, seen, ...room } = this.room.state;
+    const { participants, figures, seen, ...room } = this.room.state;
     const others = Object.entries(seen).map(([group, devices]) => [group, devices.map(named)]);
-    this.set({ room: { ...room, participants: participants.map(named), seen: Object.fromEntries(others) } });
+    this.set({
+      room: {
+        ...room,
+        participants: participants.map(named),
+        figures: figures.map(named),
+        seen: Object.fromEntries(others),
+      },
+    });
   }
 
   async showInvitations() {
@@ -679,6 +705,12 @@ export class Session {
     this.room?.closeCamera();
   }
 
+  // The settings show what the calls use and test the microphone. Both end when they close.
+  settingsAre(isOpen) {
+    this.room?.followFigures(isOpen);
+    if (!isOpen) this.microphoneTest?.end();
+  }
+
   // The microphones to pick from, once the browser names them, the picked one first when it is gone.
   async microphones() {
     return this.withPicked(await this.engine.microphones(), this.choices?.state.microphone);
@@ -806,6 +838,7 @@ export class Session {
   close() {
     for (const timer of this.timers) clearTimeout(timer);
     this.timers.clear();
+    this.microphoneTest?.end();
     this.room?.stop();
     this.doors?.stop();
     this.member?.stop();
@@ -813,6 +846,7 @@ export class Session {
     if (this.store) this.store.onLost = null;
     this.store?.close();
     this.member = this.relays = this.chats = this.names = this.room = this.store = this.doors = null;
+    this.microphoneTest = null;
     this.publishing = null;
   }
 }

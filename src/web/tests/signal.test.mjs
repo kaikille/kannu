@@ -158,6 +158,28 @@ test('mute and deafen are two buttons over one microphone', () => {
   assert.equal(kept.length, 7);
 });
 
+test('a test of the microphone closes it without a choice, and mute or deafen ends that', () => {
+  const kept = [];
+  const choices = new Choices({ isMuted: true }, (state) => kept.push(state));
+  const told = [];
+  choices.listen((state) => told.push([state.isMuted, state.isDeafened]));
+  const stands = () => [choices.state.isMuted, choices.state.isDeafened];
+  choices.hold(true);
+  choices.hold(true);
+  assert.deepEqual([stands(), kept, told.length], [[true, true], [], 1]);
+  // What else is chosen meanwhile is kept, without the hold.
+  choices.setVolume('a', 50);
+  assert.deepEqual([stands(), kept.length, kept[0].isDeafened, kept[0].volumes], [[true, true], 1, false, { a: 50 }]);
+  choices.hold(false);
+  assert.deepEqual(stands(), [true, false]);
+  choices.hold(true);
+  choices.switchDeafen();
+  assert.deepEqual([stands(), choices.isHeld, kept.length], [[true, false], false, 1]);
+  choices.hold(true);
+  choices.switchMute();
+  assert.deepEqual([stands(), choices.isHeld, kept.at(-1).isMuted], [[false, false], false, false]);
+});
+
 test('choices are read back as they were kept, and what does not fit is left out', () => {
   const choices = new Choices();
   choices.setVolume('a', 250);

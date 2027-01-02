@@ -54,6 +54,8 @@ class FakeLink {
     this.pictures = 0;
     this.shows = true;
     this.onState = () => {};
+    // What the browser counted so far, which a test sets.
+    this.counted = null;
   }
 
   async offer() {
@@ -92,6 +94,11 @@ class FakeLink {
     return this.shows;
   }
 
+  async counts() {
+    if (!this.counted) throw new Error('closed');
+    return structuredClone(this.counted);
+  }
+
   close() {
     this.isClosed = true;
   }
@@ -117,6 +124,10 @@ export class FakeEngine {
     this.refusesCamera = false;
     // Whether the browser plays nothing before a press.
     this.holds = false;
+    // The recordings of the microphone for its owner alone, and the sounds played of them.
+    this.records = true;
+    this.recordings = [];
+    this.players = [];
   }
 
   async start(wanted) {
@@ -180,6 +191,28 @@ export class FakeEngine {
 
   async microphones() {
     return [];
+  }
+
+  canRecord() {
+    return this.records;
+  }
+
+  async record(wanted, bitrates) {
+    await this.opening;
+    if (this.refuses) throw Object.assign(new Error('refused'), { name: 'NotAllowedError' });
+    const recording = { wanted, bitrates, isClosed: false, close: () => (recording.isClosed = true) };
+    recording.sounds = async () => {
+      recording.close();
+      return bitrates.map((bitrate) => `at ${bitrate}`);
+    };
+    this.recordings.push(recording);
+    return recording;
+  }
+
+  playSound(sound, from, onEnd) {
+    const player = { sound, from, onEnd, isOn: true, at: from };
+    this.players.push(player);
+    return { place: () => player.at, stop: () => (player.isOn = false) };
   }
 
   makeLink() {

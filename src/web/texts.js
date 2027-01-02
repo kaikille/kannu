@@ -148,6 +148,29 @@ export const TEXTS = {
   save: 'Save',
   saving: 'Saving',
   nameSaved: 'Saved',
+  callQuality: 'Call quality',
+  callQualityHint:
+    'What your sound and camera use right now. More kbps or Mbps means better quality, and more data.',
+  callQualityNowhere: 'Join a voice room, then come back here to see what your sound and camera use.',
+  callQualityAlone: 'Nobody else is connected to you yet, so nothing is sent.',
+  measuring: 'Measuring',
+  youSend: 'You send',
+  youGet: 'You get',
+  soundUse: 'Sound',
+  nothingNow: 'Nothing right now',
+  microphoneTest: 'Microphone test',
+  cannotTest: 'This browser cannot do the microphone test.',
+  testRoomHint: 'In a voice room, nobody hears you meanwhile, and you hear nobody.',
+  testMicrophone: 'Test the microphone',
+  stopTest: 'Stop the test',
+  testAgain: 'Record again',
+  testOpening: 'Opening the microphone',
+  testListening: 'Say a few words, then pause to hear them.',
+  testPacking: 'One moment',
+  testSilent:
+    'Your microphone gives no sound at all. It may be switched off, or it is another one that you want. You pick it in a voice room, with the button for microphone, camera and sounds.',
+  microphoneLevel: 'How loud your microphone is',
+  hearAt: 'Hear your words at',
   kannuId: 'Kannu ID',
   kannuIdHint:
     'Friends invite you with it, and it is safe to share. The Kannu app calls it a public key.',
@@ -189,6 +212,9 @@ export const TEXTS = {
     'The browser does not let Kannu use the microphone. Allow it for this page, then join again. Muted, you can join without one.',
   noMicrophone:
     'Kannu found no microphone. Connect one, then join again. Muted, you can join without one.',
+  refusedTest:
+    'The browser does not let Kannu use the microphone. Allow it for this page, then try again.',
+  noMicrophoneToTest: 'Kannu found no microphone. Connect one, then try again.',
   refusedCamera: 'The browser does not let Kannu use the camera. Allow it for this page, then try again.',
   noCamera: 'Kannu found no camera. Connect one, then try again.',
   busyCamera: 'The camera could not be opened. Another program may be using it.',
@@ -284,6 +310,10 @@ export function link({ link: state, isConnectingAgain, isMuted, isDeafened }) {
 }
 
 export function problem({ doing, detail, name }) {
+  if (doing === 'microphoneTest') {
+    if (name === 'NotAllowedError') return TEXTS.refusedTest;
+    if (name === 'NotFoundError') return TEXTS.noMicrophoneToTest;
+  }
   if (doing === 'join' || doing === 'microphone') {
     if (name === 'NotAllowedError') return TEXTS.refusedMicrophone;
     if (name === 'NotFoundError') return TEXTS.noMicrophone;
@@ -344,3 +374,45 @@ export function when(sentAt, now = new Date()) {
   if (named === 'Yesterday') return named;
   return new Date(sentAt * 1000).toLocaleDateString();
 }
+
+// Bits a second, as 97 kbps or 4.1 Mbps.
+export function rate(bits) {
+  const kilobits = Math.round(bits / 1000);
+  return kilobits < 1000 ? `${kilobits} kbps` : `${(bits / 1e6).toFixed(1)} Mbps`;
+}
+
+// What a sound or a camera uses, a line for each part of it. `isSent` tells how much of a sound that
+// goes out is the voice itself.
+export function soundUse(figure, isSent) {
+  const { bitrate, payload, codec, isTwice, sampleRate, isStereo } = figure;
+  const format = [
+    codec,
+    sampleRate && `${sampleRate / 1000} kHz`,
+    sampleRate && (isStereo ? 'stereo' : 'mono'),
+  ];
+  const voice = rate(isTwice ? payload / 2 : payload);
+  const twice = `${voice} of sound, sent twice in case some is lost`;
+  return [
+    rate(bitrate),
+    format.filter(Boolean).join(', '),
+    isTwice ? twice : isSent && `${voice} of sound`,
+  ].filter(Boolean);
+}
+
+export function cameraUse({ bitrate, width, height, pictures, codec }) {
+  const size = [width && height && `${width} x ${height}`, pictures && `${pictures} fps`];
+  return [rate(bitrate), size.filter(Boolean).join(', '), codec].filter(Boolean);
+}
+
+export const allUse = (sent, got) => `In all, you send ${rate(sent)} and get ${rate(got)}.`;
+
+// The bitrates of the microphone test. `used` is the one that calls have.
+export const testHint = (bitrates, used) =>
+  `Kannu sends your voice at ${rate(used)}. Say a few words, then hear them at ${listOf(bitrates.map((one) => `${one / 1000}`))} kbps, to find out if more would do anything for your microphone.`;
+
+export const testReady = (used, most) =>
+  `Press each to compare. If ${used / 1000} and ${most / 1000} kbps sound the same to you, a higher number would not help your microphone.`;
+
+export const testBitrate = (bitrate, used) => (bitrate === used ? `${rate(bitrate)}, as in calls` : rate(bitrate));
+
+const listOf = (all) => `${all.slice(0, -1).join(', ')} and ${all.at(-1)}`;
