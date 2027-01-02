@@ -135,6 +135,8 @@ export class Element extends Part {
     if (!this.disabled && this.isConnected) document.activeElement = this;
   }
 
+  select() {}
+
   showModal() {
     this.isOpen = true;
   }

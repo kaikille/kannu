@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { shortKey } from '../names.js';
 import { MARK } from '../session.js';
-import { TEXTS, changeVolumeOf, connection, groupProblem, inState, invited, nameProblem, percent, switchBody } from '../texts.js';
+import { TEXTS, changeVolumeOf, connection, roomProblem, invited, nameProblem, percent, switchBody, withoutCameras } from '../texts.js';
 import { View } from '../view.js';
 import { listeners, pressKeys } from './document.mjs';
 import { Browser, isDone, pair, quick, text } from './pages.mjs';
@@ -35,9 +35,12 @@ async function opened(browser) {
   return page;
 }
 
+// The page with its messages, which it keeps to itself for now.
+const withMessages = { showsMessages: true };
+
 // Two members in one group, the second one's page drawn.
-async function together(t) {
-  const all = await pair(t);
+async function together(t, settings) {
+  const all = await pair(t, settings);
   const page = drawn(all.ben);
   await page.press(TEXTS.accept);
   await until('both are in', () => all.ann.state.chats[0]?.memberCount === 2, 5);
@@ -50,10 +53,8 @@ test('the first visit draws the chats, and a start with a mute that was kept doe
   assert.equal(page.session.state.screen, 'chats');
   assert.deepEqual([page.view.cover.hidden, page.view.home.hidden], [true, false]);
   assert.match(page.root.everything, new RegExp(TEXTS.noChats));
-  // The way to a first chat and nothing else.
-  const { npub } = page.session.state.account;
-  assert.equal(page.view.content.querySelector('input').value, npub);
-  assert.ok(page.button(TEXTS.copyKannuId));
+  // The way to a first voice room and nothing else.
+  assert.ok(page.view.content.button(TEXTS.newRoom));
   assert.ok(!page.button(TEXTS.askToKeep));
   await isDone(page.session);
   page.session.choices.switchMute();
@@ -94,7 +95,7 @@ test('each screen without an account leads on, and a second press does no harm',
 });
 
 test('after signing out nothing of the account stands in the page, hidden or not', async (t) => {
-  const { ann, page, group } = await together(t);
+  const { ann, page, group } = await together(t, withMessages);
   await ann.chats.send(group, 'the secret of the chat');
   await until('it is there', () => /the secret of the chat/.test(page.root.everything), 5);
   await page.press(TEXTS.settings);
@@ -116,7 +117,7 @@ test('after signing out nothing of the account stands in the page, hidden or not
 });
 
 test('an invitation opens its chat, but not over one that was opened meanwhile', async (t) => {
-  const { ann, ben, page, group } = await together(t);
+  const { ann, ben, page, group } = await together(t, withMessages);
   assert.equal(page.view.open, group);
   const other = await ann.member.create('Saturday');
   await ann.member.invite(other, ben.member.id);
@@ -218,70 +219,191 @@ test('a name is typed in the settings, and what is typed stays until it is saved
   assert.deepEqual([heading(), input.value], ['Alex', 'Alex']);
 });
 
-test('a first group is made from the empty page, and a friend is invited at the top of its chat', async (t) => {
-  const relay = new MemoryRelay();
-  const friend = await new Browser(t, relay).open();
-  const page = await opened(new Browser(t, relay));
-  await Promise.all([isDone(friend), isDone(page.session)]);
-  const { view, session, dialogs } = page;
-  const { npub } = friend.state.account;
+// What the question that is open asks for, and how to answer it.
+function asking({ dialogs }) {
   const form = () => dialogs.querySelector('.asking');
   const isSaid = (words) => form().children.some((one) => !one.hidden && one.textContent === words);
   const type = (written) => {
     form().querySelector('input').value = written;
     return form().fire('submit');
   };
-  await view.content.button(TEXTS.newGroup).press();
-  assert.equal(document.activeElement, form().querySelector('input'));
-  await type(' ');
-  assert.ok(isSaid(groupProblem('noName')));
-  const making = type('Friday');
-  assert.ok(form().button(TEXTS.creating));
-  // A second press meanwhile does nothing.
-  await form().fire('submit');
-  await making;
-  // The question is gone, and the group is open with its voice room in the list.
-  assert.deepEqual([form(), session.state.chats.length, view.open], [null, 1, session.state.chats[0].id]);
-  assert.ok(view.chats.button(TEXTS.voiceRoom));
-  await page.press(TEXTS.invite);
+  return { form, isSaid, type };
+}
+
+test('one press on the empty page makes a voice room, joins it and offers its link', async (t) => {
+  const relay = new MemoryRelay();
+  const friend = await new Browser(t, relay).open();
+  const page = await opened(new Browser(t, relay));
+  const { view, session, dialogs } = page;
+  // A new account needs not wait for anything first.
+  const pressed = view.content.button(TEXTS.newRoom);
+  await Promise.all([pressed.press(), pressed.press()]);
+  await until('the person is in', () => session.state.room.group, 5);
+  const [chat] = session.state.chats;
+  assert.deepEqual([session.state.chats.length, view.open, session.state.room.group], [1, chat.id, chat.id]);
+  assert.equal(chat.name, `${session.state.account.name}'s room`);
+  assert.ok(view.roomBar.textContent.includes(TEXTS.nobodyElse));
+  await Promise.all([isDone(friend), isDone(session)]);
+  let copied;
+  navigator.clipboard = { writeText: async (text) => (copied = text) };
+  await page.press(TEXTS.inviteFriends);
+  assert.equal(document.activeElement, dialogs.button(TEXTS.copyLink));
+  await page.press(TEXTS.copyLink);
+  assert.equal(copied, await session.inviteLink(chat.id));
+  assert.equal(dialogs.querySelector('.link').querySelector('input').value, copied);
+  // A Kannu ID does too.
+  const { form, isSaid, type } = asking(page);
   await type(session.secretKey());
   assert.ok(isSaid(invited('isRecoveryKey')));
   assert.equal(form().querySelector('input').value, '');
   await type('Sam');
   assert.ok(isSaid(invited('noKannuId')) && !isSaid(invited('isRecoveryKey')));
   assert.equal(form().querySelector('input').value, 'Sam');
-  const inviting = type(npub);
+  const inviting = type(friend.state.account.npub);
   assert.ok(form().button(TEXTS.inviting));
   await inviting;
   // It stays open for the next friend.
   assert.ok(isSaid(invited('added')) && !isSaid(invited('noKannuId')));
-  assert.equal(form().querySelector('input').value, '');
   await page.press(TEXTS.close);
   await until('the invitation is there', () => friend.state.invitations.length, 5);
-  // With a chat there, the plus over the list makes the next one.
-  await view.list.button(TEXTS.newGroup).press();
-  await type('Saturday');
+  // With a room there, the plus over the list makes the next one, after the question of a switch.
+  await view.list.button(TEXTS.newRoom).press();
   assert.equal(session.state.chats.length, 2);
+  await page.press(TEXTS.switchRoom);
+  await until('the next one is joined', () => session.state.room.group === view.open && view.open !== chat.id, 5);
 });
 
-test('a group that was made after its question was closed waits in the list', async (t) => {
+test('a voice room or a link that could not be made says so', async (t) => {
   const page = await opened(new Browser(t, new MemoryRelay()));
-  await isDone(page.session);
-  await page.view.list.button(TEXTS.newGroup).press();
-  const form = page.dialogs.querySelector('.asking');
-  form.querySelector('input').value = 'Friday';
-  const making = form.fire('submit');
-  await page.press(TEXTS.cancel);
-  await making;
-  assert.deepEqual([page.session.state.chats.length, page.view.open], [1, null]);
+  const { session } = page;
+  await isDone(session);
+  const { create } = session.member;
+  session.member.create = async () => { throw new Error('no'); };
+  await page.press(TEXTS.newRoom);
+  assert.equal(session.state.chats.length, 0);
+  assert.ok(page.dialogs.textContent.includes(roomProblem()));
+  await page.press(TEXTS.ok);
+  session.member.create = create;
+  await page.press(TEXTS.newRoom);
+  session.doors.linkTo = async () => { throw new Error('no'); };
+  await page.press(TEXTS.inviteFriends);
+  assert.ok(page.dialogs.textContent.includes(TEXTS.linkNotMade));
 });
 
-test('only an admin is offered to invite', async (t) => {
+test('whoever may invite may rename, and the name is there for everyone', async (t) => {
   const { ann, page, group } = await together(t);
-  assert.ok(!page.button(TEXTS.invite));
-  const other = drawn(ann);
-  other.view.show(group);
-  assert.ok(other.button(TEXTS.invite));
+  const { view, session, dialogs } = page;
+  await view.content.button(TEXTS.rename).press();
+  const { form, isSaid, type } = asking(page);
+  assert.equal(form().querySelector('input').value, 'Friday');
+  await type(' ');
+  assert.ok(isSaid(roomProblem('noName')));
+  const saving = type('Movie night');
+  assert.ok(form().button(TEXTS.saving));
+  await saving;
+  assert.deepEqual([dialogs.querySelector('dialog'), view.heading.textContent], [null, 'Movie night']);
+  await until('the other sees it', () => ann.state.chats[0].name === 'Movie night', 5);
+  // A group that an app made can have members who may do neither.
+  session.set({ chats: session.state.chats.map((one) => ({ ...one, isAdmin: false })) });
+  assert.equal(view.open, group);
+  assert.ok(!view.content.button(TEXTS.rename) && !view.content.button(TEXTS.invite));
+});
+
+test('an invite link asks for a name and leads into the voice room', async (t) => {
+  const relay = new MemoryRelay();
+  const host = drawn(new Browser(t, relay).page());
+  await host.session.start();
+  await host.press(TEXTS.newRoom);
+  const link = await host.session.inviteLink(host.view.open);
+  const session = new Browser(t, relay).page();
+  session.address.written = link.split('#')[1];
+  const page = drawn(session);
+  session.onEnter = (group) => page.view.enter(group);
+  await session.start();
+  const { cover, home } = page.view;
+  assert.deepEqual([cover.hidden, home.hidden], [false, true]);
+  const input = cover.querySelector('input');
+  assert.equal(input.placeholder, session.state.account.name);
+  input.value = 'x'.repeat(61);
+  const form = cover.querySelector('.asking');
+  await form.fire('submit');
+  assert.ok(cover.textContent.includes(nameProblem('tooLong')));
+  // What is typed stays while the account gets ready.
+  input.value = 'Ben';
+  await isDone(session);
+  assert.equal(cover.querySelector('input'), input);
+  await form.fire('submit');
+  assert.ok(cover.textContent.includes(TEXTS.arrivalAsking));
+  await until('both are in', () => session.state.room.participants.length === 1, 8);
+  assert.deepEqual([cover.hidden, home.hidden, page.view.open], [true, false, session.state.room.group]);
+  assert.match(page.view.roomBar.textContent, new RegExp(host.session.state.account.name));
+  // The link of the room they are in leads back to it and asks nothing.
+  session.openLink(link);
+  assert.ok(cover.textContent.includes(TEXTS.arrivalKnown));
+  await page.press(TEXTS.join);
+  assert.deepEqual([cover.hidden, page.view.dialog, session.state.room.participants.length], [true, null, 1]);
+  // A link that is no good says so and leads to the page.
+  session.openLink('nonsense');
+  assert.ok(cover.textContent.includes(TEXTS.arrivalUnreadable));
+  await page.press(TEXTS.ok);
+  assert.ok(cover.hidden);
+});
+
+test('a camera shows to its person first, then to all, and each can hide it', async (t) => {
+  const { ann, ben, page, group } = await together(t);
+  const { view, session, dialogs } = page;
+  const { engine } = session;
+  engine.cameras = async () => [{ id: 'web', name: 'Web' }];
+  await ann.join(group);
+  await page.press('Friday');
+  await until('they meet', () => ben.state.room.participants.length === 1 && engine.links.length, 5);
+  const link = engine.links.at(-1);
+  link.onState('connected');
+  const tiles = () => view.roomBar.querySelectorAll('.tiles')[0].children;
+  const faces = () => tiles().map((one) => one.querySelector('video')).map((one) => (one.hidden ? null : one.srcObject));
+  assert.deepEqual(faces(), [null, null]);
+  await view.roomBar.button(TEXTS.cameraOn).press();
+  const own = dialogs.querySelector('video');
+  assert.deepEqual([own.srcObject, engine.camera, session.state.room.camera], ['own face 1', 'open', 'preview']);
+  assert.deepEqual(faces(), [null, null]);
+  const pick = dialogs.querySelector('.camera');
+  assert.deepEqual(pick.querySelectorAll('option').map((one) => one.textContent), [TEXTS.systemDefault, 'Web']);
+  pick.value = 'web';
+  await pick.fire('change');
+  await until('the other camera shows', () => own.srcObject === 'own face 2', 5);
+  assert.equal(engine.asked.at(-1), 'web');
+  // A no leaves it off.
+  await page.press(TEXTS.cancel);
+  assert.deepEqual([engine.camera, session.state.room.camera, view.preview], ['closed', 'off', null]);
+  await view.call.button(TEXTS.cameraOn).press();
+  await dialogs.button(TEXTS.cameraOn).press();
+  assert.deepEqual([engine.camera, dialogs.querySelector('dialog')], ['sent', null]);
+  assert.equal(faces()[0], 'own face 3');
+  // The next time it goes on at once.
+  await view.roomBar.button(TEXTS.cameraOff).press();
+  assert.deepEqual([engine.camera, faces()[0]], ['closed', null]);
+  link.shows = false;
+  await view.roomBar.button(TEXTS.cameraOn).press();
+  assert.deepEqual([engine.camera, faces()[0], dialogs.querySelector('dialog')], ['sent', 'own face 4', null]);
+  assert.ok(view.roomBar.textContent.includes(withoutCameras([ann.state.account.name])));
+  link.shows = true;
+  await until('the face of the other shows', () => ((link.pictures += 1), faces()[1]), 5);
+  const hide = tiles()[1].querySelector('.their-camera');
+  hide.checked = false;
+  await hide.fire('change');
+  assert.deepEqual([faces()[1], tiles()[1].querySelector('.film').children.length], [null, 1]);
+  hide.checked = true;
+  await hide.fire('change');
+  assert.ok(faces()[1]);
+  assert.equal(view.roomBar.querySelector('.unseen'), null);
+  // One that is unplugged is off, with a line that says so.
+  engine.onCameraEnded();
+  assert.equal(session.state.room.camera, 'off');
+  assert.ok(dialogs.textContent.includes(TEXTS.lostCamera));
+  await page.press(TEXTS.ok);
+  engine.refusesCamera = true;
+  await view.roomBar.button(TEXTS.cameraOn).press();
+  assert.ok(dialogs.textContent.includes(TEXTS.refusedCamera));
 });
 
 test('nothing over the page asks to save the key or to stay signed in, and the settings have both', async (t) => {
@@ -302,8 +424,8 @@ test('nothing over the page asks to save the key or to stay signed in, and the s
 });
 
 // Two groups of one person's own, with nothing open beside the list, and what the tests press.
-async function inTwoGroups(t) {
-  const page = await opened(new Browser(t, new MemoryRelay()));
+async function inTwoGroups(t, settings) {
+  const page = await opened(new Browser(t, new MemoryRelay(), settings));
   const { session, view } = page;
   await isDone(session);
   const groups = [];
@@ -321,8 +443,25 @@ function narrow(t) {
   t.after(() => (globalThis.matchMedia = matchMedia));
 }
 
-test('a press on a voice room in the list joins it, and the next one opens it', async (t) => {
+test('a press on a voice room in the list joins it and opens it', async (t) => {
   const { session, view, groups, voice, isIn } = await inTwoGroups(t);
+  const [friday, saturday] = groups;
+  assert.deepEqual(view.chats.children.map((one) => one.textContent), ['Friday', 'Saturday']);
+  view.show(saturday);
+  assert.equal(voice(saturday).attributes.get('aria-current'), 'true');
+  await voice(friday).press();
+  await isIn(friday);
+  assert.deepEqual([view.open, voice(friday).attributes.get('aria-current')], [friday, 'true']);
+  // Nothing of a message is on the page.
+  assert.deepEqual(['textarea', '.messages', '.row'].flatMap((one) => view.home.querySelectorAll(one)), []);
+  await view.roomBar.button(TEXTS.leave).press();
+  assert.deepEqual([session.state.room.group, view.roomBar.textContent], [null, `${TEXTS.nobodyIn}${TEXTS.join}`]);
+  await view.roomBar.button(TEXTS.join).press();
+  await isIn(friday);
+});
+
+test('with messages a press on a voice room joins it, and the next one opens it', async (t) => {
+  const { session, view, groups, voice, isIn } = await inTwoGroups(t, withMessages);
   const [friday, saturday] = groups;
   view.show(saturday);
   assert.equal(voice(friday).title, TEXTS.joinVoiceRoom);
@@ -432,7 +571,7 @@ test('who is in the voice room stands under its chat, and in a tile each in the 
   // From outside the room nothing tells more than who is there.
   assert.deepEqual([names(lines()), states(lines()), marks(lines())], [[name], [''], [0]]);
   assert.match(roomBar.textContent, new RegExp(name));
-  await page.press(TEXTS.voiceRoom);
+  await page.press('Friday');
   await until('ann has a tile', () => names(tiles()).includes(name), 5);
   assert.deepEqual([names(tiles()), names(lines())], [[TEXTS.you, name], [TEXTS.you, name]]);
   for (const [press, state, marked] of [
@@ -459,14 +598,15 @@ test('who is in the voice room stands under its chat, and in a tile each in the 
   await ann.room.leave();
   await until('ann is gone', () => names(lines()).length === 1, 5);
   assert.ok(roomBar.textContent.includes(TEXTS.nobodyElse));
-  assert.ok(page.view.call.textContent.includes(inState(connection('alone'))));
+  // Alone in a room a person is in it all the same.
+  assert.ok(page.view.call.textContent.startsWith(connection('connected')));
 });
 
 test('the picker of a microphone starts at the system default and goes back to it', async (t) => {
   const { page } = await together(t);
   const { choices, engine } = page.session;
   engine.microphones = async () => [{ id: 'desk', name: 'Desk' }];
-  await page.press(TEXTS.voiceRoom);
+  await page.press('Friday');
   assert.equal(page.root.querySelector('select'), null);
   await page.press(TEXTS.sound);
   const pick = page.root.querySelector('select');
@@ -481,7 +621,7 @@ test('the picker of a microphone starts at the system default and goes back to i
 });
 
 test('what others write is only ever text', async (t) => {
-  const { ann, page, group } = await together(t);
+  const { ann, page, group } = await together(t, withMessages);
   const code = '<img src=x onerror=alert(1)><script>alert(2)</script>';
   await ann.chats.send(group, `${code} javascript:alert(3) https://example.org/a`);
   await until('it is there', () => text(page.session, group).length === 1, 5);

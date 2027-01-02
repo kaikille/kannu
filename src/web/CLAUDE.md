@@ -14,11 +14,12 @@ showed. The rules and specs that every app shares are in [src/CLAUDE.md](../CLAU
   the browser keeps, encrypted, and what `marmot-ts` gets as its database. `relays.js`: the
   connections to the relays.
 - `member.js`: the account in its groups over `marmot-ts`: its KeyPackage, invitations, events in and
-  out, leaving. `chats.js`: the messages, drafts and read marks. `names.js`: what people are called,
+  out, leaving. `share.png`: the picture of a shared link, cut from `src/assets/social-preview.png`. `links.js`: the invite links of a voice room and the knocks at them. `chats.js`: the
+  messages, drafts and read marks. `names.js`: what people are called,
   and `pseudonyms.js` the name that someone without one gets, as in the apps.
 - `signal.js` and `room.js`: the voice room's events and rules. `watches.js`: how long each link is
-  quiet and who speaks. `choices.js`: mute, deafen, the volumes and the microphone. `engine.js`: the
-  browser's WebRTC, the one file that touches a microphone.
+  quiet, who speaks and whose camera shows. `choices.js`: mute, deafen, the volumes, the microphone and
+  the camera. `engine.js`: the browser's WebRTC, the one file that touches a microphone or a camera.
 - `index.html`, `page.css` and `main.js`: the page, its content security policy and its start.
   `view.js` draws the session's state and hands on what the person does, `dom.js` makes the elements,
   with text only ever as text, `icons.js` the pictures on the buttons, and `texts.js` holds the
@@ -87,8 +88,8 @@ docker rm -f kannu-test-relay
 
 The page in a browser, beside a member of the apps, with the relay above running. Each run needs a
 yes, see [src/CLAUDE.md](../CLAUDE.md#working-here), and none runs while a game does. The browser is
-headless, with a profile of its own that is deleted, a microphone it makes up itself, a sound server of
-its own that plays nowhere and no way to anything but this computer. It needs bubblewrap, iproute2,
+headless, with a profile of its own that is deleted, a microphone and a camera it makes up itself, a sound
+server of its own that plays nowhere and no way to anything but this computer. It needs bubblewrap, iproute2,
 PipeWire, WirePlumber and socat. For Firefox, name its program in place of Chrome's,
 `/usr/lib/firefox/firefox`:
 
@@ -101,7 +102,9 @@ KANNU_TEST_RELAY=ws://127.0.0.1:7777 \
 
 `voice.browser.test.mjs` is the voice room the same way, and `background.browser.test.mjs` 10 minutes
 of it with the page behind another, or as many as `KANNU_TEST_MINUTES` says. With
-`KANNU_TEST_PICTURES=<folder>` the first two save pictures of the page there.
+`KANNU_TEST_PICTURES=<folder>` the first two save pictures of the page there. The page hides its messages for
+now. On this computer alone, `?relay=ws://127.0.0.1:<port>&messages` after its address shows them, with that
+relay as its only one, which is how the tests of the messages run.
 
 To try the page by hand, this serves it at an address that it prints, on this computer alone:
 

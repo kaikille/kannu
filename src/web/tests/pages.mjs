@@ -17,7 +17,7 @@ for (const name of ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'
 }
 
 export const home = 'ws://127.0.0.1:1';
-export const quick = { connectionCheck: 20, looksWithoutRelay: 4, publishingShows: 40, publishAgain: 60, leaving: 4000, takingBack: 1500 };
+export const quick = { connectionCheck: 20, looksWithoutRelay: 4, publishingShows: 40, publishAgain: 60, leaving: 4000, takingBack: 1500, knock: 200, knockWhenReady: 20, turnAtDoor: 400 };
 
 class Marks extends Map {
   getItem = (name) => this.get(name) ?? null;
@@ -25,16 +25,18 @@ class Marks extends Map {
   removeItem = (name) => this.delete(name);
 }
 
-// A browser: what it keeps outlives each of its pages.
+// A browser: what it keeps outlives each of its pages. `settings` are the page's own.
 export class Browser {
-  constructor(t, relay) {
-    Object.assign(this, { t, relay, databases: new IDBFactory(), marks: new Marks(), isAskedToKeep: false });
+  constructor(t, relay, settings = {}) {
+    Object.assign(this, { t, relay, settings, databases: new IDBFactory(), marks: new Marks(), isAskedToKeep: false });
     this.pages = [];
     t.after(() => this.pages.forEach((page) => page.close()));
   }
 
   page(options = {}) {
+    const address = { base: 'https://kannu.test/', written: '', link: () => address.written, clear: () => (address.written = ''), hand: () => {} };
     const page = new Session({
+      address,
       lock: async () => {},
       marks: this.marks,
       keeping: { persisted: async () => this.isAskedToKeep, persist: async () => (this.isAskedToKeep = true) },
@@ -45,6 +47,7 @@ export class Browser {
         lookup: [],
         allowsLoopback: true,
         relays: { makeSocket: this.relay.makeSocket, answerTimeout: 300, retryDelays: [20], refusedDelay: 50 },
+        ...this.settings,
       },
       timing: quick,
       log: (line) => (page.lines ??= []).push(line),
@@ -56,8 +59,12 @@ export class Browser {
     return page;
   }
 
-  async open() {
+  // Opens the page, at an invite link's address when one is given.
+  async open(link = '') {
     const page = this.page();
+    page.address.written = link.slice(link.indexOf('#') + 1);
+    page.entered = [];
+    page.onEnter = (group) => (page.entered.push(group), page.join(group));
     await page.start();
     return page;
   }
@@ -67,9 +74,9 @@ export const isDone = (page) => until('the account is published', () => page.sta
 export const text = (page, group) => page.messages(group).map((one) => one.text);
 
 // Two members of one group, the first its admin.
-export async function pair(t) {
+export async function pair(t, settings) {
   const relay = new MemoryRelay();
-  const [one, other] = [new Browser(t, relay), new Browser(t, relay)];
+  const [one, other] = [new Browser(t, relay, settings), new Browser(t, relay, settings)];
   const [ann, ben] = [await one.open(), await other.open()];
   await Promise.all([isDone(ann), isDone(ben)]);
   const group = await ann.member.create('Friday');

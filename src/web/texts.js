@@ -7,14 +7,15 @@ export const TEXTS = {
   opening: 'Opening',
   elsewhereTitle: 'Kannu is open in another tab',
   elsewhere:
-    'One tab at a time can have your chats. This one goes on by itself once the other is closed.',
+    'One tab at a time can have your account. This one goes on by itself once the other is closed.',
+  elsewhereLink: 'The invite link opened there. Go to that tab to join.',
   brokenTitle: 'Kannu could not open its storage',
   unavailable:
     'This browser does not let Kannu keep you signed in. A private window, or a setting that blocks site data, can do that.',
   damaged:
-    'What this browser kept for Kannu does not open: something in it was changed or is missing. Your chats are still on the devices of the others in them. To go on here, delete it and sign in again with your recovery key.',
+    'What this browser kept for Kannu does not open: something in it was changed or is missing. Your voice rooms still exist for the others in them. To go on here, delete it and sign in again with your recovery key. Then someone has to invite you again.',
   failedTitle: 'Kannu stopped',
-  failed: 'Something went wrong in Kannu itself. Load the page again. Your account and your chats stay in this browser.',
+  failed: 'Something went wrong in Kannu itself. Load the page again. Your account stays in this browser.',
   lost: 'The browser deleted what it kept for Kannu while this page was open, or closed it. Load the page again.',
   startOver: 'Delete it and start over',
   startOverQuestion: 'Delete what this browser kept?',
@@ -31,27 +32,45 @@ export const TEXTS = {
   notAKey: 'That is not a recovery key. It starts with nsec1.',
   isOwn: 'This is the account you are signed in to.',
 
-  chats: 'Chats',
-  pickAChat: 'Pick a chat',
-  noChats: 'No chats yet',
-  startTitle: 'Your chats show up here',
-  startHint: 'Make a group and invite your friends, or send a friend your Kannu ID so that they can invite you.',
+  chats: 'Voice rooms',
+  pickAChat: 'Pick a voice room',
+  noChats: 'No voice rooms yet',
+  startTitle: 'Talk with your friends',
+  startHint:
+    'Make a voice room and send your friends its link. They need no account before they open it.',
   secondDevice:
     'If you use this account in an app too, this browser counts as a new device of yours. In each group, an admin other than you has to invite it from an app.',
-  newGroup: 'New group',
-  newGroupHint: 'A group has a chat and a voice room. You can invite your friends once it is made.',
-  groupName: 'Name of the group',
-  create: 'Create',
-  creating: 'Creating',
+  newRoom: 'New voice room',
+  rename: 'Rename',
+  renameRoom: 'Rename the voice room',
+  roomName: 'Name of the voice room',
   invite: 'Invite',
   inviting: 'Inviting',
+  inviteFriends: 'Invite friends',
+  linkHint:
+    'Whoever opens this link can join the voice room, rename it and invite others. Someone of the room has to have Kannu open to let them in.',
+  inviteLink: 'Invite link',
+  makingLink: 'Making the link',
+  linkNotMade: 'The link was not made. Check your connection and try again.',
+  copyLink: 'Copy link',
+  orKannuId: 'Or invite an account',
   inviteHint:
-    "Paste your friend's Kannu ID. They get it by opening kannu.taitoakaikille.fi and pressing Copy Kannu ID. In the Kannu app it is called a public key.",
+    "Paste your friend's Kannu ID. They copy it from their own picture in the corner of Kannu. In the Kannu app it is called a public key.",
   friendsKannuId: "Friend's Kannu ID (npub1...)",
+  arrivalTitle: 'You are invited to a voice room',
+  arrivalHint: 'Your friends see this name. Others can look it up too, so a nickname will do.',
+  arrivalKnown: 'You are in this voice room already.',
+  arrivalAsking: 'Letting you in',
+  arrivalLong:
+    'Nobody in the voice room has Kannu open right now. You get in by yourself once someone does. Keep this page open.',
+  arrivalSettingUp: 'Getting your account ready',
+  arrivalExpired: 'This invite link has run out. Ask your friend for a new one.',
+  arrivalUnreadable: 'This invite link is not whole. Ask your friend to copy it again.',
+  notNow: 'Not now',
   invitations: 'Invitations',
   accept: 'Accept',
   decline: 'Decline',
-  noConnection: 'No connection to a relay. Messages do not go out or come in.',
+  noConnection: 'No connection. Until it is back, nobody can join or leave a voice room here.',
   publishing:
     'Getting your account ready. Others can invite you once this is done.',
   askToPublish:
@@ -72,7 +91,7 @@ export const TEXTS = {
   sending: 'Sending',
   notSent: 'Not sent',
   deleted: 'This message was deleted.',
-  notIn: 'You are not in this chat any more.',
+  notIn: 'You are not in this voice room any more.',
   noMessages: 'No messages yet',
 
   voiceRoom: 'Voice room',
@@ -80,15 +99,22 @@ export const TEXTS = {
   join: 'Join',
   joining: 'Joining',
   leave: 'Leave',
-  showChat: 'Show the chat',
   joinVoiceRoom: 'Join the voice room',
   showVoiceRoom: 'Show the voice room',
+  camera: 'Camera',
+  cameraOn: 'Turn on camera',
+  cameraOff: 'Turn off camera',
+  cameraPreview: 'Your camera',
+  cameraPreviewHint: 'Nobody sees you before you press Turn on camera. Next time it goes on with one press.',
+  showTheirCamera: 'Show their camera',
+  hasCameraOn: 'Camera on',
   switchQuestion: 'Switch voice rooms?',
   switchRoom: 'Switch',
   notAgain: "Don't ask again",
   switchesAtOnce: 'You switch from one voice room to another without a question.',
   askAgain: 'Ask me again',
-  nobodyElse: 'Nobody else is here yet.',
+  nobodyElse: 'Nobody else is here yet',
+  nobodyIn: 'Nobody is in this voice room',
   mute: 'Mute',
   unmute: 'Unmute',
   deafen: 'Deafen',
@@ -99,7 +125,7 @@ export const TEXTS = {
   speaking: 'Speaking',
   muted: 'Muted',
   deafened: 'Deafened',
-  sound: 'Microphone and sounds',
+  sound: 'Microphone, camera and sounds',
   microphone: 'Microphone',
   systemDefault: 'System default',
   notConnected: 'The one you picked (not connected)',
@@ -126,7 +152,7 @@ export const TEXTS = {
   copyKannuId: 'Copy Kannu ID',
   recoveryKey: 'Recovery key',
   recoveryKeyHint:
-    "The only way back into your account if this browser's data is cleared. Save it, such as in a password manager, and show it to nobody: whoever has it can read your chats and write in your name. The Kannu app calls it a secret key.",
+    "The only way back into your account if this browser's data is cleared. Save it, such as in a password manager, and show it to nobody: whoever has it can join your voice rooms in your name. The Kannu app calls it a secret key.",
   showRecoveryKey: 'Show recovery key',
   copyRecoveryKey: 'Copy recovery key',
   hide: 'Hide',
@@ -143,28 +169,32 @@ export const TEXTS = {
   ok: 'OK',
   signOutQuestion: 'Sign out of this browser?',
   signOutBody:
-    'This browser leaves your chats and loses your messages and your recovery key, which may be the only copy. Then Kannu makes a new account. To come back you need a saved copy of the recovery key and a new invitation to each chat. The others may still see you in a chat afterwards.',
+    'This browser leaves your voice rooms and loses your recovery key, which may be the only copy. Then Kannu makes a new account. To come back you need a saved copy of the recovery key and a new invitation to each voice room. The others may still see you as a member afterwards.',
   switchBody:
-    'This browser leaves your chats and loses your messages and the recovery key of the account it has now, which may be the only copy. Then it signs in with the other account. To come back to these chats you need a saved copy of that recovery key and a new invitation to each chat. The others may still see you in a chat afterwards.',
+    'This browser leaves your voice rooms and loses the recovery key of the account it has now, which may be the only copy. Then it signs in with the other account. To come back to these voice rooms you need a saved copy of that recovery key and a new invitation to each. The others may still see you as a member afterwards.',
   onlyAdmin:
-    'You are the only admin of these chats, so this browser cannot leave them. Their members still see you there, and nobody can invite or remove people in them any more, unless another device of yours is there too:',
+    'You are the only one who can invite people to these voice rooms, so this browser cannot leave them. Their members still see you there, and nobody can invite anyone to them any more, unless another device of yours is there too:',
   otherRecoveryKey: "The other account's recovery key (nsec1...)",
   signingOut: 'Signing out',
   signingOutBody: 'This can take a few minutes. Keep this page open until it is done.',
   signedOut: 'Signed out',
   unfinishedTitle: 'Signing out did not finish',
   unfinished:
-    'It stopped before your account and your messages were deleted from this browser. You may have left some of your chats already. Do you want to finish signing out?',
+    'It stopped before your account was deleted from this browser. You may have left some of your voice rooms already. Do you want to finish signing out?',
   staySignedIn: 'Stay signed in',
 
   refusedMicrophone:
     'The browser does not let Kannu use the microphone. Allow it for this page, then join again. Muted, you can join without one.',
   noMicrophone:
     'Kannu found no microphone. Connect one, then join again. Muted, you can join without one.',
+  refusedCamera: 'The browser does not let Kannu use the camera. Allow it for this page, then try again.',
+  noCamera: 'Kannu found no camera. Connect one, then try again.',
+  busyCamera: 'The camera could not be opened. Another program may be using it.',
+  lostCamera: 'Your camera is off, since it was disconnected.',
 };
 
 export const title = ({ name, memberCount }) =>
-  name || (memberCount > 0 ? `Group of ${memberCount}` : 'Unnamed group');
+  name || (memberCount > 0 ? `Voice room of ${memberCount}` : 'Unnamed voice room');
 // What stands in a picture: the first letter or digit of a name.
 export const initial = (name) =>
   (name.match(/[\p{L}\p{N}]/u)?.[0] ?? Array.from(name)[0] ?? '').toUpperCase();
@@ -174,8 +204,6 @@ export const volumeOf = (name) => `Volume of ${name}`;
 export const changeVolumeOf = (name) => `Change the volume of ${name}`;
 export const percent = (value) => `${value} %`;
 export const withKeys = (text, keys) => `${text} (${keys})`;
-export const inState = (state) => `${TEXTS.voiceRoom}: ${state}`;
-
 export const voiceRoomOf = (name) => `${TEXTS.voiceRoom}, ${name}`;
 export const switchBody = (from, to) =>
   `You are in the voice room of ${from}. Do you want to switch to the one of ${to}?`;
@@ -197,26 +225,28 @@ export const nameProblem = (why) =>
     ? `A name can have ${LONGEST} characters at most.`
     : 'Your name was not saved. Check your connection and try again.';
 
-// Why a group was not made.
-export const groupProblem = (why) =>
+// Why a voice room was not made or did not get its new name.
+export const roomProblem = (why) =>
   ({
-    noName: 'Give the group a name.',
+    noName: 'Give the voice room a name.',
     tooLong: `A name can have ${LONGEST} characters at most.`,
-  })[why] ?? 'The group was not made. Try again.';
+    notRenamed: 'The name was not changed. Check your connection and try again.',
+  })[why] ?? 'The voice room was not made. Try again.';
 
 export const inviteTo = (name) => `Invite to ${name}`;
+export const linkWorksUntil = (until, now = new Date()) => `It works until ${day(until, now)}, ${clock(until)}.`;
 // What came of an invitation.
 export const invited = (outcome) =>
   ({
     added: 'Invited. Your friend is in once they press Accept.',
-    alreadyIn: 'They are in this group already, or have not answered their invitation yet.',
+    alreadyIn: 'They are in this voice room already, or have not answered their invitation yet.',
     noKannuId: 'That is not a Kannu ID, or a part of it is missing. It starts with npub1.',
     isRecoveryKey:
       'That is a recovery key, not a Kannu ID. Whoever has it can read its chats, so it should not be sent to anyone. Ask for the one that starts with npub1.',
     isYou: 'That is your own Kannu ID.',
     notReachable: 'They cannot be invited yet. Ask them to open Kannu, then try again.',
     noInboxRelay: 'They cannot be invited yet. Ask them to open Kannu, then try again.',
-    needsAppUpdate: 'Their Kannu is too old for this group. Ask them to update it, then try again.',
+    needsAppUpdate: 'Their Kannu is too old for this voice room. Ask them to update it, then try again.',
   })[outcome] ?? 'The invitation did not go out. Check your connection and try again.';
 
 export const person = ({ name, isOwnAccount }) =>
@@ -225,14 +255,20 @@ export const person = ({ name, isOwnAccount }) =>
 // Who is in a room that this browser is not in.
 export const peopleInRoom = (people) => `In the room: ${listed(people.map(person))}`;
 
+// How the call is, in the few words that fit on one line of the corner. Alone in a room a person is
+// connected to it, as in Discord, and the room itself says that nobody else is there.
 export const connection = (value) =>
   ({
-    alone: 'nobody else is here yet',
-    connecting: 'connecting',
-    connected: 'connected',
-    connectingAgain: 'connecting again',
-    incomplete: 'not connected to everyone',
+    alone: 'Voice connected',
+    connecting: 'Connecting',
+    connected: 'Voice connected',
+    connectingAgain: 'Connecting again',
+    incomplete: 'Some not connected',
   })[value];
+
+// Whose Kannu shows no camera while this person's is on.
+export const withoutCameras = (names) =>
+  `${listed(names)} cannot see cameras: their Kannu is too old for it.`;
 
 // How the link to one person is.
 export function link({ link: state, isConnectingAgain, isMuted, isDeafened }) {
@@ -248,6 +284,12 @@ export function problem({ doing, detail, name }) {
     if (name === 'NotAllowedError') return TEXTS.refusedMicrophone;
     if (name === 'NotFoundError') return TEXTS.noMicrophone;
   }
+  if (doing === 'room') return roomProblem();
+  if (doing === 'cameraGone') return TEXTS.lostCamera;
+  if (doing === 'camera') {
+    if (name === 'NotAllowedError') return TEXTS.refusedCamera;
+    return name === 'NotFoundError' ? TEXTS.noCamera : TEXTS.busyCamera;
+  }
   return `Something went wrong: ${detail}`;
 }
 
@@ -256,15 +298,15 @@ export function leftBehind({ groups = 0, isInterrupted, isKeyPackageLeft, isData
   const left = [];
   if (groups === 1)
     left.push(
-      '1 chat still lists you as a member. You are its only admin, or Kannu could not reach it in time. Without an admin nobody can invite or remove people there.',
+      '1 voice room still lists you as a member. Only you could invite people to it, or Kannu could not reach it in time.',
     );
   if (groups > 1)
     left.push(
-      `${groups} chats still list you as a member. You are their only admin, or Kannu could not reach them in time. Without an admin nobody can invite or remove people there.`,
+      `${groups} voice rooms still list you as a member. Only you could invite people to them, or Kannu could not reach them in time.`,
     );
   if (isInterrupted)
     left.push(
-      'Signing out was cut short, so Kannu does not know whether you left every chat. Some may still list you as a member.',
+      'Signing out was cut short, so Kannu does not know whether you left every voice room. Some may still list you as a member.',
     );
   if (isKeyPackageLeft)
     left.push(

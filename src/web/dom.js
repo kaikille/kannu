@@ -1,9 +1,9 @@
 // Makes and changes the page's elements. A text only ever becomes a text: nothing here, or anywhere
 // on the page, reads one as HTML.
 const PROPERTIES = new Set([
-  'autocomplete', 'checked', 'className', 'disabled', 'hidden', 'max', 'min', 'placeholder',
-  'popover', 'popoverTargetElement', 'readOnly', 'rows', 'spellcheck', 'step', 'tabIndex', 'title',
-  'type', 'value',
+  'autocomplete', 'autoplay', 'checked', 'className', 'disabled', 'hidden', 'max', 'min', 'muted',
+  'placeholder', 'playsInline', 'popover', 'popoverTargetElement', 'readOnly', 'rows', 'spellcheck',
+  'srcObject', 'step', 'tabIndex', 'title', 'type', 'value',
 ]);
 
 function set(node, name, value, isNew = false) {

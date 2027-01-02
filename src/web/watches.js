@@ -85,6 +85,19 @@ export class PauseWatch {
   }
 }
 
+// Whether the camera of a device shows, by the pictures that arrived from it so far.
+export class CameraWatch {
+  constructor(holds, clock) {
+    Object.assign(this, { holds, clock, pictures: 0, seenAt: 0, isOn: false });
+  }
+
+  look(pictures) {
+    const now = this.clock();
+    if (pictures > this.pictures) Object.assign(this, { pictures, seenAt: now, isOn: true });
+    else if (now - this.seenAt >= this.holds) this.isOn = false;
+  }
+}
+
 // Which of the others came and went while this device is in a room, by their keys.
 export class Comings {
   constructor(apart, enteredAt, present) {

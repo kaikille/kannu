@@ -776,3 +776,76 @@ test('a log names no whole account and nothing of a description', async () => {
   assert.match(text, /got 4810 from 99999999\//);
   assert.ok(!text.includes(accountOf(higher)) && !text.includes('theirs'));
 });
+
+test('a friend\'s camera shows from its first picture until none came for 3 seconds', async () => {
+  const { room, clock, device, engine, link } = await linked();
+  assert.deepEqual([device.rows[0].face, device.rows[0].showsCameras], [null, true]);
+  engine.last.pictures = 1;
+  await clock.advance(500);
+  assert.equal(device.rows[0].face, link);
+  assert.equal(room.faceOf(device.rows[0].key), 'face 0');
+  for (const pictures of [30, 31]) {
+    engine.last.pictures = pictures;
+    await clock.advance(2500);
+    assert.equal(device.rows[0].face, link);
+  }
+  await clock.advance(1000);
+  assert.equal(device.rows[0].face, null);
+  engine.last.pictures = 32;
+  await clock.advance(500);
+  assert.equal(device.rows[0].face, link);
+  engine.last.onState('failed');
+  assert.deepEqual([device.rows[0].face, device.rows[0].showsCameras], [null, null]);
+});
+
+test('the own camera is off at a join, is seen alone first, and ends with the room', async () => {
+  const { room, engine } = await joined();
+  assert.deepEqual([room.state.camera, engine.camera, room.faceOf()], ['off', 'closed', null]);
+  await room.showCamera();
+  assert.equal(engine.camera, 'closed');
+  await room.openCamera();
+  assert.deepEqual([room.state.camera, engine.camera, room.faceOf()], ['preview', 'open', 'own face 1']);
+  await room.showCamera();
+  assert.deepEqual([room.state.camera, engine.camera], ['on', 'sent']);
+  await room.leave();
+  assert.deepEqual([room.state.camera, engine.camera, room.faceOf()], ['off', 'closed', null]);
+  await room.openCamera();
+  assert.equal(engine.camera, 'closed');
+  await room.join('h');
+  assert.deepEqual([room.state.camera, engine.camera], ['off', 'closed']);
+});
+
+test('another camera takes the place of one that is on, and stays on', async () => {
+  const { room, engine, choices } = await joined();
+  choices.change({ camera: 'desk' });
+  await settle();
+  assert.deepEqual(engine.asked, []);
+  await room.openCamera();
+  await room.showCamera();
+  choices.change({ camera: 'phone' });
+  await settle();
+  assert.deepEqual([engine.asked, room.state.camera, engine.camera], [['desk', 'phone'], 'on', 'sent']);
+  assert.equal(room.faceOf(), 'own face 2');
+});
+
+test('a camera that is refused, closed meanwhile or unplugged is off', async () => {
+  const { room, engine } = await joined();
+  const lost = [];
+  room.onCameraLost = (error) => lost.push(error);
+  engine.refusesCamera = true;
+  await assert.rejects(room.openCamera(), { name: 'NotAllowedError' });
+  assert.deepEqual([room.state.camera, engine.camera], ['off', 'closed']);
+  engine.refusesCamera = false;
+  let open;
+  engine.cameraOpening = new Promise((resolve) => (open = resolve));
+  const opening = room.openCamera();
+  assert.equal(room.state.camera, 'opening');
+  room.closeCamera();
+  open();
+  await opening;
+  assert.deepEqual([room.state.camera, room.faceOf()], ['off', null]);
+  await room.openCamera();
+  await room.showCamera();
+  engine.onCameraEnded();
+  assert.deepEqual([room.state.camera, engine.camera, lost], ['off', 'closed', [null]]);
+});

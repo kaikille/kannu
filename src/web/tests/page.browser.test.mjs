@@ -20,7 +20,8 @@ const WORDS = 'the boat leaves at nine';
 const REPLY = 'I bring the coffee';
 const DRAFT = 'never sent this one';
 const NAME = 'Robin of the river';
-const OWN_GROUP = 'Saturday market';
+const OWN_ROOM = 'Saturday market';
+const NEXT_ROOM = 'Sunday market';
 
 let server;
 let origin;
@@ -31,7 +32,9 @@ let group;
 // What must never lie readable in the browser: the names of the values, for a failure's message.
 const secrets = {};
 
-const address = () => `${origin}/?relay=${encodeURIComponent(gate.url)}`;
+// The page hides its messages for now. Their tests have them, and the first visit is as it is for all.
+const firstAddress = () => `${origin}/?relay=${encodeURIComponent(gate.url)}`;
+const address = () => `${firstAddress()}&messages`;
 const value = (label) =>
   page.run((wanted) => document.querySelector(`[aria-label="${wanted}"]`)?.value ?? null, label);
 const chatsAtHost = async () => (await host.do('events', { group })).filter((one) => one.kind === 9);
@@ -73,7 +76,7 @@ before(async () => {
   origin = `http://127.0.0.1:${server.address().port}`;
   [host, browser] = await Promise.all([AppMember.start('host'), Browser.open()]);
   console.log(`  ${browser.version}`);
-  page = await browser.page(address());
+  page = await browser.page(firstAddress());
 });
 
 after(async () => {
@@ -82,9 +85,10 @@ after(async () => {
   gate?.close();
 });
 
-test('the first visit makes an account and opens the chats', options, async () => {
+test('the first visit makes an account and offers a voice room', options, async () => {
   await page.sees(TEXTS.startHint);
   await page.sees(TEXTS.online);
+  assert.doesNotMatch(await page.text(), new RegExp(TEXTS.askToKeep));
   await picture('first-visit');
   const isCardOpen = () => page.run(() => document.querySelector('.card').matches(':popover-open'));
   await pressPicture();
@@ -101,14 +105,14 @@ test('the first visit makes an account and opens the chats', options, async () =
   await until('the recovery key is gone', async () => (await value(TEXTS.recoveryKey)) === null);
   page.npub = npub;
   page.id = signerOf(readSecretKey(nsec)).id;
+  // This also leaves the settings, which a narrow window shows in the place of the list.
+  await page.go(address());
+  await page.sees(TEXTS.startHint);
 });
 
 test('an invitation from an app is accepted, and both sides read each other', options, async () => {
   group = await host.do('create', { name: GROUP });
   await until('the host can invite the page', async () => (await host.do('invite', { group, member: page.npub })) === 'added', 60);
-  await page.sees(TEXTS.invitations);
-  // A narrow window shows the settings in the place of the list until the page starts again.
-  await page.reload();
   await page.sees(TEXTS.invitations);
   await picture('invitation');
   await page.press(TEXTS.accept);
@@ -446,20 +450,20 @@ test('a key the person already has signs them in', options, async () => {
   await until('the page has the other key', async () => (await value(TEXTS.kannuId)) === signerOf(key).npub);
 });
 
-test('a group that is made here takes a friend who has an app', options, async () => {
-  const hasFocus = (name) => page.run((wanted) => document.activeElement.closest('label')?.innerText === wanted, name);
-  await page.press(TEXTS.newGroup);
-  await until('the name can be typed', () => hasFocus(TEXTS.groupName));
-  await picture('new-group');
-  await page.type(`${OWN_GROUP}\n`);
-  await page.sees(TEXTS.noMessages);
-  await picture('own-group');
+test('a voice room that is made here takes a friend who has an app, and both can rename it', options, async () => {
+  const heading = () => page.run(() => document.querySelector('.content h1').textContent);
+  await page.press(TEXTS.newRoom);
+  await page.sees(TEXTS.nobodyElse);
+  await picture('own-room');
   await page.press(TEXTS.invite);
-  await until('the Kannu ID can be typed', () => hasFocus(TEXTS.friendsKannuId));
+  await page.sees(TEXTS.linkHint);
+  await picture('invite');
+  await page.press(TEXTS.orKannuId);
+  await page.press(TEXTS.friendsKannuId);
   await page.type('npub1nobody\n');
   await page.sees(invited('noKannuId'));
   await picture('invite-wrong');
-  await page.run(() => (document.querySelector('dialog input').value = ''));
+  await page.run(() => (document.querySelector('.by-id input').value = ''));
   await page.type(`${host.npub}\n`);
   await page.sees(invited('added'));
   await picture('invite-sent');
@@ -473,6 +477,13 @@ test('a group that is made here takes a friend who has an app', options, async (
   await until('the friend reads the page', async () =>
     (await host.do('events', { group: own })).some((one) => one.content === REPLY),
   );
+  await page.press(TEXTS.rename);
+  await picture('rename');
+  await page.type(`${OWN_ROOM}\n`);
+  await until('the room has the name that was typed', async () => (await heading()) === OWN_ROOM);
+  await host.do('rename', { group: own, name: NEXT_ROOM });
+  await until("the room has the friend's name", async () => (await heading()) === NEXT_ROOM);
+  await page.press(TEXTS.leave);
   assert.deepEqual(faults(page), []);
   assert.deepEqual(await page.run(() => window.seenByTest.violations), []);
 });

@@ -6,13 +6,15 @@ import { Session } from './session.js';
 import { View } from './view.js';
 
 // For a test on one machine: a page served from this machine can be given a relay of it, and asks
-// no other server then. Anywhere else the page's address changes nothing.
+// no other server then. It can show the messages too, which are hidden for now. Anywhere else the
+// page's address changes nothing.
 function settingsFor({ hostname, search }) {
-  const relay = new URLSearchParams(search).get('relay') ?? '';
+  const query = new URLSearchParams(search);
+  const relay = query.get('relay') ?? '';
   const isHere = hostname === 'localhost' || hostname === '127.0.0.1';
   if (!isHere || !/^ws:\/\/127\.0\.0\.1:\d+$/.test(relay)) return {};
   return {
-    settings: { home: [relay], lookup: [], allowsLoopback: true },
+    settings: { home: [relay], lookup: [], allowsLoopback: true, showsMessages: query.has('messages') },
     engine: { iceServers: [] },
   };
 }
@@ -34,6 +36,25 @@ const lock = (whenBusy) =>
       .catch(reject);
   });
 
+// An invite link is this page's address with the link after its #, which a browser sends to no
+// server. A tab that finds the account in another one hands the link over to that tab.
+function makeAddress(open) {
+  const links = new BroadcastChannel('kannu-web-links');
+  const own = () => `${location.origin}${location.pathname}${location.search}`;
+  const address = {
+    base: own(),
+    link: () => location.hash.slice(1),
+    clear: () => history.replaceState(null, '', own()),
+    hand: (link) => {
+      links.postMessage(link);
+      address.clear();
+    },
+  };
+  links.onmessage = ({ data }) => open(String(data));
+  addEventListener('hashchange', () => open(address.link()));
+  return address;
+}
+
 // A browser that blocks what sites keep throws at the first look at it. The session says so.
 function kept(name) {
   try {
@@ -49,12 +70,14 @@ function start() {
   const session = new Session({
     lock,
     marks: kept('localStorage'),
+    address: makeAddress((link) => session.openLink(link)),
     keeping: navigator.storage,
     engine: new BrowserEngine(engine),
     databases: kept('indexedDB'),
     settings,
     log: (line) => console.debug(line),
     onChange: (state) => view.draw(state),
+    onEnter: (group) => view.enter(group),
   });
   view = new View({
     session,
@@ -71,7 +94,7 @@ function start() {
   addEventListener('pagehide', () => session.leavePage());
   navigator.mediaDevices?.addEventListener('devicechange', () => {
     session.microphonesChanged();
-    view.findMicrophones();
+    view.findDevices();
   });
   session.start();
 }

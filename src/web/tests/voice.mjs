@@ -20,10 +20,25 @@ export const faults = (page) =>
 // The app's own hum is this loud, and the browsers' beep or tone louder: decibels below the loudest.
 export const HEARD = 45;
 
-export const kannuIdOf = (page) =>
-  until('the Kannu ID is shown', () =>
-    page.run((label) => document.querySelector(`[aria-label="${label}"]`)?.value, TEXTS.kannuId),
+// The value of the field that has the name, once the page shows it.
+export const valueOf = (page, name) =>
+  until(`the page shows ${name}`, () =>
+    page.run((label) => document.querySelector(`[aria-label="${label}"]`)?.value, name),
   );
+
+export async function kannuIdOf(page) {
+  await page.press(TEXTS.settings);
+  const npub = await valueOf(page, TEXTS.kannuId);
+  await page.press(TEXTS.back);
+  return npub;
+}
+
+// Whether the page shows somebody else in the open room, and everyone there is connected to it.
+export const isWhole = (page) =>
+  page.run(() => {
+    const people = [...document.querySelectorAll('.tiles > li:not(.nobody)')];
+    return people.length > 1 && !people.some((one) => one.matches('.is-waiting'));
+  });
 
 export async function startCall(name) {
   const server = await serve(0);
@@ -34,11 +49,11 @@ export async function startCall(name) {
   const call = { server, host, browser, group, address };
   call.enter = async (isApart) => {
     const page = await browser.page(address, { isApart });
-    await page.sees(TEXTS.noChats);
+    await page.sees(TEXTS.startHint);
     const npub = await kannuIdOf(page);
     await until('the host can invite the page', async () => (await host.do('invite', { group, member: npub })) === 'added', 60);
     await page.press(TEXTS.accept, 60);
-    await page.sees(TEXTS.noMessages);
+    await until('the room is open', () => page.run(() => document.querySelector('.room-head .join') !== null));
     return page;
   };
   call.room = () => host.do('room', { group });
@@ -73,6 +88,24 @@ export const countsOf = (page) =>
       const local = connection.localDescription?.sdp ?? '';
       link.addresses = [...local.matchAll(/^a=candidate:(?:\S+ ){4}(\S+)/gm)].map(([, at]) => at);
       found.push(link);
+    }
+    return found;
+  });
+
+// The pictures of cameras that the page has taken apart so far, and how large its links send them.
+export const camerasOf = (page) =>
+  page.run(async () => {
+    const found = { decoded: 0, arriving: [], leaving: [] };
+    for (const connection of window.seenByTest.connections) {
+      if (connection.connectionState === 'closed') continue;
+      for (const one of (await connection.getStats()).values()) {
+        if (one.kind !== 'video') continue;
+        if (one.type === 'inbound-rtp' && one.framesDecoded) {
+          found.decoded += one.framesDecoded;
+          found.arriving.push([one.frameWidth, one.frameHeight]);
+        }
+        if (one.type === 'outbound-rtp' && one.framesEncoded) found.leaving.push([one.frameWidth, one.frameHeight]);
+      }
     }
     return found;
   });

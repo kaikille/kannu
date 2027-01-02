@@ -225,7 +225,18 @@ export class Member {
     return group.idStr;
   }
 
-  // Invites an account with each of its devices. It resolves to added, or to why nobody was:
+  // Gives a group another name, which an admin may.
+  async renameGroup(groupId, name) {
+    await this.changeGroup(groupId, { name });
+  }
+
+  async changeGroup(groupId, changes) {
+    const step = Proposals.proposeUpdateMetadata(changes);
+    await this.client.groups.commit(groupId, { extraProposals: [step] });
+  }
+
+  // Invites an account with each of its devices, and makes it an admin beside the others, so that
+  // it may name the group and let others in too. It resolves to added, or to why nobody was:
   // alreadyIn, notReachable when the account has published no KeyPackage, needsAppUpdate when none of
   // them fits the group, noInboxRelay when it names no relay for invitations, or notDelivered when
   // none of those took one.
@@ -247,9 +258,13 @@ export class Member {
     // The commit alone puts the account on the list of members, so it waits until an invitation has
     // somewhere to go.
     if (!(await this.relays.getUserInboxRelays(account)).length) return 'noInboxRelay';
+    const adminPubkeys = [...this.group(groupId).admins, account];
     const [{ welcomeDelivery }] = await this.client.groups.send(groupId, {
       ...intents[0],
-      extraProposals: intents.flatMap((intent) => intent.extraProposals),
+      extraProposals: [
+        ...intents.flatMap((intent) => intent.extraProposals),
+        Proposals.proposeUpdateMetadata({ adminPubkeys }),
+      ],
       welcomeRecipients: intents.flatMap((intent) => intent.welcomeRecipients),
     });
     const outcomes = welcomeDelivery.outcomes ?? [];
@@ -300,11 +315,8 @@ export class Member {
     if (this.isOnlyAdmin(groupId)) throw new Error('the only admin cannot leave');
     const group = this.group(groupId);
     if (!group?.isIn || group.members.length === 1) return this.client.groups.destroy(groupId);
-    if (group.admins.includes(this.id)) {
-      const adminPubkeys = group.admins.filter((id) => id !== this.id);
-      const step = Proposals.proposeUpdateMetadata({ adminPubkeys });
-      await this.client.groups.commit(groupId, { extraProposals: [step] });
-    }
+    if (group.admins.includes(this.id))
+      await this.changeGroup(groupId, { adminPubkeys: group.admins.filter((id) => id !== this.id) });
     await this.client.groups.leave(groupId);
   }
 

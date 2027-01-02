@@ -1,6 +1,7 @@
-// The browser's WebRTC for the voice room: the microphone, one RTCPeerConnection for each link with
-// the audio and video sections the apps' engines make, and the sounds of the room. Nothing is sent
-// on the video section, and nothing that arrives on it is shown.
+// The browser's WebRTC for the voice room: the microphone, the camera, one RTCPeerConnection for
+// each link, and the sounds of the room. A link has an audio section and two for video, the first a
+// screen's and the second a camera's. Nothing is sent on the screen's, and nothing that arrives on
+// it is shown.
 export const STUN_SERVERS = ['stun:stun.cloudflare.com:3478'];
 const GATHERING_TIMEOUT = 2000;
 // The notes of the two sounds, and how loud they are at most.
@@ -9,6 +10,16 @@ const HIGH = 783.99;
 const CHIME_SECONDS = 0.3;
 const FIRST_NOTE_SECONDS = 0.11;
 const CHIME_AMPLITUDE = 4700 / 32768;
+// The camera's picture as it is taken, and what one link gets of it: with many in the room each
+// gets half the width, since the picture goes out once for everyone there. Not measured yet.
+const CAMERA_PICTURE = {
+  width: { ideal: 1280 },
+  height: { ideal: 720 },
+  frameRate: { ideal: 30, max: 30 },
+};
+const LINKS_WITH_WHOLE_PICTURE = 2;
+const WHOLE_PICTURE = { scaleResolutionDownBy: 1, maxBitrate: 1200000, priority: 'very-low' };
+const HALF_PICTURE = { scaleResolutionDownBy: 2, maxBitrate: 500000, priority: 'very-low' };
 
 // Another device's description as the browser may have it: one audio section, open both ways, that
 // announces no streams, so that silencing the link silences all it sends. Where the section names
@@ -75,6 +86,11 @@ export class BrowserEngine {
     this.ends = 0;
     // Called when the microphone is gone, such as one that was unplugged.
     this.onMicrophoneEnded = () => {};
+    this.camera = null;
+    this.isCameraSent = false;
+    // Counts the closings of the camera, so that one that opens after its closing is let go again.
+    this.cameraEnds = 0;
+    this.onCameraEnded = () => {};
   }
 
   // Gets the engine ready for a room. It fails when the microphone is wanted and refused.
@@ -89,6 +105,7 @@ export class BrowserEngine {
     for (const link of [...this.links]) link.close();
     this.letGo();
     this.isMicrophoneClosed = true;
+    this.closeCamera();
   }
 
   // Opens, changes or closes the microphone, one call after the other. A muted person's stays open
@@ -145,11 +162,58 @@ export class BrowserEngine {
 
   // The microphones the browser names, each { id, name }. It names none before the person let the
   // page have one.
-  async microphones() {
+  microphones() {
+    return this.devices('audioinput');
+  }
+
+  cameras() {
+    return this.devices('videoinput');
+  }
+
+  async devices(kind) {
     const devices = await this.media.enumerateDevices().catch(() => []);
     return devices
-      .filter((device) => device.kind === 'audioinput' && device.deviceId)
+      .filter((device) => device.kind === kind && device.deviceId)
       .map((device) => ({ id: device.deviceId, name: device.label }));
+  }
+
+  // Opens the camera that was picked, or the browser's own choice without one, and gives its
+  // picture for the person alone: no link gets it before `sendCamera`. It gives null when the
+  // camera was closed meanwhile, and fails when it is refused.
+  async openCamera(camera) {
+    this.closeCamera();
+    const { cameraEnds } = this;
+    const isThere = (await this.cameras()).some((one) => one.id === camera);
+    if (cameraEnds !== this.cameraEnds) return null;
+    const video = { ...CAMERA_PICTURE };
+    if (isThere) video.deviceId = { exact: camera };
+    const stream = await this.media.getUserMedia({ audio: false, video });
+    const [track] = stream.getVideoTracks();
+    if (cameraEnds !== this.cameraEnds) {
+      track?.stop();
+      return null;
+    }
+    if (!track) throw new Error('the camera gave no picture');
+    this.camera = track;
+    track.onended = () => this.camera === track && this.onCameraEnded();
+    return stream;
+  }
+
+  async sendCamera() {
+    this.isCameraSent = this.camera !== null;
+    await this.syncCameras();
+  }
+
+  closeCamera() {
+    this.cameraEnds += 1;
+    this.camera?.stop();
+    this.camera = null;
+    this.isCameraSent = false;
+    this.syncCameras();
+  }
+
+  async syncCameras() {
+    await Promise.all([...this.links].map((link) => link.syncCamera().catch(() => {})));
   }
 
   // How loud the microphone is, after what the browser does to its sound, or null while closed.
@@ -176,11 +240,12 @@ export class BrowserEngine {
   makeLink() {
     const link = new BrowserLink(this);
     this.links.add(link);
+    this.syncCameras();
     return link;
   }
 }
 
-class BrowserLink {
+export class BrowserLink {
   constructor(engine) {
     this.engine = engine;
     this.onState = () => {};
@@ -211,18 +276,21 @@ class BrowserLink {
   }
 
   async offer() {
-    for (const kind of ['audio', 'video'])
+    for (const kind of ['audio', 'video', 'video'])
       this.connection.addTransceiver(kind, { direction: 'sendrecv' });
     return this.describe();
   }
 
   async answer(sdp) {
     await this.connection.setRemoteDescription({ type: 'offer', sdp: received(sdp) });
-    return this.describe();
+    const description = await this.describe();
+    await this.syncCamera();
+    return description;
   }
 
   async accept(sdp) {
     await this.connection.setRemoteDescription({ type: 'answer', sdp: received(sdp) });
+    await this.syncCamera();
   }
 
   // The link's own description, once every address is in it, or after 2 seconds with the ones found
@@ -254,6 +322,50 @@ class BrowserLink {
     const sent = isMicrophoneClosed ? null : track;
     for (const { receiver, sender } of this.connection.getTransceivers())
       if (receiver.track.kind === 'audio' && sender.track !== sent) await sender.replaceTrack(sent);
+  }
+
+  // The link's section for a camera, or null on a link without one.
+  cameraSection() {
+    const videos = this.connection
+      .getTransceivers()
+      .filter(({ receiver }) => receiver.track.kind === 'video');
+    return videos[1] ?? null;
+  }
+
+  // Whether the other side shows a camera, or null while the two have not agreed on the link yet.
+  // An app that knows nothing of cameras answers that it only receives on the section.
+  showsCameras() {
+    const { signalingState, currentRemoteDescription } = this.connection;
+    if (signalingState !== 'stable' || !currentRemoteDescription) return null;
+    return this.cameraSection()?.currentDirection === 'sendrecv';
+  }
+
+  // Sends the camera where the other side shows it, or no picture at all.
+  async syncCamera() {
+    const sender = this.cameraSection()?.sender;
+    if (!sender || this.connection.signalingState === 'closed') return;
+    const { camera, isCameraSent, links } = this.engine;
+    const sent = isCameraSent && this.showsCameras() ? camera : null;
+    if (sender.track !== sent) await sender.replaceTrack(sent);
+    if (!sent) return;
+    const parameters = sender.getParameters();
+    if (!parameters.encodings?.length) return;
+    Object.assign(
+      parameters.encodings[0],
+      links.size > LINKS_WITH_WHOLE_PICTURE ? HALF_PICTURE : WHOLE_PICTURE,
+    );
+    await sender.setParameters(parameters);
+  }
+
+  // The other side's camera: its picture, and a number that grows with each picture that arrived.
+  async face() {
+    const section = this.cameraSection();
+    if (!section || this.connection.signalingState === 'closed') return null;
+    this.faceStream ??= new MediaStream([section.receiver.track]);
+    let pictures = 0;
+    for (const report of (await section.receiver.getStats()).values())
+      if (report.type === 'inbound-rtp') pictures += report.framesDecoded ?? 0;
+    return { stream: this.faceStream, pictures };
   }
 
   setPlaying(isPlaying) {
@@ -308,6 +420,7 @@ class BrowserLink {
     this.source?.disconnect();
     this.gain?.disconnect();
     this.engine.links.delete(this);
+    this.engine.syncCameras();
   }
 }
 

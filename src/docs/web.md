@@ -12,8 +12,9 @@ that day and asked for another look, see [The look, from Discord](#the-look-from
 online since 2027-01-02, on Akira's "yes" to "Shall I publish the new look to kannu.taitoakaikille.fi
 now?". A name of one's own and the tiles of the voice room followed the same day, on "Yes, publish it" to
 "Shall I publish your own name and the new voice room to kannu.taitoakaikille.fi now?". No call was tried
-there yet. New group, Invite and [a join with one click](#joining-a-voice-room-as-in-discord) came after
-that and are not online.
+there yet. What came after that is not online: [a join with one click](#joining-a-voice-room-as-in-discord),
+voice rooms made with one press, [invite links](#an-invite-link), new names for a room, [the
+camera](#the-camera-on-the-page), and a page without messages.
 
 What it holds: Kannu itself in a browser for the group's members, with chat, the voice room and
 watching a shared screen, beside the native apps and in place of none. Akira, 2026-12-14: "sure", the
@@ -61,8 +62,14 @@ round after the page. The order is Claude's reading of that and of Akira's words
 polish voice before anything else in kannu".
 
 - First sign-in, the list of groups and an invite to accept, then the voice room, then the chat.
-  After them comes [the face cam](design.md#the-face-cam), once Akira has tried a call, then watching a
-  shared screen.
+  After them came [the face cam](design.md#the-face-cam), see [The camera on the
+  page](#the-camera-on-the-page). Next is watching a shared screen.
+- **The page shows no messages for now**: Akira, 2027-01-02, while trying the page, "left bottom is
+  wrapping when no one is in call. make camera work. also could we make it easier so that you can hop on
+  with fresh account to a voice room and anyone can rename it? hide the messages for now we focus on
+  voice". Claude's reading: they are hidden and not taken out. What the others write still arrives and is
+  kept, nothing on the page says so, and all comes back with one switch, `showsMessages` in `session.js`.
+  What this file says of a chat's messages, of reading and of sending holds for the page with them.
 - The trial call is at the page's own address: Akira, 2027-01-01, "what. why not just the
   kannu.taitoakaikille.fi", said after Claude gave steps for a call from localhost. That the call
   comes before anything is online was Claude's order, not a developer's, and is dropped.
@@ -165,11 +172,12 @@ The page is one of these at a time:
 | What it shows | When |
 | --- | --- |
 | "Opening" | Until the store is open |
-| "Kannu is open in another tab" | Another tab of the browser has it. One tab at a time holds the store, and this one goes on by itself once the other is closed |
+| "Kannu is open in another tab" | Another tab of the browser has it. One tab at a time holds the store, and this one goes on by itself once the other is closed. An invite link that was opened here shows in that tab, and this one says so |
 | That the store does not open, with what to do | The browser gives the page no database, or something in it was changed. See below |
 | "Kannu stopped", with a button that loads the page again | A fault of the page's own while it opened. The store stays as it is |
 | The welcome, with "Create a new account" and "Sign in with a recovery key" | In the cases the apps have it for: a start after a sign-out, and a key that could not be made. At the first visit the page makes a key and opens the chats, as the apps do |
-| The chats: the list with the invitations above it and the person's corner under it, and beside them one chat, the settings or, for someone with no chats yet, how to get into one. In a narrow window the two sides take turns | An account is there |
+| The voice rooms: the list with the invitations above it and the person's corner under it, and beside them one open room, the settings or, for someone with none yet, a button that makes one. In a narrow window the two sides take turns. With messages it is the same list as chats | An account is there |
+| "You are invited to a voice room", with a field for a name and "Join", see [An invite link](#an-invite-link) | The page was opened with such a link, until the person is in or pressed "Not now" |
 | "Signing out", and nothing else of the account | From the yes until all of it is done |
 | What signing out could not do | After it, until it is read, also when the page was closed before |
 
@@ -201,8 +209,8 @@ beside "Sign out".
 **When a relay does not answer.** What this browser has is shown at once, before any relay answers.
 
 - With no relay connected for four looks in a row, 5 seconds apart, one line over the whole page says
-  "No connection to a relay. Messages do not go out or come in.", and the person's corner says
-  "Offline". Both go at the first look that finds one. Before the person let the page publish
+  "No connection. Until it is back, nobody can join or leave a voice room here.", and the person's
+  corner says "Offline". Both go at the first look that finds one. Before the person let the page publish
   the lists of a key typed in, no relay is asked for anything, and the line stays away. The page
   connects again by itself, after 1, 2, 5, 10 and then every 30 seconds, and at once when the browser
   says the network is back or the page comes to the front.
@@ -253,20 +261,22 @@ after it were read.
 
 **Who talks while something else is shown.** The corner under the list holds the person's picture and
 name with the buttons for mute, deafen and the settings, and over them, while in a room, its state, its
-name and a button that leaves it. In a narrow window the corner is under the list, and while in a room
-under whatever else is shown, but for the room's own chat, which has the same buttons under the people in
-the room.
+name, a button for the camera and one that leaves it. In a narrow window the corner is under the list, and
+while in a room under whatever else is shown, but for the room itself, which has the same buttons under the
+people in it. The state is one line, and "Voice connected" also while the person is alone: it said that nobody
+else was there until 2027-01-02, which took two lines. The open room says that.
 
 **Names.** A person's name comes from their public profile, the display name before the name, as in
 MDK. For one without, the page makes up the name that MDK does, such as "Quiet Badger", from MDK's own
 two lists of words and the same bytes of the account's id, so a person has one name here and in the
 apps.
 
-A person gives themselves a name in the settings, which the card on their picture leads to. Akira,
+A person gives themselves a name in the settings, which the card on their picture leads to, or as they
+come in by [an invite link](#an-invite-link). Akira,
 2027-01-02: "sure. also i can create a voice channel. lets do that next", the answer to "Shall I build
 choosing your own name on the web page next?". Claude took the voice channel in those words for the one
 in Discord that Akira had made for a look at it, and learned later that day that the page needs one of its
-own, see "Making a group and inviting to it" below. No app lets a person pick a name yet. How it works is
+own, see "Making a voice room and inviting to it" below. No app lets a person pick a name yet. How it works is
 Claude's, 2027-01-02, not put to a developer:
 
 - The name goes into the public profile, a Nostr event of kind 0, as both its `name` and its
@@ -285,18 +295,27 @@ Claude's, 2027-01-02, not put to a developer:
 - Tested in Node, beside the apps' library over a relay, and in Chrome and Firefox, see
   [What the page showed in a browser](#what-the-page-showed-in-a-browser).
 
-**Making a group and inviting to it.** Akira, 2027-01-02, about the page online: "cant hop on a new voice
-channel and invite a new person". The page showed neither until then, though its core had both. Every group
-of Kannu has a voice room, so Claude reads a new voice channel as a new group. The rest is Claude's,
-2027-01-02, not put to a developer, with the rules of the apps where they have one:
+**Making a voice room and inviting to it.** Akira, 2027-01-02, about the page online: "cant hop on a new
+voice channel and invite a new person". The page showed neither until then, though its core had both. Every
+group of Kannu has a voice room, so Claude reads a new voice channel as a new group. Later that day, with
+both on the page: "could we make it easier so that you can hop on with fresh account to a voice room and
+anyone can rename it?". The rest is Claude's, 2027-01-02, not put to a developer, with the rules of the
+apps where they have one:
 
-- "New group", a plus beside the heading of the chats, asks for a name alone. The group opens once it is
-  made, with Join over its chat. Someone with no chats has the same button in their place.
-- A group needs a name. It is cleaned as people's names are, and one of more than 60 characters is refused.
-- "Invite", at the top of a chat, is there for the group's admins alone, as [in the apps](members.md). Who
-  makes a group is its admin.
-- It takes the friend's Kannu ID. The friend needs Kannu, an app or this page, and the question says where
-  to get it. It stays open after an invitation, so that one friend after another can be invited.
+- "New voice room", a plus beside the heading of the list, asks nothing. It makes the group, named after the
+  person, such as "Robin's room", opens it and joins it. Someone with no voice rooms has the same button in
+  the middle of the page. Alone in the room they find "Invite friends".
+- **Everyone whom the page lets in is an admin**, by the link and by a Kannu ID. In Marmot only an admin
+  may name a group or add anyone, so this is Claude's reading of "anyone can rename it". It is done in the
+  commit that adds them. It also lets each of them remove the others, which no Kannu has a button for yet,
+  see [Who may change what](members.md#who-may-change-what).
+- It changes no group that exists. Where the person is no admin, as in most groups that an app made, the page
+  shows neither "Rename" nor "Invite".
+- "Rename", a pencil beside the room's name, takes a name that is cleaned as people's names are. One of more
+  than 60 characters is refused, and so is none. Everyone sees the new name at once, in an app too.
+- "Invite", at the top of a room, gives [an invite link](#an-invite-link) first. Under it, "Or invite an
+  account" takes a friend's Kannu ID, for someone who has Kannu already. The question stays open after an
+  invitation, so that one friend after another can be invited.
 - A recovery key that is pasted there is refused with a warning. It is not sent or logged.
 - The group lists a friend from the moment they are invited, before they accept. So before the page adds
   them it looks for the relays that take their invitations, and adds nobody it has no such relay for.
@@ -324,15 +343,93 @@ direction of text are taken out of names and titles.
 What the page lacks beside the apps:
 
 - Lines about the group in a chat, such as "Sam added Alex".
-- Removing someone from a group, and giving it another name or another admin: the page shows none of them.
+- Seeing who is in a group outside its voice room, removing someone, and making or unmaking an admin.
 - Adding a new device of someone who is in the group already. An admin does that from an app.
 - Push to talk, the test of the microphone and picking a speaker, see
   [What a browser cannot do in the voice room](#what-a-browser-cannot-do-in-the-voice-room).
-- Watching or sharing a screen, which is the round after this one, and nothing on the page says
-  that someone shares one.
+- Watching or sharing a screen, which is next, and nothing on the page says that someone shares one.
 - A notice of a message while the page is closed or behind.
 - The place of a late message: the page sorts by the time in the message alone, the apps by the
   group's epoch first.
+
+### An invite link
+
+Akira, 2027-01-02: "could we make it easier so that you can hop on with fresh account to a voice room". Until
+then a friend had to open the page, copy their Kannu ID, send it, wait for the invitation and accept it. Now
+they open a link, type a name, or none, and press "Join". The rest is Claude's, 2027-01-02, not put to a
+developer.
+
+What a person meets:
+
+- "Invite" shows the link with "Copy link" and the time it runs out. It says that whoever opens the link can
+  join, rename the room and invite others, and that someone of the room has to have Kannu open to let them in.
+- Whoever opens it sees "You are invited to a voice room". Nothing is sent for the link before they press
+  "Join". The page names the room only to someone who is in it already, as the link holds no name.
+- The name they type becomes their own, by the rules under Names. Someone who has one is not asked.
+- They are let in by the first page that answers, and join the voice room at once, without "Accept".
+- With nobody there to answer, the page says so after the second knock and goes on asking while it is open.
+- "Not now" leads to their own voice rooms. The link stays in the address until then or until they are in, so
+  a page loaded again goes on from it.
+
+How it works:
+
+- **The link** is the page's own address with 28 bytes after the `#`, in URL-safe base64: a secret of 16
+  random bytes, the first 8 bytes of the group's id, and the time it runs out, in seconds, 4 bytes. A browser
+  sends what stands after the `#` to no server, so neither GitHub Pages nor a relay learns it.
+- **It works for 7 days.** "Invite" gives the same link again while more than half of that is left, and then a
+  new one. It cannot be taken back sooner.
+- **The group learns of it** from an event in the group, kind 4870, with what stands after the `#` as its
+  content. One counts from an admin alone, for its own group, and for 7 days at most. Whoever is let in cannot
+  read what was sent before, so the links that still hold are told again after each time.
+- **A knock** is an ephemeral event of kind 24870 on the page's own relay. All who have the link derive one
+  key pair from it: SHA-256 over the words `kannu invite link 1` and the 28 bytes. The knock is addressed to
+  that key in its one `p` tag and signed by a key made for it alone. Its content is encrypted to the link's
+  key, and holds the same kind of event, signed by the account that knocks. So the relay learns that someone
+  knocks at some link, and not who, or at which group. One dated more than 10 minutes from now does not count.
+  The page knocks as soon as its account is on the relay, and then every 15 seconds.
+- **Who answers** is an admin's page that is open: it adds the account as "Invite" does with a Kannu ID. So that
+  not all do it at once, each waits 4 seconds for every one before it, and for 5 at most: first the admins who
+  are in the voice room, then the others, each by their account's id. One who sees the account in the group by
+  then does nothing.
+- The invitation that comes goes to the page that knocked, which accepts it by itself, since the person
+  pressed "Join" for that group.
+
+A chat app that shows a preview of the link loads the page's address without what stands after the `#`. It gets
+Kannu's name, a line about it and the picture `share.png`, the same for every link.
+
+Whoever has the link gets in, also someone it was passed on to, and reads what the group writes from then on.
+No app knows of links yet: one passes over both kinds and lets nobody in, so a page of the group has to be open.
+[The Pi relay](design.md#the-pi-relay) has no row for kind 24870.
+
+Tested on 2027-01-02, in Node: what stands in a link, a knock that is old, for another link or not signed by
+its account, one account that knocks often, and the way from a link to the room between two pages over a relay in
+memory. On `relay.primal.net`, the one relay the page uses, three knocks between two throwaway keys arrived
+whole, in 171, 38 and 39 ms. Not run yet: a link in a browser.
+
+### The camera on the page
+
+Akira, 2027-01-02: "make camera work". The rules are those of [The face cam](design.md#the-face-cam). What is the
+page's own is Claude's, 2027-01-02, not put to a developer:
+
+- The button is between the microphone's and the one for sounds, in the open room and in the corner. The first
+  press ever in a browser shows the person their own picture with "Turn on camera" under it, and the choice
+  of camera. From then on one press turns it on.
+- A face fills its tile, whole and with black beside it where the shape is another. The list shows a camera
+  beside the name of who has one on.
+- "Show their camera", under a person's volume, hides it for oneself alone, and holds until a sign-out.
+- A camera counts as on once a picture of it arrives, and as off 3 seconds after the last one.
+- While the person's own camera is on, the room names those whose Kannu is too old to show it. Today that is
+  everyone who is in the room with an app.
+- The picture is taken at 1280 by 720 and 30 a second. Each of up to 2 links gets it whole, with 1.2 Mbit/s at
+  most, and with more links each gets half the width and height and 500 kbit/s. It has the lowest priority
+  beside the voice. These are Claude's judgement, and nothing of them is measured yet.
+- A browser asks the person before it opens a camera. A camera that is refused, missing, taken by another
+  program or unplugged is named in words, and the voice goes on.
+
+Tested on 2027-01-02, in Node with a made-up browser: nobody gets the picture before the second press or where the
+other side shows none, half the picture with more than two links, a camera picked, unplugged, and closed while it
+opened. Against the apps' engine, see [What the test against MDK showed](#what-the-test-against-mdk-showed). Not
+run yet: a camera in a browser, and a real one.
 
 ### The look, from Discord
 
@@ -348,14 +445,14 @@ What was read from Discord in Chrome that day, dark, at 1424 x 691, its layout a
 | The corner at the bottom left | A box 58 px high and 8 px from the edges, with a round picture of 32 px, a dot for the state, the name over the state, and buttons of 32 px for mute, deafen and the settings. What is off is red | The same, 58 px high. The name is 14 px and not 16, so that a made-up name fits |
 | A click on the picture | A card 300 px wide right above it: a band of colour, a picture of 80 px over its edge, the name, the user name, then rows such as switching accounts and copying the ID. It closes with Escape or a click elsewhere | The same, with "Change name", "Copy Kannu ID" and "Switch account" |
 | The list | 303 px wide, rows of 32 px | 272 to 320 px. Rows of a chat are higher, since they hold its picture and its newest message |
-| Messages | All from the left, with a round picture of 40 px, the name and the time over the text, and the date in a thin line | The same, with no bubbles |
+| Messages, hidden on the page for now | All from the left, with a round picture of 40 px, the name and the time over the text, and the date in a thin line | The same, with no bubbles |
 | The field for a message | A box 8 px from the edges | The same, with a Send button |
 | A voice room, in the corner | Its state, its name and a button to leave, over the person in the same box | The same |
-| Who is in a voice room, in the list | A row of 32 px for each under the channel, set in, with a round picture of 24 px, the name at 14 px and marks of 16 px for a microphone and a sound that are off. While one is in it, the time since the join | The same rows under the chat, with one mark and no time |
-| The open voice room | A tile of 16 to 9 for each person, up to 512 px wide, 8 px apart with corners of 8 px, a round picture of 80 px in the middle and at the bottom left a label of 32 px with the mark. The name joins it while the pointer is over the room | Tiles of that shape, 240 px wide at most, with a picture of 64 px and the name always on the label |
-| Its buttons | In the middle under the tiles, 50 px high: the microphone and the camera, each with an arrow to its settings, sharing, activities and sounds, and a red one to leave, 66 px wide. They fade out while the pointer rests | In the same place, 44 px high: mute, deafen, the microphone and sounds, and a red one to leave, 64 px wide. They stay |
-| A voice room in the list | A row of 32 px with a speaker and the channel's name, whether anyone is in it or not | The same, under the chat it belongs to, called "Voice room" |
-| A voice room before a join | On a phone a button to join and one to mute | The same in a narrow window, in one line over the messages. In a wide one the list alone |
+| Who is in a voice room, in the list | A row of 32 px for each under the channel, set in, with a round picture of 24 px, the name at 14 px and marks of 16 px for a microphone and a sound that are off. While one is in it, the time since the join | The same rows under the room, with one mark, a camera beside it while theirs is on, and no time |
+| The open voice room | A tile of 16 to 9 for each person, up to 512 px wide, 8 px apart with corners of 8 px, a round picture of 80 px in the middle and at the bottom left a label of 32 px with the mark. The name joins it while the pointer is over the room | Tiles of that shape, as large as fit the window: up to 4 in a row and 4 rows, and below 720 px one or two in a row. A picture of 64 px, or the camera over the whole tile, and the name always on the label. With messages the tiles are 240 px wide at most |
+| Its buttons | In the middle under the tiles, 50 px high: the microphone and the camera, each with an arrow to its settings, sharing, activities and sounds, and a red one to leave, 66 px wide. They fade out while the pointer rests | In the same place, 44 px high: mute, deafen, the camera, the choice of microphone, camera and sounds, and a red one to leave, 64 px wide. They stay |
+| A voice room in the list | A row of 32 px with a speaker and the channel's name, whether anyone is in it or not | The same. With messages it stands under the chat it belongs to, called "Voice room" |
+| A voice room before a join | On a phone a button to join and one to mute | The same in the middle of the open room, which a wide window shows once the person has left it. With messages it is one line over them in a narrow window, and in a wide one the list alone |
 
 What follows is Claude's, 2027-01-01, not put to a developer:
 
@@ -365,8 +462,7 @@ What follows is Claude's, 2027-01-01, not put to a developer:
 - A picture is the first letter of the name on one of eight colours that the account's or the group's
   id picks. White on each of them has a contrast of at least 4.9 to 1. No profile's own picture is
   loaded, as in the apps: its address would tell a server who looks at whom.
-- Someone with no chats sees in their place what to do: make a group, or send the Kannu ID to a friend, with
-  a button for each.
+- Someone with no voice rooms sees in their place what to do: make one and send its link, with one button.
 - The settings open beside the list and not over the page, and hold the person, the Kannu ID, the
   recovery key, staying signed in and leaving for another account.
 - There is no strip of servers, no choice of a state and no badges, since Kannu has none of them. In
@@ -380,8 +476,9 @@ channel] on Discord as you in your Chrome, muted, for about 5 minutes, to see it
 in it, so how Discord marks who speaks, and where it keeps a person's volume, was not seen. What follows is
 Claude's, 2027-01-02, not put to a developer:
 
-- A chat of Kannu is a text chat and a voice room in one, so the tiles stand over the messages and take 45
-  percent of the window's height at most. More people than fit are scrolled to.
+- A chat of Kannu is a text chat and a voice room in one. With messages the tiles stand over them and take 45
+  percent of the window's height at most. Without them the room has all the height. More people than fit are
+  scrolled to.
 - Who speaks has a green ring, around the tile and around the picture in the list, as in the corner.
 - One mark stands for both states, since a deafened person is muted too. Each mark and ring is there in words
   for a screen reader.
@@ -390,7 +487,7 @@ Claude's, 2027-01-02, not put to a developer:
   that is not 100 percent.
 - In a wide window the corner alone says how the call is. In a narrow one, where the room's own chat hides the
   corner, the room says it.
-- There is no button for a camera, a screen, activities or sounds to play, since the page has none of them.
+- There is no button for a screen, activities or sounds to play, since the page has none of them.
 
 ### Joining a voice room, as in Discord
 
@@ -404,18 +501,17 @@ browser.
 
 | What the person does | Discord | The page |
 | --- | --- | --- |
-| A click on a voice channel in the list | Joins at once. What is open beside the list stays open | The same, on the row "Voice room" under a chat. With nothing open beside the list, the chat opens |
-| A click on the channel one is in | Opens it, with its tiles | The same: opens the chat, with the tiles over its messages |
+| A click on a voice channel in the list | Joins at once. What is open beside the list stays open | Joins at once, and the room opens, as a page without messages has nothing else to keep open there. With messages it is as in Discord, on the row "Voice room" under a chat, and the chat opens where nothing else is |
+| A click on the channel one is in | Opens it, with its tiles | The same |
 | A click on another channel while in one | Asks "You sure?", with the other channel's name, Cancel, Confirm and the tick "Don't ask again" | The same question in Kannu's words, with Cancel, Switch and that tick. "Ask me again" in the settings takes the tick back |
-| On a phone, a tap on a channel | Opens it without joining: a button joins, and one beside it mutes first | The same in a narrow window: the chat opens, with both buttons in the line over its messages |
+| On a phone, a tap on a channel | Opens it without joining: a button joins, and one beside it mutes first | The same in a narrow window: the room opens, with both buttons and who is in it |
 | The sound at one's own join and leave | The sound of one who comes as the connecting begins, and one of its own at the leave | The two sounds of [people who come and go](design.md#voice-as-in-discord), once the browser is in the room and when the person leaves. Their switch and deafening turn these off too |
 
 What follows is Claude's, 2027-01-02, not put to a developer:
 
 - The row is there for every group this browser is in. While a join waits, for the microphone or for
   the browser's question on it, the row says "Joining".
-- The focus stays on the row at a join, unless a chat opens with it, and comes back to the row from the
-  button that leaves. In a narrow window it goes from Join to Mute and back.
+- The focus stays on the row at a join, and comes back to the row from the button that leaves. In a narrow window it goes from Join to Mute and back.
 - Who was in the room before a join stays in the list and the tiles through it, as "Connecting" until
   their link stands. One with whom no link has begun in 10 seconds goes from both, and a person who leaves
   before that has them on the record of [who is in the room, from
@@ -467,6 +563,12 @@ began as one does.
 
 With a join by one click the 16 passed three times in each browser, the last two after the page's last
 change.
+
+Not run since the page hides its messages: its tests were changed for that, for [invite
+links](#an-invite-link) and for the camera, and wait for a yes. The layout was looked at in Chrome that day,
+with made-up people and drawn pictures in the place of cameras, at 1424 by 728 and at 390 points across. It
+showed a room that one had left as empty, with no way back in, and the corner's text in the middle in a narrow
+window. Both are mended.
 
 What these runs found and the tests in Node had not: no message went out, since the page called the
 browser's timers in a way only Node allows, and a note that came and went within a tenth of a second
@@ -577,8 +679,8 @@ come and go. What the page lacks or does in another way:
   so two people in one home may connect in a roundabout way or not at all until one unmutes and
   joins again. Not tried between two homes or in one.
 - Noise suppression and the microphone change by opening the microphone anew, with a gap in the sound.
-- A page says that nobody's screen is shown: every link has the video section the apps expect, with
-  VP8 alone, and nothing goes out or is shown on it.
+- A page says that nobody's screen is shown: every link has the video section the apps expect for one, with
+  VP8 alone, and nothing goes out or is shown on it. The section after it is the camera's.
 - Louder than 100 percent goes through a gain of the page's own, since a player in a page plays at
   most as loud as the sound is.
 
@@ -735,7 +837,7 @@ passes when both take the commit or both refuse it, and end at the same epoch wi
 
 | File in `src/web/tests/` | Tests | What they show |
 | --- | --- | --- |
-| `apps.relay.test.mjs` | 10 | The browser member joins a group the apps made alone. Chat both ways, a name picked on the page and taken away again that the app shows, the voice room's events 4810 to 4814 both ways with an offer of over 30 KB, members added and removed by each side, each side stopped and started again and given what was said meanwhile, 50 messages from each side at once that arrive once each |
+| `apps.relay.test.mjs` | 12 | The browser member joins a group the apps made alone. Chat both ways, a name picked on the page and taken away again that the app shows, the voice room's events 4810 to 4814 both ways with an offer of over 30 KB, members added and removed by each side, each side stopped and started again and given what was said meanwhile, 50 messages from each side at once that arrive once each. Whoever the page lets in names the group and adds an app, that app adds another, and the page takes one of these admins out (2027-01-02). An app without cameras answers an offer that has a section for one: voice and screen both ways as before, and on the last that it only receives (2027-01-02) |
 | `rules.relay.test.mjs` | 6 | 43 commits, each taken by both or refused by both: by a member who is no admin, by an admin, and in a group without the component |
 | `commits.relay.test.mjs` | 10 | 62 commits on [what MLS asks of one](#what-mls-asks-of-a-commit): 41 that both refuse, 20 that both take, and a KeyPackage past its end, which the page alone takes |
 | `races.relay.test.mjs` | 9 | Which of two commits made at once stands, in both orders of arrival, and who may invite |
@@ -753,6 +855,8 @@ passes when both take the commit or both refuse it, and end at the same epoch wi
   could be written out again.
 - A member whose library lacks the component keeps it out of a group that they founded or joined. Once
   the last of them has it, MDK turns it on, and the page follows.
+
+The offer with a camera's section was written by hand, as Node has no WebRTC. No picture was sent on it.
 
 Not run: a group with the Mac, iPhone or Android app and the copy together, any of this over a
 relay on the internet, and MDK 0.21.0's groups of its older profile.

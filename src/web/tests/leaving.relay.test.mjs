@@ -62,6 +62,9 @@ test('the only admin of a group with others cannot leave it', options, async (t)
   const group = await web.member.create('Mine');
   assert.equal(web.member.isOnlyAdmin(group), false);
   assert.equal(await web.member.invite(group, host.id), 'added');
+  // Whoever the page brings in is an admin too, so there is one left.
+  assert.equal(web.member.isOnlyAdmin(group), false);
+  await web.member.changeGroup(group, { adminPubkeys: [web.id] });
   assert.equal(web.member.isOnlyAdmin(group), true);
   await assert.rejects(web.member.leave(group), /only admin/);
   assert.equal(web.member.group(group).isIn, true);

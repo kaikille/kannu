@@ -42,7 +42,7 @@ Akira's words:
 | Call size | About 4 to 6 people: every device uploads to every other one, and a screen share is encoded once per viewer | Claude's judgement, 2026-12-05, not measured |
 | Call setup | An offer and an answer per pair of devices are custom events in the group, each a complete session description with its network candidates and its certificate fingerprint. [The voice room](#the-voice-room) has the events and the rules | Claude, 2026-12-05 |
 | Screen sharing's video format | VP8, for now, with a choice of quality for the person who shares, see [Video format and quality](#video-format-and-quality) | Akira, 2026-12-23: "vp8 for now though there should be option to stream higher quality with the cpu/gpu hit. or even nvidia/amd own codec or just worse quality but better perf", the answer to "Should Kannu keep H.264 for screen sharing while only your group uses it?" |
-| Face cam | A camera picture beside the voice and a shared screen, off until the person turns it on, in a second video section of each link, see [The face cam](#the-face-cam). Not built | Akira, 2026-12-31: "Yes, add face cam", and "Yes, show them", to faces that show without a click. The other rules are Claude's |
+| Face cam | A camera picture beside the voice and a shared screen, off until the person turns it on, in a second video section of each link, see [The face cam](#the-face-cam). Built in the web version, in no app | Akira, 2026-12-31: "Yes, add face cam", and "Yes, show them", to faces that show without a click, and 2027-01-02: "make camera work". The other rules are Claude's |
 | Encoding on the graphics card | A choice for the person who shares. AV1 on a card that encodes it, and H.264 through NVENC on an older NVIDIA card such as the RTX 3060, see [Encoding on the graphics card](#encoding-on-the-graphics-card) | Akira, 2026-12-23: "yes av1 but cant rtx 3060 use hevc", then "sorry i meant nvec on rtx 3060". That this means H.264 is Claude's reading: NVENC makes H.264 or HEVC on that card, and few could watch HEVC |
 | Testing calls | One program without a window plays a person in a call. It runs between platforms on one machine, between made-up networks in a container and between two computers over the internet, always started by hand, and people make one real call for each release, see [Testing calls](call-tests.md) | Lari, 2026-12-27: "The goal is to conduct as few as possible real calls and to test the app in deterministic way". How it works is Claude's, approved by Lari that day, not put to Akira |
 | Call signalling | Joining and leaving a group's voice room are custom events in the group. Nothing announces a call and nothing rings | Claude, 2026-12-05 |
@@ -180,6 +180,7 @@ flowchart TB
 | 9 | Posts of [the public feed](feed.md#the-public-feed), built after the group's. Not built | Nostr events signed by a key of their own, at public relays the person can change | Anyone, for good: they are not encrypted |
 | 10 | The file of places, the same for everyone, when a person opens the map and the one on the device is old. Not built in any app yet | HTTPS from a release on GitHub, checked by a signature, see [Places on the map](map.md#places-on-the-map) | Anyone: the file is public. Its host sees that the device has Kannu, and nothing of what is looked at |
 | 11 | A payment over Lightning, after a press on Pay, and bitcoin's price while a money screen is open. Not built | HTTPS to the server of the friend's Lightning address, and to Kraken and mempool.space. The money itself goes from the payer's own wallet app and never through Kannu | That server: the sum, the time and the payer's network address. The other two: that somebody looked, see [Who learns what of a payment](money.md#who-learns-what-of-a-payment) |
+| 12 | A knock at [an invite link](web.md#an-invite-link) of the web version. Not drawn above, as the web version is not | One ephemeral event of kind 24870 every 15 seconds until the person is let in, at the web version's relay | Whoever has the link, by NIP-44 under a key derived from it |
 
 Signing in with an existing key also looks up that key's relay lists, which are public, on
 `relay.damus.io`, `nos.lol` and `purplepag.es`. The STUN server learns each device's public
@@ -2421,10 +2422,11 @@ and an app of another platform.
 ## The face cam
 
 Akira, 2026-12-31: "does face cam also work already", then "Yes, add face cam", the answer to "Shall
-I add a face cam to the plan, right after the web version's voice works?". Nothing of it is built,
-and building starts once Akira has tried a call in the web version and is happy with its voice.
-Akira was told so with the question. The rules below are Claude's, 2026-12-31. Akira was told the
-main ones that day and was asked about one, which names the answer.
+I add a face cam to the plan, right after the web version's voice works?". Building was to start once
+Akira had tried a call in the web version and was happy with its voice, as the question said. Akira,
+2027-01-02, while trying the page: "make camera work". The web version has it since that day, see [The
+camera on the page](web.md#the-camera-on-the-page), and no app has. The rules below are Claude's,
+2026-12-31. Akira was told the main ones that day and was asked about one, which names the answer.
 
 What a person gets:
 
@@ -2450,29 +2452,33 @@ On a link:
 - **The first video section stays the screen's.** The engines of today for Linux and Windows, the
   Mac and the iPhone, and Android each take the first video section of an offer for the screen and
   leave any other alone, as read in their code. So a new app's offer should give an app of today its
-  voice and its screen as before.
+  voice and its screen as before. The engine of Linux and Windows did so in a test on 2027-01-02, by the
+  answer it gave, see [What the test against MDK showed](web.md#what-the-test-against-mdk-showed).
 - **A device sends its camera only where the other side's section is open both ways.** An app of
-  today is expected to answer the second section as one it only receives on, which is WebRTC's own
-  way with a section an app does nothing about, and would decode a face nobody sees. A link whose
+  today answers the second section as one it only receives on, as that test showed for Linux and Windows.
+  It is WebRTC's own way with a section an app does nothing about. Such an app would decode a face nobody
+  sees. A link whose
   offer has one video section carries no camera, and the app says whose Kannu is too old to show it.
 - The formats are those of [Which format goes which way](#which-format-goes-which-way), VP8 first. A
   camera is encoded once for all links where a shared screen is.
 - **The voice comes first.** On a poor connection the faces get smaller or stop before the voice
   suffers, and a shared screen comes before the faces. The size, the picture rate and the bitrate
-  are measured before they are set: in a room of six each device sends its face five times.
+  are measured before they are set: in a room of six each device sends its face five times. The web
+  version has Claude's first values, which are not measured.
 
 Tests send made-up pictures. No test opens a camera or brings up the question for permission.
 
-The order, after Akira's trial call: first the rules on a link in the engine of Linux and Windows
-and in the web version, run against each app of today, since a wrong step there costs the voice of
-those who have not updated. Then the button and the faces in those three, then Android, then the Mac
-and the iPhone, as [Order of work](#order-of-work) has the platforms.
+The order: the web version first, by Akira's words of 2027-01-02 while trying it. Then the engine of Linux
+and Windows with the button and the faces there, then Android, then the Mac and the iPhone, as [Order of
+work](#order-of-work) has the platforms. The rules on a link are run against each app of today, since a
+wrong step there costs the voice of those who have not updated. Against the Mac, the iPhone and Android
+that is not done.
 
 Left out unless Akira asks: a blurred or changed background, a virtual background, filters and
 recording.
 
-Not checked: what an app of today does with an offer of two video sections when run, how much larger
-the offer gets, what a phone's system does to the camera when Kannu is not in front, and what the
+Not checked: what the Mac, iPhone and Android apps of today do with an offer of two video sections when run, how
+much larger the offer gets, what a phone's system does to the camera when Kannu is not in front, and what the
 faces cost a computer while a game runs.
 
 ## The Linux app
@@ -3097,8 +3103,8 @@ it is built, is in [call-tests.md](call-tests.md).
 
 ## The web version
 
-Kannu in a browser for the group's members, with chat and the voice room, beside the native apps, on
-Kannu's own copy of `marmot-ts` [35], which the Marmot project's reference web chat is built on [36].
+Kannu in a browser for the group's members, with the voice room, cameras and links that let a friend in,
+beside the native apps, on Kannu's own copy of `marmot-ts` [35], which the Marmot project's reference web chat is built on [36].
 All of it, and what of it is built, is in [web.md](web.md).
 
 ## Order of work
@@ -3136,8 +3142,8 @@ Windows PC with one.
 
 Voice comes before every other part until it is polished: Akira, 2026-12-24, "just polish voice
 before anything else in kannu. android and mac and iphone are not priority first". The web version
-gets it before the chat, see [Voice first on the web](web.md#voice-first-on-the-web). [The face
-cam](#the-face-cam) is next after the web version's voice.
+gets it before the chat, and hides its messages for now, see [Voice first on the
+web](web.md#voice-first-on-the-web). It has [the face cam](#the-face-cam) too, since 2027-01-02.
 
 Within a native app, the parts were planned as chat first, then voice, then screen sharing, then the
 map, then the status, then the group's feed, first with text alone, then the common part of [money

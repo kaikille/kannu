@@ -1,7 +1,7 @@
 // Runs the page in headless Chrome or Firefox: Chrome over the DevTools protocol on a pipe, Firefox
-// over WebDriver BiDi on a port of this computer. Both get a fresh profile, a microphone they make up
-// themselves and no sound, and closed-off.sh leaves them no screen, no network and a sound server of
-// their own that plays nowhere.
+// over WebDriver BiDi on a port of this computer. Both get a fresh profile, a microphone and a camera
+// they make up themselves and no sound, and closed-off.sh leaves them no screen, no network, no camera
+// and a sound server of their own that plays nowhere.
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -50,7 +50,7 @@ const FIREFOX = {
 
 // Runs in every page before its own scripts: keeps what a test reads that the page does not show.
 function watch() {
-  const seen = { connections: [], asked: [], streams: [], players: [], gains: [], violations: [] };
+  const seen = { connections: [], asked: [], streams: [], cameras: [], players: [], gains: [], violations: [] };
   Object.defineProperty(window, 'seenByTest', { value: seen });
   const Connection = window.RTCPeerConnection;
   window.RTCPeerConnection = class extends Connection {
@@ -75,8 +75,11 @@ function watch() {
     const open = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
     navigator.mediaDevices.getUserMedia = async (wanted) => {
       const stream = await open(wanted);
-      seen.asked.push(wanted.audio);
-      seen.streams.push(stream);
+      if (wanted.video) seen.cameras.push(stream);
+      else {
+        seen.asked.push(wanted.audio);
+        seen.streams.push(stream);
+      }
       return stream;
     };
   }
@@ -406,13 +409,16 @@ class Page {
 
   async show() {
     const { requests } = this.browser;
-    if (isFirefox) {
-      await requests.ask('browsingContext.close', { context: this.cover });
-      await requests.ask('browsingContext.activate', { context: this.target });
-    } else {
-      await requests.ask('Target.closeTarget', { targetId: this.cover });
-      await requests.ask('Target.activateTarget', { targetId: this.target });
-    }
+    if (isFirefox) await requests.ask('browsingContext.close', { context: this.cover });
+    else await requests.ask('Target.closeTarget', { targetId: this.cover });
+    await this.comeForward();
+  }
+
+  // Brings the page in front of the browser's others.
+  async comeForward() {
+    const { requests } = this.browser;
+    if (isFirefox) await requests.ask('browsingContext.activate', { context: this.target });
+    else await requests.ask('Target.activateTarget', { targetId: this.target });
     await until('the page is shown', () => this.run(() => document.visibilityState === 'visible'));
   }
 }

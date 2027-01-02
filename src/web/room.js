@@ -2,7 +2,7 @@
 // there, and who was seen in the rooms it is not in. "The voice room" in src/docs/design.md has the
 // rules as the spec every platform follows; voice_room.cpp implements them for Linux and Windows.
 import * as signals from './signal.js';
-import { Comings, PauseWatch, SoundWatch, SpeechWatch, makeUptime } from './watches.js';
+import { CameraWatch, Comings, PauseWatch, SoundWatch, SpeechWatch, makeUptime } from './watches.js';
 
 // Milliseconds, but for the two that are compared with events, whose times are whole seconds.
 export const TIMING = {
@@ -21,6 +21,9 @@ export const TIMING = {
   speechHolds: 800,
   mutedAfter: 1000,
   chimesApart: 1000,
+  cameraCheck: 500,
+  // A camera counts as off once no picture of it came for this long.
+  cameraHolds: 3000,
   hereEvery: 300000,
   hereGathers: 1000,
   // How long a device on record at the join is shown as connecting before its link is opened.
@@ -77,6 +80,11 @@ export class VoiceRoom {
       isSpeaking: false,
       isMuted: false,
       isDeafened: false,
+      camera: 'off',
+    };
+    engine.onCameraEnded = () => {
+      this.closeCamera();
+      this.onCameraLost?.(null);
     };
     this.ownSessions = new Set();
     // Devices that said they left. A join of theirs that arrives late is not acted on.
@@ -160,6 +168,10 @@ export class VoiceRoom {
       isSayingHere: false,
       isHereOwed: false,
       isJoiningAgain: false,
+      // The person's own camera: off, opening, preview while they alone see it, or on.
+      camera: 'off',
+      ownFace: null,
+      cameraTurn: 0,
     };
     this.stay = stay;
     // What the person switched while the microphone was asked for.
@@ -171,6 +183,7 @@ export class VoiceRoom {
       });
     this.watchLinks(stay);
     this.watchSounds(stay);
+    this.watchCameras(stay);
     this.publish();
     return stay;
   }
@@ -343,6 +356,8 @@ export class VoiceRoom {
       // When the other device sent the answer that the link took, by its clock.
       answeredAt: null,
       sound: null,
+      camera: null,
+      face: null,
       engine: this.engine.makeLink(),
     };
     link.engine.setVolume(this.choices.volume(peer.account));
@@ -388,8 +403,9 @@ export class VoiceRoom {
     link.state = state;
     this.log(`link to ${short(link.peer.account)} is ${state}`);
     if (state !== 'connected') {
-      link.sound = null;
+      link.sound = link.camera = null;
     } else {
+      link.camera ??= new CameraWatch(this.timing.cameraHolds, this.uptime);
       const looks = (ms) => Math.floor(ms / this.timing.soundCheck);
       link.sound ??= new SoundWatch(looks(this.timing.speechHolds), looks(this.timing.mutedAfter));
       if (!link.hasConnected) {
@@ -408,7 +424,7 @@ export class VoiceRoom {
   fail(stay, link) {
     if (!this.isHeld(stay, link) || link.state === 'failed') return;
     link.state = 'failed';
-    link.sound = null;
+    link.sound = link.camera = null;
     link.engine.close();
     this.log(`link to ${short(link.peer.account)} failed`);
     const device = stay.reached.get(keyOf(link.peer));
@@ -569,6 +585,8 @@ export class VoiceRoom {
         this.oweHere(stay);
       }
       this.syncMicrophone();
+      if (chosen.camera !== before.camera && stay.camera !== 'off')
+        this.openCamera().catch((error) => this.onCameraLost?.(error));
     }
     this.publish();
   }
@@ -615,6 +633,76 @@ export class VoiceRoom {
     links.forEach((link, i) => looks[i] && link.sound?.look(looks[i]));
     if (this.choices.isMicrophoneClosed) stay.speech.clear();
     else stay.speech.look(links.length ? this.engine.loudness() : null);
+    this.publish();
+  }
+
+  // The cameras
+
+  // Opens the person's camera for them alone. One that is on already is opened anew, as after a
+  // change of camera, and stays on. It fails when the camera is refused, which is then off.
+  async openCamera() {
+    const { stay } = this;
+    if (!stay) return;
+    const turn = ++stay.cameraTurn;
+    const isShown = stay.camera === 'on';
+    if (!isShown) stay.camera = 'opening';
+    this.publish();
+    try {
+      const face = await this.engine.openCamera(this.choices.state.camera);
+      if (turn !== stay.cameraTurn || this.stay !== stay || !face) return;
+      stay.ownFace = face;
+      if (!isShown) stay.camera = 'preview';
+      else await this.engine.sendCamera();
+    } catch (error) {
+      if (turn !== stay.cameraTurn || this.stay !== stay) return;
+      this.log(`the camera could not be opened: ${error.name}`);
+      this.closeCamera();
+      throw error;
+    }
+    this.publish();
+  }
+
+  // Shows the camera to everyone in the room, once it is open.
+  async showCamera() {
+    const { stay } = this;
+    if (stay?.camera !== 'preview') return;
+    stay.camera = 'on';
+    this.publish();
+    await this.engine.sendCamera();
+  }
+
+  closeCamera() {
+    const { stay } = this;
+    if (!stay) return;
+    stay.cameraTurn += 1;
+    stay.camera = 'off';
+    stay.ownFace = null;
+    this.engine.closeCamera();
+    this.publish();
+  }
+
+  // The picture of a participant's camera by their key, or the person's own without one.
+  faceOf(key = null) {
+    return (key === null ? this.stay?.ownFace : this.stay?.links.get(key)?.face) ?? null;
+  }
+
+  watchCameras(stay) {
+    this.after(this.timing.cameraCheck, async () => {
+      if (this.stay !== stay) return;
+      await this.lookAtCameras(stay);
+      this.watchCameras(stay);
+    });
+  }
+
+  async lookAtCameras(stay) {
+    const links = [...stay.links.values()].filter((link) => link.camera);
+    const faces = await Promise.all(links.map((link) => link.engine.face().catch(() => null)));
+    if (this.stay !== stay) return;
+    links.forEach((link, i) => {
+      if (!faces[i]) return;
+      link.face = faces[i].stream;
+      link.camera?.look(faces[i].pictures);
+    });
     this.publish();
   }
 
@@ -665,7 +753,7 @@ export class VoiceRoom {
     this.log(`sent ${kind} as ${stay.session}, ${content.length} characters`);
   }
 
-  describe(stay, { peer, state, sound }) {
+  describe(stay, { id, peer, state, sound, camera, engine }) {
     const key = keyOf(peer);
     const device = stay.reached.get(key);
     return {
@@ -681,6 +769,10 @@ export class VoiceRoom {
       isMuted: sound?.isMuted ?? false,
       isDeafened: stay.heard.get(key)?.isDeafened ?? false,
       volume: this.choices.volume(peer.account),
+      // Names the link whose camera shows, or is null while none does.
+      face: camera?.isOn ? id : null,
+      // Whether their Kannu shows cameras, or null before that is known.
+      showsCameras: state === 'connected' ? engine.showsCameras() : null,
     };
   }
 
@@ -709,6 +801,7 @@ export class VoiceRoom {
       isSpeaking: stay?.speech.isSpeaking ?? false,
       isMuted: this.choices.state.isMuted,
       isDeafened: this.choices.state.isDeafened,
+      camera: stay?.camera ?? 'off',
     };
     if (JSON.stringify(state) === JSON.stringify(this.state)) return;
     this.state = state;

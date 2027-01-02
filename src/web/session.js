@@ -4,6 +4,7 @@
 import { Chats } from './chats.js';
 import { Choices } from './choices.js';
 import { generateSecretKey, nsecOf, readKannuId, readSecretKey, signerOf } from './keys.js';
+import { Doors, KIND as LINK_KIND, isFor, knock, read as readLink } from './links.js';
 import { Member } from './member.js';
 import { Names, cleanName, isTooLong, shownName } from './names.js';
 import { Relays } from './relays.js';
@@ -17,6 +18,8 @@ export const SETTINGS = {
   allowsLoopback: false,
   // What else the relays are made with, for a test.
   relays: {},
+  // Whether the page shows messages. Off while it is about voice alone: they are kept all the same.
+  showsMessages: false,
 };
 export const TIMING = {
   // With no relay at this many looks in a row the page says so.
@@ -28,13 +31,24 @@ export const TIMING = {
   // The longest that signing out waits for the groups, and then for the KeyPackage.
   leaving: 60000,
   takingBack: 15000,
+  // How often someone at an invite link asks to be let in, and how soon the page looks again
+  // whether it can ask yet.
+  knock: 15000,
+  knockWhenReady: 500,
+  // How long a page leaves a knock to each one that answers before it.
+  turnAtDoor: 4000,
 };
+// The page says what a long wait at a link is for after this many knocks.
+const KNOCKS_UNTIL_LONG = 2;
+// A page waits for this many others at a door and no more, as most of them may be closed.
+const MOST_TURNS = 5;
 // Lies in localStorage from before a sign-out deletes anything until its notice was read.
 export const MARK = 'kannu-signing-out';
 
 // Chrome's own names for whatever the system's default is at the time.
 const SAME_AS_DEFAULT = new Set(['default', 'communications']);
 
+const seconds = () => Math.floor(Date.now() / 1000);
 const randomSlot = () => Array.from(crypto.getRandomValues(new Uint8Array(32)), (byte) => byte.toString(16).padStart(2, '0')).join('');
 
 // Whether a sign-out could not do something, by { groups, isInterrupted, isKeyPackageLeft,
@@ -52,9 +66,14 @@ function within(ms, work) {
 export class Session {
   // `lock` resolves once no other tab has the store, and is called with what to do while one has it.
   // `marks` is the browser's localStorage, `keeping` its navigator.storage, `engine` what makes the
-  // calls.
-  constructor({ lock, marks, keeping, engine, databases, settings = {}, timing = {}, log = () => {}, onChange = () => {} }) {
-    Object.assign(this, { lock, marks, keeping, engine, databases, log, onChange });
+  // calls. `address` is the page's own: its `base`, `link()`, what stands after its #, and `clear()`,
+  // which takes that away, and `hand(link)`, which gives it to the tab that has the account. `onEnter` gets the room that an invite link led into, and joins it.
+  constructor({
+    lock, marks, keeping, engine, databases,
+    address = { base: '', link: () => '', clear: () => {}, hand: () => {} },
+    settings = {}, timing = {}, log = () => {}, onChange = () => {}, onEnter = () => {},
+  }) {
+    Object.assign(this, { lock, marks, keeping, engine, databases, address, log, onChange, onEnter });
     this.settings = { ...SETTINGS, ...settings };
     this.timing = { ...TIMING, ...timing };
     this.state = {
@@ -76,7 +95,13 @@ export class Session {
       choices: null,
       errors: [],
       notice: null,
+      // What the page does with an invite link: { step, group, name, isLong }, with the step one of
+      // unreadable, expired, ready or asking, and the group and its name once the account is in it.
+      arrival: null,
     };
+    // The link behind `arrival`, with the knocks that went out for it.
+    this.arrival = null;
+    this.doors = null;
     this.store = this.member = this.relays = this.chats = this.names = this.room = null;
     this.timers = new Set();
     // What follows a sign-out: a secret key, or null for a new one, or undefined to ask.
@@ -118,7 +143,11 @@ export class Session {
   async start() {
     try {
       if (!this.marks || !this.databases) throw new Error('the browser blocks what sites keep');
-      await this.lock(() => this.set({ screen: 'elsewhere' }));
+      await this.lock(() => {
+        const link = this.address.link();
+        if (link) this.address.hand(link);
+        this.set({ screen: 'elsewhere', why: link ? 'link' : null });
+      });
     } catch (error) {
       this.breaks(new StoreError('unavailable', error.message));
       return;
@@ -223,6 +252,7 @@ export class Session {
     this.forgetSignals();
     this.watchConnection();
     this.publish();
+    this.openLink(this.address.link());
   }
 
   async load(account) {
@@ -255,14 +285,59 @@ export class Session {
     });
     this.room.onMicrophoneLost = (error) => this.fail(error, 'microphone');
     this.engine.onMicrophoneEnded = () => this.microphonesChanged();
+    this.room.onCameraLost = (error) =>
+      error ? this.fail(error, 'camera') : this.fail({ message: 'the camera is gone' }, 'cameraGone');
+    this.doors = this.makeDoors();
     this.member.onEvent = (event) => {
       if (this.chats.receive(event)) return;
+      if (event.kind === LINK_KIND.link) this.doors.receive(event);
       this.room.receiveEvent(event);
     };
     this.member.onGroup = (id) => this.groupChanged(id);
     this.member.onInvitations = () => this.showInvitations();
     await this.member.start();
     await this.chats.start();
+    await this.doors.start();
+  }
+
+  makeDoors() {
+    const { member, relays, log } = this;
+    return new Doors({
+      service: {
+        me: member.id,
+        groups: () => (this.member === member ? member.groups() : []),
+        kept: async (group) =>
+          (await member.kept(group, [LINK_KIND.link])).map(({ pubkey, content }) => ({ group, sender: pubkey, content })),
+        tell: async (group, content) => {
+          const event = member.write(LINK_KIND.link, content);
+          await member.send(group, event);
+          await member.keep(group, event);
+          return { sender: member.id, content };
+        },
+        place: (group) => Math.min(this.placeAtDoor(group), MOST_TURNS),
+        letIn: (group, account) => member.invite(group, account),
+      },
+      relays,
+      home: this.settings.home,
+      now: seconds,
+      turn: this.timing.turnAtDoor,
+      after: (ms, run) => this.later(ms, run),
+      log,
+    });
+  }
+
+  // How many others let someone into a group before this page: whoever is in its voice room comes
+  // first, and both there and outside the keys give the order.
+  placeAtDoor(group) {
+    const { id } = this.member;
+    const admins = this.member.group(group)?.admins ?? [];
+    const { group: current, participants, seen } = this.room.state;
+    const isInside = current === group;
+    const others = isInside ? participants : (seen[group] ?? []);
+    const inside = new Set(others.map(({ account }) => account).filter((one) => admins.includes(one)));
+    if (isInside) return [...inside].filter((one) => one < id).length;
+    inside.delete(id);
+    return inside.size + admins.filter((one) => one < id && !inside.has(one)).length;
   }
 
   // The voice room's events are of no use once they were acted on.
@@ -349,6 +424,7 @@ export class Session {
 
   groupChanged(id) {
     this.room.groupChanged(id);
+    this.doors.listen();
     const reading = this.member.group(id) ? this.chats.read(id) : this.chats.drop(id);
     reading.catch((error) => this.fail(error, 'read'));
     this.showAll();
@@ -374,14 +450,17 @@ export class Session {
       const { id, isIn } = group;
       return {
         id, isIn, unread, draft,
-        canInvite: isIn && group.admins.includes(this.member.id),
+        isAdmin: isIn && group.admins.includes(this.member.id),
         name: shownName(group.name),
         memberCount: group.members.length,
         last: last && { ...last, sender: this.names.of(last.sender) },
       };
     });
     const newest = (chat) => chat.last?.sentAt ?? 0;
-    chats.sort((one, other) => newest(other) - newest(one) || (one.id < other.id ? -1 : 1));
+    const inOrder = this.settings.showsMessages
+      ? (one, other) => newest(other) - newest(one)
+      : (one, other) => one.name.localeCompare(other.name);
+    chats.sort((one, other) => inOrder(one, other) || (one.id < other.id ? -1 : 1));
     this.set({ chats });
   }
 
@@ -402,8 +481,12 @@ export class Session {
     try {
       const waiting = await member.invitations();
       if (this.member !== member) return;
-      this.names.want(waiting.map((one) => one.from)).catch(() => {});
-      const invitations = waiting.map(({ id, name, from }) => ({ id, name: shownName(name), from: this.names.of(from) }));
+      const { arrival } = this;
+      const own = this.state.arrival?.step === 'asking' && waiting.find((one) => isFor(arrival.link, one.group));
+      if (own) this.enterByLink(arrival, own.id);
+      const others = waiting.filter((one) => one !== own);
+      this.names.want(others.map((one) => one.from)).catch(() => {});
+      const invitations = others.map(({ id, name, from }) => ({ id, name: shownName(name), from: this.names.of(from) }));
       this.set({ invitations });
     } catch (error) {
       this.log(`the invitations were not read: ${error.message}`);
@@ -426,6 +509,105 @@ export class Session {
     }
   }
 
+  // Makes a voice room at once, named after the person. Resolves as `createGroup` does.
+  createRoom() {
+    const name = `${this.names.of(this.member.id)}'s room`;
+    return this.createGroup(isTooLong(name) ? 'Voice room' : name);
+  }
+
+  // Gives a group the name that was typed. Resolves to what is wrong, noName, tooLong or notRenamed,
+  // or to null.
+  async renameGroup(group, typed) {
+    const name = cleanName(typed);
+    if (!name) return 'noName';
+    if (isTooLong(name)) return 'tooLong';
+    if (name === this.member.group(group)?.name) return null;
+    try {
+      await this.member.renameGroup(group, name);
+    } catch (error) {
+      this.log(`a group kept its name: ${error.message}`);
+      return 'notRenamed';
+    }
+    return null;
+  }
+
+  // The address that lets whoever opens it into the group, or null when no relay took it.
+  async inviteLink(group) {
+    try {
+      return `${this.address.base}#${await this.doors.linkTo(group)}`;
+    } catch (error) {
+      this.log(`no invite link was made: ${error.message}`);
+      return null;
+    }
+  }
+
+  // Shows what an invite link leads to, and does no more before the person says so.
+  openLink(text) {
+    if (!text || this.state.screen !== 'chats') return;
+    const link = readLink(text);
+    const group = link && this.member.groups().find(({ id, isIn }) => isIn && isFor(link, id));
+    const step = group ? 'ready' : !link ? 'unreadable' : link.until <= seconds() ? 'expired' : 'ready';
+    this.arrival = { link, knocks: 0, isEntering: false };
+    this.set({ arrival: { step, group: group?.id ?? null, name: group ? shownName(group.name) : '', isLong: false } });
+  }
+
+  // Goes where the link leads, under the name that was typed, or null to keep the one there is.
+  // Resolves to what is wrong with the name, as `rename` does, or to null.
+  async arrive(typed = null) {
+    const { arrival } = this;
+    const { step, group } = this.state.arrival ?? {};
+    if (step !== 'ready') return null;
+    const problem = typed === null ? null : await this.rename(typed);
+    if (problem || this.arrival !== arrival || this.state.arrival.step !== 'ready') return problem;
+    if (group) {
+      this.closeArrival();
+      this.onEnter(group);
+      return null;
+    }
+    this.set({ arrival: { ...this.state.arrival, step: 'asking' } });
+    this.knockAt(arrival);
+    return null;
+  }
+
+  // Asks to be let in, again and again until someone did.
+  async knockAt(arrival) {
+    const isWaiting = () => this.arrival === arrival && this.state.arrival?.step === 'asking';
+    if (!isWaiting()) return;
+    if (arrival.link.until <= seconds()) {
+      this.set({ arrival: { ...this.state.arrival, step: 'expired' } });
+      return;
+    }
+    // Nobody can let in an account that the relays do not know yet.
+    const isReady = this.state.setup === 'done';
+    if (isReady) {
+      arrival.knocks += 1;
+      try {
+        const { relays, member } = this;
+        await relays.publish(this.settings.home, await knock(arrival.link, member.signer, seconds()));
+      } catch (error) {
+        this.log(`a knock did not go out: ${error.message}`);
+      }
+      if (!isWaiting()) return;
+      if (arrival.knocks >= KNOCKS_UNTIL_LONG) this.set({ arrival: { ...this.state.arrival, isLong: true } });
+    }
+    this.later(isReady ? this.timing.knock : this.timing.knockWhenReady, () => this.knockAt(arrival));
+  }
+
+  async enterByLink(arrival, invitation) {
+    if (arrival.isEntering) return;
+    arrival.isEntering = true;
+    const group = await this.accept(invitation);
+    if (this.arrival !== arrival) return;
+    this.closeArrival();
+    if (group) this.onEnter(group);
+  }
+
+  closeArrival() {
+    this.arrival = null;
+    this.address.clear();
+    this.set({ arrival: null });
+  }
+
   // Invites the account whose Kannu ID was typed. Resolves to added, or to why nobody was: noKannuId,
   // isRecoveryKey, isYou, failed, or what Member's invite says.
   async invite(group, typed) {
@@ -434,7 +616,9 @@ export class Session {
     if (!account) return 'noKannuId';
     if (account === this.member.id) return 'isYou';
     try {
-      return await this.member.invite(group, account);
+      const outcome = await this.member.invite(group, account);
+      if (outcome === 'added') this.doors.tellAgain(group);
+      return outcome;
     } catch (error) {
       this.log(`an invitation failed: ${error.message}`);
       return 'failed';
@@ -482,10 +666,35 @@ export class Session {
     }
   }
 
+  // Opens the person's camera for them alone, shows it to the room, or closes it.
+  async openCamera() {
+    try {
+      await this.room.openCamera();
+    } catch (error) {
+      this.fail(error, 'camera');
+    }
+  }
+
+  async showCamera() {
+    this.choices.change({ hasTriedCamera: true });
+    await this.room.showCamera();
+  }
+
+  closeCamera() {
+    this.room?.closeCamera();
+  }
+
   // The microphones to pick from, once the browser names them, the picked one first when it is gone.
   async microphones() {
-    const found = (await this.engine.microphones()).filter(({ id, name }) => name && !SAME_AS_DEFAULT.has(id));
-    const picked = this.choices?.state.microphone;
+    return this.withPicked(await this.engine.microphones(), this.choices?.state.microphone);
+  }
+
+  async cameras() {
+    return this.withPicked(await this.engine.cameras(), this.choices?.state.camera);
+  }
+
+  withPicked(devices, picked) {
+    const found = devices.filter(({ id, name }) => name && !SAME_AS_DEFAULT.has(id));
     const isMissing = picked && !found.some((one) => one.id === picked);
     return isMissing ? [{ id: picked, name: '', isMissing }, ...found] : found;
   }
@@ -554,7 +763,8 @@ export class Session {
       left.isDataLeft = true;
     }
     this.writeMark({ left });
-    this.set({ account: null, chats: [], invitations: [], room: null, choices: null, errors: [], setup: 'starting' });
+    this.arrival = null;
+    this.set({ account: null, chats: [], invitations: [], room: null, choices: null, errors: [], setup: 'starting', arrival: null });
     if (hasLeft(left)) this.set({ screen: 'notice', notice: left });
     else await this.proceed();
   }
@@ -602,11 +812,12 @@ export class Session {
     for (const timer of this.timers) clearTimeout(timer);
     this.timers.clear();
     this.room?.stop();
+    this.doors?.stop();
     this.member?.stop();
     this.relays?.close();
     if (this.store) this.store.onLost = null;
     this.store?.close();
-    this.member = this.relays = this.chats = this.names = this.room = this.store = null;
+    this.member = this.relays = this.chats = this.names = this.room = this.store = this.doors = null;
     this.publishing = null;
   }
 }

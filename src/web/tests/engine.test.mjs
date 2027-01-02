@@ -1,8 +1,9 @@
 // What of the page's call engine needs no browser: what it gives the browser of another device's
-// description, the sounds of the room, and when the microphone is opened, silenced and let go.
+// description, the sounds of the room, and when the microphone and the camera are opened, silenced
+// and let go.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { BrowserEngine, chimeSample, received } from '../engine.js';
+import { BrowserEngine, BrowserLink, chimeSample, received } from '../engine.js';
 
 const lines = (...parts) => `${parts.flat().join('\r\n')}\r\n`;
 const session = ['v=0', 'o=- 1 2 IN IP4 127.0.0.1', 's=-', 't=0 0', 'a=group:BUNDLE 0 1'];
@@ -59,6 +60,7 @@ class Media {
     { kind: 'audioinput', deviceId: 'b', label: 'Headset' },
     { kind: 'audiooutput', deviceId: 'c', label: 'Speaker' },
     { kind: 'audioinput', deviceId: '', label: '' },
+    { kind: 'videoinput', deviceId: 'd', label: 'Webcam' },
   ];
   enumerateDevices = async () => this.devices;
   getUserMedia = async (wanted) => {
@@ -67,7 +69,7 @@ class Media {
     if (this.refusal) throw this.refusal;
     const track = { readyState: 'live', enabled: true, stop: () => (track.readyState = 'ended') };
     this.tracks.push(track);
-    return { getAudioTracks: () => [track] };
+    return { getAudioTracks: () => [track], getVideoTracks: () => [track] };
   };
 }
 const node = () => ({ connect: (next) => next, disconnect() {} });
@@ -149,4 +151,96 @@ test('a refused microphone fails the join and leaves none open', async () => {
   media.refusal = null;
   await engine.setMicrophone(speaking);
   assert.equal(engine.track.readyState, 'live');
+});
+
+// A link's sections for video as a browser has them once both sides agreed on the link.
+const linkOver = (engine, ...directions) => {
+  const link = Object.create(BrowserLink.prototype);
+  const sections = directions.map((currentDirection) => {
+    const sender = {
+      track: null,
+      replaced: 0,
+      parameters: { encodings: [{}] },
+      replaceTrack: async (track) => Object.assign(sender, { track, replaced: sender.replaced + 1 }),
+      getParameters: () => sender.parameters,
+      setParameters: async (parameters) => (sender.parameters = parameters),
+    };
+    return { currentDirection, sender, receiver: { track: { kind: 'video' } } };
+  });
+  const connection = {
+    signalingState: 'stable',
+    currentRemoteDescription: {},
+    getTransceivers: () => [{ receiver: { track: { kind: 'audio' } }, sender: {} }, ...sections],
+  };
+  Object.assign(link, { engine, connection, sections });
+  engine.links.add(link);
+  return link;
+};
+
+test('a camera is shown to nobody before it is sent, and only where the other side shows one', async () => {
+  const media = new Media();
+  const engine = engineOver(media);
+  const friend = linkOver(engine, 'sendrecv', 'sendrecv');
+  const olderApp = linkOver(engine, 'sendrecv', 'sendonly');
+  const oldest = linkOver(engine, 'sendrecv');
+  assert.deepEqual([friend, olderApp, oldest].map((link) => link.showsCameras()), [true, false, false]);
+  await engine.openCamera(null);
+  assert.deepEqual(media.asked, [
+    {
+      audio: false,
+      video: { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30, max: 30 } },
+    },
+  ]);
+  assert.equal(friend.sections[1].sender.track, null);
+  await engine.sendCamera();
+  const sent = (link) => link.sections.map(({ sender }) => sender.track);
+  assert.deepEqual(sent(friend), [null, media.tracks[0]]);
+  assert.deepEqual([sent(olderApp), sent(oldest)], [[null, null], [null]]);
+  engine.closeCamera();
+  await engine.syncCameras();
+  assert.deepEqual([sent(friend), media.tracks[0].readyState], [[null, null], 'ended']);
+});
+
+test('each link gets half the picture once there are more than two', async () => {
+  const engine = engineOver(new Media());
+  const links = [linkOver(engine, 'sendrecv', 'sendrecv'), linkOver(engine, 'sendrecv', 'sendrecv')];
+  const sizes = () => links.map((link) => link.sections[1].sender.parameters.encodings[0].scaleResolutionDownBy);
+  await engine.openCamera(null);
+  await engine.sendCamera();
+  assert.deepEqual(sizes(), [1, 1]);
+  links.push(linkOver(engine, 'sendrecv', 'sendrecv'));
+  await engine.syncCameras();
+  assert.deepEqual(sizes(), [2, 2, 2]);
+});
+
+test('the camera that was picked is opened, and one that opens after its closing is let go', async () => {
+  const media = new Media();
+  const engine = engineOver(media);
+  assert.deepEqual(await engine.cameras(), [{ id: 'd', name: 'Webcam' }]);
+  await engine.openCamera('d');
+  assert.equal(media.asked[0].video.deviceId.exact, 'd');
+  await engine.openCamera('gone');
+  assert.equal(media.asked[1].video.deviceId, undefined);
+  let open;
+  media.held = new Promise((resolve) => (open = resolve));
+  const opening = engine.openCamera(null);
+  while (media.asked.length < 3) await new Promise(setImmediate);
+  engine.stop();
+  open();
+  assert.equal(await opening, null);
+  assert.deepEqual(media.tracks.map((track) => track.readyState), ['ended', 'ended', 'ended']);
+  assert.equal(engine.camera, null);
+});
+
+test('a camera that is unplugged is told of once, and one that gave way is not', async () => {
+  const media = new Media();
+  const engine = engineOver(media);
+  let ended = 0;
+  engine.onCameraEnded = () => (ended += 1);
+  await engine.openCamera(null);
+  await engine.openCamera(null);
+  media.tracks[0].onended();
+  assert.equal(ended, 0);
+  media.tracks[1].onended();
+  assert.equal(ended, 1);
 });

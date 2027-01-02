@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { pseudonym } from '../pseudonyms.js';
+import { KIND, randomId, read, write } from '../signal.js';
 import { AppMember, WebMember, bringIn, relay, until } from './peers.mjs';
 
 const options = { skip: relay ? false : 'KANNU_TEST_RELAY names no relay' };
@@ -159,6 +160,43 @@ test('50 messages from each side at once all arrive, once each', options, async 
   await agree(host, web);
 });
 
+test('whoever the page lets in may let others in and name the group, an app included', options, async () => {
+  const [late, app] = [await WebMember.start('late'), await AppMember.start('late app')];
+  try {
+    const own = await web.member.create('Anna\'s room');
+    assert.equal(await web.member.invite(own, late.id), 'added');
+    const invitation = await until('the invitation is there', async () =>
+      (await late.member.invitations()).find((one) => one.group === own),
+    );
+    await late.member.accept(invitation.id);
+    await until('both are admins', () =>
+      [web, late].every((one) => one.member.group(own)?.admins.length === 2),
+    );
+    await late.member.renameGroup(own, 'Friday');
+    await until('the maker sees the new name', () => web.member.group(own).name === 'Friday');
+    assert.equal(await late.member.invite(own, app.id), 'added');
+    await until('the app has the invitation', async () => (await app.do('invitations')).includes(own));
+    await app.do('accept', { group: own });
+    // The app adds a member, so its library counts it as an admin.
+    assert.equal(await app.do('invite', { group: own, member: host.npub }), 'added');
+    await until('the page has all four', () => web.member.group(own).members.length === 4);
+    await web.member.renameGroup(own, 'Saturday');
+    await until('the newest name is there', () => late.member.group(own).name === 'Saturday');
+    await late.member.remove(own, host.id);
+    await until('an admin is taken out, and off the admins', () => {
+      const { members, admins } = web.member.group(own);
+      return members.length === 3 && !admins.includes(host.id);
+    });
+    await app.do('send', { group: own, text: 'still here' });
+    await until('the page hears the app', () => web.events.some((e) => e.group === own && e.content === 'still here'));
+    await web.member.leave(own);
+    await until('the maker is gone', async () => !late.member.group(own).members.includes(web.id));
+  } finally {
+    late.stop();
+    await app.stop();
+  }
+});
+
 test('a group the page makes takes an app', options, async () => {
   const own = await web.member.create('Made in a browser');
   assert.equal(await web.member.invite(own, host.id), 'added');
@@ -170,4 +208,43 @@ test('a group the page makes takes an app', options, async () => {
   await until('the app has it', async () =>
     (await host.do('events', { group: own })).some((e) => e.content === 'thanks'),
   );
+});
+
+// What a browser with a camera section offers, made up: an app that was built before there was one has
+// to take the voice and the screen of it as before, and says that it only receives on the last.
+test('an app without cameras takes an offer that has a section for one', options, async () => {
+  const section = (kind, mid, format, codec) => [
+    `m=${kind} 9 UDP/TLS/RTP/SAVPF ${format}`, 'c=IN IP4 127.0.0.1', 'a=rtcp:9 IN IP4 127.0.0.1',
+    'a=ice-ufrag:abcd', 'a=ice-pwd:abcdefghijklmnopqrstuvwx', `a=fingerprint:sha-256 ${Array(32).fill('AB').join(':')}`,
+    'a=setup:actpass', `a=mid:${mid}`, 'a=sendrecv', 'a=rtcp-mux', `a=rtpmap:${format} ${codec}`,
+  ];
+  const sdp = [
+    'v=0', 'o=- 1 2 IN IP4 127.0.0.1', 's=-', 't=0 0', 'a=group:BUNDLE 0 1 2',
+    ...section('audio', 0, 111, 'opus/48000/2'), ...section('video', 1, 96, 'VP8/90000'), ...section('video', 2, 96, 'VP8/90000'), '',
+  ].join('\r\n');
+  const page = await WebMember.start('page');
+  const own = await host.do('create', { name: 'Cameras' });
+  await bringIn(host, page, own);
+  const session = randomId();
+  const seen = (kind) => page.events.find((e) => e.group === own && e.kind === kind && e.sender === host.id);
+  const send = (signal) =>
+    page.member.sendEvent(own, KIND[signal.type], write(signal, session), [['expiration', String(Math.floor(Date.now() / 1000) + 60)]]);
+  await send({ type: 'join' });
+  // The one who was in the room first makes the offer.
+  await until('the app has the page\'s join', async () =>
+    (await host.do('events', { group: own })).some((e) => e.kind === KIND.join && e.sender === page.id),
+  );
+  await host.do('room-join', { group: own });
+  try {
+    const joined = read(KIND.join, (await until('the app joins', () => seen(KIND.join))).content);
+    const link = randomId();
+    await send({ type: 'offer', to: { account: host.id, session: joined.session }, link, sdp });
+    const { signal } = read(KIND.answer, (await until('the app answers', () => seen(KIND.answer))).content);
+    assert.equal(signal.link, link);
+    const ways = signal.sdp.split(/^m=/m).slice(1).map((one) => [one.split(' ')[0], /^a=(sendrecv|recvonly|sendonly|inactive)/m.exec(one)?.[1]]);
+    assert.deepEqual(ways, [['audio', 'sendrecv'], ['video', 'sendrecv'], ['video', 'recvonly']]);
+  } finally {
+    await host.do('room-leave');
+    page.stop();
+  }
 });

@@ -50,6 +50,9 @@ class FakeLink {
     this.offered = null;
     this.accepted = [];
     this.look = null;
+    // The pictures that came from the other side's camera, and whether it shows one.
+    this.pictures = 0;
+    this.shows = true;
     this.onState = () => {};
   }
 
@@ -81,6 +84,14 @@ class FakeLink {
     return this.look;
   }
 
+  async face() {
+    return { stream: `face ${this.number}`, pictures: this.pictures };
+  }
+
+  showsCameras() {
+    return this.shows;
+  }
+
   close() {
     this.isClosed = true;
   }
@@ -98,6 +109,12 @@ export class FakeEngine {
     this.opening = null;
     this.refuses = false;
     this.gathering = null;
+    // The cameras that were asked for, and how the camera is: closed, open or sent.
+    this.asked = [];
+    this.camera = 'closed';
+    this.cameraOpening = null;
+    this.closings = 0;
+    this.refusesCamera = false;
   }
 
   async start(wanted) {
@@ -116,6 +133,31 @@ export class FakeEngine {
 
   stop() {
     this.isOn = false;
+    this.closeCamera();
+  }
+
+  async openCamera(camera) {
+    this.camera = 'closed';
+    const number = this.asked.push(camera);
+    const { closings } = this;
+    await this.cameraOpening;
+    if (number !== this.asked.length || closings !== this.closings) return null;
+    if (this.refusesCamera) throw Object.assign(new Error('refused'), { name: 'NotAllowedError' });
+    this.camera = 'open';
+    return `own face ${number}`;
+  }
+
+  async sendCamera() {
+    this.camera = 'sent';
+  }
+
+  closeCamera() {
+    this.camera = 'closed';
+    this.closings += 1;
+  }
+
+  async cameras() {
+    return [];
   }
 
   loudness() {

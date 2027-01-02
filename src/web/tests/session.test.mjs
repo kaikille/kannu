@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { generateSecretKey, nsecOf, signerOf } from '../keys.js';
+import { KIND, read, write } from '../links.js';
 import { Member } from '../member.js';
 import { MARK } from '../session.js';
 import { Store } from '../store.js';
@@ -63,16 +64,112 @@ test('a group is made, and a friend invited by their Kannu ID meets its maker in
   await Promise.all([isDone(ann), isDone(ben)]);
   const { group } = await ann.createGroup('  Friday ');
   const [chat] = ann.state.chats;
-  assert.deepEqual([chat.id, chat.name, chat.memberCount, chat.canInvite], [group, 'Friday', 1, true]);
+  assert.deepEqual([chat.id, chat.name, chat.memberCount, chat.isAdmin], [group, 'Friday', 1, true]);
   assert.equal(await ann.invite(group, ` ${ben.state.account.npub.toUpperCase()}\n`), 'added');
   await until('the invitation is there', () => ben.state.invitations.length, 5);
   assert.equal(await ann.invite(group, ben.state.account.npub), 'alreadyIn');
   assert.equal(await ben.accept(ben.state.invitations[0].id), group);
-  // Who was invited is no admin.
-  assert.equal(ben.state.chats[0].canInvite, false);
+  // Whoever is invited may name the group and let others in too.
+  assert.equal(ben.state.chats[0].isAdmin, true);
+  assert.equal(await ben.renameGroup(group, ' Saturday '), null);
+  await until('its maker sees the name', () => ann.state.chats[0].name === 'Saturday', 5);
+  assert.equal(await ann.renameGroup(group, ''), 'noName');
+  assert.equal(await ann.renameGroup(group, 'x'.repeat(61)), 'tooLong');
+  relay.refused.add(445);
+  assert.equal(await ann.renameGroup(group, 'Sunday'), 'notRenamed');
+  relay.refused.clear();
   await Promise.all([ann.join(group), ben.join(group)]);
   await until('they meet', () => [ann, ben].every(({ state }) => state.room.participants.length === 1), 5);
   await Promise.all([ann.room.leave(), ben.room.leave()]);
+});
+
+test('whoever opens an invite link names themselves, is let in and lets the next one in', async (t) => {
+  const relay = new MemoryRelay();
+  const ann = await new Browser(t, relay).open();
+  await isDone(ann);
+  const { group } = await ann.createRoom();
+  assert.match(ann.state.chats[0].name, /^\S.*'s room$/);
+  const link = await ann.inviteLink(group);
+  assert.match(link, /^https:\/\/kannu\.test\/#[\w-]{38}$/);
+  assert.equal(await ann.inviteLink(group), link);
+  await ann.join(group);
+
+  const ben = await new Browser(t, relay).open(link);
+  assert.deepEqual(ben.state.arrival, { step: 'ready', group: null, name: '', isLong: false });
+  assert.equal(await ben.arrive('x'.repeat(61)), 'tooLong');
+  await isDone(ben);
+  assert.equal(await ben.arrive('Ben'), null);
+  await until('they meet', () => [ann, ben].every(({ state }) => state.room?.participants.length === 1), 8);
+  assert.deepEqual([ben.entered, ben.state.arrival, ben.address.link()], [[group], null, '']);
+  assert.deepEqual([ben.state.invitations, ben.state.chats[0].isAdmin], [[], true]);
+  await until('the name is there', () => ann.state.room.participants[0].name === 'Ben', 5);
+  await until('the link is told again', () => ben.doors.of(group).length === 1, 5);
+  assert.equal(await ben.inviteLink(group), link);
+
+  ann.leavePage();
+  ann.close();
+  const cat = await new Browser(t, relay).open(link);
+  await isDone(cat);
+  assert.equal(await cat.arrive(), null);
+  await until('the next one is in', () => cat.state.room.participants.length >= 1, 8);
+  assert.equal(ben.state.chats[0].memberCount, 3);
+  const again = await cat.inviteLink(group);
+  cat.openLink(again.split('#')[1]);
+  assert.deepEqual([cat.state.arrival.step, cat.state.arrival.group], ['ready', group]);
+  await cat.arrive();
+  assert.deepEqual([cat.state.arrival, cat.entered], [null, [group, group]]);
+  await Promise.all([ben.room.leave(), cat.room.leave()]);
+});
+
+test('of several who could let someone in one does, and a closed one holds up nobody', async (t) => {
+  const { relay, ann, ben, group } = await pair(t);
+  await ben.accept(ben.state.invitations[0].id);
+  const link = await ann.inviteLink(group);
+  await until('both know the link', () => ben.doors.of(group).length === 1, 5);
+  const places = [ann, ben].map((page) => page.placeAtDoor(group));
+  assert.deepEqual([...places].sort(), [0, 1]);
+  const second = places[0] === 1 ? ann : ben;
+  await second.join(group);
+  await until('the other saw the join', () => [ann, ben].some((page) => page.state.room.seen[group]), 5);
+  assert.deepEqual([ann, ben].map((page) => page.placeAtDoor(group)).sort(), [0, 1]);
+  assert.equal(second.placeAtDoor(group), 0);
+  const invited = [];
+  for (const page of [ann, ben]) {
+    const { member } = page;
+    const invite = member.invite.bind(member);
+    member.invite = (...given) => (invited.push(member.id), invite(...given));
+  }
+  const cat = await new Browser(t, relay).open(link);
+  await isDone(cat);
+  await cat.arrive();
+  await until('the third is in', () => cat.state.chats.length === 1, 8);
+  await until('all know', () => [ann, ben].every(({ state }) => state.chats[0].memberCount === 3), 5);
+  assert.deepEqual(invited, [second.member.id]);
+  await Promise.all([second.room.leave(), cat.room.leave()]);
+});
+
+test('a link that is no link, has run out or whose holders are away says so', async (t) => {
+  const relay = new MemoryRelay();
+  const ann = await new Browser(t, relay).open();
+  await isDone(ann);
+  const { group } = await ann.createRoom();
+  const link = await ann.inviteLink(group);
+  ann.close();
+  const ben = await new Browser(t, relay).open('https://kannu.test/#nonsense');
+  assert.equal(ben.state.arrival.step, 'unreadable');
+  ben.closeArrival();
+  assert.deepEqual([ben.state.arrival, ben.address.link()], [null, '']);
+  ben.openLink(write({ ...read(link), until: 1 }));
+  assert.equal(ben.state.arrival.step, 'expired');
+  ben.openLink(link);
+  await isDone(ben);
+  await ben.arrive();
+  await until('the wait is long', () => ben.state.arrival.isLong, 5);
+  assert.deepEqual([ben.state.arrival.step, ben.state.chats, ben.state.room.group], ['asking', [], null]);
+  ben.closeArrival();
+  const { length } = relay.events.filter(({ kind }) => kind === KIND.knock);
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  assert.equal(relay.events.filter(({ kind }) => kind === KIND.knock).length, length);
 });
 
 test('a group without a name is not made, and nobody is invited by what is no Kannu ID', async (t) => {
@@ -344,7 +441,7 @@ test('signing out leaves the groups, takes the KeyPackage back, deletes all and 
   await until('both are in', () => ann.state.chats[0]?.memberCount === 2, 5);
   await ann.chats.send(group, 'hello');
   const old = ben.state.account;
-  assert.deepEqual([ben.onlyAdminOf(), ann.onlyAdminOf()], [[], ['Friday']]);
+  assert.deepEqual([ben.onlyAdminOf(), ann.onlyAdminOf()], [[], []]);
   await ben.signOut(null);
   assert.deepEqual(ben.screens.filter((screen) => screen !== 'opening'), ['chats', 'signingOut', 'chats']);
   assert.equal(ben.state.notice, null);

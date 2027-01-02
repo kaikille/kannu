@@ -33,7 +33,10 @@ is `crates/cgka-engine`, "the app layer" is `crates/marmot-app`, and "the header
 - A hidden button guards nothing, the members' devices do, so a refusal is shown in words. Claude.
 - A member who is no admin sees the same list, who the admins are, Leave, and the line "Only an
   admin can add or remove people." The other acts are left out, not greyed. Claude.
-- Whoever makes a group is its only admin until they make another: no app names more at the start.
+- Whoever makes a group is its only admin until they make another: no app names more at the start. The web
+  version does since 2027-01-02: whoever it lets into a group becomes an admin, see question 1 of
+  [The members' open questions](#the-members-open-questions).
+- Giving the group another name takes an admin as well. The web version has it, and no app.
 
 ## The list
 
@@ -310,14 +313,16 @@ Until then the row stays, with these words. Claude, all of them:
 
 ## The members' open questions
 
-Both are Akira's to settle, and neither has an answer as of 2026-12-23. The section has the
-recommended one of each, and the recommendations are Claude's.
+Both are Akira's to settle. The first has an answer for the web version alone, and the second has none as
+of 2026-12-23. The section has the recommended one of each, and the recommendations are Claude's.
 
 1. Who is an admin from the start?
    - a. Whoever makes the group, alone. Recommended: it is what the apps do now, and only a person
      someone chose can remove others.
    - b. Everyone who is added. Then anybody can put anybody out, and a group is never left without
-     an admin by one person going.
+     an admin by one person going. The web version does this for whoever it lets in: Akira, 2027-01-02,
+     "anyone can rename it", of a voice room there. That this takes b is Claude's reading, as Marmot lets
+     admins alone name a group. What the apps do, and whether anybody may then put anybody out, is open.
 2. May an admin close a group for everyone, with `marmot_disband_group`?
    - a. No. Recommended: it cannot be undone.
    - b. Yes, after an admin has turned it on in the group.
