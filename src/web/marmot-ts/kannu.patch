@@ -1,0 +1,1330 @@
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 4c151486344f..d4177e446138 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -2,6 +2,20 @@
+ 
+ ## Unreleased
+ 
++### Added
++
++- **Account devices (`0x800d`).** In a group that requires `marmot.group.account-devices.v1`, a member may add and remove leaves of its own account without being an admin. New groups require it when every founding KeyPackage advertises it.
++
++### Changed
++
++- **Commits are judged as MDK judges them.** A commit is refused when a new leaf or added KeyPackage reuses an encryption or init key, leaves the group's ciphersuite or protocol version out of its capabilities, or has an extension that is repeated or not allowed in that place, and when a GroupContextExtensions proposal has an extension that no GroupContext may have. A commit that MDK applies is no longer refused for naming one proposal twice, for a KeyPackage that lives longer than 120 days or has an older last-resort mark, for an added leaf with the signature key the committer gives up in the same commit, or for a leaf with the public key of a parent node.
++
++### Fixed
++
++- **Removal by a commit that adds a requirement.** A member removed by the commit that first requires a component no longer refuses its own removal.
++- **An invitation while a member leaves.** A commit that adds a member to the seat of one whose SelfRemove it carries is no longer refused, which left the client behind the group.
++- **A leaf or KeyPackage with `required_capabilities` or `external_senders` no longer stops ingest.** One commit that added such a leaf made `ingest` throw, for every other message of its batch too. It is refused now.
++
+ ## 0.10.0
+ 
+ ### Breaking changes
+diff --git a/docs/advanced/low-level.md b/docs/advanced/low-level.md
+index c580f161b9c5..e032594b32a6 100644
+--- a/docs/advanced/low-level.md
++++ b/docs/advanced/low-level.md
+@@ -83,7 +83,7 @@ marmot-ts 0.10 bundles ts-mls 2.0.0 (0.9 bundled 2.0.0-rc.14). Group state saved
+ 
+ - **Authentication service:** `marmotAuthService` (and any service you pass to ts-mls) implements `validateCredentialBatch(batches)` and `batchSize` instead of `validateCredential(credential, key)`. It resolves to `{ kind: "ok" }` or `{ kind: "error", error }` instead of a boolean. To check one credential, pass `[[{ credential, signaturePublicKey }]]`.
+ - **Optional cryptographic backends:** if you installed any, upgrade them to `@hpke/chacha20poly1305` and `@hpke/dhkem-x448` 1.8.1, `@hpke/hybridkem-x-wing` 0.7.1, `@hpke/ml-kem` 0.3.1 and `@noble/post-quantum` 0.7.1.
+-- **KeyPackage lifetimes:** a KeyPackage whose lifetime spans more than 120 days is rejected when it is added or found in a group you join. marmot-ts creates KeyPackages valid for at most 84 days.
++- **KeyPackage lifetimes:** marmot-ts creates KeyPackages valid for at most 84 days and invites none that span more than that and an hour. It sets no limit for one that another member adds or that it finds in a group you join, since MDK sets none there.
+ - **Types from `/mls`:**
+   - `createUpdateProposal`, `createCommit`, `branchGroup` and `reinitCreateNewGroup` take a `leafNodePatch` instead of `leafNodeExtensions`.
+   - Retained message keys (`GenerationSecret.unusedGenerations`) hold a `KeyAndNonce` instead of a secret.
+diff --git a/src/__tests__/exports.test.ts b/src/__tests__/exports.test.ts
+index c18b2d1725a8..ba46076c66d1 100644
+--- a/src/__tests__/exports.test.ts
++++ b/src/__tests__/exports.test.ts
+@@ -640,6 +640,8 @@ describe("exports", () => {
+   it("exports the complete group image root surface", () => {
+     expect(Object.keys(exports).sort()).toMatchInlineSnapshot(`
+       [
++        "ACCOUNT_DEVICES_COMPONENT",
++        "ACCOUNT_DEVICES_COMPONENT_ID",
+         "ACCOUNT_IDENTITY_PROOF_COMPONENT",
+         "ACCOUNT_IDENTITY_PROOF_COMPONENT_ID",
+         "ADDRESSABLE_KEY_PACKAGE_KIND",
+@@ -720,6 +722,7 @@ describe("exports", () => {
+         "KeyPackageRotatePreconditionError",
+         "KeyPackageStore",
+         "LAST_RESORT_EXTENSION_TYPE",
++        "MAX_LEAVES_PER_ACCOUNT",
+         "MAX_MEDIA_BLOB_BYTES",
+         "MAX_VARINT",
+         "MarmotClient",
+@@ -746,12 +749,16 @@ describe("exports", () => {
+         "PublicationUncertainError",
+         "RumorDatabase",
+         "SAFE_AAD_COMPONENT_ID",
++        "STATELESS_REQUIRED_COMPONENT_IDS",
+         "SUPPORTED_APP_COMPONENT_IDS",
+         "SUPPORTED_LOCATOR_KINDS",
+         "StaleMediaPreparationError",
+         "WELCOME_EVENT_KIND",
++        "accountDevicesStateViolation",
++        "accountDevicesTransitionViolation",
+         "accountIdentityProofTemplate",
+         "adminPolicyEntry",
++        "advertisesAccountDevices",
+         "agentTextStreamEntry",
+         "appComponentName",
+         "appComponentsEntry",
+@@ -770,14 +777,17 @@ describe("exports", () => {
+         "canonicalizeGroupImageMediaType",
+         "canonicalizeMimeType",
+         "canonicalizeMimeTypeV1",
++        "carriesAccountDevicesData",
+         "checkKeyPackageProposalsTag",
+         "classifyChangedLeaf",
++        "classifyCommit",
+         "classifyDisbandCommit",
+         "classifyGroupAccountIdentityProofProfile",
+         "classifyLateCommit",
+         "collectAppDataUpdateOps",
+         "commitDigest",
+         "commitOrderingPriority",
++        "commitParentOf",
+         "compareBranchScores",
+         "compareCommitOrderingKeys",
+         "compareMessages",
+@@ -993,6 +1003,7 @@ describe("exports", () => {
+         "rejectUnsafeGroupAvatarContactUrl",
+         "replaceExtension",
+         "requiredRetainedEpochs",
++        "requiresAccountDevices",
+         "resolveMediaFetchUrls",
+         "resolveMediaFetchUrlsV1",
+         "rumorOfRow",
+@@ -1007,10 +1018,12 @@ describe("exports", () => {
+         "serializeApplicationRumor",
+         "serializeClientState",
+         "sortGroupCommits",
++        "standaloneAccountDevicesViolation",
+         "supportsAccountIdentityProof",
+         "transitionLifecycle",
+         "unixNow",
+         "validateAddProposalAccountIdentityProofs",
++        "validateAddedKeyPackage",
+         "validateAdminLeafCoupling",
+         "validateAppComponentIntegrity",
+         "validateCommitAccountIdentityProofs",
+@@ -1106,6 +1119,8 @@ describe("./core exports", () => {
+   it("should export the expected members", () => {
+     expect(Object.keys(coreExports).sort()).toMatchInlineSnapshot(`
+       [
++        "ACCOUNT_DEVICES_COMPONENT",
++        "ACCOUNT_DEVICES_COMPONENT_ID",
+         "ACCOUNT_IDENTITY_PROOF_COMPONENT",
+         "ACCOUNT_IDENTITY_PROOF_COMPONENT_ID",
+         "ADDRESSABLE_KEY_PACKAGE_KIND",
+@@ -1170,6 +1185,7 @@ describe("./core exports", () => {
+         "KEY_PACKAGE_PROPOSALS_TAG",
+         "KEY_PACKAGE_RELAYS_TAG",
+         "LAST_RESORT_EXTENSION_TYPE",
++        "MAX_LEAVES_PER_ACCOUNT",
+         "MAX_VARINT",
+         "MediaAttachmentRejection",
+         "NIP65_RELAY_LIST_KIND",
+@@ -1179,12 +1195,16 @@ describe("./core exports", () => {
+         "NOSTR_ROUTING_COMPONENT_ID",
+         "NOSTR_ROUTING_MAX_RELAYS",
+         "SAFE_AAD_COMPONENT_ID",
++        "STATELESS_REQUIRED_COMPONENT_IDS",
+         "SUPPORTED_APP_COMPONENT_IDS",
+         "SUPPORTED_LOCATOR_KINDS",
+         "StaleMediaPreparationError",
+         "WELCOME_EVENT_KIND",
++        "accountDevicesStateViolation",
++        "accountDevicesTransitionViolation",
+         "accountIdentityProofTemplate",
+         "adminPolicyEntry",
++        "advertisesAccountDevices",
+         "agentTextStreamEntry",
+         "appComponentName",
+         "appComponentsEntry",
+@@ -1201,14 +1221,17 @@ describe("./core exports", () => {
+         "canonicalizeGroupImageMediaType",
+         "canonicalizeMimeType",
+         "canonicalizeMimeTypeV1",
++        "carriesAccountDevicesData",
+         "checkKeyPackageProposalsTag",
+         "classifyChangedLeaf",
++        "classifyCommit",
+         "classifyDisbandCommit",
+         "classifyGroupAccountIdentityProofProfile",
+         "classifyLateCommit",
+         "collectAppDataUpdateOps",
+         "commitDigest",
+         "commitOrderingPriority",
++        "commitParentOf",
+         "compareBranchScores",
+         "compareCommitOrderingKeys",
+         "componentEntry",
+@@ -1385,6 +1408,7 @@ describe("./core exports", () => {
+         "rejectUnsafeGroupAvatarContactUrl",
+         "replaceExtension",
+         "requiredRetainedEpochs",
++        "requiresAccountDevices",
+         "resolveMediaFetchUrls",
+         "resolveMediaFetchUrlsV1",
+         "safeMediaFilename",
+@@ -1396,9 +1420,11 @@ describe("./core exports", () => {
+         "serializeApplicationRumor",
+         "serializeClientState",
+         "sortGroupCommits",
++        "standaloneAccountDevicesViolation",
+         "supportsAccountIdentityProof",
+         "transitionLifecycle",
+         "validateAddProposalAccountIdentityProofs",
++        "validateAddedKeyPackage",
+         "validateAdminLeafCoupling",
+         "validateAppComponentIntegrity",
+         "validateCommitAccountIdentityProofs",
+diff --git a/src/__tests__/helpers/account-identity-proof-fixtures.ts b/src/__tests__/helpers/account-identity-proof-fixtures.ts
+index 859e3ca4e115..661bc1ee97c8 100644
+--- a/src/__tests__/helpers/account-identity-proof-fixtures.ts
++++ b/src/__tests__/helpers/account-identity-proof-fixtures.ts
+@@ -123,6 +123,7 @@ export async function forgeKeyPackage(args: {
+     lifetime: createDefaultKeyPackageLifetime(),
+     signatureKeyPair,
+     cipherSuite: ciphersuiteImpl,
++    extensions: [],
+     leafNodeExtensions,
+   });
+ }
+diff --git a/src/client/group-factory.ts b/src/client/group-factory.ts
+index 93ca514f2752..6bc2c9b14812 100644
+--- a/src/client/group-factory.ts
++++ b/src/client/group-factory.ts
+@@ -10,6 +10,7 @@ import {
+   ClientState,
+   CryptoProvider,
+   defaultCryptoProvider,
++  type KeyPackage,
+   Welcome,
+ } from "ts-mls";
+ import type { ConvergencePolicy } from "../core/convergence.js";
+@@ -22,6 +23,7 @@ import type { AuditContextOptions, AuditSink } from "../audit/index.js";
+ import { createCredential } from "../core/credential.js";
+ import { createSimpleGroup, SimpleGroupOptions } from "../core/group.js";
+ import { generateKeyPackage } from "../core/key-package.js";
++import { getKeyPackage } from "../core/key-package-event.js";
+ import { groupTreeStore } from "./storage/database/group-batch.js";
+ import type { GroupStorageHandle } from "./storage/group-registry.js";
+ import { MarmotGroup } from "./group/marmot-group.js";
+@@ -58,7 +60,10 @@ export type GroupFactoryOptions = {
+ };
+ 
+ /** Options for creating a group through {@link GroupsManager.create}. */
+-export type CreateGroupOptions = SimpleGroupOptions & {
++export type CreateGroupOptions = Omit<
++  SimpleGroupOptions,
++  "foundingKeyPackages"
++> & {
+   ciphersuite?: CiphersuiteName;
+   /**
+    * Founding invitees' KeyPackage events (kind 30443). Supplying this turns
+@@ -175,6 +180,7 @@ export class GroupFactory {
+       {
+         ...options,
+         adminPubkeys: [...new Set([pubkey, ...(options?.adminPubkeys || [])])],
++        foundingKeyPackages: decodableKeyPackages(options?.invitees ?? []),
+       },
+     );
+ 
+@@ -353,6 +359,20 @@ export class GroupFactory {
+ const FOUNDING_RELAYS_REQUIRED =
+   "GroupFactory.create: founding invitees require a non-empty list of valid group relays (every Welcome rumor must carry a relays tag, and a relay-less group can never publish)";
+ 
++/**
++ * The founding invitees' KeyPackages. An event that does not decode is left
++ * out: `createInviteIntent` refuses it, and the creation with it.
++ */
++function decodableKeyPackages(events: readonly NostrEvent[]): KeyPackage[] {
++  return events.flatMap((event) => {
++    try {
++      return [getKeyPackage(event)];
++    } catch {
++      return [];
++    }
++  });
++}
++
+ /**
+  * CR-01 (10-VERIFICATION.md, supersedes D-09): fails closed, before any key
+  * material is generated, any MLS state is built, or any store is written,
+diff --git a/src/core/__tests__/convergence.test.ts b/src/core/__tests__/convergence.test.ts
+index 6a8573f14856..d40b9878c410 100644
+--- a/src/core/__tests__/convergence.test.ts
++++ b/src/core/__tests__/convergence.test.ts
+@@ -6,6 +6,7 @@
+ import { sha256 } from "@noble/hashes/sha2.js";
+ import { describe, expect, it } from "vitest";
+ 
++import type { CommittedProposal } from "../components/account-devices.js";
+ import {
+   type AppWitness,
+   type BranchCandidate,
+@@ -214,13 +215,23 @@ describe("tip priority (convergence.md step 4)", () => {
+   });
+ 
+   it("classifies only self-update and SelfRemove-only commits as ordinary", () => {
+-    const selfRemove = { proposal: { proposalType: 0x000a } };
+-    const remove = { proposal: { proposalType: 3 } };
+-    const appData = { proposal: { proposalType: 0x0008 } };
+-    expect(commitOrderingPriority([])).toBe("ordinary");
+-    expect(commitOrderingPriority([selfRemove, selfRemove])).toBe("ordinary");
+-    expect(commitOrderingPriority([selfRemove, remove])).toBe("privileged");
+-    expect(commitOrderingPriority([appData])).toBe("privileged");
++    const committed = (proposalType: number) =>
++      ({
++        proposal: { proposalType },
++        senderLeafIndex: 0,
++        authenticated: false,
++      }) as unknown as CommittedProposal;
++    const parent = {
++      ratchetTree: [],
++      requiredIds: [],
++      committerLeafIndex: 0,
++    };
++    const priorityOf = (...types: number[]) =>
++      commitOrderingPriority(types.map(committed), parent);
++    expect(priorityOf()).toBe("ordinary");
++    expect(priorityOf(0x000a, 0x000a)).toBe("ordinary");
++    expect(priorityOf(0x000a, 3)).toBe("privileged");
++    expect(priorityOf(0x0008)).toBe("privileged");
+   });
+ });
+ 
+diff --git a/src/core/__tests__/group.test.ts b/src/core/__tests__/group.test.ts
+index 7f651a6cc604..8ebf10729e41 100644
+--- a/src/core/__tests__/group.test.ts
++++ b/src/core/__tests__/group.test.ts
+@@ -83,9 +83,10 @@ describe("group construction", () => {
+ 
+     // The app_components entry lists provided ids plus lifecycle-v1 and the
+     // account identity proof (0x8009), both mandatory for every newly created
+-    // group (D-05).
++    // group (D-05), and account-devices-v1 (0x800d), since its creator supports
++    // it.
+     expect(getAppComponents(clientState.groupContext.extensions)).toEqual([
+-      0x8001, 0x8003, 0x8004, 0x8009, 0x800c,
++      0x8001, 0x8003, 0x8004, 0x8009, 0x800c, 0x800d,
+     ]);
+     expect(view?.protocolLifecycle).toBe("active");
+ 
+diff --git a/src/core/client-config.ts b/src/core/client-config.ts
+index 8aaa07d4cb96..7401eae93eeb 100644
+--- a/src/core/client-config.ts
++++ b/src/core/client-config.ts
+@@ -2,12 +2,15 @@
+ import {
+   ClientConfig,
+   defaultAppDataUpdateCallback,
+-  defaultKeyPackageEqualityConfig,
+   defaultLifetimeConfig,
+   defaultPaddingConfig,
++  type LifetimeConfig,
++  type KeyPackageEqualityConfig,
+   type KeyRetentionConfig,
+ } from "ts-mls";
+ 
++import { bytesEqual } from "./components/bytes.js";
++
+ /**
+  * MLS secret retention for Marmot groups.
+  *
+@@ -30,11 +33,37 @@ export const marmotKeyRetentionConfig: KeyRetentionConfig = {
+   maximumForwardRatchetSteps: 1000,
+ };
+ 
++/**
++ * Which KeyPackages are one and the same: two with one signature key. The
++ * ts-mls default also refuses the Add of a second KeyPackage of an account,
++ * which MDK applies, since an account may have a leaf per device
++ * (`app-components/account-devices-v1.md`).
++ *
++ * No KeyPackage counts as a member already in the group here, since ts-mls asks
++ * without saying whether the commit replaces that member's leaf. An Add with a
++ * member's signature key is refused by {@link validateCommitLegality}.
++ */
++export const marmotKeyPackageEqualityConfig: KeyPackageEqualityConfig = {
++  compareKeyPackages: (a, b) =>
++    bytesEqual(a.leafNode.signaturePublicKey, b.leafNode.signaturePublicKey),
++  compareKeyPackageToLeafNode: () => false,
++};
++
++/**
++ * No longest lifetime for a KeyPackage another member adds, since MDK sets none
++ * when it receives an Add. A KeyPackage this client makes or invites is held to
++ * `isLifetimeWithinCap`.
++ */
++export const marmotLifetimeConfig: LifetimeConfig = {
++  ...defaultLifetimeConfig,
++  maximumTotalLifetime: 2n ** 64n - 1n,
++};
++
+ /** Default ClientConfig for Marmot, passed to every ts-mls operation. */
+ export const defaultMarmotClientConfig: ClientConfig = {
+   keyRetentionConfig: marmotKeyRetentionConfig,
+-  lifetimeConfig: defaultLifetimeConfig,
+-  keyPackageEqualityConfig: defaultKeyPackageEqualityConfig,
++  lifetimeConfig: marmotLifetimeConfig,
++  keyPackageEqualityConfig: marmotKeyPackageEqualityConfig,
+   paddingConfig: defaultPaddingConfig,
+   // Marmot v2 app components use full-replacement update payloads, so the
+   // default last-update-wins callback is the correct merge policy.
+diff --git a/src/core/components/__tests__/dictionary.test.ts b/src/core/components/__tests__/dictionary.test.ts
+index bd9c43497174..51a556d8172b 100644
+--- a/src/core/components/__tests__/dictionary.test.ts
++++ b/src/core/components/__tests__/dictionary.test.ts
+@@ -217,7 +217,7 @@ describe("makeLeafAppComponentsExtension", () => {
+         ]),
+       ),
+     ).toBe(
+-      "00061f1e00011716000180018002800380048005800680078009800b800c00020100",
++      "0006212000011918000180018002800380048005800680078009800b800c800d00020100",
+     );
+ 
+     function makeAppDataDictionaryExtensionForProjection() {
+diff --git a/src/core/components/account-identity-proof.ts b/src/core/components/account-identity-proof.ts
+index 7278c0ee7bc7..78ca2a9060da 100644
+--- a/src/core/components/account-identity-proof.ts
++++ b/src/core/components/account-identity-proof.ts
+@@ -1,4 +1,7 @@
+-import { isReusableKeyPackage } from "../key-package-dictionary.js";
++import {
++  isReusableKeyPackage,
++  readKeyPackageDictionary,
++} from "../key-package-dictionary.js";
+ /**
+  * @module @category Core - App Components
+  *
+@@ -588,13 +591,28 @@ export function assertNoAccountIdentityProofComponent(
+   }
+ }
+ 
++/**
++ * Validates a KeyPackage this client made, keeps or invites: {@link validateAddedKeyPackage},
++ * and the current form of the last-resort mark ({@link isReusableKeyPackage}).
++ */
++export function validateKeyPackageAccountIdentityProof(
++  keyPackage: KeyPackage,
++  expectedCiphersuite?: number,
++): void {
++  validateAddedKeyPackage(keyPackage, expectedCiphersuite);
++  isReusableKeyPackage(keyPackage);
++}
++
+ /**
+  * Validates a `0x8009` account identity proof carried on a KeyPackage: rejects an explicit
+  * `expectedCiphersuite` mismatch, a legacy `0xf2f1` or `0x8009` entry at the KeyPackage
+  * level (PROOF-05), then validates the embedded LeafNode using the KeyPackage's own
+  * ciphersuite (D-16 — never a caller-supplied "current" ciphersuite).
++ *
++ * This is the whole check for an Add another member sends. MDK applies an Add whose
++ * last-resort mark is the older extension alone or stands in the leaf, so neither is refused.
+  */
+-export function validateKeyPackageAccountIdentityProof(
++export function validateAddedKeyPackage(
+   keyPackage: KeyPackage,
+   expectedCiphersuite?: number,
+ ): void {
+@@ -621,7 +639,7 @@ export function validateKeyPackageAccountIdentityProof(
+   assertNoAccountIdentityProofComponent(keyPackage.extensions, "key-package");
+ 
+   validateLeafAccountIdentityProof(keyPackage.leafNode, keyPackage.cipherSuite);
+-  isReusableKeyPackage(keyPackage);
++  readKeyPackageDictionary(keyPackage.extensions);
+ }
+ 
+ /**
+diff --git a/src/core/components/ids.ts b/src/core/components/ids.ts
+index 451e665a6e42..d9e5591aa890 100644
+--- a/src/core/components/ids.ts
++++ b/src/core/components/ids.ts
+@@ -47,6 +47,11 @@ export const GROUP_ENCRYPTED_MEDIA_COMPONENT_ID =
+  */
+ export const ACCOUNT_IDENTITY_PROOF_COMPONENT_ID: AppComponentId = 0x8009;
+ export const GROUP_LIFECYCLE_COMPONENT_ID: AppComponentId = 0x800c;
++/**
++ * Carries no data: its id appears only in `app_components` lists.
++ * @see refs/marmot/app-components/account-devices-v1.md
++ */
++export const ACCOUNT_DEVICES_COMPONENT_ID: AppComponentId = 0x800d;
+ 
+ /** Human-readable component names (the `v1` suffix is part of the name). */
+ export const GROUP_PROFILE_COMPONENT = "marmot.group.profile.v1";
+@@ -67,6 +72,7 @@ export const GROUP_ENCRYPTED_MEDIA_COMPONENT =
+ export const ACCOUNT_IDENTITY_PROOF_COMPONENT =
+   "marmot.member.account-identity-proof.v2";
+ export const GROUP_LIFECYCLE_COMPONENT = "marmot.group.lifecycle.v1";
++export const ACCOUNT_DEVICES_COMPONENT = "marmot.group.account-devices.v1";
+ 
+ /**
+  * Default group component ids provisioned for a new Marmot group, matching the
+@@ -108,4 +114,12 @@ export const SUPPORTED_APP_COMPONENT_IDS: readonly AppComponentId[] = [
+   ACCOUNT_IDENTITY_PROOF_COMPONENT_ID,
+   GROUP_ENCRYPTED_MEDIA_COMPONENT_ID,
+   GROUP_LIFECYCLE_COMPONENT_ID,
++  ACCOUNT_DEVICES_COMPONENT_ID,
+ ];
++
++/**
++ * Components a group may require without GroupContext state: the account proof
++ * (`0x8009`) lives in leaves, and account devices (`0x800d`) has no data.
++ */
++export const STATELESS_REQUIRED_COMPONENT_IDS: ReadonlySet<AppComponentId> =
++  new Set([ACCOUNT_IDENTITY_PROOF_COMPONENT_ID, ACCOUNT_DEVICES_COMPONENT_ID]);
+diff --git a/src/core/components/index.ts b/src/core/components/index.ts
+index d1c64fcc1e78..48b5d1620260 100644
+--- a/src/core/components/index.ts
++++ b/src/core/components/index.ts
+@@ -1,5 +1,6 @@
+ /** @module @category Core - App Components */
+ export * from "./ids.js";
++export * from "./account-devices.js";
+ export * from "./account-identity-proof.js";
+ export * from "./app-components-list.js";
+ export * from "./group-profile.js";
+diff --git a/src/core/components/integrity.ts b/src/core/components/integrity.ts
+index 570b89bf039e..75bfaf9a3192 100644
+--- a/src/core/components/integrity.ts
++++ b/src/core/components/integrity.ts
+@@ -22,6 +22,11 @@ import {
+ } from "./dictionary.js";
+ import { getGroupMemberPubkeys } from "../group-members.js";
+ import { getCredentialPubkey } from "../credential.js";
++import {
++  accountDevicesStateViolation,
++  accountDevicesTransitionViolation,
++  requiresAccountDevices,
++} from "./account-devices.js";
+ import {
+   ACCOUNT_IDENTITY_PROOF_COMPONENT_ID,
+   APP_COMPONENTS_COMPONENT_ID,
+@@ -29,14 +34,16 @@ import {
+   AppComponentId,
+   GROUP_LIFECYCLE_COMPONENT_ID,
+   SAFE_AAD_COMPONENT_ID,
++  STATELESS_REQUIRED_COMPONENT_IDS,
+ } from "./ids.js";
+ import { bytesEqual } from "./bytes.js";
+ import { validateGroupImageLegality } from "./image-validation.js";
++import { openMlsRulesViolation } from "./openmls-rules.js";
+ import { decodeComponentsList } from "./app-components-list.js";
+ import {
+   AccountIdentityProofError,
+   getGroupProfileSupport,
+-  validateKeyPackageAccountIdentityProof,
++  validateAddedKeyPackage,
+   validateLeafAccountIdentityProof,
+   type AccountIdentityProofRejectReason,
+ } from "./account-identity-proof.js";
+@@ -293,7 +300,7 @@ export function validateAppComponentIntegrity(args: {
+     ...structuralIds,
+   ]);
+   for (const id of protectedIds) {
+-    if (id === ACCOUNT_IDENTITY_PROOF_COMPONENT_ID) continue;
++    if (STATELESS_REQUIRED_COMPONENT_IDS.has(id)) continue;
+     const currentlyPresent =
+       current?.some((c) => c.componentId === id) ?? false;
+     const stillPresent = resulting?.some((c) => c.componentId === id) ?? false;
+@@ -632,7 +639,7 @@ export function validateCommitAccountIdentityProofs(args: {
+  * never reaches the queued-proposal state in the first place — the commit-time
+  * tree diff in {@link validateCommitAccountIdentityProofs} still catches it
+  * after apply if either admission gate is bypassed, since both call the same
+- * underlying {@link validateKeyPackageAccountIdentityProof}.
++ * underlying {@link validateAddedKeyPackage}.
+  *
+  * Accepts both bare `Proposal` and `ProposalWithSender` items (normalizes
+  * each first) and ignores every non-Add proposal kind. Returns on the first
+@@ -653,10 +660,7 @@ export function validateAddProposalAccountIdentityProofs(
+     if (proposal.proposalType !== defaultProposalTypes.add) continue;
+     if (!("add" in proposal)) continue;
+     try {
+-      validateKeyPackageAccountIdentityProof(
+-        proposal.add.keyPackage,
+-        ciphersuite,
+-      );
++      validateAddedKeyPackage(proposal.add.keyPackage, ciphersuite);
+     } catch (err) {
+       if (err instanceof AccountIdentityProofError) {
+         return {
+@@ -928,9 +932,10 @@ const isDefaultMlsProposalType = (type: number) => type >= 1 && type <= 7;
+ 
+ /**
+  * Component ids with a GroupContext state format in the current profile: the
+- * protocol-owned registry minus the leaf-only account proof (`0x8009`) and the
+- * ephemeral-only multi-device join authorization (`0x800a`). A required
+- * component outside this set is unsupported. Mirrors MDK
++ * protocol-owned registry minus the leaf-only account proof (`0x8009`), the
++ * ephemeral-only multi-device join authorization (`0x800a`) and account
++ * devices (`0x800d`), which has no data. A required component outside this set
++ * and {@link STATELESS_REQUIRED_COMPONENT_IDS} is unsupported. Mirrors MDK
+  * `is_known_group_component` over `PROTOCOL_OWNED_APP_COMPONENT_IDS`.
+  */
+ const KNOWN_GROUP_COMPONENT_IDS: ReadonlySet<number> = new Set([
+@@ -952,8 +957,10 @@ const ENCRYPTED_MEDIA_V1_COMPONENT_ID = 0x8008;
+  * - the dictionary exists, its `app_components` list decodes, it requires
+  *   admin-policy (`0x8003`) and the account proof (`0x8009`), and neither
+  *   requires nor carries the frozen encrypted-media v1 (`0x8008`);
+- * - every required component other than `0x8009` is a known group component
+- *   and has GroupContext state;
++ * - every required component other than `0x8009` and `0x800d` is a known
++ *   group component and has GroupContext state;
++ * - a state that requires `0x800d` keeps that component's own rules
++ *   ({@link accountDevicesStateViolation});
+  * - EVERY resulting leaf advertises each required non-default MLS extension,
+  *   proposal and credential type, and every required component id in its own
+  *   `app_components` support list.
+@@ -1019,12 +1026,19 @@ export function validateResultingProfileInvariants(args: {
+         `missing mandatory component requirement 0x${mandatory.toString(16)}`,
+       );
+   for (const id of requiredComponents) {
+-    if (id === ACCOUNT_IDENTITY_PROOF_COMPONENT_ID) continue;
++    if (STATELESS_REQUIRED_COMPONENT_IDS.has(id)) continue;
+     if (!KNOWN_GROUP_COMPONENT_IDS.has(id))
+       return fail(`unsupported required component 0x${id.toString(16)}`);
+     if (!hasState(id))
+       return fail(`required component 0x${id.toString(16)} has no state`);
+   }
++  if (requiresAccountDevices(requiredComponents)) {
++    const violation = accountDevicesStateViolation(
++      args.resultingExtensions,
++      args.resultingTree,
++    );
++    if (violation) return fail(violation);
++  }
+ 
+   for (const node of args.resultingTree) {
+     if (!node || node.nodeType !== nodeTypes.leaf) continue;
+@@ -1120,6 +1134,20 @@ export function validateCommitLegality(args: {
+   if (integrityViolation)
+     return { kind: "violation", violation: integrityViolation };
+ 
++  const accountDevicesViolation = accountDevicesTransitionViolation({
++    parentRequiredIds: requiredIds,
++    resultingRequiredIds: getAppComponents(resultingExtensions) ?? [],
++    proposals,
++  });
++  if (accountDevicesViolation)
++    return {
++      kind: "violation",
++      violation: {
++        reason: "component-integrity",
++        detail: accountDevicesViolation,
++      },
++    };
++
+   const imageOutcome = validateGroupImageLegality(args);
+   if (imageOutcome.kind === "violation") return imageOutcome;
+ 
+@@ -1145,6 +1173,18 @@ export function validateCommitLegality(args: {
+         ? imageOutcome.detail
+         : undefined;
+ 
++  const rulesViolation = openMlsRulesViolation({
++    parentState: args.parentState,
++    resultingState: args.resultingState,
++    proposals: proposalsWithSenders,
++    committerLeafIndex: args.committerLeafIndex,
++  });
++  if (rulesViolation)
++    return {
++      kind: "violation",
++      violation: { reason: "component-integrity", detail: rulesViolation },
++    };
++
+   const disband: DisbandClassification = classifyDisbandCommit({
+     parentState: args.parentState,
+     resultingState: args.resultingState,
+@@ -1175,7 +1215,7 @@ export function validateCommitLegality(args: {
+     "supported"
+   ) {
+     const profileViolation = validateResultingProfileInvariants({
+-      resultingExtensions: args.resultingState.groupContext.extensions,
++      resultingExtensions,
+       resultingTree: args.resultingState.ratchetTree,
+     });
+     if (profileViolation)
+diff --git a/src/core/components/leaf-replacement.ts b/src/core/components/leaf-replacement.ts
+index fcde2b04d389..505c751ada2b 100644
+--- a/src/core/components/leaf-replacement.ts
++++ b/src/core/components/leaf-replacement.ts
+@@ -1,5 +1,9 @@
+ /** @module @category Core - App Components */
+-import { defaultProposalTypes, type ProposalWithSender } from "ts-mls";
++import {
++  defaultProposalTypes,
++  selfRemoveProposalType,
++  type ProposalWithSender,
++} from "ts-mls";
+ 
+ import { bytesEqual } from "./bytes.js";
+ import type { ChangedLeaf } from "./tree-diff.js";
+@@ -65,7 +69,8 @@ export interface ChangedLeafClassificationInput {
+  *    worthless for identifying WHICH Add this is, and the signature is exact.
+  *    The slot counts as freed when `changed.parentLeaf` is `undefined` (the
+  *    parent tree held no leaf there) or this same commit carries a Remove of
+- *    `changed.leafIndex`. That precondition is load-bearing (WR-04): this
++ *    `changed.leafIndex` or the SelfRemove of its occupant, as when an admin
++ *    invites somebody while another member leaves. That precondition is load-bearing (WR-04): this
+  *    bucket performs no prior-identity comparison downstream — a new member in
+  *    a freed slot legitimately has a different identity than whoever occupied
+  *    the slot before removal — so without it, a persisted/corrupted resulting
+@@ -116,11 +121,13 @@ export function classifyChangedLeaf(
+   // `unattributable`/`undecidable` instead: fail closed.
+   const slotFreed =
+     changed.parentLeaf === undefined ||
+-    input.proposals.some(
+-      (item) =>
+-        item.proposal.proposalType === defaultProposalTypes.remove &&
+-        "remove" in item.proposal &&
+-        Number(item.proposal.remove.removed) === changed.leafIndex,
++    input.proposals.some(({ proposal, senderLeafIndex }) =>
++      proposal.proposalType === defaultProposalTypes.remove &&
++      "remove" in proposal
++        ? Number(proposal.remove.removed) === changed.leafIndex
++        : proposal.proposalType === selfRemoveProposalType &&
++          senderLeafIndex !== undefined &&
++          Number(senderLeafIndex) === changed.leafIndex,
+     );
+   if (slotFreed) {
+     for (const item of input.proposals) {
+diff --git a/src/core/convergence.ts b/src/core/convergence.ts
+index f9ea5573a578..6564274f2474 100644
+--- a/src/core/convergence.ts
++++ b/src/core/convergence.ts
+@@ -2,8 +2,11 @@
+ import { sha256 } from "@noble/hashes/sha2.js";
+ import { bytesToHex } from "@noble/hashes/utils.js";
+ 
+-import { selfRemoveProposalType } from "ts-mls";
+-
++import {
++  classifyCommit,
++  type CommitParent,
++  type CommittedProposal,
++} from "./components/account-devices.js";
+ import { isAppPayloadExpired } from "./retained-history.js";
+ 
+ /**
+@@ -143,27 +146,26 @@ export function isWitnessEligible(
+  * The authenticated ordering class of a branch's tip commit
+  * (`convergence.md` "Candidate branches", `tip_priority`). A commit is
+  * `privileged` exactly when its authorization rule requires an active admin;
+- * the two commit shapes a non-admin may make (a self-update and a
+- * SelfRemove-only commit) are `ordinary` whoever commits them.
++ * the commit shapes a non-admin may make (a self-update, a SelfRemove-only
++ * commit and, where the parent requires `0x800d`, a same-account commit) are
++ * `ordinary` whoever commits them.
+  */
+ export type CommitOrderingPriority = "privileged" | "ordinary";
+ 
+ /**
+- * Classifies a commit by the proposals it carries (inline and by reference),
+- * mirroring MDK `commit_ordering_priority_for_staged`: a commit with no
+- * proposals (a self-update; MLS forces an UpdatePath) or with only SelfRemove
+- * proposals is `ordinary`; anything else needs an admin and is `privileged`.
++ * Classifies a commit by the proposals it carries (inline and by reference)
++ * and its parent state, mirroring MDK `CommitClass::ordering_priority`: only a
++ * commit that needs an admin is `privileged`.
+  *
+- * @see refs/mdk/crates/cgka-engine/src/app_components.rs `is_allowed_non_admin_commit`
++ * @see refs/mdk/crates/cgka-engine/src/commit_class.rs
+  */
+ export function commitOrderingPriority(
+-  proposals: readonly { proposal: { proposalType: number } }[],
++  proposals: readonly CommittedProposal[],
++  parent: CommitParent,
+ ): CommitOrderingPriority {
+-  return proposals.every(
+-    ({ proposal }) => proposal.proposalType === selfRemoveProposalType,
+-  )
+-    ? "ordinary"
+-    : "privileged";
++  return classifyCommit(proposals, parent) === "admin-required"
++    ? "privileged"
++    : "ordinary";
+ }
+ 
+ /** A candidate branch produced by replaying commits from a retained state. */
+diff --git a/src/core/group.ts b/src/core/group.ts
+index 23526ce2e171..604d1fdc76e0 100644
+--- a/src/core/group.ts
++++ b/src/core/group.ts
+@@ -7,12 +7,15 @@ import {
+   appDataDictionaryExtensionType,
+   createGroup as MLSCreateGroup,
+   GroupContextExtension,
++  type KeyPackage,
+ } from "ts-mls";
+ import { marmotAuthService } from "./auth-service.js";
+ import { defaultMarmotClientConfig } from "./client-config.js";
+ import { marmotRequiredCapabilitiesExtension } from "./capabilities.js";
+ import {
++  ACCOUNT_DEVICES_COMPONENT_ID,
+   adminPolicyEntry,
++  advertisesAccountDevices,
+   encryptedMediaBlossomDefault,
+   encryptedMediaEntry,
+   getEncryptedMediaPolicy,
+@@ -58,6 +61,12 @@ export interface CreateGroupParams {
+    * Do not supply `app_data_dictionary`; dictionary data belongs in {@link components}.
+    */
+   extensions?: GroupContextExtension[];
++  /**
++   * The KeyPackages the founding commit will add. The group requires account
++   * devices (`0x800d`) exactly when the creator's leaf and each of these
++   * advertise it (`protocol-core/group-setup.md`).
++   */
++  foundingKeyPackages?: readonly KeyPackage[];
+   /** Cipher suite implementation for cryptographic operations */
+   ciphersuiteImpl: CiphersuiteImpl;
+ }
+@@ -75,6 +84,7 @@ export async function createGroup(
+     components,
+     requiredComponentIds,
+     extensions = [],
++    foundingKeyPackages = [],
+     ciphersuiteImpl,
+   } = params;
+ 
+@@ -97,12 +107,20 @@ export async function createGroup(
+   // nostr_group_id carried by the transport.nostr.routing component.
+   const groupId = randomBytes(32);
+ 
++  const everyFounderSupportsAccountDevices = [
++    creatorKeyPackage.publicPackage,
++    ...foundingKeyPackages,
++  ].every((keyPackage) => advertisesAccountDevices(keyPackage.leafNode));
++
+   // Advertise the required component ids (defaults to whatever was provided),
+   // then seed each component's state into the app_data_dictionary extension.
+   const requiredIds = [
+     ...new Set([
+       ...DEFAULT_GROUP_COMPONENT_IDS,
+       ...(requiredComponentIds ?? components.map((c) => c.componentId)),
++      ...(everyFounderSupportsAccountDevices
++        ? [ACCOUNT_DEVICES_COMPONENT_ID]
++        : []),
+     ]),
+   ];
+   const initialComponents = components.some(
+@@ -167,6 +185,8 @@ export type SimpleGroupOptions = {
+    * off when neither option is set.
+    */
+   mediaEndpoints?: string[];
++  /** See {@link CreateGroupParams.foundingKeyPackages}. */
++  foundingKeyPackages?: readonly KeyPackage[];
+ };
+ 
+ /**
+@@ -216,6 +236,7 @@ export async function createSimpleGroup(
+   return createGroup({
+     creatorKeyPackage,
+     components,
++    foundingKeyPackages: options?.foundingKeyPackages,
+     ciphersuiteImpl,
+   });
+ }
+diff --git a/src/core/welcome-join.ts b/src/core/welcome-join.ts
+index 0e0de997158e..180fc22c20d9 100644
+--- a/src/core/welcome-join.ts
++++ b/src/core/welcome-join.ts
+@@ -44,11 +44,16 @@ import {
+   getEncryptedMediaPolicy,
+   getGroupLifecycle,
+ } from "./components/dictionary.js";
++import {
++  carriesAccountDevicesData,
++  requiresAccountDevices,
++} from "./components/account-devices.js";
+ import {
+   ACCOUNT_IDENTITY_PROOF_COMPONENT_ID,
+   GROUP_ADMIN_POLICY_COMPONENT_ID,
+   GROUP_BLOSSOM_IMAGE_COMPONENT_ID,
+   SAFE_AAD_COMPONENT_ID,
++  STATELESS_REQUIRED_COMPONENT_IDS,
+   SUPPORTED_APP_COMPONENT_IDS,
+ } from "./components/ids.js";
+ import { AGENT_TEXT_STREAM_QUIC_ROLE_EXTENSION_TYPES } from "./components/agent-text-stream.js";
+@@ -84,11 +89,16 @@ export function validateWelcomeGroup(
+     if (!SUPPORTED_APP_COMPONENT_IDS.includes(id))
+       throw new Error("Welcome requires unsupported component");
+     if (
+-      id !== ACCOUNT_IDENTITY_PROOF_COMPONENT_ID &&
++      !STATELESS_REQUIRED_COMPONENT_IDS.has(id) &&
+       !dictionary.some((entry) => entry.componentId === id)
+     )
+       throw new Error("Welcome lacks required component state");
+   }
++  if (
++    requiresAccountDevices(required) &&
++    carriesAccountDevicesData(groupInfo.extensions)
++  )
++    throw new Error("Welcome GroupInfo carries data of component 0x800d");
+   if (
+     dictionary.some(
+       (entry) =>
+@@ -172,7 +182,20 @@ export function validateWelcomeGroup(
+   if (signer?.nodeType !== nodeTypes.leaf)
+     throw new Error("Welcome signer is not an occupied leaf");
+   const account = getCredentialPubkey(signer.leaf.credential);
+-  if (!members.includes(account) || !admins.includes(account))
++  // Where the group requires 0x800d, a member may add its own account's other
++  // devices, so the joiner's own account may have signed the Welcome.
++  const joiner =
++    state.ratchetTree[
++      leafToNodeIndex(Number(state.privatePath.leafIndex) as LeafIndex)
++    ];
++  const fromOwnAccount =
++    requiresAccountDevices(required) &&
++    joiner?.nodeType === nodeTypes.leaf &&
++    getCredentialPubkey(joiner.leaf.credential) === account;
++  if (
++    !members.includes(account) ||
++    !(admins.includes(account) || fromOwnAccount)
++  )
+     throw new Error("Welcome signer must be an active admin");
+   return account;
+ }
+diff --git a/src/engine/__tests__/self-remove-support.test.ts b/src/engine/__tests__/self-remove-support.test.ts
+index 244a4ca9a369..da296f0bf9ca 100644
+--- a/src/engine/__tests__/self-remove-support.test.ts
++++ b/src/engine/__tests__/self-remove-support.test.ts
+@@ -87,6 +87,7 @@ async function groupWithoutSelfRemoveSupport() {
+     lifetime: createDefaultKeyPackageLifetime(),
+     signatureKeyPair,
+     cipherSuite: impl,
++    extensions: [],
+     leafNodeExtensions: [makeLeafAppComponentsExtension(proof)],
+   });
+ 
+diff --git a/src/engine/admin-policy.ts b/src/engine/admin-policy.ts
+index cef77be68fae..5b3a27220e6b 100644
+--- a/src/engine/admin-policy.ts
++++ b/src/engine/admin-policy.ts
+@@ -21,6 +21,7 @@ import { decodeEncryptedMediaPolicyV2 } from "../core/components/encrypted-media
+ import { decodeGroupLifecycleV1 } from "../core/components/group-lifecycle.js";
+ import { decodeGroupProfileV1 } from "../core/components/group-profile.js";
+ import {
++  ACCOUNT_DEVICES_COMPONENT_ID,
+   ACCOUNT_IDENTITY_PROOF_COMPONENT_ID,
+   AGENT_TEXT_STREAM_QUIC_COMPONENT_ID,
+   APP_COMPONENTS_COMPONENT_ID,
+@@ -43,6 +44,10 @@ import {
+ } from "../core/components/integrity.js";
+ import { decodeMessageRetentionV1 } from "../core/components/message-retention.js";
+ import { decodeNostrRoutingV1 } from "../core/components/nostr-routing.js";
++import {
++  classifyCommit,
++  standaloneAccountDevicesViolation,
++} from "../core/components/account-devices.js";
+ import { getAppComponents } from "../core/components/dictionary.js";
+ import { getCredentialPubkey } from "../core/credential.js";
+ 
+@@ -164,7 +169,8 @@ export function requiredComponentIdsOf(
+  *    could poison the group dictionary with bytes no member can decode;
+  * 4. every `remove` targets an id that is neither structurally unremovable
+  *    (the internal `UNREMOVABLE_COMPONENT_IDS` set) nor present in the RESULTING required
+- *    list (MDK batch loop 2).
++ *    list (MDK batch loop 2). `0x800d` may be both required and removed, since
++ *    it has no data.
+  *
+  * `requiredIds` is the PARENT epoch's required-component list
+  * ({@link requiredComponentIdsOf}). Removal legality is then measured against
+@@ -229,7 +235,11 @@ export function validatePreApplyProposals(
+           reason: "component-integrity",
+           detail: `app component ${hexComponentId(appDataUpdate.componentId)} cannot be removed`,
+         };
+-      if (resultingRequired.includes(appDataUpdate.componentId))
++      // Activating 0x800d removes data an older epoch left under its id.
++      if (
++        resultingRequired.includes(appDataUpdate.componentId) &&
++        appDataUpdate.componentId !== ACCOUNT_DEVICES_COMPONENT_ID
++      )
+         return {
+           reason: "component-integrity",
+           detail: `required app component ${hexComponentId(appDataUpdate.componentId)} cannot be removed`,
+@@ -372,8 +382,10 @@ export function createAdminCommitPolicyCallback(args: {
+   /**
+    * The PARENT epoch's required app-component ids
+    * ({@link requiredComponentIdsOf}), used by the commit branch to judge
+-   * `AppDataUpdate` removal legality. Defaults to `[]`, which reproduces the
+-   * pre-CR-01 behaviour of not enforcing the required-component removal rule.
++   * `AppDataUpdate` removal legality and whether a member may commit its own
++   * account's leaves, and by the proposal branch to protect `0x800d`. Defaults
++   * to `[]`, which reproduces the pre-CR-01 behaviour of not enforcing the
++   * required-component removal rule.
+    */
+   requiredIds?: readonly AppComponentId[];
+ }): IncomingMessageCallback {
+@@ -395,6 +407,10 @@ export function createAdminCommitPolicyCallback(args: {
+       // time by the tree-diff adapter (`validateCommitAccountIdentityProofs`)
+       // as defence in depth.
+       return validatePreApplyProposals([incoming.proposal], ciphersuiteId) ||
++        standaloneAccountDevicesViolation(
++          incoming.proposal.proposal,
++          requiredIds,
++        ) ||
+         findProposalSenderViolation(
+           [incoming.proposal],
+           ratchetTree,
+@@ -431,6 +447,17 @@ export function createAdminCommitPolicyCallback(args: {
+     )
+       return "reject";
+ 
++    // A member may add and remove leaves of its own account where the parent
++    // requires 0x800d: every proposal is by value and the committer's own.
++    if (
++      classifyCommit(incoming.proposals, {
++        ratchetTree,
++        requiredIds,
++        committerLeafIndex: incoming.senderLeafIndex,
++      }) === "same-account"
++    )
++      return "accept";
++
+     // Every carried proposal is re-authorized against its OWN sender in the
+     // parent epoch (MDK `authorize_staged_commit_proposals`): a by-reference
+     // proposal keeps its original proposer, an inline one is the committer's.
+diff --git a/src/engine/fork-recovery.ts b/src/engine/fork-recovery.ts
+index a68844a91fbf..49ffc83ab7c4 100644
+--- a/src/engine/fork-recovery.ts
++++ b/src/engine/fork-recovery.ts
+@@ -16,13 +16,20 @@ import {
+   processMessage,
+   type ProcessMessageResult,
+   proposalOrRefTypes,
+-  type ProposalWithSender,
+   wireformats,
+   senderTypes,
++  withoutRepeats,
+ } from "ts-mls";
+ 
+ import { marmotAuthService } from "../core/auth-service.js";
+ import { defaultMarmotClientConfig } from "../core/client-config.js";
++import {
++  accountDevicesStateViolation,
++  accountDevicesTransitionViolation,
++  commitParentOf,
++  requiresAccountDevices,
++  type CommittedProposal,
++} from "../core/components/account-devices.js";
+ import { getAppComponents } from "../core/components/dictionary.js";
+ import { validateGroupImageLegality } from "../core/components/image-validation.js";
+ import {
+@@ -184,8 +191,11 @@ export async function treeTipPriority(
+     parent && message
+       ? framedCommitProposalsWithSender(message, parent)
+       : undefined;
+-  return framed
+-    ? commitOrderingPriority(framed.proposals)
++  return parent && framed
++    ? commitOrderingPriority(
++        framed.proposals,
++        commitParentOf(parent, framed.senderLeafIndex),
++      )
+     : (await tree.ownCommitStampOf(tag))?.priority;
+ }
+ 
+@@ -252,24 +262,28 @@ export interface RejectedForkCandidate {
+ function proposalsFromPublicCommit(
+   parent: ClientState,
+   message: MlsFramedMessage,
+-): { proposals: ProposalWithSender[]; committerLeafIndex: number } | undefined {
++): { proposals: CommittedProposal[]; committerLeafIndex: number } | undefined {
+   if (message.wireformat !== wireformats.mls_public_message) return undefined;
+   const content = message.publicMessage.content;
+   if (content.contentType !== contentTypes.commit) return undefined;
+   if (content.sender.senderType !== senderTypes.member) return undefined;
+   const committerLeafIndex = Number(content.sender.leafIndex);
+-  const proposals: ProposalWithSender[] = [];
+-  for (const entry of content.commit.proposals) {
++  const proposals: CommittedProposal[] = [];
++  for (const entry of withoutRepeats(
++    content.commit.proposals,
++    parent.unappliedProposals,
++  )) {
+     if (entry.proposalOrRefType === proposalOrRefTypes.proposal) {
+       proposals.push({
+         proposal: entry.proposal,
+         senderLeafIndex: committerLeafIndex,
++        authenticated: false,
+       });
+       continue;
+     }
+     const staged = parent.unappliedProposals[bytesToBase64(entry.reference)];
+     if (!staged) return undefined;
+-    proposals.push(staged);
++    proposals.push({ ...staged, authenticated: true });
+   }
+   return { proposals, committerLeafIndex };
+ }
+@@ -400,6 +414,28 @@ function validateLegalityWithoutProposals(
+   });
+   if (integrity) return { kind: "violation", violation: integrity };
+ 
++  const resultingRequiredIds = getAppComponents(resultingExtensions) ?? [];
++  const accountDevicesViolation =
++    accountDevicesTransitionViolation({
++      parentRequiredIds: requiredIds,
++      resultingRequiredIds,
++      proposals: [],
++    }) ??
++    (requiresAccountDevices(resultingRequiredIds)
++      ? accountDevicesStateViolation(
++          resultingExtensions,
++          resultingState.ratchetTree,
++        )
++      : undefined);
++  if (accountDevicesViolation)
++    return {
++      kind: "violation",
++      violation: {
++        reason: "component-integrity",
++        detail: accountDevicesViolation,
++      },
++    };
++
+   // The stamped child retains a trustworthy parent-relative dictionary diff.
+   // Check encoding and any recoverable committer against the immutable parent;
+   // unavailable original proposal authors follow the residual policy below.
+@@ -490,7 +526,10 @@ export async function resolveCandidateParent(params: {
+     };
+     const rebuilt = proposalsFromPublicCommit(parent, message);
+     const priority: CommitOrderingPriority = rebuilt
+-      ? commitOrderingPriority(rebuilt.proposals)
++      ? commitOrderingPriority(
++          rebuilt.proposals,
++          commitParentOf(parent, rebuilt.committerLeafIndex),
++        )
+       : (known.priority ?? "ordinary");
+     let outcome: CommitLegalityOutcome;
+     try {
+@@ -569,7 +608,10 @@ export async function resolveCandidateParent(params: {
+         return {
+           kind: "resolved",
+           result,
+-          priority: commitOrderingPriority(capturedCommit.proposals),
++          priority: commitOrderingPriority(
++            capturedCommit.proposals,
++            commitParentOf(parent, capturedCommit.committerLeafIndex),
++          ),
+         };
+       case "violation":
+         return {
+diff --git a/src/engine/group-engine.ts b/src/engine/group-engine.ts
+index 2d98576e8c96..bab6f31cd076 100644
+--- a/src/engine/group-engine.ts
++++ b/src/engine/group-engine.ts
+@@ -49,6 +49,11 @@ import {
+   serializeClientState,
+ } from "../core/client-state.js";
+ import { decideCommitAuthorization } from "../core/commit-authorization.js";
++import {
++  commitParentOf,
++  standaloneAccountDevicesViolation,
++  type CommittedProposal,
++} from "../core/components/account-devices.js";
+ import { encodeAdminPolicyV1 } from "../core/components/admin-policy.js";
+ import { encodeComponentsList } from "../core/components/app-components-list.js";
+ import { encodeGroupLifecycleV1 } from "../core/components/group-lifecycle.js";
+@@ -1613,6 +1618,15 @@ export class MarmotGroupEngine<TEnvelope> {
+           this.ciphersuite.id,
+         );
+         if (proposalViolation) throw new CommitLegalityError(proposalViolation);
++        const accountDevicesViolation = standaloneAccountDevicesViolation(
++          intent.proposal,
++          requiredComponentIdsOf(this.state),
++        );
++        if (accountDevicesViolation)
++          throw new CommitLegalityError({
++            reason: "component-integrity",
++            detail: accountDevicesViolation,
++          });
+ 
+         const imageOutcome = validateGroupImageLegality({
+           parentState: this.state,
+@@ -2163,7 +2177,7 @@ export class MarmotGroupEngine<TEnvelope> {
+   ): {
+     extraProposals: Proposal[];
+     committedProposals: Proposal[];
+-    committedWithSenders: ProposalWithSender[];
++    committedWithSenders: CommittedProposal[];
+     committer: string;
+     priority: CommitOrderingPriority;
+     /**
+@@ -2205,11 +2219,15 @@ export class MarmotGroupEngine<TEnvelope> {
+       state,
+       this.ciphersuite.id,
+     );
+-    const referenced: ProposalWithSender[] = Object.values(
++    const referenced: CommittedProposal[] = Object.values(
+       commitState.unappliedProposals,
+-    );
+-    const localByValue: ProposalWithSender[] = byValueProposals.map(
+-      (proposal) => ({ proposal, senderLeafIndex: Number(actorLeaf) }),
++    ).map((staged) => ({ ...staged, authenticated: true }));
++    const localByValue: CommittedProposal[] = byValueProposals.map(
++      (proposal) => ({
++        proposal,
++        senderLeafIndex: Number(actorLeaf),
++        authenticated: false,
++      }),
+     );
+     const committedWithSenders = [...referenced, ...localByValue];
+ 
+@@ -2238,6 +2256,7 @@ export class MarmotGroupEngine<TEnvelope> {
+       committedWithSenders.push({
+         proposal: adminPolicySplice,
+         senderLeafIndex: Number(actorLeaf),
++        authenticated: false,
+       });
+     }
+ 
+@@ -2252,6 +2271,7 @@ export class MarmotGroupEngine<TEnvelope> {
+       committedWithSenders.unshift({
+         proposal: dictionaryLast,
+         senderLeafIndex: Number(actorLeaf),
++        authenticated: false,
+       });
+     }
+ 
+@@ -2289,7 +2309,10 @@ export class MarmotGroupEngine<TEnvelope> {
+       committedProposals,
+       committedWithSenders,
+       committer: actorPubkey,
+-      priority: commitOrderingPriority(committedWithSenders),
++      priority: commitOrderingPriority(
++        committedWithSenders,
++        commitParentOf(state, Number(actorLeaf)),
++      ),
+       commitState,
+     };
+   }
+@@ -4757,7 +4780,10 @@ export class MarmotGroupEngine<TEnvelope> {
+       }
+     }
+     const tipPriority = framed
+-      ? commitOrderingPriority(framed.proposals)
++      ? commitOrderingPriority(
++          framed.proposals,
++          commitParentOf(parent, framed.senderLeafIndex),
++        )
+       : (await this.#tree.ownCommitStampOf(tag))?.priority;
+     return {
+       ...(tipCommitter ? { tipCommitter } : {}),
+@@ -5020,6 +5046,10 @@ export class MarmotGroupEngine<TEnvelope> {
+       return (incoming) =>
+         incoming.kind === "commit" ||
+         validatePreApplyProposals([incoming.proposal], ciphersuiteId) ||
++        standaloneAccountDevicesViolation(
++          incoming.proposal.proposal,
++          requiredComponentIdsOf(state),
++        ) ||
+         findProposalSenderViolation(
+           [incoming.proposal],
+           state.ratchetTree,
+@@ -5161,9 +5191,11 @@ function withoutInadmissibleStagedProposals(
+   } catch {
+     adminPubkeys = [];
+   }
++  const requiredIds = requiredComponentIdsOf(state);
+   const admissible = entries.filter(
+     ([, staged]) =>
+       !validatePreApplyProposals([staged], ciphersuiteId) &&
++      !standaloneAccountDevicesViolation(staged.proposal, requiredIds) &&
+       !findProposalSenderViolation(
+         [staged],
+         state.ratchetTree,
+diff --git a/src/engine/ingest.ts b/src/engine/ingest.ts
+index fb3657561f01..b2905f26ca5d 100644
+--- a/src/engine/ingest.ts
++++ b/src/engine/ingest.ts
+@@ -33,6 +33,7 @@ import {
+   validateUpdateProposalAccountIdentityProofs,
+ } from "../core/components/integrity.js";
+ import { classifyDisbandCommit } from "../core/components/disband-validation.js";
++import { commitParentOf } from "../core/components/account-devices.js";
+ import {
+   type CommitOrderingKey,
+   DEFAULT_CONVERGENCE_POLICY,
+@@ -1088,6 +1089,7 @@ export async function* ingestEnvelopes<TEnvelope>(
+               removalDigest: bytesToHex(acceptedCommitDigest),
+               removingPriority: commitOrderingPriority(
+                 capturedCommit.proposals,
++                commitParentOf(parentState, capturedCommit.committerLeafIndex),
+               ),
+               ...removalParent,
+             },
+diff --git a/src/engine/wire-format.ts b/src/engine/wire-format.ts
+index 6e9aaab3f451..25bca1e4b21a 100644
+--- a/src/engine/wire-format.ts
++++ b/src/engine/wire-format.ts
+@@ -7,12 +7,14 @@ import {
+   type LeafIndex,
+   type MlsMessage,
+   type Proposal,
+-  type ProposalWithSender,
+   proposalOrRefTypes,
+   senderTypes,
+   wireformats,
++  withoutRepeats,
+ } from "ts-mls";
+ 
++import type { CommittedProposal } from "../core/components/account-devices.js";
++
+ /**
+  * Marmot v2 carries MLS handshake content — Commits and Proposals — as
+  * `PublicMessage`, while application messages stay `PrivateMessage`
+@@ -119,7 +121,7 @@ export function framedCommitProposalsWithSender(
+   message: MlsMessage,
+   parentState: ClientState,
+ ):
+-  | { proposals: ProposalWithSender[]; senderLeafIndex: LeafIndex | undefined }
++  | { proposals: CommittedProposal[]; senderLeafIndex: LeafIndex | undefined }
+   | undefined {
+   if (message.wireformat !== wireformats.mls_public_message) return undefined;
+   const content = message.publicMessage.content;
+@@ -130,12 +132,19 @@ export function framedCommitProposalsWithSender(
+       ? (content.sender.leafIndex as LeafIndex)
+       : undefined;
+ 
+-  const proposals: ProposalWithSender[] = [];
+-  for (const entry of content.commit.proposals) {
++  const proposals: CommittedProposal[] = [];
++  for (const entry of withoutRepeats(
++    content.commit.proposals,
++    parentState.unappliedProposals,
++  )) {
+     if (entry.proposalOrRefType === proposalOrRefTypes.proposal) {
+-      // By-value proposals are attributed to the committer, exactly as
+-      // ts-mls's `applyProposals` does.
+-      proposals.push({ proposal: entry.proposal, senderLeafIndex });
++      // By-value proposals are attributed to the committer and marked
++      // `authenticated: false`, exactly as ts-mls's `applyProposals` does.
++      proposals.push({
++        proposal: entry.proposal,
++        senderLeafIndex,
++        authenticated: false,
++      });
+       continue;
+     }
+     // ts-mls keys `unappliedProposals` by the base64 of the proposal
+@@ -144,7 +153,7 @@ export function framedCommitProposalsWithSender(
+     const staged =
+       parentState.unappliedProposals[bytesToBase64(entry.reference)];
+     if (!staged) return undefined;
+-    proposals.push(staged);
++    proposals.push({ ...staged, authenticated: true });
+   }
+   return { proposals, senderLeafIndex };
+ }

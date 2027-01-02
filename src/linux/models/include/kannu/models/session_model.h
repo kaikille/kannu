@@ -9,6 +9,7 @@
 #include <optional>
 
 #include "kannu/call_engine.h"
+#include "kannu/call_log.h"
 #include "kannu/chat_service.h"
 #include "kannu/models/audio_devices_model.h"
 #include "kannu/models/call_choices_model.h"
@@ -72,12 +73,14 @@ public:
         const Account&, std::shared_ptr<ChatService>, std::shared_ptr<VoiceRoom>)>;
 
     // Without makeEngine the session has no voice room, and without makeGuestRooms no guest
-    // rooms. audioDevices and callChoices outlive the session.
+    // rooms. audioDevices and callChoices outlive the session. Without callLog the voice room keeps
+    // no log.
     explicit SessionModel(ServiceFactory makeService,
                           std::chrono::milliseconds setupPollInterval = std::chrono::seconds(1),
                           EngineFactory makeEngine = {}, GuestRoomsFactory makeGuestRooms = {},
                           AudioDevicesModel* audioDevices = nullptr,
                           CallChoicesModel* callChoices = nullptr,
+                          std::shared_ptr<CallLog> callLog = {},
                           std::chrono::milliseconds connectionInterval = ConnectionWatch::interval,
                           std::chrono::milliseconds closingLimit = std::chrono::seconds(5),
                           QObject* parent = nullptr);
@@ -198,6 +201,7 @@ private:
     int unfinished_ = 0;
     AudioDevicesModel* const audioDevices_;
     CallChoicesModel* const callChoices_;
+    const std::shared_ptr<CallLog> callLog_;
     std::shared_ptr<ChatService> service_;
     bool isLoading_ = false;
     bool isStarting_ = true;

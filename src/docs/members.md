@@ -33,7 +33,12 @@ is `crates/cgka-engine`, "the app layer" is `crates/marmot-app`, and "the header
 - A hidden button guards nothing, the members' devices do, so a refusal is shown in words. Claude.
 - A member who is no admin sees the same list, who the admins are, Leave, and the line "Only an
   admin can add or remove people." The other acts are left out, not greyed. Claude.
-- Whoever makes a group is its only admin until they make another: no app names more at the start.
+- Whoever makes a group is its only admin until they make another: no app names more at the start. The web
+  version does since 2027-01-02: whoever it lets into a group becomes an admin, see question 1 of
+  [The members' open questions](#the-members-open-questions).
+- Giving the group another name takes an admin as well. The web version has it, and no app.
+- So does deleting a voice room for everyone, which the web version has since 2027-01-02, see question 2
+  there. No app has it.
 
 ## The list
 
@@ -231,6 +236,10 @@ Until then the row stays, with these words. Claude, all of them:
   `reinvite_required`, and the app says nothing. At `abandoned` it says "Someone you invited is not
   in the group: the group changed at the same time. Invite them again.", since the event names
   nobody. Claude.
+- Saying nothing at `reinvite_required` may be wrong. In a test on 2026-12-31 two admins on MDK
+  0.21.0 each added someone in the same moment. MDK invited the one whose add lost again after 41
+  seconds, and every member's list then had that person, but no message to or from them arrived, each
+  watched for 25 seconds. The cause was not looked for, and no app was tried.
 - A device that never gets its removal shows the group as before, and nobody is told. Claude.
 
 ## Leaving
@@ -306,17 +315,24 @@ Until then the row stays, with these words. Claude, all of them:
 
 ## The members' open questions
 
-Both are Akira's to settle, and neither has an answer as of 2026-12-23. The section has the
-recommended one of each, and the recommendations are Claude's.
+Both are Akira's to settle. Each has an answer for the web version alone, of 2027-01-02, and none for the
+apps. The section has the recommended one of each, and the recommendations are Claude's.
 
 1. Who is an admin from the start?
    - a. Whoever makes the group, alone. Recommended: it is what the apps do now, and only a person
      someone chose can remove others.
    - b. Everyone who is added. Then anybody can put anybody out, and a group is never left without
-     an admin by one person going.
+     an admin by one person going. The web version does this for whoever it lets in: Akira, 2027-01-02,
+     "anyone can rename it", of a voice room there. That this takes b is Claude's reading, as Marmot lets
+     admins alone name a group. What the apps do, and whether anybody may then put anybody out, is open.
 2. May an admin close a group for everyone, with `marmot_disband_group`?
    - a. No. Recommended: it cannot be undone.
    - b. Yes, after an admin has turned it on in the group.
+
+   The web version does neither. Akira, 2027-01-02, "also deleting voice channels should be easier", of a
+   voice room there: an admin deletes it for everyone by taking all the others out in one commit, after one
+   question. That it goes for everyone is Claude's reading, and so is not using `marmot_disband_group`, which
+   would have to be turned on in each group first. What the apps do is open.
 
 ## Names, order and tests
 
@@ -330,7 +346,7 @@ The names are `kannu_core`'s, and `KannuCore` and Android's `core` take the same
 | `MemberChange`, the note | `kind` (`remove`, `makeAdmin`, `removeAdmin`, `leave`), `memberId`, `startedAt`, `step`, `epoch`, `leaveFollows`, `state` (`notConfirmed`, `stuck`, `done`, `notDone` with its reason, `unknown`) |
 | `removeMember`, `setAdmin`, `leaveGroup`, `cancelLeave`, `forgetGroup` | The calls. The first two give a `MemberChange` |
 | `changesNotDone`, `acknowledgeChange`, `departedChats` | What to show at a start, and the list of groups left |
-| `GuestRooms::openRooms(groupId)`, `GuestRooms::endAllWithoutJoining(groupId)` | Steps 1 and 4 of a removal. The second gives the codes of the rooms whose `end` no relay took |
+| `GuestRooms::openRooms(groupId)`, `GuestRooms::endAllWithoutJoining(groupId)` | Steps 1 and 4 of a removal. The second gives the codes of the rooms whose `end` no relay took. The Linux and Windows apps make no `GuestRooms` while [guest rooms are hidden](guest-rooms.md), and need it for this |
 | `SystemEvent` | Gains `actorId` and `subjectId`, and the kinds `adminAdded` and `adminRemoved` |
 | `MembersModel` | The screen's view model in every app; Android has one to build on |
 

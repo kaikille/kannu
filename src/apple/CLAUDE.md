@@ -259,9 +259,9 @@ docker stop kannu-test-relay
   swift src/apple/scripts/draw-icon.swift
   ```
 
-- The README's banner and the social preview card are drawn from the icon by a script too. Run
-  it after the icon, the name or the description changes. GitHub shows the card from its own
-  copy, uploaded in the repository's settings:
+- The repository's social preview card is drawn from the icon by a script too. Run it after the icon,
+  the name or the description changes. GitHub shows the card from its own copy, uploaded in the
+  repository's settings:
 
   ```bash
   swift src/assets/make-images.swift

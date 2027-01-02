@@ -21,6 +21,9 @@ struct Configuration {
     static std::vector<std::string> defaultPositionRelays();
     // The page guests join from. A room's link is this, /# and the room's code.
     static constexpr const char* guestPage = "kaikille.github.io/kannu";
+    // Whether the apps have guest rooms. Hidden until the web version for members is built, see
+    // src/docs/guest-rooms.md.
+    static constexpr bool showsGuestRooms = false;
     // Changing it strands the keys of an existing install.
     static constexpr const char* keychainServiceName = "app.kannu";
 

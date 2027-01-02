@@ -1,5 +1,4 @@
 #include <cstdlib>
-#include <functional>
 #include <memory>
 #include <string>
 
@@ -9,9 +8,7 @@
 #include <QQmlExtensionPlugin>
 #include <QStandardPaths>
 
-#ifndef NDEBUG
 #include "kannu/call_log.h"
-#endif
 #include "kannu/configuration.h"
 #include "kannu/guest_room_call.h"
 #include "kannu/guest_rooms.h"
@@ -39,16 +36,14 @@ std::string testRelay(const QStringList& arguments) {
 #endif
 }
 
-// Where a debug build writes what its voice room and Marmot did. Empty in a release build, which
+// Where a debug build writes what its voice room and Marmot did. Null in a release build, which
 // keeps no log.
-std::function<void(const std::string&)> callLog() {
+std::shared_ptr<kannu::CallLog> callLog() {
 #ifdef NDEBUG
     return {};
 #else
     const QString cache = QStandardPaths::writableLocation(QStandardPaths::GenericCacheLocation);
-    const auto log =
-        std::make_shared<kannu::CallLog>((cache + "/kannu/voice.log").toStdString());
-    return [log](const std::string& line) { log->note(line); };
+    return std::make_shared<kannu::CallLog>((cache + "/kannu/voice.log").toStdString());
 #endif
 }
 
@@ -84,10 +79,27 @@ int main(int argc, char* argv[]) {
             return std::make_unique<kannu::WebRTCCallEngine>(options);
         });
     const auto log = callLog();
+    const auto makeGuestRooms = [relay, devices = audioDevices.devices()](
+                                    const kannu::Account& account,
+                                    std::shared_ptr<kannu::ChatService> service,
+                                    std::shared_ptr<kannu::VoiceRoom> voice) {
+        const auto relays = kannu::Configuration::standard(relay).guestRelays;
+        // A guest room shares no screen.
+        kannu::WebRTCCallEngine::Options options;
+        options.screen = nullptr;
+        options.audioDevices = devices;
+        auto room = std::make_shared<kannu::GuestRoomCall>(
+            std::make_shared<kannu::WebRTCCallEngine>(options), [relays] {
+                return std::make_shared<kannu::models::RelayGuestRoomTransport>(relays);
+            });
+        return std::make_shared<kannu::GuestRooms>(account, std::move(service), std::move(room),
+                                                   std::move(voice));
+    };
+    using GuestRoomsFactory = kannu::models::SessionModel::GuestRoomsFactory;
     kannu::models::SessionModel session(
         [relay, log] {
             return std::make_shared<kannu::KannuClient>(kannu::Configuration::standard(relay),
-                                                        nullptr, log);
+                                                        nullptr, kannu::CallLog::lines(log));
         },
         std::chrono::seconds(1),
         [devices = audioDevices.devices()] {
@@ -95,24 +107,9 @@ int main(int argc, char* argv[]) {
             options.audioDevices = devices;
             return std::make_shared<kannu::WebRTCCallEngine>(options);
         },
-        [relay, log, devices = audioDevices.devices()](
-            const kannu::Account& account, std::shared_ptr<kannu::ChatService> service,
-            std::shared_ptr<kannu::VoiceRoom> voice) {
-            // Here is where the app first meets the voice room, before it can be joined.
-            voice->setLog(log);
-            const auto relays = kannu::Configuration::standard(relay).guestRelays;
-            // A guest room shares no screen.
-            kannu::WebRTCCallEngine::Options options;
-            options.screen = nullptr;
-            options.audioDevices = devices;
-            auto room = std::make_shared<kannu::GuestRoomCall>(
-                std::make_shared<kannu::WebRTCCallEngine>(options), [relays] {
-                    return std::make_shared<kannu::models::RelayGuestRoomTransport>(relays);
-                });
-            return std::make_shared<kannu::GuestRooms>(account, std::move(service),
-                                                       std::move(room), std::move(voice));
-        },
-        &audioDevices, &callChoices);
+        kannu::Configuration::showsGuestRooms ? GuestRoomsFactory(makeGuestRooms)
+                                              : GuestRoomsFactory(),
+        &audioDevices, &callChoices, log);
 
     QObject::connect(&session, &kannu::models::SessionModel::finished, &app,
                      [] { QCoreApplication::exit(0); });

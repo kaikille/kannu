@@ -1,6 +1,6 @@
 # Design
 
-What Kannu is, what was decided, by whom and from which source. Nine parts have a file of their
+What Kannu is, what was decided, by whom and from which source. Ten parts have a file of their
 own, which their headings here link, since GitHub shows no Markdown file as long as all of them
 together. Dates are when the decision was made. A decision changes here first, then in the code.
 
@@ -36,12 +36,13 @@ Akira's words:
 | Android | Kotlin and Compose, MarmotKit for Android | [2] |
 | Linux | A native app in C++ on Qt 6 with QML, on Marmot C. Akira, 2026-12-08: "i assume qt since ill be using kde", when asked to pick between Qt 6 with QML and GTK 4 | Akira, [3] |
 | Windows | A native app in C++ on WinUI 3, over the Linux app's `kannu_core`. Akira, 2026-12-16: "WinUI 3 in C++", the answer to "Which toolkit should the Windows app use?", whose other options were Qt 6 as on Linux, which the rule native only rules out as written, and WinUI 3 or WPF in C#. Akira, 2026-12-08: "windows native app is also crucial because we play there cs2". Until then no app was planned (Claude, 2026-12-05) | Akira, [39] [40] |
-| Web | A web version of Kannu, run in a browser, beside the native apps. Akira, 2026-12-14: "yes and kannu should also have a web version", the answer to "May guests join a guest room from a plain web page, though Kannu is native only?". The guests' page of [Guest rooms](guest-rooms.md) is its first part. It is Kannu for the group's members in a browser, built after the guests' page: Akira, 2026-12-14, "sure", see [The web version](#the-web-version) | Akira |
+| Web | A web version of Kannu, run in a browser, beside the native apps. Akira, 2026-12-14: "yes and kannu should also have a web version", the answer to "May guests join a guest room from a plain web page, though Kannu is native only?". The guests' page of [Guest rooms](guest-rooms.md) is its first part. It is Kannu for the group's members in a browser, and it comes before any more work on guest rooms: Akira, 2026-12-31, "members version first", see [The web version](web.md) | Akira |
 | Voice and screen sharing | WebRTC, device to device: each device in a call connects directly to every other one, with no call server (Akira, 2026-12-05: "livekit server? cant we do that serverless?", then "Yes, go serverless") | [4] [5] [6] |
 | Call encryption | WebRTC's own encryption of each direct link. The two devices exchange the link's certificate fingerprints inside the Marmot group, so only a member can be at the other end | Claude, 2026-12-05 |
 | Call size | About 4 to 6 people: every device uploads to every other one, and a screen share is encoded once per viewer | Claude's judgement, 2026-12-05, not measured |
 | Call setup | An offer and an answer per pair of devices are custom events in the group, each a complete session description with its network candidates and its certificate fingerprint. [The voice room](#the-voice-room) has the events and the rules | Claude, 2026-12-05 |
 | Screen sharing's video format | VP8, for now, with a choice of quality for the person who shares, see [Video format and quality](#video-format-and-quality) | Akira, 2026-12-23: "vp8 for now though there should be option to stream higher quality with the cpu/gpu hit. or even nvidia/amd own codec or just worse quality but better perf", the answer to "Should Kannu keep H.264 for screen sharing while only your group uses it?" |
+| Face cam | A camera picture beside the voice and a shared screen, off until the person turns it on, in a second video section of each link, see [The face cam](#the-face-cam). Built in the web version, in no app | Akira, 2026-12-31: "Yes, add face cam", and "Yes, show them", to faces that show without a click, and 2027-01-02: "make camera work". The other rules are Claude's |
 | Encoding on the graphics card | A choice for the person who shares. AV1 on a card that encodes it, and H.264 through NVENC on an older NVIDIA card such as the RTX 3060, see [Encoding on the graphics card](#encoding-on-the-graphics-card) | Akira, 2026-12-23: "yes av1 but cant rtx 3060 use hevc", then "sorry i meant nvec on rtx 3060". That this means H.264 is Claude's reading: NVENC makes H.264 or HEVC on that card, and few could watch HEVC |
 | Testing calls | One program without a window plays a person in a call. It runs between platforms on one machine, between made-up networks in a container and between two computers over the internet, always started by hand, and people make one real call for each release, see [Testing calls](call-tests.md) | Lari, 2026-12-27: "The goal is to conduct as few as possible real calls and to test the app in deterministic way". How it works is Claude's, approved by Lari that day, not put to Akira |
 | Call signalling | Joining and leaving a group's voice room are custom events in the group. Nothing announces a call and nothing rings | Claude, 2026-12-05 |
@@ -50,7 +51,7 @@ Akira's words:
 | Repository | Public, on GitHub as `kaikille/kannu`, in the organisation that GitHub names Taitoa Kaikille ry. Until 2026-12-14 it was `zululima/kannu`, under Akira's own account, and GitHub sends that address on to the new one | Akira, 2026-12-08: "Public now", after asking "why private?"; 2026-12-14: "Yes, move it", when asked "Shall I move the kannu repository to github.com/kaikille and serve the page from it?" |
 | The specs as pages | The files in `src/docs/` are also made into web pages, where a click on a link opens the spec behind it under the text, level by level. The specs alone, with no list of tasks, by the program in `src/spec-pages/`, at `kaikille.github.io/kannu/specs/`. Published since 2026-12-26, and again only with Akira's yes each time | Akira, 2026-12-25: "we should also make a linear alternative as in markdown but you can click the text to go deeper into specs recursively in github pages", and 2026-12-26 the answers "Kannu's specs first", "Specs alone", "Kannu's repository" and "Yes, publish", in words Claude offered |
 | Relay | Akira's own strfry relay on their Raspberry Pi 5, which every member's device reaches through Tailscale Funnel at `wss://raspi5.tailfe8ffc.ts.net`. It stores what a Kannu group needs from the keys on its member list, see [The Pi relay](#the-pi-relay). Not in `defaultRelays` until the relay test passes on it alone | Akira, 2026-12-12: "ill use this relay for kohina" (Kohina is Kannu), then "a, Funnel", when asked how the group's other members reach it |
-| Guest rooms | A temporary voice room that people outside the group join from a browser by a link, with direct links as in the group's room, see [Guest rooms](guest-rooms.md) | Akira, 2026-12-08, below |
+| Guest rooms | A temporary voice room that people outside the group join from a browser by a link, with direct links as in the group's room, see [Guest rooms](guest-rooms.md). The apps are to show nothing of them until the web version for members is built: Akira, 2026-12-31, see [The web version](web.md) | Akira, 2026-12-08, below |
 | The first key | An app started on a device with no account makes a key and opens the chats, with no question. Signing in with another key is a choice inside the app, and that key replaces the one Kannu made, see [The first key](#the-first-key). On Linux and Windows since 2026-12-25 | Akira, 2026-12-25: "kannu should also generate key and sign in by default and only offer changing npub if they so want", then "yes", the answer to "Should your own key replace the one Kannu made, or should Kannu keep both?", which Claude read as the first of the two, the one its question recommended |
 | After signing out | Kannu makes a new key at once and opens the empty chats, see [The first key](#the-first-key). On Linux and Windows since 2026-12-25 | Akira, 2026-12-25: "b", the answer to "After signing out, should Kannu show the start screen (a) or make a new key at once (b)?" |
 | Voice as in Discord | The voice features follow how Discord does them, in four rounds: the basics of a call, screens, the microphone, then Android, the Mac and the iPhone, see [Voice as in Discord](#voice-as-in-discord) | Akira, 2026-12-25: "also kannu should follow how discord is made per at least the voice features"; 2026-12-26: "Call basics first", the answer to "Which part of Discord's voice features should Kannu get first?", which stood for all four rounds in this order. On the Mac the microphone comes before the screens: Lari, 2026-12-26 |
@@ -179,6 +180,7 @@ flowchart TB
 | 9 | Posts of [the public feed](feed.md#the-public-feed), built after the group's. Not built | Nostr events signed by a key of their own, at public relays the person can change | Anyone, for good: they are not encrypted |
 | 10 | The file of places, the same for everyone, when a person opens the map and the one on the device is old. Not built in any app yet | HTTPS from a release on GitHub, checked by a signature, see [Places on the map](map.md#places-on-the-map) | Anyone: the file is public. Its host sees that the device has Kannu, and nothing of what is looked at |
 | 11 | A payment over Lightning, after a press on Pay, and bitcoin's price while a money screen is open. Not built | HTTPS to the server of the friend's Lightning address, and to Kraken and mempool.space. The money itself goes from the payer's own wallet app and never through Kannu | That server: the sum, the time and the payer's network address. The other two: that somebody looked, see [Who learns what of a payment](money.md#who-learns-what-of-a-payment) |
+| 12 | A knock at [an invite link](web.md#an-invite-link) of the web version. Not drawn above, as the web version is not | One ephemeral event of kind 24870 every 15 seconds until the person is let in, at the web version's relay | Whoever has the link, by NIP-44 under a key derived from it |
 
 Signing in with an existing key also looks up that key's relay lists, which are public, on
 `relay.damus.io`, `nos.lol` and `purplepag.es`. The STUN server learns each device's public
@@ -223,6 +225,7 @@ flowchart LR
 | --- | --- | --- |
 | A member's keychain | The account's secret key: in the Keychain on the Mac; on the iPhone for that device only, so neither iCloud nor a backup moves it to another [38]; in the Secret Service on Linux and in Credential Manager on Windows; on Android in the app's preferences, encrypted by a key in the Android Keystore. Kannu uses no recovery service | That device alone |
 | A member's database | Groups, members and messages, once an app has [the feed](feed.md) its posts, also the first text of an edited or deleted one, once it has [the status](status.md) every status a member set, also an ended one, once it has [money between friends](money.md) every bill, payment and answer, and the voice room's joins, offers and answers, which hold the public address of each device that was in a call. Under `Application Support/Kannu/marmot` on the Mac and iPhone, kept out of backups; under `~/.local/share/kannu/marmot` on Linux; under `%LOCALAPPDATA%\kannu` on Windows; under `no_backup/marmot` in the app's own directory on Android, kept out of backups | That device alone: each database's key is derived from the account's secret key [22]. Whether the call events should stay there is [open](#open) |
+| A member's browser, in [the web version](web.md) | The account's secret key, the group's keys and the chat's text, encrypted with a key the page cannot read out, see [A member's key in a browser](web.md#a-members-key-in-a-browser) | The page itself, for whoever uses that browser |
 | A sharing phone's own store, once an app has [the live map](map.md) | The keys of the shares this phone runs, the group and end of each, the members' device counts, the group's epoch and the time of the last event, and no position. In the iPhone's Keychain for that device only; on Android in a file under `no_backup`, encrypted by a key in the Android Keystore. A computer runs no share. When its Stop for a share of the phone has not reached the group yet, it keeps that share's id, group and end and no key, beside the account's key: in the Keychain on the Mac, for that device only, in the Secret Service on Linux and in Credential Manager on Windows | That device alone |
 | The map's stored pictures, once an app has the map | The areas the person looked at, at most 50 MB: under `~/.cache/kannu/map` on Linux, `%LOCALAPPDATA%\kannu\map` on Windows and in MapLibre's store in the app's own directory on Android, iPhone and Mac | Whoever can read that user's files |
 | The file of places, once an app has it | 12.5 MB of shops and other places from OpenStreetMap, the same for everyone, and nothing of the person: under `~/.cache/kannu/places` on Linux, `%LOCALAPPDATA%\kannu\places` on Windows, `no_backup/places` on Android and `Application Support/Kannu/places` on the Mac and iPhone, kept out of backups | Anyone: the file is public |
@@ -251,7 +254,9 @@ server's, see [VPNs](#vpns).
 
 A person who opens Kannu for the first time gets a key without being asked, and one who has a key of
 their own can use it instead. The rules below are Claude's, 2026-12-25, from Akira's answers in
-[Decisions](#decisions). Linux and Windows follow them. Android, the Mac and the iPhone do not yet:
+[Decisions](#decisions). Linux and Windows follow them, and so does the web version, which says
+"Switch account" and "Recovery key" where they say "Use another key" and "Your key", see
+[The look, from Discord](web.md#the-look-from-discord). Android, the Mac and the iPhone do not yet:
 they ask at the first start.
 
 - An app that finds no account makes a key, signs in with it and opens the chats, which say that the
@@ -1178,8 +1183,9 @@ Windows by its shared code, and since 2026-12-26 on the Mac and the iPhone. A si
   that: PipeWire lets one on AirPlay play 1750 ms late, read in its `module-raop-sink.c`.
   `webrtc/src/sound_processing.h` sets it. The Mac, the iPhone, Android and the guests' page keep
   what WebRTC or the system gives them.
-- Everything else stays as WebRTC has it: Opus in mono at 32 kbit/s with its own repair of lost
-  packets, 20 ms in a packet, and echo cancellation, noise suppression and gain control on.
+- Everything else stays as WebRTC has it in the apps: Opus in mono at 32 kbit/s, where the web version
+  sends 96, see [The quality follows the computer](web.md#the-quality-follows-the-computer), with its
+  own repair of lost packets, 20 ms in a packet, and echo cancellation, noise suppression and gain control on.
 
 A volume for each person, push to talk and a sound when people come and go, since 2026-12-25, on
 Linux and on Windows by its shared code, and since 2026-12-26 the volume and the sound on Android,
@@ -1234,7 +1240,8 @@ The sound when people come and go:
   already, or a link that comes back.
 - One goes when their leave arrives or the group removed them, after a link to them had connected.
   A lost link alone makes no sound, since the person may be back in a moment.
-- Never for the person's own coming or going.
+- Never for the person's own coming or going, apart from the web version, which follows Discord in
+  this since 2027-01-02, see [its spec](web.md#joining-a-voice-room-as-in-discord).
 - Several of a kind within a second make one sound.
 
 A device outside the room keeps the same record of who joined and left, for the events that
@@ -1246,8 +1253,10 @@ costs one.
 
 Each link carries one audio stream each way, and since 2026-12-08 a video section for a screen, see
 [Screen sharing](#screen-sharing). Mute stops the sound, not the link. A muted device
-sends nothing and its microphone is closed until the person unmutes. The guests' page alone sends
-silence and keeps the microphone open. On 2026-12-23, on the CachyOS desktop at a
+sends nothing and its microphone is closed until the person unmutes. In a browser it stays open: the
+guests' page sends silence, and [the web version](web.md) sends nothing with the microphone's sound
+switched off, since a browser may ask the person again for a microphone that is opened anew. On
+2026-12-23, on the CachyOS desktop at a
 load of 32 to 40, the first packet went out 47 to 119 milliseconds after the unmute, 30 times over a
 private PipeWire with made-up devices. The time was not measured on Windows, which shares the code.
 
@@ -1699,11 +1708,13 @@ iPhone](#noise-suppression). Claude had picked the microphone because voice is w
 because the test lets one person try a real microphone alone. If the test holds the rest up, the
 screens go before it. Not put to Akira.
 
-Left out unless Akira asks: camera video, the soundboard, voice filters, the overlay over games, the
-sound of a shared screen, sharing a phone's screen, lowering other programs' sound while people
-speak, and an alert when someone starts sharing. Where Discord's pages say nothing Kannu stays as it
-is: a person alone in a room stays in it, nobody hears a sound at their own coming or going, a lost
-link comes back by itself, and the app says before a join that it leaves another room.
+Left out unless Akira asks: the soundboard, voice filters, the overlay over games, the sound of a
+shared screen, sharing a phone's screen, lowering other programs' sound while people speak, and an
+alert when someone starts sharing. Where Discord's pages say nothing Kannu stays as it is: a person
+alone in a room stays in it, nobody hears a sound at their own coming or going, a lost link comes
+back by itself, and the app says before a join that it leaves another room. The web version asks
+before it leaves another room and plays a sound at the person's own coming and going, both read from
+Discord's own code on 2027-01-02, see [its spec](web.md#joining-a-voice-room-as-in-discord).
 
 The rules below are those of rounds 1, 2 and 3. Each is Claude's, 2026-12-26, for Linux and Windows,
 which share them. Android has those of round 1 since the same day, apart from the keys. The Mac and
@@ -2409,6 +2420,71 @@ with no window:
 Not tried: a PC with a graphics card, a game, two screens, Windows 10, and a share between Windows
 and an app of another platform.
 
+## The face cam
+
+Akira, 2026-12-31: "does face cam also work already", then "Yes, add face cam", the answer to "Shall
+I add a face cam to the plan, right after the web version's voice works?". Building was to start once
+Akira had tried a call in the web version and was happy with its voice, as the question said. Akira,
+2027-01-02, while trying the page: "make camera work". The web version has it since that day, see [The
+camera on the page](web.md#the-camera-on-the-page), and no app has. The rules below are Claude's,
+2026-12-31. Akira was told the main ones that day and was asked about one, which names the answer.
+
+What a person gets:
+
+- A camera button beside the microphone's in the voice room, with the choice of camera next to it.
+- **The camera is off at every join** and goes on only by that button. One press turns it on for the
+  room, and the question of the browser or the system is the only one: Akira, 2027-01-02, "it asks
+  twice for the camera. one when giving perms and one when joining", about the web version, which
+  first showed the person their own picture and asked again. That the apps do the same is Claude's
+  reading. Leaving the room turns it off, and so does a camera that is unplugged, with a line that
+  says so.
+- Their own picture is mirrored for themselves alone, and a mark in the room says the camera is on
+  for as long as it is.
+- The others' faces show in the room without a click, each with its name: Akira, 2026-12-31, "Yes,
+  show them", the answer to "Should friends' faces show in the voice room by themselves, without a
+  click?". The other option was a click for each, which is lighter during a game. Each can be
+  hidden, for oneself alone. A shared screen keeps the large place, with the faces small beside it.
+- A face and a shared screen can be on at the same time, from the same person too.
+- Kannu keeps no picture of a camera and writes none to a log.
+
+On a link:
+
+- **The camera gets a second video section**, after the one for the screen, in every offer from the
+  start and open both ways, as the screen's is. So turning it on or off needs no new offer and no
+  event, and it counts as on and off by the pictures that arrive, by the rules of [On a
+  link](#on-a-link).
+- **The first video section stays the screen's.** The engines of today for Linux and Windows, the
+  Mac and the iPhone, and Android each take the first video section of an offer for the screen and
+  leave any other alone, as read in their code. So a new app's offer should give an app of today its
+  voice and its screen as before. The engine of Linux and Windows did so in a test on 2027-01-02, by the
+  answer it gave, see [What the test against MDK showed](web.md#what-the-test-against-mdk-showed).
+- **A device sends its camera only where the other side's section is open both ways.** An app of
+  today answers the second section as one it only receives on, as that test showed for Linux and Windows.
+  It is WebRTC's own way with a section an app does nothing about. Such an app would decode a face nobody
+  sees. A link whose
+  offer has one video section carries no camera, and the app says whose Kannu is too old to show it.
+- The formats are those of [Which format goes which way](#which-format-goes-which-way), VP8 first. A
+  camera is encoded once for all links where a shared screen is.
+- **The voice comes first.** On a poor connection the faces get smaller or stop before the voice
+  suffers, and a shared screen comes before the faces. The size, the picture rate and the bitrate
+  are measured before they are set: in a room of six each device sends its face five times. The web
+  version's are in [The quality follows the computer](web.md#the-quality-follows-the-computer).
+
+Tests send made-up pictures. No test opens a camera or brings up the question for permission.
+
+The order: the web version first, by Akira's words of 2027-01-02 while trying it. Then the engine of Linux
+and Windows with the button and the faces there, then Android, then the Mac and the iPhone, as [Order of
+work](#order-of-work) has the platforms. The rules on a link are run against each app of today, since a
+wrong step there costs the voice of those who have not updated. Against the Mac, the iPhone and Android
+that is not done.
+
+Left out unless Akira asks: a blurred or changed background, a virtual background, filters and
+recording.
+
+Not checked: what the Mac, iPhone and Android apps of today do with an offer of two video sections when run, how
+much larger the offer gets, what a phone's system does to the camera when Kannu is not in front, and what the
+faces cost a computer while a game runs.
+
 ## The Linux app
 
 Started on 2026-12-08 with its library, `kannu_core` under `src/linux/`, which chats through Marmot
@@ -2825,7 +2901,7 @@ are the share of the sound that the other end had to make up:
 - The sound waited 21 ms in the other end's buffer with no loss, either way. With loss it was 30 to
   37 ms before and 37 to 58 now. Delayed by up to 40 ms and with no loss it was 55 and 65.
 - At 48 and 64 kbit/s the voice's spectrum came nearer to that at 256 by 1.1 dB at most in any band.
-  Nobody has listened, so Opus stays at WebRTC's 32.
+  Nobody has listened, so the apps stay at WebRTC's 32. The web version sends 96 since 2027-01-02.
 - WebRTC's processing was on with made-up devices and did its work. Noise at -60 went out 17 dB
   lower than without noise suppression. The loudest of a voice went out 10 to 12 dB louder than
   without gain control. A speaker wired straight into the microphone went out 31 dB lower than
@@ -3001,8 +3077,8 @@ iPhone app goes to the background.
 
 ## Guest rooms
 
-A voice room for one match, which strangers join from a web page. All of it, and which apps have it,
-is in [guest-rooms.md](guest-rooms.md).
+A voice room for one match, which strangers join from a web page. All of it, and which apps have it
+or hide it for now, is in [guest-rooms.md](guest-rooms.md).
 
 ## The live map
 
@@ -3031,29 +3107,9 @@ it is built, is in [call-tests.md](call-tests.md).
 
 ## The web version
 
-Akira, 2026-12-14: "yes and kannu should also have a web version", in the answer that allowed the
-guests' page of [Guest rooms](guest-rooms.md). Nothing of it is built.
-
-What it holds: Kannu itself in a browser for the group's members, with chat, the voice room and
-watching a shared screen, beside the native apps and in place of none. It is built on the CachyOS
-desktop after the guests' page, which is its first part and is written so that it can grow into it,
-and it stands in for a Windows app until one exists, which it does since 2026-12-16. Akira,
-2026-12-14: "sure", the answer to "Is the web version Kannu for the group's members in a browser,
-built after the guests' page?", put with those parts and with two costs: a second Marmot library,
-and a member's key kept in the browser.
-
-What it could stand on, read on 2026-12-14 and not tried:
-
-- `marmot-ts`, a TypeScript implementation of Marmot in the Marmot project's own GitHub
-  organisation, under the MIT licence, last pushed on 2026-12-11 [35], with a reference web chat
-  built on it, last pushed on 2026-10-28 [36]. MDK's releases, which the native apps take
-  MarmotKit and Marmot C from, hold nothing built for a browser [15].
-- A browser runs on Windows too, where the group plays. That a web version would reach Windows
-  before a native app was a reason for it on 2026-12-14 (Claude) and is none since the Windows app.
-
-Not checked: whether an account in `marmot-ts` and one in MDK 0.21.0 can share a group, where a
-browser would keep an account's key, and whether a page can share a game's picture as the
-native apps share a screen.
+Kannu in a browser for the group's members, with the voice room, cameras and links that let a friend in,
+beside the native apps, on Kannu's own copy of `marmot-ts` [35], which the Marmot project's reference web chat is built on [36].
+All of it, and what of it is built, is in [web.md](web.md).
 
 ## Order of work
 
@@ -3074,7 +3130,7 @@ planned no Windows app.
 Which machine builds what: Akira, 2026-12-14, on the Mac, "also we should only probably build
 kannu ios and mac here and fable since i have max claude at home either way". Claude's reading,
 the same day: the Mac builds the Mac and iPhone apps alone, and the Linux app, the guests' page
-of [Guest rooms](guest-rooms.md) and [the web version](#the-web-version) are built on the CachyOS
+of [Guest rooms](guest-rooms.md) and [the web version](web.md) are built on the CachyOS
 desktop at home. What every platform shares, such as a room's events and rules, is still
 written into this file first, from either machine. So a part is tried on the Mac first only
 where the Apple apps have it.
@@ -3088,14 +3144,19 @@ no Windows licence [41]. Visual Studio Community builds in it, free for open-sou
 [42]. The container has no graphics card of its own, so sharing a game's picture is tried on a
 Windows PC with one.
 
-Within a platform: chat first, then voice, then screen sharing, then the map, then the status, then
-the group's feed, first with text alone, then the common part of
-[money between friends](money.md), and the public feed last. The places of the
-status, the two feeds and money are Claude's, 2026-12-23. The status comes before the feed because
-it is smaller and brings what the feed needs too: sending with a token, and a row's state. Its
-offer from a Focus or Do Not Disturb is a step of its own after it. Money follows the feed because
-its payments need the map's proof that a relay answered and the feed's rules on what a row says of
-a send. How far it goes waits for [three answers](money.md#the-open-questions-on-money).
+Voice comes before every other part until it is polished: Akira, 2026-12-24, "just polish voice
+before anything else in kannu. android and mac and iphone are not priority first". The web version
+gets it before the chat, and hides its messages for now, see [Voice first on the
+web](web.md#voice-first-on-the-web). It has [the face cam](#the-face-cam) too, since 2027-01-02.
+
+Within a native app, the parts were planned as chat first, then voice, then screen sharing, then the
+map, then the status, then the group's feed, first with text alone, then the common part of [money
+between friends](money.md), and the public feed last. The places of the status, the two feeds and
+money are Claude's, 2026-12-23. The status comes before the feed because it is smaller and brings
+what the feed needs too: sending with a token, and a row's state. Its offer from a Focus or Do Not
+Disturb is a step of its own after it. Money follows the feed because its payments need the map's
+proof that a relay answered and the feed's rules on what a row says of a send. How far it goes waits
+for [three answers](money.md#the-open-questions-on-money).
 
 [A group's members](members.md) go in by steps of their own beside these: the list first,
 removing someone and leaving a group last. That too is Claude's, 2026-12-23.
@@ -3129,9 +3190,10 @@ Sending big files is built after the guest rooms: Akira, 2026-12-10, in another 
 after guest rooms", when asked "Should Kannu build big file sending after the guest rooms?". The
 guest rooms are built once the Linux app has its voice room, see [Guest rooms](guest-rooms.md).
 
-The web version is built after the guests' page, on the CachyOS desktop: Akira, 2026-12-14,
-"sure", see [The web version](#the-web-version). Whether it comes before or after big files was
-not asked.
+The web version for the group's members is built on the CachyOS desktop since 2026-12-31, and online
+since 2027-01-01, before any more work on guest rooms: Akira, 2026-12-31, "members version first", see
+[The web version](web.md). That this puts it before big files too is Claude's reading, not put to
+Akira.
 
 The Windows app's order: Akira, 2026-12-16, on the CachyOS desktop, while the Pi relay was being
 made to take guest room events, "also we should probably prioritize making the native client for
@@ -3155,9 +3217,10 @@ Linux, Windows and Android are built side by side: Akira, 2026-12-23, on the Cac
 same time. go on. its ok to ask questinos about design but do keep working on whole the time
 though". Claude's reading, not put to Akira: this ends the wait of 2026-12-17, "dont build
 anything yet. lets wait for the duns", for building the Windows app, where a member's side of
-guest rooms comes first and screen sharing second, as above. What still waits for the
-association's D-U-N-S number is the Microsoft Store: the account, the name reserved there and the
-first submission. Android starts then too, in the order every platform follows, chat first.
+guest rooms comes first and screen sharing second, as above. The Microsoft Store no longer waits for
+the association's D-U-N-S number, which it has since 2026-12-25. What is left there is the account,
+the name reserved there and the first submission. Android starts then too, in the order every
+platform follows, chat first.
 
 Akira, 2026-12-14, on the Mac, in the same answer: "as soon as this mac/ios thing is finished
 archive. like i said major development happens on desktop since we dont have duns yet". Claude's
@@ -3172,9 +3235,9 @@ Mac, "we should work on the kannu iphone and mac app here now that desktop claud
 on linux, windows and android". Claude's reading, not put to Akira: this ends the wait of
 2026-12-16, "no we wont do kannu here until we have duns cuz macos is not the target group
 really, iphone is", for building the Apple apps, and the second half of those words still
-stands, so the iPhone comes before the Mac wherever the two ask for different work. What still
-waits for the association's D-U-N-S number is its own Apple Developer account and a release
-under its name.
+stands, so the iPhone comes before the Mac wherever the two ask for different work. The
+association has its D-U-N-S number since 2026-12-25. What is left is its own Apple Developer
+account and a release under its name.
 
 ## Round one
 
@@ -3225,9 +3288,6 @@ cannot connect directly, store releases, and what [The voice room](#the-voice-ro
   its npub is on the member list, and the relay tests would need the list opened for them. On 2026-12-08 `relay.primal.net` took
   events so slowly that the voice room could not link two devices, see
   [What the tests showed](#what-the-tests-showed).
-- The web version: whether an account in `marmot-ts` and one in the native apps can share a
-  group, where a browser keeps a member's key, and whether it is built before or after big
-  files, see [The web version](#the-web-version).
 - The name. `kannu.app` belongs to another program named Kannu, a Mac app that shows AI coding
   agents in the MacBook's notch, published by the GitHub organisation YANC-Kannu (the page and
   its download address, read on 2026-12-14) [37]. This Kannu's identifiers `app.kannu.ios`,
@@ -3324,9 +3384,10 @@ cannot connect directly, store releases, and what [The voice room](#the-voice-ro
   OpenH264, libvpx, libaom, dav1d, BoringSSL and others, and the FFmpeg part opens with the text
   of the GPL version 2. Since 2026-12-23 the app links nothing of FFmpeg or OpenH264. Not
   checked: the licences of the parts it does link, and what follows for a store release.
-- The Windows app in the Microsoft Store: the association's account in Partner Center, which waits
-  for its entry in the register and its D-U-N-S number, the name reserved there, and the first
-  submission. Until then a Windows player builds the app or takes the test version from GitHub, see
+- The Windows app in the Microsoft Store: the association's account in Partner Center, the name
+  reserved there, and the first submission. The association is in the register since 2026-12-22 and
+  has its D-U-N-S number since 2026-12-25. Until the app is in the Store, a Windows player builds it
+  or takes the test version from GitHub, see
   [How the app reaches people](windows.md#how-the-app-reaches-people).
 - Which relay serves network pairs that cannot connect directly, such as a phone on mobile data
   [4], and how a group names it. Not checked: whether Akira's iPhone on mobile data reaches the

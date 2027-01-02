@@ -112,6 +112,12 @@ std::shared_ptr<kannu::win::SessionModel> makeSession(
         fileBesideStorage(".audio-devices"));
     const auto devices = model->devices();
     const auto log = makeCallLog();
+    const auto guestRooms = [devices](const kannu::Account& account,
+                                      std::shared_ptr<kannu::ChatService> service,
+                                      std::shared_ptr<kannu::VoiceRoom> voice) {
+        return makeGuestRooms(account, std::move(service), std::move(voice), devices);
+    };
+    using GuestRoomsFactory = kannu::win::SessionModel::GuestRoomsFactory;
     return std::make_shared<kannu::win::SessionModel>(
         dispatcher,
         [log] {
@@ -123,10 +129,8 @@ std::shared_ptr<kannu::win::SessionModel> makeSession(
          queue = winrt::Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread()] {
             return makeEngine(devices, std::make_shared<CapturedScreenSource>(queue, window));
         },
-        [devices](const kannu::Account& account, std::shared_ptr<kannu::ChatService> service,
-                  std::shared_ptr<kannu::VoiceRoom> voice) {
-            return makeGuestRooms(account, std::move(service), std::move(voice), devices);
-        },
+        kannu::Configuration::showsGuestRooms ? GuestRoomsFactory(guestRooms)
+                                              : GuestRoomsFactory(),
         std::move(model),
         std::make_shared<kannu::win::CallChoicesModel>(
             dispatcher, std::move(talkKeys), fileBesideStorage(".call-choices"),
