@@ -3,9 +3,9 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
-import { TEXTS, changeVolumeOf, connection, inState, peopleInRoom, percent, volumeOf } from '../texts.js';
+import { TEXTS, changeVolumeOf, connection, inState, invited, peopleInRoom, percent, volumeOf } from '../texts.js';
 import {
-  HEARD, beginnings, countsOf, delays, faults, gate, isFirefox, isOff, middle, rates, startCall, until, wait,
+  HEARD, beginnings, countsOf, delays, faults, gate, isFirefox, isOff, kannuIdOf, middle, rates, startCall, until, wait,
 } from './voice.mjs';
 
 const options = { skip: isOff ? 'KANNU_TEST_BROWSER or KANNU_TEST_RELAY is not set' : false };
@@ -18,11 +18,11 @@ let app;
 
 const say = (what, values) =>
   console.log(`  ${what}: ${JSON.stringify(values, (_, one) => (typeof one === 'number' ? Math.round(one * 100) / 100 : one))}`);
-const picture = async (name) => {
+const picture = async (name, shown = page) => {
   if (!pictures) return;
   const kind = isFirefox ? 'firefox' : 'chrome';
-  await page.picture(path.join(pictures, `${name}-${kind}-wide.png`));
-  await page.picture(path.join(pictures, `${name}-${kind}-phone.png`), 390, 844);
+  await shown.picture(path.join(pictures, `${name}-${kind}-wide.png`));
+  await shown.picture(path.join(pictures, `${name}-${kind}-phone.png`), 390, 844);
 };
 const talking = (one) => one >= 45 && one <= 55;
 const bothWays = (found) => ['pageSent', 'appReceived', 'appSent', 'pageReceived'].every((name) => talking(found[name]));
@@ -304,4 +304,36 @@ test('two pages and an app in one room', options, async () => {
   assert.ok(each.every(talking));
   await picture('room-of-three');
   assert.deepEqual([...faults(page), ...faults(second)], []);
+});
+
+test('two people with nothing but the page: one makes a group, invites the other, and they talk', options, async () => {
+  const maker = await call.browser.page(call.address, { isApart: true });
+  await maker.press(TEXTS.newGroup);
+  await maker.type('Friday\n');
+  await maker.press(TEXTS.join);
+  await maker.sees(TEXTS.nobodyElse);
+  // The friend's page comes up in front of the maker's, and Firefox gives the microphone to a page in
+  // front alone, so each joins while it is there.
+  const friend = await call.browser.page(call.address, { isApart: true });
+  const npub = await kannuIdOf(friend);
+  await maker.press(TEXTS.invite);
+  await until('the friend can be invited', async () => {
+    await maker.run(() => (document.querySelector('dialog input').value = ''));
+    await maker.type(`${npub}\n`);
+    await wait(1000);
+    return (await maker.text()).includes(invited('added'));
+  }, 60);
+  await maker.press(TEXTS.close);
+  await friend.press(TEXTS.accept, 60);
+  await friend.press(TEXTS.join);
+  const pages = [maker, friend];
+  await until('they are connected', async () => (await Promise.all(pages.map((one) => one.text()))).every((one) => one.includes(CONNECTED)), 60);
+  const received = async () => (await Promise.all(pages.map(countsOf))).map(([link]) => link.received);
+  const before = await received();
+  await wait(5000);
+  const each = (await received()).map((count, i) => (count - before[i]) / 5);
+  say('packets a second into each page from the other', each);
+  assert.ok(each.every(talking));
+  await picture('room-made-here', maker);
+  assert.deepEqual(pages.flatMap(faults), []);
 });

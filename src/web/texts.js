@@ -203,7 +203,7 @@ export const invited = (outcome) =>
   ({
     added: 'Invited. Your friend is in once they press Accept.',
     alreadyIn: 'They are in this group already, or have not answered their invitation yet.',
-    noKannuId: 'That is not a Kannu ID. It starts with npub1.',
+    noKannuId: 'That is not a Kannu ID, or a part of it is missing. It starts with npub1.',
     isRecoveryKey:
       'That is a recovery key, not a Kannu ID. Whoever has it can read its chats, so it should not be sent to anyone. Ask for the one that starts with npub1.',
     isYou: 'That is your own Kannu ID.',

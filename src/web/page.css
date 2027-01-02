@@ -489,6 +489,10 @@ header .icon-button {
   display: none;
 }
 
+.row:has(.preview:empty) .name {
+  grid-row: 1 / span 2;
+}
+
 /* Who is in a chat's voice room, one on a line under it */
 .inside {
   display: grid;

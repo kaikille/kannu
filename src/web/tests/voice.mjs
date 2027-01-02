@@ -20,6 +20,11 @@ export const faults = (page) =>
 // The app's own hum is this loud, and the browsers' beep or tone louder: decibels below the loudest.
 export const HEARD = 45;
 
+export const kannuIdOf = (page) =>
+  until('the Kannu ID is shown', () =>
+    page.run((label) => document.querySelector(`[aria-label="${label}"]`)?.value, TEXTS.kannuId),
+  );
+
 export async function startCall(name) {
   const server = await serve(0);
   const address = `http://127.0.0.1:${server.address().port}/?relay=${encodeURIComponent(gate.url)}`;
@@ -30,9 +35,7 @@ export async function startCall(name) {
   call.enter = async (isApart) => {
     const page = await browser.page(address, { isApart });
     await page.sees(TEXTS.noChats);
-    const npub = await until('the Kannu ID is shown', () =>
-      page.run((label) => document.querySelector(`[aria-label="${label}"]`)?.value, TEXTS.kannuId),
-    );
+    const npub = await kannuIdOf(page);
     await until('the host can invite the page', async () => (await host.do('invite', { group, member: npub })) === 'added', 60);
     await page.press(TEXTS.accept, 60);
     await page.sees(TEXTS.noMessages);

@@ -310,8 +310,10 @@ of Kannu has a voice room, so Claude reads a new voice channel as a new group. T
   the page is named there alone, so until 2027-01-02 an invitation from one page to another found no
   relay to go to, and the page's core still called the friend added.
 
-Not run in a browser and not online as of 2027-01-02. The tests in Node and over a relay pass: two pages
-meet in the voice room of a group that one of them made, and a friend's app and browser both get in, see
+Not online as of 2027-01-02. In Chrome and in Firefox two people with nothing but the page talk in the
+voice room of a group that one of them made, see
+[What the voice room showed in a browser](#what-the-voice-room-showed-in-a-browser), and over a relay a
+friend's app and browser both get in, see
 [What the test against MDK showed](#what-the-test-against-mdk-showed).
 
 **Text from others** is only ever put in as text, never as HTML: names, chat titles, messages and
@@ -414,12 +416,18 @@ page's last change.
 | No relay | The page says so and shows the chats it has. What is written then reads "Not sent" and goes out with "Send again" once the relay is back |
 | Signing out | The app's side sees the browser gone from the group, and the page starts with a new key |
 | A key the person already has | It signs them in, and one that is none is refused with the reason |
+| A group made on the page, and an invitation to a friend with an app | The group opens with Join and Invite. A Kannu ID with a part missing is refused with the reason, and the friend's app gets the invitation |
 
 On 2027-01-02, with names and after the page's last change, its 15 tests and the 10 of the voice room
 passed in each browser, and the 15 again once the open room had its tiles. One run in Firefox before
 that failed in its last test, on the browser's own message that a connection was interrupted. Firefox
 writes it when an open connection is reset, as the test that shuts the relay can do, and the page from
 before names gives it too, so the tests now let it pass.
+
+Later that day, with New group and Invite, its 16 tests passed twice in each browser, the second time
+after the page's last change. The pictures of the first time led to that change: the name of a chat with
+no messages stood higher than its picture, and a Kannu ID with a part missing was called none, though it
+began as one does.
 
 What these runs found and the tests in Node had not: no message went out, since the page called the
 browser's timers in a way only Node allows, and a note that came and went within a tenth of a second
@@ -440,25 +448,27 @@ Where the two browsers differ:
 The same computer and browsers, 2027-01-01 and 2027-01-02. At one end was the page with the microphone
 that the browser makes up, a beep twice a second in Chrome and a steady tone in Firefox. At the other
 was `kannu-member` with the apps' call engine, over a link inside the one computer. No sound was played,
-and no game ran. The 10 tests of `voice.browser.test.mjs` passed in both browsers. The times are those
-of eight runs in Chrome and six in Firefox, the last three of each with tiles in the open room and the
-last one after the page's last change:
+and no game ran. The 11 tests of `voice.browser.test.mjs` passed in both browsers, the last of them, with
+two people who have nothing but the page, in a run of its own in Firefox. The times are those of ten runs
+in Chrome and eight in Firefox, the last five of each with tiles in the open room and the last one after
+the page's last change:
 
 | What was tried | Chrome | Firefox |
 | --- | --- | --- |
-| From a press of Join until the link stood | 530 to 649 ms | 411 to 620 ms |
+| From a press of Join until the link stood | 528 to 649 ms | 411 to 620 ms |
 | Packets of sound each way | 50 a second, none lost | The same |
-| How long the page holds the sound that arrives, so that late packets still count | About 30 to 39 ms, and 76 ms in one run | 21 to 50 ms |
+| How long the page holds the sound that arrives, so that late packets still count | About 24 to 39 ms, and 76 ms in one run | 21 to 50 ms |
 | From a sound in the page to the same at the app, 40 times a run | 21 to 40 ms in the middle, 71 ms at most | Not measured: a steady tone has no start to time |
-| From an unmute at the app to the sound in the page, 10 times a run | 32 to 45 ms in the middle, 53 ms at most | 24 to 38 ms in the middle, 97 ms at most |
-| From a press of Unmute on the page to the sound at the app | 23 to 469 ms, of which up to half a second is the wait for the next beep | 26 to 77 ms |
+| From an unmute at the app to the sound in the page, 10 times a run | 30 to 45 ms in the middle, 53 ms at most | 24 to 38 ms in the middle, 97 ms at most |
+| From a press of Unmute on the page to the sound at the app | 16 to 469 ms, of which up to half a second is the wait for the next beep | 22 to 77 ms |
 | Muted, and deafened | No packet goes out while muted, none is played while deafened, and the app shows each | The same |
 | A person's volume at 200 percent | Twice as loud, by the page's own gain | The same |
 | Noise suppression off, and another microphone | The page opens the microphone anew and asks for just that. The sound goes on | The same, but the made-up microphone reports neither on nor off |
 | The app leaves and comes back, then the page | The sound is back each time | The same |
 | 25 seconds without the relay | The sound goes on with nothing lost, and the room is whole after it | The same |
-| The page is closed | The app shows it as connecting again after 5 to 7.6 seconds | After 5.1 seconds |
+| The page is closed | The app shows it as connecting again after 5 to 7.6 seconds | After 5 to 5.1 seconds |
 | Two pages and an app in one room | Each page gets 50 packets a second from each of the others | 50 to 55 |
+| Two people with nothing but the page: one makes a group, joins its room and invites the other, who accepts and joins | Each page gets 50 packets a second from the other | 51 |
 | 10 minutes behind another tab, in which the app leaves and comes back 10 times | 50 packets a second each way, none lost, and the link back in 519 to 639 ms | The same, in 518 to 559 ms |
 
 The pictures of the first run with tiles showed the others' pictures higher than one's own, and the open
@@ -477,6 +487,9 @@ and an hour.
 - Firefox puts the page's own addresses into an offer only as made-up names, and Chrome as they are,
   though both had opened a microphone. Not checked: whether Firefox does so with a real microphone too.
   If so, two people in one home may connect in a roundabout way, or not at all.
+- Firefox gives the microphone only to a page in front. A page on which the person pressed Join and then
+  went to another tab before the microphone opened says "Joining" until they come back to it, and then
+  goes on by itself. Once in the room it may be behind another tab.
 - Firefox made no link on a computer with no route to any network, and starts no sound on one with no
   speaker at all, so the tests give it both. Chrome needs neither.
 
