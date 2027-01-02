@@ -454,6 +454,12 @@ test('a voice room that is made here takes a friend who has an app, and both can
   const heading = () => page.run(() => document.querySelector('.content h1').textContent);
   await page.press(TEXTS.newRoom);
   await page.sees(TEXTS.nobodyElse);
+  // The corner says in one line that the person is in, also while nobody else is.
+  const [height, line] = await page.run(() => {
+    const state = document.querySelector('.call-box .call-state');
+    return [state.offsetHeight, parseFloat(getComputedStyle(state).lineHeight)];
+  });
+  assert.ok(height > 0 && height < 2 * line, `${height} px high, with lines of ${line}`);
   await picture('own-room');
   await page.press(TEXTS.invite);
   await page.sees(TEXTS.linkHint);
