@@ -1,8 +1,9 @@
 <p align="center">
-  <img src="src/assets/readme-banner.png" width="600" alt="kannu: everything with your friends, in one app, with encrypted chat, a voice room and screen sharing">
+  <img src="src/assets/screenshot.png" width="838" alt="Kannu in a browser: a chat called Voice with three people in its voice room, each in a tile with their name, and the buttons to mute, deafen and leave under them">
 </p>
 
-Chat and groups run on [Marmot](https://github.com/marmot-protocol/marmot), and calls go
+Kannu is everything with your friends, in one app. Chat and groups run on
+[Marmot](https://github.com/marmot-protocol/marmot), and calls go
 [device to device](src/docs/design.md#relays-and-direct-connections) on WebRTC, all encrypted end
 to end.
 

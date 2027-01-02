@@ -1,5 +1,5 @@
-// Draws the README banner (1280x400, written at twice that) and the repository's social preview
-// card (1280x640) in the app icon's colours, with the Mac icon from the AppIcon set.
+// Draws the repository's social preview card (1280x640) in the app icon's colours, with the Mac icon
+// from the AppIcon set.
 // Run from the repository root, after draw-icon.swift: swift src/assets/make-images.swift
 import CoreGraphics
 import CoreText
@@ -171,10 +171,6 @@ final class Card {
     }
 }
 
-try Card(Layout(
-    width: 1280, height: 400, scale: 2, left: 80, titleSize: 96, titleBaseline: 150,
-    taglineSize: 30, chipSize: 21, textLimit: 900, iconSize: 340, iconCenter: CGPoint(x: 1060, y: 200)
-)).write(to: "readme-banner.png")
 try Card(Layout(
     width: 1280, height: 640, scale: 1, left: 90, titleSize: 132, titleBaseline: 250,
     taglineSize: 38, chipSize: 23, textLimit: 850, iconSize: 430, iconCenter: CGPoint(x: 1040, y: 320)

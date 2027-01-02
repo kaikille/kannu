@@ -82,8 +82,10 @@ root.
   `members.md`, the spec of each of those parts, each file with its sources; `call-tests.md`, the
   plan for testing calls between networks and platforms; `development.md`, what a person sets up
   once.
-- `src/assets/`: the README's banner, the repository's social preview card and `make-images.swift`,
-  which draws both.
+- `src/assets/`: `screenshot.png`, the README's picture of the app, cut from `room-of-three` of the web
+  version's browser tests, whose people are made up; the repository's social preview card, and
+  `make-images.swift`, which draws the card. The README opens with a real screenshot, never a drawn
+  picture (Akira, 2027-01-02).
 
 Each folder below has a `CLAUDE.md` of its own, with its files, its commands and what its tests must
 not do. Read it before any work there, a build or a test included: Claude Code loads it by itself
