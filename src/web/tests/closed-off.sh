@@ -12,6 +12,11 @@
 # temporary folder is deleted after it. Needs bubblewrap, iproute2, PipeWire, WirePlumber and socat.
 set -euo pipefail
 
+if pgrep -f 'reaper SteamLaunch AppId=' >/dev/null; then
+  echo 'A Steam game is running. Run this once it is closed.' >&2
+  exit 1
+fi
+
 port="${KANNU_TEST_RELAY##*:}"
 folder="$(mktemp -d)"
 trap 'kill "$bridge" 2>/dev/null; rm -rf "$folder"' EXIT

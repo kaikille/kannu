@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { BrowserEngine, BrowserLink, chimeSample, received } from '../engine.js';
+import { Spare } from '../quality.js';
 
 const lines = (...parts) => `${parts.flat().join('\r\n')}\r\n`;
 const session = ['v=0', 'o=- 1 2 IN IP4 127.0.0.1', 's=-', 't=0 0', 'a=group:BUNDLE 0 1'];
@@ -31,11 +32,23 @@ test('a description with two audio sections is refused', () => {
 });
 
 test('sound sent twice comes first where the other device can', () => {
-  const first = (formats) => ['m=audio 9 UDP/TLS/RTP/SAVPF ' + formats, 'a=rtpmap:111 opus/48000/2', 'a=rtpmap:63 red/48000/2'];
+  const settings = ['a=rtpmap:111 opus/48000/2', 'a=fmtp:111 maxaveragebitrate=96000', 'a=rtpmap:63 red/48000/2'];
+  const first = (formats) => ['m=audio 9 UDP/TLS/RTP/SAVPF ' + formats, ...settings];
   assert.equal(received(lines(session, first('111 63'), video)), lines(session, first('63 111'), video));
   assert.equal(received(lines(session, first('63 111'), video)), lines(session, first('63 111'), video));
   // A format named and not offered is not added.
   assert.equal(received(lines(session, first('111'), video)), lines(session, first('111'), video));
+});
+
+test('a browser is asked for 96 kbit/s of sound, unless the other side names its own most', () => {
+  const formats = ['m=audio 9 UDP/TLS/RTP/SAVPF 111 0', 'a=rtpmap:111 opus/48000/2', 'a=rtpmap:0 PCMU/8000'];
+  const most = 'maxaveragebitrate=96000';
+  const plain = 'a=fmtp:111 minptime=10;useinbandfec=1';
+  assert.equal(received(lines(session, formats, plain, video)), lines(session, formats, `${plain};${most}`, video));
+  const named = `${plain};maxaveragebitrate=24000`;
+  assert.equal(received(lines(session, formats, named, video)), lines(session, formats, named, video));
+  const [first, opus, other] = formats;
+  assert.equal(received(lines(session, formats, video)), lines(session, first, opus, `a=fmtp:111 ${most}`, other, video));
 });
 
 test('the sounds of the room start and end without a click and never pass the loudest', () => {
@@ -55,6 +68,7 @@ test('the sounds of the room start and end without a click and never pass the lo
 class Media {
   asked = [];
   tracks = [];
+  size = { width: 1920, height: 1080 };
   devices = [
     { kind: 'audioinput', deviceId: 'a', label: 'Desk' },
     { kind: 'audioinput', deviceId: 'b', label: 'Headset' },
@@ -68,13 +82,24 @@ class Media {
     await this.held;
     if (this.refusal) throw this.refusal;
     const track = { readyState: 'live', enabled: true, stop: () => (track.readyState = 'ended') };
+    track.getSettings = () => this.size;
     this.tracks.push(track);
     return { getAudioTracks: () => [track], getVideoTracks: () => [track] };
   };
 }
 const node = () => ({ connect: (next) => next, disconnect() {} });
 const makeContext = () => ({ resume: async () => {}, createMediaStreamSource: node, createAnalyser: node });
-const engineOver = (media) => new BrowserEngine({ iceServers: [], media, makeContext });
+// A page in front on a calm computer, whose camera may send its largest picture.
+const calm = () => {
+  const view = Object.assign(new EventTarget(), {
+    navigator: { maxTouchPoints: 0 },
+    document: Object.assign(new EventTarget(), { visibilityState: 'visible', hasFocus: () => true }),
+    setInterval: () => 1,
+    clearInterval() {},
+  });
+  return new Spare({ view });
+};
+const engineOver = (media, spare = calm()) => new BrowserEngine({ iceServers: [], media, makeContext, spare });
 const speaking = { isMicrophoneClosed: false, microphone: null, suppressesNoise: true };
 const muted = { ...speaking, isMicrophoneClosed: true };
 
@@ -172,7 +197,7 @@ const linkOver = (engine, ...directions) => {
     currentRemoteDescription: {},
     getTransceivers: () => [{ receiver: { track: { kind: 'audio' } }, sender: {} }, ...sections],
   };
-  Object.assign(link, { engine, connection, sections });
+  Object.assign(link, { engine, connection, sections, cameraLine: Promise.resolve() });
   engine.links.add(link);
   return link;
 };
@@ -188,7 +213,7 @@ test('a camera is shown to nobody before it is sent, and only where the other si
   assert.deepEqual(media.asked, [
     {
       audio: false,
-      video: { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30, max: 30 } },
+      video: { width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30, max: 30 } },
     },
   ]);
   assert.equal(friend.sections[1].sender.track, null);
@@ -201,16 +226,43 @@ test('a camera is shown to nobody before it is sent, and only where the other si
   assert.deepEqual([sent(friend), media.tracks[0].readyState], [[null, null], 'ended']);
 });
 
-test('each link gets half the picture once there are more than two', async () => {
-  const engine = engineOver(new Media());
+test('a link gets the largest picture while there is power to spare, and a small one with many', async () => {
+  const media = new Media();
+  const spare = calm();
+  const engine = engineOver(media, spare);
   const links = [linkOver(engine, 'sendrecv', 'sendrecv'), linkOver(engine, 'sendrecv', 'sendrecv')];
-  const sizes = () => links.map((link) => link.sections[1].sender.parameters.encodings[0].scaleResolutionDownBy);
+  const given = async () => {
+    await engine.syncCameras();
+    const sent = links.map((link) => link.sections[1].sender.parameters.encodings[0]);
+    assert.ok(sent.every((one) => one.priority === 'very-low'));
+    return sent.map((one) => [one.scaleResolutionDownBy, one.maxBitrate]);
+  };
   await engine.openCamera(null);
   await engine.sendCamera();
-  assert.deepEqual(sizes(), [1, 1]);
+  assert.deepEqual(await given(), Array(2).fill([1920 / 1888, 4000000]));
+  spare.pressure = 'serious';
+  spare.judge();
+  assert.deepEqual(await given(), [[1.5, 1200000], [1.5, 1200000]]);
   links.push(linkOver(engine, 'sendrecv', 'sendrecv'));
-  await engine.syncCameras();
-  assert.deepEqual(sizes(), [2, 2, 2]);
+  assert.deepEqual(await given(), Array(3).fill([3, 500000]));
+  // A camera that gives a smaller picture than asked is never made larger, and one that is held upright
+  // or has another shape counts by its pixels.
+  links.length = 2;
+  engine.links = new Set(links);
+  for (const [width, height, scale] of [[640, 480, 1], [1080, 1920, 1.5], [1280, 720, 1], [1280, 960, Math.sqrt(4 / 3)]]) {
+    media.size = { width, height };
+    assert.deepEqual(await given(), [[scale, 1200000], [scale, 1200000]]);
+  }
+});
+
+test('a phone opens the smaller picture', async () => {
+  const media = new Media();
+  const spare = calm();
+  spare.isPhone = () => true;
+  const engine = engineOver(media, spare);
+  await engine.openCamera(null);
+  const { width, height } = media.asked[0].video;
+  assert.deepEqual([width.ideal, height.ideal], [1280, 720]);
 });
 
 test('the camera that was picked is opened, and one that opens after its closing is let go', async () => {

@@ -1183,8 +1183,9 @@ Windows by its shared code, and since 2026-12-26 on the Mac and the iPhone. A si
   that: PipeWire lets one on AirPlay play 1750 ms late, read in its `module-raop-sink.c`.
   `webrtc/src/sound_processing.h` sets it. The Mac, the iPhone, Android and the guests' page keep
   what WebRTC or the system gives them.
-- Everything else stays as WebRTC has it: Opus in mono at 32 kbit/s with its own repair of lost
-  packets, 20 ms in a packet, and echo cancellation, noise suppression and gain control on.
+- Everything else stays as WebRTC has it in the apps: Opus in mono at 32 kbit/s, where the web version
+  sends 96, see [The quality follows the computer](web.md#the-quality-follows-the-computer), with its
+  own repair of lost packets, 20 ms in a packet, and echo cancellation, noise suppression and gain control on.
 
 A volume for each person, push to talk and a sound when people come and go, since 2026-12-25, on
 Linux and on Windows by its shared code, and since 2026-12-26 the volume and the sound on Android,
@@ -2467,7 +2468,7 @@ On a link:
 - **The voice comes first.** On a poor connection the faces get smaller or stop before the voice
   suffers, and a shared screen comes before the faces. The size, the picture rate and the bitrate
   are measured before they are set: in a room of six each device sends its face five times. The web
-  version has Claude's first values, which are not measured.
+  version's are in [The quality follows the computer](web.md#the-quality-follows-the-computer).
 
 Tests send made-up pictures. No test opens a camera or brings up the question for permission.
 
@@ -2900,7 +2901,7 @@ are the share of the sound that the other end had to make up:
 - The sound waited 21 ms in the other end's buffer with no loss, either way. With loss it was 30 to
   37 ms before and 37 to 58 now. Delayed by up to 40 ms and with no loss it was 55 and 65.
 - At 48 and 64 kbit/s the voice's spectrum came nearer to that at 256 by 1.1 dB at most in any band.
-  Nobody has listened, so Opus stays at WebRTC's 32.
+  Nobody has listened, so the apps stay at WebRTC's 32. The web version sends 96 since 2027-01-02.
 - WebRTC's processing was on with made-up devices and did its work. Noise at -60 went out 17 dB
   lower than without noise suppression. The loudest of a voice went out 10 to 12 dB louder than
   without gain control. A speaker wired straight into the microphone went out 31 dB lower than

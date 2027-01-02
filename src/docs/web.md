@@ -465,9 +465,8 @@ page's own is Claude's, 2027-01-02, not put to a developer:
   picture stays until the browser has the first one to draw.
 - While the person's own camera is on, the room names those whose Kannu is too old to show it. Today that is
   everyone who is in the room with an app.
-- The picture is taken at 1280 by 720 and 30 a second. Each of up to 2 links gets it whole, with 1.2 Mbit/s at
-  most, and with more links each gets half the width and height and 500 kbit/s. It has the lowest priority
-  beside the voice. These are Claude's judgement, and nothing of them is measured yet.
+- How large the picture goes out follows what the computer has to spare, see [The quality follows the
+  computer](#the-quality-follows-the-computer). It has the lowest priority beside the voice.
 - A browser asks the person before it opens a camera. A camera that is refused, missing, taken by another
   program or unplugged is named in words, and the voice goes on.
 
@@ -476,6 +475,43 @@ other side shows none, half the picture with more than two links, a camera picke
 opened. Against the apps' engine, see [What the test against MDK showed](#what-the-test-against-mdk-showed). With
 the camera that a browser makes up, see [Links and cameras, in a browser](#links-and-cameras-in-a-browser). Not
 run yet: a real camera.
+
+### The quality follows the computer
+
+Akira, 2027-01-02: "can the app crank the quality to maximum on both audio and video if no resources are being
+used?", then "Yes, build it", the answer to "Shall I build the higher quality (a) and test it in Chrome and
+Firefox, with no window or sound?". In (a) the sound goes up to 96 kbit/s for good, the camera to 1920 by 1080
+while the computer is free and Kannu is the window in front, and with three or more others the camera stays small.
+The figures and rules below are Claude's and not put to a developer, and what they rest on is in [Higher
+quality, in a browser](#higher-quality-in-a-browser).
+
+- **The sound is asked for at 96 kbit/s**, in place of WebRTC's 32. The page writes that into the description it
+  is given, before the browser reads it, so it holds for what the page sends to anyone, an app too. An app goes
+  on sending 32.
+- **The camera is opened at 1920 by 1080**, 30 pictures a second, and a phone's at 1280 by 720. It keeps that
+  size, since a change would halt the picture, and what is not sent is scaled away.
+
+| What each link gets | Pixels at most | Mbit/s at most |
+| --- | --- | --- |
+| With power to spare | 1888 by 1062 | 4 |
+| Otherwise | 1280 by 720 | 1.2 |
+| With more than 2 links | 640 by 360 | 0.5 |
+
+- The largest is just under 1920 by 1080. From that size on, a computer with more than 8 threads gets 8 of them
+  for each picture, as WebRTC's own code says in `LibvpxVp8Encoder::NumberOfThreads`, and 3 below it.
+- **There is power to spare** while the page is in view and its window is the one in front, the processor is not
+  under pressure, and the camera's pictures are encoded in good time. When one of these ends, the smaller picture
+  goes out within 3 seconds, and at once when the window is no longer in front. A game in front so always gets
+  the smaller one.
+- The pressure on the processor is what Chrome's [Compute Pressure
+  API](https://developer.mozilla.org/en-US/docs/Web/API/Compute_Pressure_API) tells. Firefox and Safari have none,
+  and [Mozilla has taken no position on it](https://github.com/mozilla/standards-positions/issues/521). Chrome and
+  Firefox both tell how long the pictures took to encode, and more than 5 ms for each and 6 for each million
+  pixels counts as slow. No browser tells how busy the graphics card is.
+- The largest picture comes back 5 seconds after the window is in front again. After a busy computer it comes back
+  after a minute, and after twice as long each time it happens again, up to 10 minutes.
+- On a phone the picture never goes above 1280 by 720.
+- No sender learns that the other person's computer is busy. It decodes the larger picture all the same.
 
 ### The look, from Discord
 
@@ -750,6 +786,62 @@ all mended:
 After the page's last change the recordings show neither of the last two, and a camera with no picture yet,
 held like that, shows the round picture in both browsers.
 
+#### Higher quality, in a browser
+
+On 2027-01-02, on the CachyOS desktop, a processor of 6 cores and 12 threads, both browsers headless.
+
+Sound, in kbit/s of Opus, with a made-up voice from one page to another:
+
+| | Chrome | Firefox |
+| --- | --- | --- |
+| Before | 64, each packet with the one before it | 64, each packet once |
+| Now | 195, each packet with the one before it | 97, each packet once |
+| With the headers of RTP | 218 | 120 |
+| From its made-up microphone to an app on Linux, before and now | 48 and 145, for its beeps | 32 and 96, for its tone |
+
+- A recording that holds nothing above 4 kHz, soft noise and loud noise all took the same. Only digital silence
+  took less. So a poorer microphone does not make it cheaper.
+- That voice, packed by libopus and compared with the original in ten bands, was off by 1.5 dB on average at 32
+  kbit/s, 1.1 at 64, 0.5 at 96, 0.46 at 128 and 0.4 at 256. Nobody has listened.
+- Firefox now opens a connection with about 25 packets that hold no sound, 5 kB in the first 75 ms, to learn how
+  fast it is. It did not before. Nothing of the sound was lost or late by it.
+
+The picture, 8 seconds of a made-up view of a person, packed with VP8 and compared with the original at 1920 by
+1080 by VMAF, where 100 is the same:
+
+| Mbit/s | 1280 by 720 | 1920 by 1080 |
+| --- | --- | --- |
+| 1.2 | 79 | 90 |
+| 2 | 81 | 93 |
+| 2.5 | 82 | 94 |
+| 4 | | 95 |
+| 8 | | 96 |
+
+Cores that the whole browser used while it sent that view to one and to two others and took it apart for them too:
+
+| | Chrome, to one | To two | Firefox, to one | To two |
+| --- | --- | --- | --- | --- |
+| 1280 by 720, 1.2 Mbit/s | 0.8 | 1.2 | 0.9 | 1.4 |
+| 1888 by 1062, 4 Mbit/s | 1.2 | 2.5 | 1.5 | 2.5 |
+| 1920 by 1080, 4 Mbit/s | 1.3 | 7.6 | 1.4 | 7.9 |
+
+- A picture took 3 to 13 ms to encode at the sizes the page uses, and 30 to 60 with every core busy.
+- The size grows as the browser learns how fast the connection is. The largest came after about 21 seconds in
+  Firefox and 27 in Chrome. With the smaller setting, which was the only one until now, the first half minute
+  went out at 853 by 480 at most in both.
+- In the voice room's test the smaller picture went out within 5 seconds of the window no longer being in front,
+  and the largest came back 6 to 8 seconds after it was again. No packet of sound was lost meanwhile. The test
+  tells the page so by an event it makes up.
+- The camera at 1920 by 1080 in place of 1280 by 720 takes about 0.1 of a core more with a webcam's JPEG pictures, and
+  0.2 more where they are scaled down after it.
+
+The 14 tests of the voice room passed in both browsers after the last change, and so did 3 minutes of a call
+behind another tab, with no packet lost. A game ran on the computer meanwhile, against the rule in
+`src/web/CLAUDE.md`, and since then `closed-off.sh` does not start beside one.
+
+Not run: a real camera, a game in front of a call with cameras, a phone, a slower computer and a connection
+between two homes.
+
 Of all these runs:
 
 - These times are of the browsers and the engine alone. A real microphone, a speaker and the way
@@ -778,6 +870,7 @@ come and go. What the page lacks or does in another way:
 | A mute closes the microphone | A mute stops the packets. The microphone stays open with its sound switched off until the person leaves, so the browser's mark for it stays too. Opening it again could ask the person again: Firefox does [once 50 seconds have passed](https://www.mozilla.org/en-US/firefox/88.0/releasenotes/) unless the person had it remember the yes |
 | A test of the microphone and a choice of speaker | None. The sound goes to the speaker the browser uses |
 | A device that quits says so to the room | A closed page has no time to: a `leave` is tried and not sure to arrive. The others see the link lost, as with an app that lost its network |
+| Nothing, since no app has a camera yet | How busy the computer is: Chrome tells it of the processor, Firefox and Safari of nothing, and none of the graphics card. See [The quality follows the computer](#the-quality-follows-the-computer) |
 | The echo canceller, noise suppression and gain control of WebRTC, with Kannu's own settings | The browser's own, the three asked for by name. Where the browser runs on a system that has them, it may use the system's |
 
 - Joining muted asks for no microphone. The browser then hides the device's local address behind a

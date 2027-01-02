@@ -2,6 +2,8 @@
 // each link, and the sounds of the room. A link has an audio section and two for video, the first a
 // screen's and the second a camera's. Nothing is sent on the screen's, and nothing that arrives on
 // it is shown.
+import { PICTURES, Spare, VOICE_BITRATE } from './quality.js';
+
 export const STUN_SERVERS = ['stun:stun.cloudflare.com:3478'];
 const GATHERING_TIMEOUT = 2000;
 // The notes of the two sounds, and how loud they are at most.
@@ -10,26 +12,20 @@ const HIGH = 783.99;
 const CHIME_SECONDS = 0.3;
 const FIRST_NOTE_SECONDS = 0.11;
 const CHIME_AMPLITUDE = 4700 / 32768;
-// The camera's picture as it is taken, and what one link gets of it: with many in the room each
-// gets half the width, since the picture goes out once for everyone there. Not measured yet.
-const CAMERA_PICTURE = {
-  width: { ideal: 1280 },
-  height: { ideal: 720 },
-  frameRate: { ideal: 30, max: 30 },
-};
+// With more links than these each gets a small picture, since it goes out once for everyone there.
 const LINKS_WITH_WHOLE_PICTURE = 2;
-const WHOLE_PICTURE = { scaleResolutionDownBy: 1, maxBitrate: 1200000, priority: 'very-low' };
-const HALF_PICTURE = { scaleResolutionDownBy: 2, maxBitrate: 500000, priority: 'very-low' };
 
 // Another device's description as the browser may have it: one audio section, open both ways, that
 // announces no streams, so that silencing the link silences all it sends. Where the section names
 // RED, which carries each packet's sound twice, it comes first, since a browser sends the first
-// format it knows.
+// format it knows. A browser gives Opus the bits a second that the other side names as its most, so
+// the description is given ours where that side names none.
 export function received(sdp) {
   const lines = sdp.split(/\r\n|\r|\n/);
   let media = '';
   let audioLine = -1;
   let red = null;
+  let opus = null;
   const kept = [];
   for (const line of lines) {
     const section = /^m=\s*(\w*)/i.exec(line);
@@ -41,7 +37,10 @@ export function received(sdp) {
       }
     }
     if (media === 'audio' && /^a=ssrc(-group)?\b/i.test(line)) continue;
-    if (media === 'audio') red ??= /^a=rtpmap:(\d+) red\/48000/i.exec(line)?.[1] ?? null;
+    if (media === 'audio') {
+      red ??= /^a=rtpmap:(\d+) red\/48000/i.exec(line)?.[1] ?? null;
+      opus ??= /^a=rtpmap:(\d+) opus\/48000/i.exec(line)?.[1] ?? null;
+    }
     const isOneWay = /^a=(sendonly|inactive)\s*$/i.test(line);
     kept.push(isOneWay && (media === 'audio' || media === '') ? 'a=sendrecv' : line);
   }
@@ -50,6 +49,13 @@ export function received(sdp) {
     const others = formats.filter((format) => format !== red);
     if (others.length < formats.length)
       kept[audioLine] = [kind, port, protocol, red, ...others].join(' ');
+  }
+  if (opus !== null) {
+    const most = `maxaveragebitrate=${VOICE_BITRATE}`;
+    const settings = kept.findIndex((line) => line.startsWith(`a=fmtp:${opus} `));
+    const format = kept.findIndex((line) => line.startsWith(`a=rtpmap:${opus} `));
+    if (settings < 0) kept.splice(format + 1, 0, `a=fmtp:${opus} ${most}`);
+    else if (!/maxaveragebitrate=/i.test(kept[settings])) kept[settings] += `;${most}`;
   }
   return kept.join('\r\n');
 }
@@ -76,8 +82,11 @@ export class BrowserEngine {
     iceServers = [{ urls: STUN_SERVERS }],
     media = navigator.mediaDevices,
     makeContext = () => new AudioContext({ latencyHint: 'interactive' }),
+    spare = new Spare(),
   } = {}) {
-    Object.assign(this, { iceServers, media, makeContext });
+    Object.assign(this, { iceServers, media, makeContext, spare });
+    spare.onChange = () => this.syncCameras();
+    spare.encoded = () => this.encoded();
     this.links = new Set();
     this.track = null;
     this.isMicrophoneClosed = true;
@@ -199,7 +208,14 @@ export class BrowserEngine {
     const { cameraEnds } = this;
     const isThere = (await this.cameras()).some((one) => one.id === camera);
     if (cameraEnds !== this.cameraEnds) return null;
-    const video = { ...CAMERA_PICTURE };
+    // The camera keeps the size it starts with, since a change of it would halt the picture for a
+    // moment, and what is not sent is scaled away.
+    const isLarge = !this.spare.isPhone();
+    const video = {
+      width: { ideal: isLarge ? 1920 : 1280 },
+      height: { ideal: isLarge ? 1080 : 720 },
+      frameRate: { ideal: 30, max: 30 },
+    };
     if (isThere) video.deviceId = { exact: camera };
     const stream = await this.media.getUserMedia({ audio: false, video });
     const [track] = stream.getVideoTracks();
@@ -210,6 +226,7 @@ export class BrowserEngine {
     if (!track) throw new Error('the camera gave no picture');
     this.camera = track;
     track.onended = () => this.camera === track && this.onCameraEnded();
+    this.spare.start();
     return stream;
   }
 
@@ -220,6 +237,7 @@ export class BrowserEngine {
 
   closeCamera() {
     this.cameraEnds += 1;
+    this.spare.stop();
     this.camera?.stop();
     this.camera = null;
     this.isCameraSent = false;
@@ -228,6 +246,26 @@ export class BrowserEngine {
 
   async syncCameras() {
     await Promise.all([...this.links].map((link) => link.syncCamera().catch(() => {})));
+  }
+
+  // What each link gets of the camera now.
+  picture() {
+    if (this.links.size > LINKS_WITH_WHOLE_PICTURE) return PICTURES.many;
+    return this.spare.isFree ? PICTURES.spare : PICTURES.usual;
+  }
+
+  // What all links encoded of the camera since the last look.
+  async encoded() {
+    const none = { time: 0, pictures: 0, pixels: 0 };
+    const looks = await Promise.all([...this.links].map((link) => link.encoded().catch(() => none)));
+    return looks.reduce(
+      (all, one) => ({
+        time: all.time + one.time,
+        pictures: all.pictures + one.pictures,
+        pixels: all.pixels + one.pixels,
+      }),
+      none,
+    );
   }
 
   // How loud the microphone is, after what the browser does to its sound, or null while closed.
@@ -270,6 +308,7 @@ export class BrowserLink {
     this.isPlaying = true;
     this.isHeld = false;
     this.volume = 100;
+    this.cameraLine = Promise.resolve();
     this.connection = new RTCPeerConnection({ iceServers: engine.iceServers });
     this.player = new Audio();
     this.player.autoplay = true;
@@ -359,21 +398,48 @@ export class BrowserLink {
     return this.cameraSection()?.currentDirection === 'sendrecv';
   }
 
-  // Sends the camera where the other side shows it, or no picture at all.
-  async syncCamera() {
+  // Sends the camera where the other side shows it, or no picture at all. One call waits for the
+  // other, since a browser refuses settings that another change has overtaken.
+  syncCamera() {
+    const done = this.cameraLine.then(() => this.followCamera());
+    this.cameraLine = done.catch(() => {});
+    return done;
+  }
+
+  async followCamera() {
     const sender = this.cameraSection()?.sender;
     if (!sender || this.connection.signalingState === 'closed') return;
-    const { camera, isCameraSent, links } = this.engine;
+    const { camera, isCameraSent } = this.engine;
     const sent = isCameraSent && this.showsCameras() ? camera : null;
     if (sender.track !== sent) await sender.replaceTrack(sent);
     if (!sent) return;
     const parameters = sender.getParameters();
     if (!parameters.encodings?.length) return;
-    Object.assign(
-      parameters.encodings[0],
-      links.size > LINKS_WITH_WHOLE_PICTURE ? HALF_PICTURE : WHOLE_PICTURE,
-    );
+    const { pixels, maxBitrate } = this.engine.picture();
+    const { width = 0, height = 0 } = sent.getSettings();
+    Object.assign(parameters.encodings[0], {
+      scaleResolutionDownBy: Math.max(1, Math.sqrt((width * height) / pixels)),
+      maxBitrate,
+      priority: 'very-low',
+    });
     await sender.setParameters(parameters);
+  }
+
+  // What the link encoded of the camera since the last look: the time in seconds, the pictures and
+  // the pixels. Safari does not say the time.
+  async encoded() {
+    const look = { time: 0, pictures: 0, size: 0 };
+    const reports = (await this.cameraSection()?.sender.getStats()) ?? new Map();
+    for (const report of reports.values()) {
+      if (report.type !== 'outbound-rtp' || !(report.totalEncodeTime > 0)) continue;
+      look.time += report.totalEncodeTime;
+      look.pictures += report.framesEncoded;
+      look.size = report.frameWidth * report.frameHeight;
+    }
+    const last = this.lastEncoded ?? look;
+    this.lastEncoded = look;
+    const pictures = look.pictures - last.pictures;
+    return { time: look.time - last.time, pictures, pixels: pictures * look.size };
   }
 
   // The other side's camera: its picture, and a number that grows with each picture that arrived.

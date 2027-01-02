@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
+import { isDeepStrictEqual } from 'node:util';
 import { TEXTS, changeVolumeOf, connection, deleteQuestion, percent, switchBody, voiceRoomOf, volumeOf, withoutCameras } from '../texts.js';
 import {
   HEARD, beginnings, camerasOf, countsOf, delays, faults, gate, isFirefox, isOff, isWhole, middle, rates, startCall, until,
@@ -34,6 +35,12 @@ const connected = (seconds = 30) =>
     const isSaid = (await page.text()).includes(CONNECTED) && (await isWhole(page));
     return people.length && people.every((one) => one.link === 'connected') && isSaid;
   }, seconds);
+// Firefox opens a connection with some 25 packets that hold no sound, to learn how fast it is, all in its
+// first tenth of a second. So the packets of sound are counted from a second later.
+const settled = async () => {
+  await connected();
+  await wait(1000);
+};
 const appSees = (what, look, seconds) => until(what, async () => look((await call.room()).people[0] ?? {}), seconds);
 const openRoom = (shown = page) => shown.run(() => document.querySelector('.content h1')?.textContent);
 const openDevices = (shown, kind) =>
@@ -270,13 +277,13 @@ test('the app leaves and comes back, and so does the page', options, async () =>
   await call.host.do('room-leave');
   await page.sees(TEXTS.nobodyElse);
   await call.host.do('room-join', { group: call.group });
-  await connected();
+  await settled();
   assert.ok(bothWays(await rates(call, page, 5)));
   await page.press(TEXTS.leave);
   await until('the app is alone', async () => (await call.room()).people.length === 0);
   assert.equal(await openDevices(page, 'streams'), 0, 'a microphone is still open');
   await page.press(ROOM);
-  await connected();
+  await settled();
   assert.ok(bothWays(await rates(call, page, 5)));
 });
 
@@ -441,6 +448,28 @@ test('two people with nothing but the page: one makes a room and sends its link,
   assert.ok(loud.every(talking));
   assert.ok(later.every(({ decoded }, i) => decoded > before[i].decoded));
   await picture('cameras-at-the-friend', friend);
+
+  // The friend's page is in front, so its camera goes out whole, and less of it once it is not.
+  const sendsOf = async (shown) => (await camerasOf(shown)).given;
+  const [whole, less] = [[[1920 / 1888, 4000000]], [[1.5, 1200000]]];
+  const turn = (shown, isInFront) =>
+    shown.run((is) => {
+      document.hasFocus = () => is;
+      dispatchEvent(new Event(is ? 'focus' : 'blur'));
+    }, isInFront);
+  await until('the friend sends the largest picture', async () => isDeepStrictEqual(await sendsOf(friend), whole), 60);
+  await until('it arrives at the maker', async () => (await camerasOf(maker)).arriving.some(([width, height]) => width === 1888 && height === 1062), 60);
+  const beforeTurn = (await countsOf(maker))[0];
+  await turn(friend, false);
+  await until('the friend sends less', async () => isDeepStrictEqual(await sendsOf(friend), less), 5);
+  await until('the maker gets the smaller one', async () => (await camerasOf(maker)).arriving.every(([width]) => width <= 1280), 20);
+  const turned = Date.now();
+  await turn(friend, true);
+  await until('the friend sends the largest again', async () => isDeepStrictEqual(await sendsOf(friend), whole), 60);
+  say('from in front again to the largest picture, in ms', Date.now() - turned);
+  const afterTurn = (await countsOf(maker))[0];
+  say('sound packets lost meanwhile', afterTurn.lost - beforeTurn.lost);
+  say('what each page says of being in front', await Promise.all(pages.map((shown) => shown.run(() => [document.hasFocus(), document.visibilityState]))));
 
   await friend.press(changeVolumeOf(await friend.run(() => document.querySelector('.tiles > li:nth-child(2) .name').textContent)));
   await friend.press(TEXTS.showTheirCamera);

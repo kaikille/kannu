@@ -74,7 +74,10 @@ export const countsOf = (page) =>
       const link = { state: connection.connectionState, sent: 0, received: 0, lost: 0, delay: 0, played: 0, trip: null };
       const reports = [...(await connection.getStats()).values()];
       for (const one of reports) {
-        if (one.type === 'outbound-rtp' && one.kind === 'audio') link.sent += one.packetsSent;
+        if (one.type === 'outbound-rtp' && one.kind === 'audio') {
+          link.sent += one.packetsSent;
+          link.bytes = one.bytesSent;
+        }
         if (one.type === 'inbound-rtp' && one.kind === 'audio') {
           link.received += one.packetsReceived;
           link.lost += one.packetsLost;
@@ -95,9 +98,14 @@ export const countsOf = (page) =>
 // The pictures of cameras that the page has taken apart so far, and how large its links send them.
 export const camerasOf = (page) =>
   page.run(async () => {
-    const found = { decoded: 0, arriving: [], leaving: [] };
+    const found = { decoded: 0, arriving: [], leaving: [], given: [] };
     for (const connection of window.seenByTest.connections) {
       if (connection.connectionState === 'closed') continue;
+      for (const sender of connection.getSenders()) {
+        if (sender.track?.kind !== 'video') continue;
+        const [{ scaleResolutionDownBy, maxBitrate }] = sender.getParameters().encodings;
+        found.given.push([scaleResolutionDownBy, maxBitrate]);
+      }
       for (const one of (await connection.getStats()).values()) {
         if (one.kind !== 'video') continue;
         if (one.type === 'inbound-rtp' && one.framesDecoded) {

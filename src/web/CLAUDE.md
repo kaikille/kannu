@@ -19,7 +19,8 @@ showed. The rules and specs that every app shares are in [src/CLAUDE.md](../CLAU
   and `pseudonyms.js` the name that someone without one gets, as in the apps.
 - `signal.js` and `room.js`: the voice room's events and rules. `watches.js`: how long each link is
   quiet, who speaks and whose camera shows. `choices.js`: mute, deafen, the volumes, the microphone and
-  the camera. `engine.js`: the browser's WebRTC, the one file that touches a microphone or a camera.
+  the camera. `quality.js`: how large the camera goes out, by what the computer has to spare.
+  `engine.js`: the browser's WebRTC, the one file that touches a microphone or a camera.
 - `index.html`, `page.css` and `main.js`: the page, its content security policy and its start.
   `view.js` draws the session's state and hands on what the person does, `dom.js` makes the elements,
   with text only ever as text, `icons.js` the pictures on the buttons, and `texts.js` holds the
@@ -87,7 +88,8 @@ docker rm -f kannu-test-relay
 ```
 
 The page in a browser, beside a member of the apps, with the relay above running. Each run needs a
-yes, see [src/CLAUDE.md](../CLAUDE.md#working-here), and none runs while a game does. The browser is
+yes, see [src/CLAUDE.md](../CLAUDE.md#working-here), and none runs while a game does: `closed-off.sh` stops at
+once when Steam runs one. The browser is
 headless, with a profile of its own that is deleted, a microphone and a camera it makes up itself, a sound
 server of its own that plays nowhere and no way to anything but this computer. It needs bubblewrap, iproute2,
 PipeWire, WirePlumber and socat. For Firefox, name its program in place of Chrome's,
