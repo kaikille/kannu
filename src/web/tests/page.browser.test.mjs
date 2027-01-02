@@ -6,7 +6,7 @@ import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { generateSecretKey, nsecOf, readSecretKey, signerOf } from '../keys.js';
 import { serve } from '../serve.mjs';
-import { TEXTS } from '../texts.js';
+import { TEXTS, invited } from '../texts.js';
 import { AppMember, Browser, faults, gate, isFirefox, isOff, until, wait } from './voice.mjs';
 
 const options = { skip: isOff && 'KANNU_TEST_BROWSER or KANNU_TEST_RELAY is not set' };
@@ -20,6 +20,7 @@ const WORDS = 'the boat leaves at nine';
 const REPLY = 'I bring the coffee';
 const DRAFT = 'never sent this one';
 const NAME = 'Robin of the river';
+const OWN_GROUP = 'Saturday market';
 
 let server;
 let origin;
@@ -443,6 +444,35 @@ test('a key the person already has signs them in', options, async () => {
   await page.type(`${nsecOf(key)}\n`);
   await page.sees(TEXTS.noChats, 90);
   await until('the page has the other key', async () => (await value(TEXTS.kannuId)) === signerOf(key).npub);
+});
+
+test('a group that is made here takes a friend who has an app', options, async () => {
+  const hasFocus = (name) => page.run((wanted) => document.activeElement.closest('label')?.innerText === wanted, name);
+  await page.press(TEXTS.newGroup);
+  await until('the name can be typed', () => hasFocus(TEXTS.groupName));
+  await picture('new-group');
+  await page.type(`${OWN_GROUP}\n`);
+  await page.sees(TEXTS.noMessages);
+  await picture('own-group');
+  await page.press(TEXTS.invite);
+  await until('the Kannu ID can be typed', () => hasFocus(TEXTS.friendsKannuId));
+  await page.type('npub1nobody\n');
+  await page.sees(invited('noKannuId'));
+  await picture('invite-wrong');
+  await page.run(() => (document.querySelector('dialog input').value = ''));
+  await page.type(`${host.npub}\n`);
+  await page.sees(invited('added'));
+  await picture('invite-sent');
+  await page.press(TEXTS.close);
+  const own = await until('the friend has the invitation', async () => (await host.do('invitations')).find((one) => one !== group));
+  await host.do('accept', { group: own });
+  await host.do('send', { group: own, text: WORDS });
+  await page.sees(WORDS);
+  await page.press(TEXTS.message);
+  await page.type(`${REPLY}\n`);
+  await until('the friend reads the page', async () =>
+    (await host.do('events', { group: own })).some((one) => one.content === REPLY),
+  );
   assert.deepEqual(faults(page), []);
   assert.deepEqual(await page.run(() => window.seenByTest.violations), []);
 });

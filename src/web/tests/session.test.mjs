@@ -58,6 +58,96 @@ test('an invitation is accepted, and texts go both ways and are counted', async 
   assert.deepEqual([again.state.chats[0].unread, again.state.chats[0].draft], [0, 'and th']);
 });
 
+test('a group is made, and a friend invited by their Kannu ID meets its maker in the voice room', async (t) => {
+  const relay = new MemoryRelay();
+  const [ann, ben] = [await new Browser(t, relay).open(), await new Browser(t, relay).open()];
+  await Promise.all([isDone(ann), isDone(ben)]);
+  const { group } = await ann.createGroup('  Friday ');
+  const [chat] = ann.state.chats;
+  assert.deepEqual([chat.id, chat.name, chat.memberCount, chat.canInvite], [group, 'Friday', 1, true]);
+  assert.equal(await ann.invite(group, ` ${ben.state.account.npub.toUpperCase()}\n`), 'added');
+  await until('the invitation is there', () => ben.state.invitations.length, 5);
+  assert.equal(await ann.invite(group, ben.state.account.npub), 'alreadyIn');
+  assert.equal(await ben.accept(ben.state.invitations[0].id), group);
+  // Who was invited is no admin.
+  assert.equal(ben.state.chats[0].canInvite, false);
+  await Promise.all([ann.join(group), ben.join(group)]);
+  await until('they meet', () => [ann, ben].every(({ state }) => state.room.participants.length === 1), 5);
+  await Promise.all([ann.room.leave(), ben.room.leave()]);
+});
+
+test('a group without a name is not made, and nobody is invited by what is no Kannu ID', async (t) => {
+  const relay = new MemoryRelay();
+  const page = await new Browser(t, relay).open();
+  await isDone(page);
+  assert.deepEqual(await page.createGroup(' \u202e '), { problem: 'noName' });
+  assert.deepEqual(await page.createGroup('a'.repeat(61)), { problem: 'tooLong' });
+  assert.equal(page.state.chats.length, 0);
+  const { group } = await page.createGroup('Friday');
+  const { npub, id } = page.state.account;
+  const stranger = signerOf(generateSecretKey());
+  const secret = page.secretKey();
+  const outcomes = [
+    ['', 'noKannuId'],
+    ['Sam', 'noKannuId'],
+    [id, 'noKannuId'],
+    [npub.slice(0, -1), 'noKannuId'],
+    [`my key: ${secret}`, 'isRecoveryKey'],
+    [npub, 'isYou'],
+    [`nostr:${npub}`, 'isYou'],
+    [stranger.npub, 'notReachable'],
+  ];
+  for (const [typed, outcome] of outcomes) assert.equal(await page.invite(group, typed), outcome, typed.slice(0, 5));
+  relay.down();
+  assert.equal(await page.invite(group, stranger.npub), 'failed');
+  assert.ok(!page.lines.some((line) => line.includes(secret) || line.includes(stranger.npub)));
+});
+
+test('whom an invitation cannot reach is not left among the members', async (t) => {
+  const relay = new MemoryRelay();
+  const [ann, ben] = [await new Browser(t, relay).open(), await new Browser(t, relay).open()];
+  await Promise.all([isDone(ann), isDone(ben)]);
+  const { group } = await ann.createGroup('Friday');
+  const { npub, id } = ben.state.account;
+  const isList = (event) => event.kind === 10050 && event.pubkey === id;
+  const list = relay.events.find(isList);
+  relay.events = relay.events.filter((event) => !isList(event));
+  const { epoch } = ann.member.group(group);
+  assert.equal(await ann.invite(group, npub), 'noInboxRelay');
+  assert.deepEqual([ann.member.group(group).epoch, ann.state.chats[0].memberCount], [epoch, 1]);
+  relay.events.push(list);
+  relay.refused.add(1059);
+  assert.equal(await ann.invite(group, npub), 'notDelivered');
+  assert.equal(ann.state.chats[0].memberCount, 1);
+  assert.equal(ben.state.invitations.length, 0);
+  relay.refused.clear();
+  assert.equal(await ann.invite(group, npub), 'added');
+  await until('the invitation is there', () => ben.state.invitations.length, 5);
+  await ben.accept(ben.state.invitations[0].id);
+  await ann.send(group, 'hello');
+  await until('the text is there', () => text(ben, group).includes('hello'), 5);
+});
+
+test('an invitation reaches each browser that a friend signed in to', async (t) => {
+  const relay = new MemoryRelay();
+  const [ann, one, other] = [new Browser(t, relay), new Browser(t, relay), new Browser(t, relay)];
+  const [host, first] = [await ann.open(), await one.open()];
+  await Promise.all([isDone(host), isDone(first)]);
+  other.marks.setItem(MARK, JSON.stringify({ left: {} }));
+  const second = await other.open();
+  await second.useKey(first.secretKey());
+  await isDone(second);
+  const { group } = await host.createGroup('Friday');
+  assert.equal(await host.invite(group, first.state.account.npub), 'added');
+  for (const page of [first, second]) {
+    await until('the invitation is there', () => page.state.invitations.length, 5);
+    await page.accept(page.state.invitations[0].id);
+  }
+  assert.equal(host.state.chats[0].memberCount, 2);
+  await host.send(group, 'hello');
+  await until('both read it', () => [first, second].every((page) => text(page, group).includes('hello')), 5);
+});
+
 test('a message dated ahead is read once and hides nothing that comes after it', async (t) => {
   const { ann, ben, group, other } = await pair(t);
   await ben.accept(ben.state.invitations[0].id);

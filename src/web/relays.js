@@ -210,8 +210,10 @@ const later = (filters, since) =>
   );
 
 export class Relays {
-  // `lookup` names the relays asked for other people's lists beside those given with a call.
+  // `lookup` names the relays asked for other people's lists beside those given with a call, and `home`
+  // the page's own, where an account made here has its lists.
   constructor({
+    home = [],
     lookup = [],
     allowsLoopback = false,
     makeSocket = (address) => new WebSocket(address),
@@ -222,7 +224,7 @@ export class Relays {
     refusedDelay = 30000,
     quietLimit = QUIET_LIMIT,
   } = {}) {
-    Object.assign(this, { lookup, allowsLoopback, makeSocket, now, log });
+    Object.assign(this, { home, lookup, allowsLoopback, makeSocket, now, log });
     Object.assign(this, { answerTimeout, retryDelays, refusedDelay, quietLimit });
     this.connections = new Map();
     this.nextId = 0;
@@ -338,8 +340,9 @@ export class Relays {
     );
   }
 
+  // The relays that take invitations for an account, none when it names none.
   async getUserInboxRelays(pubkey) {
-    const list = await this.newest(INBOX_RELAY_LIST, pubkey);
+    const list = await this.newest(INBOX_RELAY_LIST, pubkey, this.home);
     return list ? relaysNamed(list, 'relay', this.allowsLoopback) : [];
   }
 }

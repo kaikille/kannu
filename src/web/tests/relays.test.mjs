@@ -44,6 +44,23 @@ test('a list that nobody signed is not taken for the account\'s', async (t) => {
   assert.equal((await connect(t, relay).newest(0, signer.id, [address])).content, 'mine');
 });
 
+test('the relays for an invitation are found where the page has its lists, also when others know none', async (t) => {
+  const [home, other] = [new MemoryRelay(), new MemoryRelay()];
+  const sockets = { 'ws://127.0.0.1:1': home, 'ws://127.0.0.1:2': other };
+  const relays = new Relays({
+    home: ['ws://127.0.0.1:1'],
+    lookup: ['ws://127.0.0.1:2'],
+    allowsLoopback: true,
+    makeSocket: (address) => Object.entries(sockets).find(([one]) => address.startsWith(one))[1].makeSocket(),
+  });
+  t.after(() => relays.close());
+  const signer = signerOf(generateSecretKey());
+  assert.deepEqual(await relays.getUserInboxRelays(signer.id), []);
+  const list = { kind: 10050, created_at: 1, content: '', tags: [['relay', 'ws://127.0.0.1:1']] };
+  await relays.publish(['ws://127.0.0.1:1'], await signer.signEvent(list));
+  assert.equal((await relays.getUserInboxRelays(signer.id)).length, 1);
+});
+
 test('a relay that is gone, silent or refuses fails the send, and never hangs', async (t) => {
   const relay = new MemoryRelay();
   const relays = connect(t, relay);

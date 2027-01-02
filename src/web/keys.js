@@ -55,4 +55,14 @@ export function readSecretKey(text) {
   }
 }
 
+// The account that a Kannu ID names, as 64 hex digits. Null for anything else, a secret key included.
+export function readKannuId(text) {
+  try {
+    const { type, data } = nip19.decode(text.trim().replace(/^nostr:/i, '').toLowerCase());
+    return type === 'npub' ? data : null;
+  } catch {
+    return null;
+  }
+}
+
 export const nsecOf = (secretKey) => nip19.nsecEncode(secretKey);

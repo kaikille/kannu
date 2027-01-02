@@ -1,6 +1,6 @@
 // What MDK does by itself with an account's devices, seen by the page's core: it activates 0x800d in
 // an older group, and links and unlinks a second device of a member who is no admin. Then an admin
-// who invites a second device. It runs only with KANNU_TEST_RELAY.
+// who invites a second device, and a page that invites both at once. It runs only with KANNU_TEST_RELAY.
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { Scene, inScene, requires } from './crafter.mjs';
@@ -92,5 +92,39 @@ describe('MDK\'s own changes to devices', { concurrency: true, skip: !relay }, (
     await until('the app reads the browser', async () =>
       (await first.do('events', { group })).some((e) => e.content === 'from the browser'),
     );
+  });
+
+  test('a page invites a friend who has an app and a browser, and an app in the group follows', async (t) => {
+    const [host, witness, app] = [await WebMember.start('host'), await AppMember.start('witness'), await AppMember.start('app')];
+    const browser = await WebMember.start('browser', { key: Uint8Array.from(Buffer.from(app.key, 'hex')) });
+    for (const one of [host, witness, app, browser]) t.after(() => one.stop());
+    const group = await host.member.create('Friday');
+    assert.equal(await host.member.invite(group, witness.id), 'added');
+    await until('the witness has its invitation', async () => (await witness.do('invitations')).includes(group));
+    await witness.do('accept', { group });
+
+    const { epoch } = host.roster(group);
+    assert.equal(await host.member.invite(group, app.id), 'added');
+    // Both devices came in with one commit.
+    assert.equal(host.roster(group).epoch, epoch + 1);
+    await until('the app has its invitation', async () => (await app.do('invitations')).includes(group));
+    await app.do('accept', { group });
+    const invitation = await until('the browser has its invitation', async () =>
+      (await browser.member.invitations()).find((one) => one.group === group),
+    );
+    await browser.member.accept(invitation.id);
+
+    await host.member.sendText(group, 'from the host');
+    await browser.member.sendText(group, 'from the browser');
+    await app.do('send', { group, text: 'from the app' });
+    for (const text of ['from the host', 'from the browser', 'from the app']) {
+      const isIn = (events) => events.some((event) => event.content === text);
+      // An app's member does not list what it sent itself.
+      for (const one of [witness, app].filter(({ name }) => !text.endsWith(name)))
+        await until(`${one.name} reads "${text}"`, async () => isIn(await one.do('events', { group })));
+      for (const one of [host, browser].filter(({ name }) => !text.endsWith(name)))
+        await until(`${one.name} reads "${text}"`, () => isIn(one.events));
+    }
+    assert.deepEqual((await witness.roster(group)).devices, { [host.id]: 1, [witness.id]: 1, [app.id]: 2 });
   });
 });

@@ -110,7 +110,7 @@ export class WebMember {
     this.store = await Store.open({ databases: this.databases });
     if (!this.store.value('account')) await this.store.setValue('account', this.first);
     const { key, slot } = this.store.value('account');
-    this.relays = new Relays({ lookup: [relay], allowsLoopback: true, log: (line) => this.note(line) });
+    this.relays = new Relays({ home: [relay], lookup: [relay], allowsLoopback: true, log: (line) => this.note(line) });
     this.member = new Member({
       signer: signerOf(key),
       database: this.store.marmot,

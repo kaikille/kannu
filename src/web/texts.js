@@ -35,9 +35,19 @@ export const TEXTS = {
   pickAChat: 'Pick a chat',
   noChats: 'No chats yet',
   startTitle: 'Your chats show up here',
-  startHint: 'Send your Kannu ID to a friend who has the Kannu app, and they can invite you.',
+  startHint: 'Make a group and invite your friends, or send a friend your Kannu ID so that they can invite you.',
   secondDevice:
     'If you use this account in an app too, this browser counts as a new device of yours. In each group, an admin other than you has to invite it from an app.',
+  newGroup: 'New group',
+  newGroupHint: 'A group has a chat and a voice room. You can invite your friends once it is made.',
+  groupName: 'Name of the group',
+  create: 'Create',
+  creating: 'Creating',
+  invite: 'Invite',
+  inviting: 'Inviting',
+  inviteHint:
+    "Paste your friend's Kannu ID. They get it by opening kannu.taitoakaikille.fi and pressing Copy Kannu ID. In the Kannu app it is called a public key.",
+  friendsKannuId: "Friend's Kannu ID (npub1...)",
   invitations: 'Invitations',
   accept: 'Accept',
   decline: 'Decline',
@@ -126,6 +136,7 @@ export const TEXTS = {
   signOut: 'Sign out',
 
   cancel: 'Cancel',
+  close: 'Close',
   ok: 'OK',
   signOutQuestion: 'Sign out of this browser?',
   signOutBody:
@@ -178,6 +189,28 @@ export const nameProblem = (why) =>
   why === 'tooLong'
     ? `A name can have ${LONGEST} characters at most.`
     : 'Your name was not saved. Check your connection and try again.';
+
+// Why a group was not made.
+export const groupProblem = (why) =>
+  ({
+    noName: 'Give the group a name.',
+    tooLong: `A name can have ${LONGEST} characters at most.`,
+  })[why] ?? 'The group was not made. Try again.';
+
+export const inviteTo = (name) => `Invite to ${name}`;
+// What came of an invitation.
+export const invited = (outcome) =>
+  ({
+    added: 'Invited. Your friend is in once they press Accept.',
+    alreadyIn: 'They are in this group already, or have not answered their invitation yet.',
+    noKannuId: 'That is not a Kannu ID. It starts with npub1.',
+    isRecoveryKey:
+      'That is a recovery key, not a Kannu ID. Whoever has it can read its chats, so it should not be sent to anyone. Ask for the one that starts with npub1.',
+    isYou: 'That is your own Kannu ID.',
+    notReachable: 'They cannot be invited yet. Ask them to open Kannu, then try again.',
+    noInboxRelay: 'They cannot be invited yet. Ask them to open Kannu, then try again.',
+    needsAppUpdate: 'Their Kannu is too old for this group. Ask them to update it, then try again.',
+  })[outcome] ?? 'The invitation did not go out. Check your connection and try again.';
 
 export const person = ({ name, isOwnAccount }) =>
   isOwnAccount ? 'You, on another device' : name || 'A member';

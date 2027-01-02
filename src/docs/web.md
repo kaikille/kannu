@@ -264,8 +264,10 @@ apps.
 
 A person gives themselves a name in the settings, which the card on their picture leads to. Akira,
 2027-01-02: "sure. also i can create a voice channel. lets do that next", the answer to "Shall I build
-choosing your own name on the web page next?". No app has it yet. How it works is Claude's, 2027-01-02,
-not put to a developer:
+choosing your own name on the web page next?". Claude took the voice channel in those words for the one
+in Discord that Akira had made for a look at it, and learned later that day that the page needs one of its
+own, see "Making a group and inviting to it" below. No app lets a person pick a name yet. How it works is
+Claude's, 2027-01-02, not put to a developer:
 
 - The name goes into the public profile, a Nostr event of kind 0, as both its `name` and its
   `display_name`, as MDK writes the two. The page says beside the field that anyone can look it up.
@@ -283,6 +285,35 @@ not put to a developer:
 - Tested in Node, beside the apps' library over a relay, and in Chrome and Firefox, see
   [What the page showed in a browser](#what-the-page-showed-in-a-browser).
 
+**Making a group and inviting to it.** Akira, 2027-01-02, about the page online: "cant hop on a new voice
+channel and invite a new person". The page showed neither until then, though its core had both. Every group
+of Kannu has a voice room, so Claude reads a new voice channel as a new group. The rest is Claude's,
+2027-01-02, not put to a developer, with the rules of the apps where they have one:
+
+- "New group", a plus beside the heading of the chats, asks for a name alone. The group opens once it is
+  made, with Join over its chat. Someone with no chats has the same button in their place.
+- A group needs a name. It is cleaned as people's names are, and one of more than 60 characters is refused.
+- "Invite", at the top of a chat, is there for the group's admins alone, as [in the apps](members.md). Who
+  makes a group is its admin.
+- It takes the friend's Kannu ID. The friend needs Kannu, an app or this page, and the question says where
+  to get it. It stays open after an invitation, so that one friend after another can be invited.
+- A recovery key that is pasted there is refused with a warning. It is not sent or logged.
+- The group lists a friend from the moment they are invited, before they accept. So before the page adds
+  them it looks for the relays that take their invitations, and adds nobody it has no such relay for.
+  When the invitation then reaches none of them, the page takes the friend out again and says that it did
+  not go out. If that fails too, the friend stays listed without an invitation, and inviting them again
+  says that they are in the group already.
+- An invitation goes to every device of the friend, as MDK does it: each KeyPackage of the last 30 days
+  that fits the group, 20 at most and one for each device, in one commit. With none that recent it goes to
+  the newest that fits.
+- A friend's list of relays for invitations is looked for on the page's own relay too. An account made on
+  the page is named there alone, so until 2027-01-02 an invitation from one page to another found no
+  relay to go to, and the page's core still called the friend added.
+
+Not run in a browser and not online as of 2027-01-02. The tests in Node and over a relay pass: two pages
+meet in the voice room of a group that one of them made, and a friend's app and browser both get in, see
+[What the test against MDK showed](#what-the-test-against-mdk-showed).
+
 **Text from others** is only ever put in as text, never as HTML: names, chat titles, messages and
 what a relay answers. An address in a message is a link by the rules of The chat, opens in a new tab
 and tells the site it leads to nothing of where it was. Control characters and marks that turn the
@@ -291,7 +322,8 @@ direction of text are taken out of names and titles.
 What the page lacks beside the apps:
 
 - Lines about the group in a chat, such as "Sam added Alex".
-- Making a group, inviting to one and removing from one: the core has them, the page shows none.
+- Removing someone from a group, and giving it another name or another admin: the page shows none of them.
+- Adding a new device of someone who is in the group already. An admin does that from an app.
 - Push to talk, the test of the microphone and picking a speaker, see
   [What a browser cannot do in the voice room](#what-a-browser-cannot-do-in-the-voice-room).
 - Watching or sharing a screen, which is the round after this one, and nothing on the page says
@@ -330,8 +362,8 @@ What follows is Claude's, 2027-01-01, not put to a developer:
 - A picture is the first letter of the name on one of eight colours that the account's or the group's
   id picks. White on each of them has a contrast of at least 4.9 to 1. No profile's own picture is
   loaded, as in the apps: its address would tell a server who looks at whom.
-- Someone with no chats sees in their place what to do: send the Kannu ID to a friend with the Kannu app,
-  with the button that copies it.
+- Someone with no chats sees in their place what to do: make a group, or send the Kannu ID to a friend, with
+  a button for each.
 - The settings open beside the list and not over the page, and hold the person, the Kannu ID, the
   recovery key, staying signed in and leaving for another account.
 - There is no strip of servers, no choice of a state and no badges, since Kannu has none of them. In
@@ -632,7 +664,7 @@ passes when both take the commit or both refuse it, and end at the same epoch wi
 | `rules.relay.test.mjs` | 6 | 43 commits, each taken by both or refused by both: by a member who is no admin, by an admin, and in a group without the component |
 | `commits.relay.test.mjs` | 10 | 62 commits on [what MLS asks of one](#what-mls-asks-of-a-commit): 41 that both refuse, 20 that both take, and a KeyPackage past its end, which the page alone takes |
 | `races.relay.test.mjs` | 9 | Which of two commits made at once stands, in both orders of arrival, and who may invite |
-| `devices.relay.test.mjs` | 3 | MDK turns the component on in an older group, and a member who is no admin links a second device with MDK's own linking and takes it out again. The page follows both. An admin in an app invites the browser of a member who has an app already, and the two devices read each other |
+| `devices.relay.test.mjs` | 4 | MDK turns the component on in an older group, and a member who is no admin links a second device with MDK's own linking and takes it out again. The page follows both. An admin in an app invites the browser of a member who has an app already, and the two devices read each other. A page invites a friend who has an app and a browser, with one commit, both get in, and an app that was in the group follows (2027-01-02) |
 | `leaving.relay.test.mjs` | 5 | The browser member leaves, as an admin beside another too, and nobody can invite it any more once it took its KeyPackage back. The only admin of a group with others in it is not let go |
 
 - Beside these, `marmot-ts`'s own tests run over the changed copy, with those of Kannu's change:

@@ -3,7 +3,7 @@
 // calls it. "What the page shows" in src/docs/web.md has the rules.
 import { Chats } from './chats.js';
 import { Choices } from './choices.js';
-import { generateSecretKey, nsecOf, readSecretKey, signerOf } from './keys.js';
+import { generateSecretKey, nsecOf, readKannuId, readSecretKey, signerOf } from './keys.js';
 import { Member } from './member.js';
 import { Names, cleanName, isTooLong, shownName } from './names.js';
 import { Relays } from './relays.js';
@@ -228,7 +228,7 @@ export class Session {
   async load(account) {
     const { home, lookup, allowsLoopback } = this.settings;
     const { log } = this;
-    this.relays = new Relays({ lookup, allowsLoopback, log, ...this.settings.relays });
+    this.relays = new Relays({ home, lookup, allowsLoopback, log, ...this.settings.relays });
     const signer = signerOf(account.secretKey);
     const { relays, store } = this;
     this.member = new Member({ signer, database: store.marmot, slot: account.slot, relays, home, log });
@@ -379,6 +379,7 @@ export class Session {
       const { id, isIn } = group;
       return {
         id, isIn, unread, draft,
+        canInvite: isIn && group.admins.includes(this.member.id),
         name: shownName(group.name),
         memberCount: group.members.length,
         last: last && { ...last, sender: this.names.of(last.sender) },
@@ -415,6 +416,35 @@ export class Session {
   }
 
   // What the person does
+
+  // Makes a group with the name that was typed. Resolves to { group } with its id, or to { problem }:
+  // noName, tooLong or notMade.
+  async createGroup(typed) {
+    const name = cleanName(typed);
+    if (!name) return { problem: 'noName' };
+    if (isTooLong(name)) return { problem: 'tooLong' };
+    try {
+      return { group: await this.member.create(name) };
+    } catch (error) {
+      this.log(`a group was not made: ${error.message}`);
+      return { problem: 'notMade' };
+    }
+  }
+
+  // Invites the account whose Kannu ID was typed. Resolves to added, or to why nobody was: noKannuId,
+  // isRecoveryKey, isYou, failed, or what Member's invite says.
+  async invite(group, typed) {
+    if (/nsec1/i.test(typed)) return 'isRecoveryKey';
+    const account = readKannuId(typed);
+    if (!account) return 'noKannuId';
+    if (account === this.member.id) return 'isYou';
+    try {
+      return await this.member.invite(group, account);
+    } catch (error) {
+      this.log(`an invitation failed: ${error.message}`);
+      return 'failed';
+    }
+  }
 
   async accept(id) {
     let group;

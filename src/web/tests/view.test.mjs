@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { shortKey } from '../names.js';
 import { MARK } from '../session.js';
-import { TEXTS, changeVolumeOf, connection, inState, nameProblem, percent } from '../texts.js';
+import { TEXTS, changeVolumeOf, connection, groupProblem, inState, invited, nameProblem, percent } from '../texts.js';
 import { View } from '../view.js';
 import { listeners, pressKeys } from './document.mjs';
 import { Browser, isDone, pair, quick, text } from './pages.mjs';
@@ -216,6 +216,72 @@ test('a name is typed in the settings, and what is typed stays until it is saved
   // A name from another device comes into a field that nobody typed in.
   await session.names.take([{ pubkey: session.member.id, created_at: 4e9, content: '{"name":"Alex"}' }]);
   assert.deepEqual([heading(), input.value], ['Alex', 'Alex']);
+});
+
+test('a first group is made from the empty page, and a friend is invited at the top of its chat', async (t) => {
+  const relay = new MemoryRelay();
+  const friend = await new Browser(t, relay).open();
+  const page = await opened(new Browser(t, relay));
+  await Promise.all([isDone(friend), isDone(page.session)]);
+  const { view, session, dialogs } = page;
+  const { npub } = friend.state.account;
+  const form = () => dialogs.querySelector('.asking');
+  const isSaid = (words) => form().children.some((one) => !one.hidden && one.textContent === words);
+  const type = (written) => {
+    form().querySelector('input').value = written;
+    return form().fire('submit');
+  };
+  await view.content.button(TEXTS.newGroup).press();
+  assert.equal(document.activeElement, form().querySelector('input'));
+  await type(' ');
+  assert.ok(isSaid(groupProblem('noName')));
+  const making = type('Friday');
+  assert.ok(form().button(TEXTS.creating));
+  // A second press meanwhile does nothing.
+  await form().fire('submit');
+  await making;
+  // The question is gone, and the group is open with its voice room at hand.
+  assert.deepEqual([form(), session.state.chats.length, view.open], [null, 1, session.state.chats[0].id]);
+  assert.ok(view.content.button(TEXTS.join));
+  await page.press(TEXTS.invite);
+  await type(session.secretKey());
+  assert.ok(isSaid(invited('isRecoveryKey')));
+  assert.equal(form().querySelector('input').value, '');
+  await type('Sam');
+  assert.ok(isSaid(invited('noKannuId')) && !isSaid(invited('isRecoveryKey')));
+  assert.equal(form().querySelector('input').value, 'Sam');
+  const inviting = type(npub);
+  assert.ok(form().button(TEXTS.inviting));
+  await inviting;
+  // It stays open for the next friend.
+  assert.ok(isSaid(invited('added')) && !isSaid(invited('noKannuId')));
+  assert.equal(form().querySelector('input').value, '');
+  await page.press(TEXTS.close);
+  await until('the invitation is there', () => friend.state.invitations.length, 5);
+  // With a chat there, the plus over the list makes the next one.
+  await view.list.button(TEXTS.newGroup).press();
+  await type('Saturday');
+  assert.equal(session.state.chats.length, 2);
+});
+
+test('a group that was made after its question was closed waits in the list', async (t) => {
+  const page = await opened(new Browser(t, new MemoryRelay()));
+  await isDone(page.session);
+  await page.view.list.button(TEXTS.newGroup).press();
+  const form = page.dialogs.querySelector('.asking');
+  form.querySelector('input').value = 'Friday';
+  const making = form.fire('submit');
+  await page.press(TEXTS.cancel);
+  await making;
+  assert.deepEqual([page.session.state.chats.length, page.view.open], [1, null]);
+});
+
+test('only an admin is offered to invite', async (t) => {
+  const { ann, page, group } = await together(t);
+  assert.ok(!page.button(TEXTS.invite));
+  const other = drawn(ann);
+  other.view.show(group);
+  assert.ok(other.button(TEXTS.invite));
 });
 
 test('with a chat comes one piece of advice at a time, until each is settled', async (t) => {

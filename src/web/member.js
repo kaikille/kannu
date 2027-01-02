@@ -6,10 +6,12 @@ import {
   Proposals,
   createApplicationMessageIntent,
   createInboxRelayListEvent,
+  createInviteIntent,
   createNip65RelayListEvent,
   deserializeApplicationData,
   filterDeletedKeyPackages,
   getEventHash,
+  getKeyPackage,
   getNip65Relays,
   selectCurrentKeyPackages,
 } from './build/marmot.js';
@@ -17,6 +19,10 @@ import { relayAddress, relaysNamed } from './relays.js';
 
 export const KIND = { profile: 0, deletion: 5, chat: 9, relays: 10002, inbox: 10050, keyPackage: 30443 };
 const CLIENT_NAME = 'kannu-web';
+// An invitation goes to the devices whose KeyPackage is this recent, in seconds, and to no more of them
+// than this, as in MDK.
+const RECENT = 30 * 24 * 60 * 60;
+const MOST_DEVICES = 20;
 
 // The fields of a profile, none where it is missing or is no profile.
 function fieldsOf(profile) {
@@ -219,9 +225,12 @@ export class Member {
     return group.idStr;
   }
 
-  // Invites an account by its KeyPackage. It resolves to added, notReachable when the account has
-  // published none, or needsAppUpdate when none of them fits the group.
+  // Invites an account with each of its devices. It resolves to added, or to why nobody was:
+  // alreadyIn, notReachable when the account has published no KeyPackage, needsAppUpdate when none of
+  // them fits the group, noInboxRelay when it names no relay for invitations, or notDelivered when
+  // none of those took one.
   async invite(groupId, account) {
+    if (this.group(groupId)?.members.includes(account)) return 'alreadyIn';
     const list = await this.relays.newest(KIND.relays, account, this.home);
     const theirs = this.writtenTo(list);
     const found = await this.relays.request(theirs, [
@@ -233,10 +242,45 @@ export class Member {
     const current = selectCurrentKeyPackages(filterDeletedKeyPackages(packages, deleted));
     if (!current.length) return 'notReachable';
     const group = await this.client.groups.get(groupId);
-    const fitting = current.find((event) => group.evaluateKeyPackage(event).eligible);
-    if (!fitting) return 'needsAppUpdate';
-    await this.client.groups.invite(groupId, fitting);
-    return 'added';
+    const intents = this.devicesOf(current.filter((event) => group.evaluateKeyPackage(event).eligible));
+    if (!intents.length) return 'needsAppUpdate';
+    // The commit alone puts the account on the list of members, so it waits until an invitation has
+    // somewhere to go.
+    if (!(await this.relays.getUserInboxRelays(account)).length) return 'noInboxRelay';
+    const [{ welcomeDelivery }] = await this.client.groups.send(groupId, {
+      ...intents[0],
+      extraProposals: intents.flatMap((intent) => intent.extraProposals),
+      welcomeRecipients: intents.flatMap((intent) => intent.welcomeRecipients),
+    });
+    const outcomes = welcomeDelivery.outcomes ?? [];
+    for (const { error } of outcomes.filter(({ kind }) => kind === 'failed'))
+      this.log(`an invitation did not go out: ${error}`);
+    if (outcomes.some(({ kind }) => kind === 'succeeded')) return 'added';
+    await this.remove(groupId, account).catch((error) =>
+      this.log(`a member without an invitation stays: ${error.message}`),
+    );
+    return 'notDelivered';
+  }
+
+  // The checked invitations to these KeyPackages, the newest first: each recent one, or the newest when
+  // none is, and one for each key a device signs with.
+  devicesOf(packages) {
+    const since = Math.floor(this.now() / 1000) - RECENT;
+    const recent = packages.filter((event) => event.created_at >= since);
+    const keys = new Set();
+    const intents = [];
+    for (const event of recent.length ? recent : packages) {
+      try {
+        const intent = createInviteIntent({ keyPackageEvent: event, actorPubkey: this.id });
+        const key = String(getKeyPackage(event).leafNode.signaturePublicKey);
+        if (!keys.has(key)) intents.push(intent);
+        keys.add(key);
+      } catch (error) {
+        this.log(`a KeyPackage was passed over: ${error.message}`);
+      }
+      if (intents.length === (recent.length ? MOST_DEVICES : 1)) break;
+    }
+    return intents;
   }
 
   // Takes an account out of the group with every device it has there, which an admin may.

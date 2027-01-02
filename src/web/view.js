@@ -236,7 +236,12 @@ export class View {
     this.list = make(
       'nav',
       { className: 'list', 'aria-label': TEXTS.chats },
-      make('header', {}, text('h1', TEXTS.chats)),
+      make(
+        'header',
+        {},
+        text('h1', TEXTS.chats),
+        iconButton('plus', TEXTS.newGroup, () => this.askForGroup(), { className: 'new-group' }),
+      ),
       make('div', { className: 'scrolled' }, this.invitations, this.chats),
     );
     this.call = make('div', { className: 'call' });
@@ -309,6 +314,7 @@ export class View {
       { className: 'start' },
       text('h1', TEXTS.startTitle),
       text('p', TEXTS.startHint),
+      button(TEXTS.newGroup, () => this.askForGroup(), { className: 'start-group' }),
       this.makeKannuId(npub),
       !isMade && text('p', TEXTS.secondDevice, { className: 'detail' }),
     );
@@ -599,6 +605,12 @@ export class View {
   makeChat({ id }) {
     const { chats } = this.session;
     this.heading = make('h1');
+    this.inviteButton = make(
+      'button',
+      { type: 'button', className: 'second invite', onclick: () => this.askToInvite(id) },
+      icon('invite'),
+      TEXTS.invite,
+    );
     this.roomBar = make('section', { className: 'room', 'aria-label': TEXTS.voiceRoom });
     this.messages = make('ol', {
       className: 'messages',
@@ -634,6 +646,7 @@ export class View {
         {},
         button(TEXTS.back, () => this.show(null), { className: 'second back' }),
         this.heading,
+        this.inviteButton,
       ),
       this.roomBar,
       this.messages,
@@ -643,6 +656,7 @@ export class View {
 
   drawChat(chat, { chats, room, choices }) {
     change(this.heading, {}, words.title(chat));
+    change(this.inviteButton, { hidden: !chat.canInvite });
     this.drawRoom(chat, room, choices);
     change(this.input, {
       disabled: !chat.isIn,
@@ -1168,6 +1182,74 @@ export class View {
     const back = () => this.closeDialog();
     const form = this.makeKeyForm(TEXTS.otherRecoveryKey, TEXTS.switchAccount, take, back);
     this.ask(TEXTS.switchAccount, [text('p', TEXTS.switchBody), ...this.groupsLeftAlone(), form]);
+  }
+
+  // A question with one field and two lines for what came of it. `take` gets what was typed and gives
+  // { problem } or { done }, in words, or null when the question is over. With `isCleared` the field is
+  // emptied, unless something else was typed since. A second press meanwhile does nothing.
+  makeAsking({ label, action, doing, leave, take }) {
+    const input = make('input', { type: 'text', autocomplete: 'off', spellcheck: false });
+    const submit = make('button', { type: 'submit' }, action);
+    const wrong = make('p', { className: 'wrong', role: 'alert', hidden: true });
+    const done = make('p', { className: 'detail', role: 'status', hidden: true });
+    const say = (isBusy, said = {}) => {
+      // Disabled, the button would lose its focus.
+      change(submit, { 'aria-disabled': isBusy ? 'true' : null }, isBusy ? doing : action);
+      change(wrong, { hidden: !said.problem }, said.problem ?? '');
+      change(done, { hidden: !said.done }, said.done ?? '');
+    };
+    let isBusy = false;
+    const onsubmit = async (event) => {
+      event.preventDefault();
+      if (isBusy) return;
+      isBusy = true;
+      say(true);
+      const typed = input.value;
+      const said = await take(typed);
+      isBusy = false;
+      say(false, said ?? {});
+      if (said?.isCleared && input.value === typed) input.value = '';
+    };
+    const close = button(leave, () => this.closeDialog(), { className: 'second' });
+    return make(
+      'form',
+      { className: 'asking', onsubmit },
+      make('label', {}, label, input),
+      wrong,
+      done,
+      buttons(submit, close),
+    );
+  }
+
+  askForGroup() {
+    const take = async (typed) => {
+      const { dialog } = this;
+      const { group, problem } = await this.session.createGroup(typed);
+      if (problem) return { problem: words.groupProblem(problem) };
+      // Who closed the question meanwhile finds the group in the list.
+      if (this.dialog === dialog) {
+        this.closeDialog();
+        this.show(group);
+      }
+      return null;
+    };
+    const { groupName: label, create: action, creating: doing, cancel: leave } = TEXTS;
+    const form = this.makeAsking({ label, action, doing, leave, take });
+    this.ask(TEXTS.newGroup, [text('p', TEXTS.newGroupHint), form]);
+  }
+
+  askToInvite(group) {
+    const take = async (typed) => {
+      const outcome = await this.session.invite(group, typed);
+      const said = words.invited(outcome);
+      // A recovery key does not stay on the screen.
+      const isCleared = outcome === 'added' || outcome === 'isRecoveryKey';
+      return { [outcome === 'added' ? 'done' : 'problem']: said, isCleared };
+    };
+    const { friendsKannuId: label, invite: action, inviting: doing, close: leave } = TEXTS;
+    const form = this.makeAsking({ label, action, doing, leave, take });
+    const chat = this.session.state.chats.find(({ id }) => id === group);
+    this.ask(words.inviteTo(words.title(chat)), [text('p', TEXTS.inviteHint), form]);
   }
 
   askToStartOver() {
