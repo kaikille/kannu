@@ -11,10 +11,11 @@ and the encrypted store under them, and the page that shows them, see
 that day and asked for another look, see [The look, from Discord](#the-look-from-discord). That look is
 online since 2027-01-02, on Akira's "yes" to "Shall I publish the new look to kannu.taitoakaikille.fi
 now?". A name of one's own and the tiles of the voice room followed the same day, on "Yes, publish it" to
-"Shall I publish your own name and the new voice room to kannu.taitoakaikille.fi now?". No call was tried
-there yet. What came after that is not online: [a join with one click](#joining-a-voice-room-as-in-discord),
-voice rooms made with one press, [invite links](#an-invite-link), new names for a room, [the
-camera](#the-camera-on-the-page), and a page without messages.
+"Shall I publish your own name and the new voice room to kannu.taitoakaikille.fi now?". In the afternoon came
+[a join with one click](#joining-a-voice-room-as-in-discord), voice rooms made with one press, [invite
+links](#an-invite-link), new names for a room, a bin that deletes one, [the camera](#the-camera-on-the-page) and a
+page without messages, on "Yes, publish it" to "Shall I publish voice rooms, invite links and cameras to
+kannu.taitoakaikille.fi now?". No call was tried there yet.
 
 What it holds: Kannu itself in a browser for the group's members, with chat, the voice room and
 watching a shared screen, beside the native apps and in place of none. Akira, 2026-12-14: "sure", the
@@ -355,7 +356,7 @@ apps where they have one:
   the page is named there alone, so until 2027-01-02 an invitation from one page to another found no
   relay to go to, and the page's core still called the friend added.
 
-Not online as of 2027-01-02. In Chrome and in Firefox two people with nothing but the page talk in the
+In Chrome and in Firefox two people with nothing but the page talk in the
 voice room of a group that one of them made, see
 [What the voice room showed in a browser](#what-the-voice-room-showed-in-a-browser), and over a relay a
 friend's app and browser both get in, see
